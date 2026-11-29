@@ -1,0 +1,141 @@
+/* Service worker — Mon Classeur Pokémon
+   Rend l'app installable et utilisable hors-ligne.
+   Stratégies :
+   - Navigation (la page)      -> réseau d'abord, repli sur la page en cache
+   - Coquille (icônes, manifest)-> cache d'abord
+   - Polices Google            -> cache d'abord (stale-while-revalidate)
+   - Images des cartes (assets)-> cache d'abord (immuables)
+   - API TCGdex                -> cache d'abord + rafraîchissement en arrière-plan
+*/
+"use strict";
+
+const VERSION = "v1.0.0";
+const SHELL  = `shell-${VERSION}`;
+const FONTS  = `fonts-${VERSION}`;
+const IMAGES = `images-${VERSION}`;
+const API    = `api-${VERSION}`;
+const KEEP = new Set([SHELL, FONTS, IMAGES, API]);
+
+// Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-32.png",
+  "./icons/favicon-16.png",
+];
+
+const MAX_IMAGES = 600; // plafond pour ne pas saturer le stockage
+const MAX_API = 400;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL);
+    // addAll échoue si un seul fichier manque : on tolère les absences.
+    await Promise.allSettled(SHELL_ASSETS.map((u) => cache.add(new Request(u, { cache: "reload" }))));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.map((n) => (KEEP.has(n) ? null : caches.delete(n))));
+    await self.clients.claim();
+  })());
+});
+
+// Permet à la page de forcer l'activation d'une nouvelle version
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") self.skipWaiting();
+});
+
+async function trimCache(cacheName, max) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= max) return;
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
+
+async function cacheFirst(request, cacheName, max) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res && res.ok) {
+    cache.put(request, res.clone());
+    if (max) trimCache(cacheName, max);
+  }
+  return res;
+}
+
+// Renvoie vite le cache, met à jour en tâche de fond (prix/cartes récents au prochain chargement)
+async function staleWhileRevalidate(request, cacheName, max) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  const network = fetch(request).then((res) => {
+    if (res && res.ok) {
+      cache.put(request, res.clone());
+      if (max) trimCache(cacheName, max);
+    }
+    return res;
+  }).catch(() => null);
+  return hit || network || fetch(request);
+}
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  let url;
+  try { url = new URL(req.url); } catch { return; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
+
+  // Navigation (ouverture de l'app) : réseau d'abord, repli hors-ligne sur la page en cache
+  if (req.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        const cache = await caches.open(SHELL);
+        cache.put("./index.html", res.clone());
+        return res;
+      } catch {
+        const cache = await caches.open(SHELL);
+        return (await cache.match("./index.html")) || (await cache.match("./")) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  const host = url.hostname;
+
+  // Polices Google
+  if (host === "fonts.googleapis.com" || host === "fonts.gstatic.com") {
+    event.respondWith(staleWhileRevalidate(req, FONTS, 60));
+    return;
+  }
+
+  // Images des cartes / logos (immuables)
+  if (host === "assets.tcgdex.net") {
+    event.respondWith(cacheFirst(req, IMAGES, MAX_IMAGES));
+    return;
+  }
+
+  // API TCGdex (données & prix) : cache rapide + mise à jour en fond
+  if (host === "api.tcgdex.net") {
+    event.respondWith(staleWhileRevalidate(req, API, MAX_API));
+    return;
+  }
+
+  // Ressources de l'app (même origine)
+  if (url.origin === self.location.origin) {
+    event.respondWith((async () => {
+      try { return await cacheFirst(req, SHELL); }
+      catch { const c = await caches.open(SHELL); return (await c.match(req)) || Response.error(); }
+    })());
+  }
+});
