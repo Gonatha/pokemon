@@ -1,4 +1,4 @@
-# Mon Classeur Pokémon
+# Cardfolio
 
 Application web (PWA) pour recenser ses cartes à collectionner : rangement par série et par extension, image de chaque carte, case « Je l'ai » et prix actuel du marché (Cardmarket en €, TCGplayer en $).
 
@@ -61,17 +61,32 @@ puis ouvrir `http://localhost:8000`.
 
 - Cartes, images et prix : API gratuite [TCGdex](https://tcgdex.dev).
 - Ta collection est enregistrée dans ton navigateur (**localStorage**) : pense à **Exporter** régulièrement une sauvegarde.
-- ⚠️ Les données ne sont **pas synchronisées** entre appareils. Une synchronisation cloud (comptes utilisateurs) nécessiterait un backend — voir « Pistes d'évolution ».
+- **Synchronisation cloud (optionnelle)** : en configurant Supabase, ta collection est sauvegardée en ligne et synchronisée entre tes appareils — voir la section ci-dessous.
+
+## Comptes & synchronisation cloud (Supabase)
+
+Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. Une fois activée, chaque personne se connecte par e-mail (lien magique, sans mot de passe) et retrouve sa collection sauvegardée en ligne sur tous ses appareils.
+
+1. Crée un projet gratuit sur [supabase.com](https://supabase.com).
+2. **Settings → API** : copie « Project URL » et la clé « anon public » dans `config.js`.
+3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée la table `collections` et sa sécurité).
+4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs**.
+5. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
+
+> La clé « anon public » est **publique** (prévue pour le navigateur) : aucun risque à la committer. Ne mets **jamais** la clé « service_role » (secrète) dans `config.js`.
+>
+> La fusion des données utilise le principe « la version la plus récente gagne » entre appareils ; l'export/import JSON reste disponible comme sauvegarde.
 
 ## Pistes d'évolution
 
-- **Comptes & synchronisation cloud** (collection partagée entre appareils, sauvegarde en ligne) : nécessite un backend (ex. Supabase/Firebase).
-- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque Pokémon.
+- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque (le nom « Cardfolio » a justement été choisi pour s'en éloigner).
 
 ## Structure du projet
 
 ```
 index.html              L'application (HTML + CSS + JS, sans dépendance)
+config.js               Configuration de la synchro cloud (vide = app locale)
+supabase-setup.sql      Schéma de base à exécuter dans Supabase (table + sécurité)
 manifest.webmanifest    Métadonnées PWA (nom, icônes, couleurs)
 sw.js                   Service worker (hors-ligne + cache)
 icons/                  Icônes de l'application

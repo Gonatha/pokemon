@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mon Classeur Pokémon</title>
-<meta name="description" content="Recense tes cartes à collectionner : rangement par série et extension, suivi de ta collection et des prix du marché.">
+<title>Cardfolio</title>
+<meta name="description" content="Cardfolio — recense tes cartes à collectionner : rangement par série et extension, suivi de ta collection et des prix du marché.">
 <meta name="theme-color" content="#e3350d" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#0f1424" media="(prefers-color-scheme:dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Classeur">
+<meta name="apple-mobile-web-app-title" content="Cardfolio">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -282,6 +282,9 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
   .dlg .holo{max-width:300px;margin:0 auto}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- Logo & marque ---------- */
+.brandmark{width:26px;height:26px;border-radius:7px;display:block;flex:none}
+
 /* ---------- Mentions légales ---------- */
 footer.legal{padding:18px max(16px,env(safe-area-inset-left)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));
   color:var(--muted);font-size:11px;line-height:1.5;text-align:center;border-top:1px solid var(--line);background:var(--surface)}
@@ -291,7 +294,7 @@ footer.legal a{color:var(--muted)}
 <body>
 <header class="top">
   <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions">☰ Extensions</button>
-  <div class="brand"><span class="ball" aria-hidden="true"></span>Mon Classeur Pokémon</div>
+  <div class="brand"><img class="brandmark" src="icons/favicon-32.png" alt="" width="26" height="26">Cardfolio</div>
   <div class="gstats">
     <div class="gstat"><b id="gOwned">0</b><span>cartes possédées</span></div>
     <div class="gstat"><b id="gValue">—</b><span id="gCover">valeur estimée</span></div>
@@ -310,6 +313,7 @@ footer.legal a{color:var(--muted)}
     <button class="btn" id="exportBtn">Exporter</button>
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
+    <button class="btn" id="accountBtn" hidden>Se connecter</button>
     <button class="btn primary" id="installBtn" hidden>⬇ Installer l'app</button>
     <button class="btn" id="legalBtn">Mentions</button>
   </div>
@@ -337,13 +341,20 @@ footer.legal a{color:var(--muted)}
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" hidden></div>
 
+<script src="config.js"></script>
 <script>
 "use strict";
 /* ================= Données & stockage ================= */
 const API = "https://api.tcgdex.net/v2";
+// Clés de la collection à synchroniser dans le cloud (le reste reste local : cache de prix, préférences…)
+const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta"]);
+let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.warn("stockage plein", e); } }
+  set(k, v){
+    try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.warn("stockage plein", e); }
+    if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
+  }
 };
 const DAY = 86400000;
 let lang = LS.get("pk.lang", "fr");
@@ -1102,7 +1113,7 @@ $("#legalBtn")?.addEventListener("click", () => {
     <div class="dlg" style="grid-template-columns:minmax(0,1fr)">
       <div>
         <h2>Mentions légales</h2>
-        <p class="sub">Mon Classeur Pokémon — application non officielle</p>
+        <p class="sub">Cardfolio — application non officielle</p>
         <p>Cette application est un outil indépendant de suivi de collection. Elle n'est <b>pas affiliée, approuvée ni sponsorisée</b> par Nintendo, The Pokémon Company International, Creatures Inc. ou Game Freak.</p>
         <p>« Pokémon » ainsi que les noms, visuels et logos des cartes sont des <b>marques et œuvres de leurs détenteurs respectifs</b>, utilisés ici à des fins d'identification et d'information.</p>
         <p>Les données et images proviennent de l'API <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Les prix affichés sont <b>indicatifs et non contractuels</b> et ne constituent pas une offre de vente.</p>
@@ -1162,6 +1173,152 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }).catch(() => {});
   });
 }
+
+/* ================= Synchronisation cloud & comptes (Supabase) ================= */
+(function initCloud(){
+  const cfg = window.CARDFOLIO_CONFIG || {};
+  const accountBtn = $("#accountBtn");
+  // Sans configuration valide → fonctionnalités cloud désactivées, l'app reste 100 % locale.
+  if(!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || /VOTRE_|YOUR_|xxxx/i.test(String(cfg.SUPABASE_URL) + String(cfg.SUPABASE_ANON_KEY))){
+    if(accountBtn) accountBtn.hidden = true;
+    return;
+  }
+
+  let supa = null, user = null, pushTimer = 0, applying = false;
+  const CLOUD_META = "pk.cloudMeta";
+  const siteUrl = location.href.split("#")[0];
+
+  const cloudMeta = () => LS.get(CLOUD_META, {});
+  const hasLocalData = () =>
+    Object.keys(owned || {}).length > 0 || Object.keys(items || {}).length > 0 || Object.keys(custom || {}).length > 0;
+  function localTs(){
+    const m = cloudMeta();
+    if(typeof m.updatedAt === "number") return m.updatedAt;
+    const t = hasLocalData() ? Date.now() : 0;   // collection déjà présente → prioritaire sur un cloud vide
+    LS.set(CLOUD_META, { ...m, updatedAt: t });
+    return t;
+  }
+  function bumpLocalTs(){ const m = cloudMeta(); m.updatedAt = Date.now(); LS.set(CLOUD_META, m); }
+  function setLocalTs(t){ const m = cloudMeta(); m.updatedAt = t; LS.set(CLOUD_META, m); }
+
+  const snapshot = () => ({ owned, items, custom, ownedMeta, updatedAt: localTs() });
+
+  function applyRemote(data){
+    applying = true;
+    owned = data.owned || {}; items = data.items || {}; custom = data.custom || {}; ownedMeta = data.ownedMeta || {};
+    const prev = onSyncedWrite; onSyncedWrite = null;          // écrit sans redéclencher d'envoi cloud
+    LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom); LS.set("pk.ownedMeta", ownedMeta);
+    onSyncedWrite = prev;
+    setLocalTs(data.updatedAt || Date.now());
+    applying = false;
+    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); }catch(e){}
+  }
+
+  async function pull(){
+    try{
+      const { data, error } = await supa.from("collections").select("data").eq("user_id", user.id).maybeSingle();
+      if(error){ console.warn("cloud pull", error); return; }
+      if(!data){ await push(true); return; }                   // rien en ligne → on envoie la collection locale
+      const remote = data.data || {};
+      const rTs = remote.updatedAt || 0, lTs = localTs();
+      if(rTs > lTs){ applyRemote(remote); toast("Collection synchronisée ✓"); }
+      else if(lTs > rTs){ await push(true); }
+    }catch(e){ console.warn("cloud pull", e); }
+  }
+  async function push(){
+    if(!user) return;
+    try{
+      const { error } = await supa.from("collections").upsert(
+        { user_id: user.id, data: snapshot(), updated_at: new Date().toISOString() },
+        { onConflict: "user_id" }
+      );
+      if(error) console.warn("cloud push", error);
+    }catch(e){ console.warn("cloud push", e); }
+  }
+  function schedulePush(){
+    if(!user || applying) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, 1500);
+  }
+
+  function updateAccountUI(){
+    if(!accountBtn) return;
+    accountBtn.hidden = false;
+    accountBtn.textContent = user ? ("👤 " + (user.email ? user.email.split("@")[0] : "Compte")) : "Se connecter";
+    accountBtn.title = user ? ("Connecté : " + (user.email || "")) : "Se connecter pour sauvegarder en ligne";
+  }
+
+  function openAccountDialog(){
+    const dlg = $("#dlg");
+    if(user){
+      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
+          <h2>Mon compte</h2>
+          <p class="sub">Connecté : <b>${esc(user.email || "")}</b></p>
+          <p>Ta collection est sauvegardée en ligne et synchronisée sur tous tes appareils.</p>
+          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn" id="acSync">Synchroniser maintenant</button>
+            <button class="btn" id="acOut">Se déconnecter</button>
+          </div>
+        </div></div>`;
+      dlg.querySelector("#acSync").onclick = async () => { await pull(); toast("À jour ✓"); };
+      dlg.querySelector("#acOut").onclick = async () => { await supa.auth.signOut(); dlg.close(); };
+    } else {
+      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
+          <h2>Se connecter</h2>
+          <p class="sub">Sauvegarde ta collection et retrouve-la sur tous tes appareils.</p>
+          <p>Entre ton e-mail : tu recevras un lien de connexion (sans mot de passe).</p>
+          <form id="acForm" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+            <input class="btn" style="flex:1;min-width:220px" type="email" id="acEmail" required placeholder="ton@email.fr" autocomplete="email">
+            <button class="btn primary" type="submit">Recevoir le lien</button>
+          </form>
+          <p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p>
+        </div></div>`;
+      dlg.querySelector("#acForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const email = dlg.querySelector("#acEmail").value.trim();
+        if(!email) return;
+        const msg = dlg.querySelector("#acMsg");
+        msg.textContent = "Envoi en cours…";
+        try{
+          const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: siteUrl } });
+          msg.textContent = error ? ("Erreur : " + error.message) : "Lien envoyé ! Vérifie ta boîte mail (et les spams).";
+        }catch(err){ msg.textContent = "Erreur : " + (err?.message || err); }
+      };
+    }
+    dlg.querySelector(".close").onclick = () => dlg.close();
+    if(!dlg.open) dlg.showModal();
+  }
+
+  (async () => {
+    try{
+      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+      supa = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
+        { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    }catch(e){
+      console.warn("Supabase indisponible", e);
+      if(accountBtn) accountBtn.hidden = true;
+      return;
+    }
+    accountBtn.addEventListener("click", openAccountDialog);
+    onSyncedWrite = () => { if(!applying){ bumpLocalTs(); schedulePush(); } };
+
+    try{
+      const { data: { session } } = await supa.auth.getSession();
+      user = session?.user || null;
+    }catch(e){ user = null; }
+    updateAccountUI();
+    if(user) await pull();
+
+    supa.auth.onAuthStateChange(async (event, s) => {
+      user = s?.user || null;
+      updateAccountUI();
+      if(event === "SIGNED_IN"){ toast("Connecté ✓"); await pull(); }
+      else if(event === "SIGNED_OUT"){ toast("Déconnecté"); }
+    });
+  })();
+})();
 </script>
 </body>
 </html>
