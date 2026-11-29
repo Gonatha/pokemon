@@ -9,7 +9,7 @@
 */
 "use strict";
 
-const VERSION = "v1.0.0";
+const VERSION = "v1.1.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
@@ -128,6 +128,21 @@ self.addEventListener("fetch", (event) => {
   // API TCGdex (données & prix) : cache rapide + mise à jour en fond
   if (host === "api.tcgdex.net") {
     event.respondWith(staleWhileRevalidate(req, API, MAX_API));
+    return;
+  }
+
+  // config.js : réseau d'abord (pour que les réglages Supabase soient pris en compte tout de suite)
+  if (url.origin === self.location.origin && url.pathname.endsWith("config.js")) {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        const c = await caches.open(SHELL); c.put(req, res.clone());
+        return res;
+      } catch {
+        const c = await caches.open(SHELL);
+        return (await c.match(req)) || Response.error();
+      }
+    })());
     return;
   }
 
