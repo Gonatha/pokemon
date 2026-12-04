@@ -164,6 +164,13 @@ main{padding:20px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-ar
 .tags{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap}
 .tag{background:var(--fg);color:var(--bg);border-radius:6px;padding:1px 6px;font:700 11px/1.5 var(--f-mono)}
 .tag.trade{background:var(--gold);color:#1a1300}
+.fb-badge{position:absolute;right:6px;bottom:6px;background:rgba(18,26,74,.85);color:#fff;border-radius:5px;padding:0 5px;font:700 10px/1.6 var(--f-mono);letter-spacing:.04em;cursor:help}
+.sub-badge{position:absolute;top:6px;left:6px;background:var(--gold);color:#1a1300;border-radius:5px;padding:0 6px;font:700 10px/1.6 var(--f-display);letter-spacing:.02em}
+.lang-badge ~ .sub-badge{top:28px}
+.grid-sep{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;margin:14px 0 -2px;padding-top:14px;border-top:1px solid var(--line)}
+.grid-sep b{font:800 18px/1.2 var(--f-display)}
+.grid-sep span{color:var(--muted);font-size:13px}
+.fb-note{margin-top:8px;color:var(--muted);font-size:12px;text-align:center}
 .mine{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;display:grid;gap:10px}
 .mine-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .mine-row>span{font-weight:600}
@@ -374,6 +381,41 @@ function setItem(id, patch){
   items[id] = it; LS.set("pk.items", items);
 }
 function metaFrom(c, set){ return {name:c.name, set:set.name, setId:set.id, n:c.localId, img:c.image || null}; }
+
+/* ================= Extensions regroupées ================= */
+// Les reprints « Collection Classique » sont affichés avec leur anniversaire (une seule entrée à gauche).
+const SET_GROUPS = { "30th": ["30th-c"], "cel25": ["cel25cc"] };
+const SUBSETS = {
+  "30th-c":  {name:"Collection Classique", short:"Classique"},
+  "cel25cc": {name:"Collection Classique", short:"Classique"},
+};
+const PARENT_OF = Object.fromEntries(Object.entries(SET_GROUPS).flatMap(([p, cs]) => cs.map(c => [c, p])));
+function briefSet(id){ for(const s of seriesData) for(const st of s.sets) if(st.id === id) return st; return null; }
+
+/* ================= Images de secours ================= */
+// Pour les cartes que TCGdex référence sans image : image exacte (Pokémon TCG API) ou visuel d'une
+// impression équivalente (TCGdex). Fichier généré par scripts/build-image-fallbacks.py.
+let FB = null;
+const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : null)
+  .then(d => (FB = d)).catch(() => null);
+// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null
+function imgOf(id, base){
+  if(base) return {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""};
+  const p = FB?.p?.[id];
+  if(p){
+    const [s, l] = Array.isArray(p) ? p : [`https://images.pokemontcg.io/${p}.png`, `https://images.pokemontcg.io/${p}_hires.png`];
+    return {s, l, w:[245, 734], src:"ptcg"};
+  }
+  const x = FB?.s?.[id];   // extensions récentes : images hébergées par Scrydex
+  if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
+  const t = FB?.t?.[id];
+  if(t){ const b = `https://assets.tcgdex.net/${lang}/${t}`; return {s:`${b}/low.webp`, l:`${b}/high.webp`, w:[245, 600], src:"equiv"}; }
+  return null;
+}
+const FB_NOTE = {
+  ptcg:  ["EN", "Image de la version anglaise (l'image française n'est pas encore disponible)"],
+  equiv: ["≈", "Visuel d'une autre impression de cette carte (l'image officielle n'est pas encore disponible)"],
+};
 function idSet(id){ const i = id.lastIndexOf("-"); return i > 0 ? id.slice(0, i) : id; }         // { cardId: prix perso en € }
 let priceMode = LS.get("pk.priceMode", "avg30");  // { cardId: {name, set} } pour l'export lisible
 let seriesData = [];                          // [{id,name,logo,sets:[...]}]
@@ -524,9 +566,16 @@ async function loadSeries(){
 }
 
 function setProgress(set){
-  const total = set.cardCount?.total || 0;
-  const ids = LS.get(`pk.setids.${set.id}`);
-  const n = ids ? ids.filter(id => owned[id]).length : Object.keys(owned).filter(id => id.startsWith(set.id + "-")).length;
+  // Une extension regroupée compte aussi les cartes de ses sous-extensions (ex. Collection Classique)
+  let n = 0, total = 0;
+  for(const sid of [set.id, ...(SET_GROUPS[set.id] || [])]){
+    const st = sid === set.id ? set : briefSet(sid);
+    total += st?.cardCount?.total || 0;
+    const ids = LS.get(`pk.setids.${sid}`);
+    const subs = SET_GROUPS[sid] || [];
+    n += ids ? ids.filter(id => owned[id]).length
+      : Object.keys(owned).filter(id => id.startsWith(sid + "-") && !subs.some(c => id.startsWith(c + "-"))).length;
+  }
   return {n, total};
 }
 
@@ -536,7 +585,9 @@ function renderSide(){
   const openIds = LS.get("pk.openSeries", null);
   let html = "";
   seriesData.forEach((s, i) => {
-    const sets = s.sets.slice().reverse().filter(st => !q || st.name.toLowerCase().includes(q) || st.id.toLowerCase().includes(q));
+    const matches = st => [st, ...(SET_GROUPS[st.id] || []).map(briefSet).filter(Boolean)]
+      .some(x => x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+    const sets = s.sets.slice().reverse().filter(st => !PARENT_OF[st.id] && (!q || matches(st)));
     if(!sets.length) return;
     const isOpen = q || (openIds ? openIds.includes(s.id) : i === 0) || (current && s.sets.some(x => x.id === current.id));
     html += `<div class="serie${isOpen ? " open" : ""}" data-serie="${esc(s.id)}">
@@ -579,34 +630,53 @@ document.addEventListener("click", e => {
 });
 
 /* ================= Extension ================= */
+// Charge une extension dans la langue choisie, complétée par l'anglais
+async function fetchSet(id){
+  let set = null;
+  try{ set = await getJSON(`/${lang}/sets/${encodeURIComponent(id)}`, `pk.set.${lang}.${id}`, 2*DAY); }
+  catch(e){ if(lang === "en") throw e; }
+  // La base française est incomplète : on complète avec l'anglais (cartes absentes, images manquantes,
+  // voire extension entière absente)
+  if(lang !== "en"){
+    let en = null;
+    try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY); }
+    catch(e){ if(!set) throw e; }
+    if(!set) set = {...en, cards:en.cards.map(c => ({...c, en:true}))};
+    else if(en){
+      const m = Object.fromEntries(en.cards.map(c => [c.id, c]));
+      set.cards.forEach(c => { if(!c.image && m[c.id]?.image) c.image = m[c.id].image; });
+      const have = new Set(set.cards.map(c => c.id));
+      const extra = en.cards.filter(c => !have.has(c.id)).map(c => ({...c, en:true}));
+      if(extra.length) set.cards = set.cards.concat(extra);
+      if((en.cardCount?.total || 0) > (set.cardCount?.total || 0)) set.cardCount = en.cardCount;
+    }
+  }
+  LS.set(`pk.setids.${set.id}`, set.cards.map(c => c.id));
+  return set;
+}
 async function openSet(id){
+  // Une sous-extension regroupée (ex. Collection Classique) s'ouvre dans son extension principale
+  if(PARENT_OF[id]){ location.replace("#set-" + PARENT_OF[id]); return; }
   const main = $("#main");
   main.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
   try{
-    let set = null;
-    try{ set = await getJSON(`/${lang}/sets/${encodeURIComponent(id)}`, `pk.set.${lang}.${id}`, 2*DAY); }
-    catch(e){ if(lang === "en") throw e; }
-    // La base française est incomplète : on complète avec l'anglais (cartes absentes, images manquantes,
-    // voire extension entière absente)
-    if(lang !== "en"){
-      let en = null;
-      try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY); }
-      catch(e){ if(!set) throw e; }
-      if(!set) set = {...en, cards:en.cards.map(c => ({...c, en:true}))};
-      else if(en){
-        const m = Object.fromEntries(en.cards.map(c => [c.id, c]));
-        set.cards.forEach(c => { if(!c.image && m[c.id]?.image) c.image = m[c.id].image; });
-        const have = new Set(set.cards.map(c => c.id));
-        const extra = en.cards.filter(c => !have.has(c.id)).map(c => ({...c, en:true}));
-        if(extra.length) set.cards = set.cards.concat(extra);
-        if((en.cardCount?.total || 0) > (set.cardCount?.total || 0)) set.cardCount = en.cardCount;
-      }
+    const set = await fetchSet(id);
+    set.subsets = [];
+    for(const sid of SET_GROUPS[id] || []){
+      try{
+        const sub = await fetchSet(sid);
+        const info = SUBSETS[sid] || {name:sub.name, short:sub.name};
+        const subTotal = sub.cardCount?.official || sub.cards.length;
+        set.cards = set.cards.concat(sub.cards.map(c => ({...c, sub:sid, subInfo:info, subTotal, subSet:{id:sub.id, name:sub.name}})));
+        set.subsets.push({id:sid, name:info.name, count:sub.cards.length});
+      }catch(e){ console.warn("sous-extension indisponible", sid, e); }
     }
-    LS.set(`pk.setids.${set.id}`, set.cards.map(c => c.id));
     current = set; view = "set";
     let metaChanged = false;
-    set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, set); metaChanged = true; } });
+    set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
+    if(set.cards.some(c => !c.image)) await fbReady;   // images de secours pour les cartes sans image
+    if(current !== set) return;                         // l'utilisateur a changé d'extension entre-temps
     renderSet();
     renderSide();
     window.scrollTo({top:0});
@@ -636,7 +706,7 @@ function renderSet(){
       ${s.logo ? `<img class="logo" src="${esc(s.logo)}.webp" alt="${esc(s.name)}" onerror="this.remove()">` : ""}
       <div style="min-width:0">
         <h1>${esc(s.name)}</h1>
-        <div class="sub">${esc(s.serie?.name || "")}${date ? " · sortie le " + esc(date) : ""} · ${esc(s.cardCount?.official ?? st.total)} cartes officielles${s.cardCount?.total > s.cardCount?.official ? " + " + (s.cardCount.total - s.cardCount.official) + (s.cardCount.total - s.cardCount.official > 1 ? " secrètes" : " secrète") : ""}</div>
+        <div class="sub">${esc(s.serie?.name || "")}${date ? " · sortie le " + esc(date) : ""} · ${esc(s.cardCount?.official ?? st.total)} cartes officielles${s.cardCount?.total > s.cardCount?.official ? " + " + (s.cardCount.total - s.cardCount.official) + (s.cardCount.total - s.cardCount.official > 1 ? " secrètes" : " secrète") : ""}${(s.subsets || []).map(x => ` · + ${x.count} cartes de la ${esc(x.name)} (reprints)`).join("")}</div>
       </div>
       <div class="kpis">
         <div class="kpi"><b id="kOwned">${st.n}/${st.total}</b><span>possédées</span></div>
@@ -676,7 +746,9 @@ function visibleCards(){
     return true;
   });
   const numKey = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
-  if(sortBy === "num") list.sort((a,b) => numKey(a) - numKey(b) || String(a.localId).localeCompare(String(b.localId)));
+  // Les sous-extensions (reprints) viennent après les cartes principales, chacune dans son ordre
+  const subRank = c => c.sub ? 1 + (current.subsets || []).findIndex(x => x.id === c.sub) : 0;
+  if(sortBy === "num") list.sort((a,b) => subRank(a) - subRank(b) || numKey(a) - numKey(b) || String(a.localId).localeCompare(String(b.localId)));
   if(sortBy === "name") list.sort((a,b) => a.name.localeCompare(b.name, "fr"));
   if(sortBy === "price") list.sort((a,b) => (refPrice(b.id) ?? -1) - (refPrice(a.id) ?? -1));
   return list;
@@ -701,11 +773,14 @@ function tagsHTML(id){
   if(t) tags.push(`<span class="tag trade" title="${t} à échanger">⇄ ${t}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";
 }
-// Image de vignette : petite version sur écran standard, version HD sur écran haute densité (téléphone, Retina)
-function thumbHTML(base, alt){
-  if(!base) return "";
-  const b = esc(base);
-  return `<img src="${b}/low.webp" srcset="${b}/low.webp 245w, ${b}/high.webp 600w" sizes="(max-width:860px) 46vw, 200px" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="imgFail(this)">`;
+// Image de vignette : petite version sur écran standard, version HD sur écran haute densité (téléphone, Retina).
+// Sans image TCGdex, on utilise l'image de secours (si elle existe) avec un petit badge explicatif.
+function thumbHTML(id, base, alt){
+  const im = imgOf(id, base);
+  if(!im) return "";
+  const s = esc(im.s), l = esc(im.l), note = FB_NOTE[im.src];
+  return `<img src="${s}" srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="imgFail(this)">`
+    + (note ? `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>` : "");
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
 function imgFail(el){
@@ -713,16 +788,20 @@ function imgFail(el){
     el.dataset.f = 1;
     if(el.srcset) el.srcset = el.srcset.split(`/${lang}/`).join("/en/");
     el.src = el.src.replace(`/${lang}/`, "/en/");
-  } else el.remove();
+  } else {
+    const b = el.nextElementSibling;
+    if(b && b.classList.contains("fb-badge")) b.remove();
+    el.remove();
+  }
 }
 function placeholderHTML(name, num){
   return `<span class="noimg" aria-hidden="true"><span class="ph-ball"></span><span class="ph-name">${esc(name)}</span>${num ? `<span class="ph-num">n° ${esc(num)}</span>` : ""}<span class="ph-note">image pas encore disponible</span></span>`;
 }
 function cardHTML(c){
-  const total = current.cardCount?.official || current.cards.length;
+  const total = c.sub ? c.subTotal : (current.cardCount?.official || current.cards.length);
   return `<article class="card${owned[c.id] ? " owned" : ""}" data-id="${esc(c.id)}">
     <button type="button" class="pic" data-open="${esc(c.id)}" aria-label="Voir ${esc(c.name)} en grand">
-      ${placeholderHTML(c.name, c.localId)}${thumbHTML(c.image, c.name)}<span class="glare"></span><span class="sheen"></span>${c.en ? `<span class="lang-badge" title="Carte absente de la base française : nom et image en anglais">EN</span>` : ""}<span class="badge-owned">✓</span>${tagsHTML(c.id)}
+      ${placeholderHTML(c.name, c.localId)}${thumbHTML(c.id, c.image, c.name)}<span class="glare"></span><span class="sheen"></span>${c.en ? `<span class="lang-badge" title="Carte absente de la base française : nom et image en anglais">EN</span>` : ""}${c.sub ? `<span class="sub-badge" title="${esc(c.subInfo.name)} — reprint">★ ${esc(c.subInfo.short)}</span>` : ""}<span class="badge-owned">✓</span>${tagsHTML(c.id)}
     </button>
     <div class="cinfo"><span class="cname" title="${esc(c.name)}">${esc(c.name)}</span><span class="cnum">${esc(c.localId)}/${esc(total)}</span></div>
     <div class="crow">
@@ -735,7 +814,18 @@ function cardHTML(c){
 function renderGrid(){
   const list = visibleCards();
   const g = $("#grid");
-  g.innerHTML = list.length ? list.map(cardHTML).join("") :
+  // En tri par numéro, un intertitre sépare les cartes principales des reprints (Collection Classique)
+  let prevSub = null;
+  const html = list.map(c => {
+    let sep = "";
+    if(sortBy === "num" && c.sub && c.sub !== prevSub){
+      const info = current.subsets?.find(x => x.id === c.sub);
+      sep = `<div class="grid-sep"><b>★ ${esc(c.subInfo.name)}</b><span>${info ? info.count + " reprints de cartes emblématiques" : "reprints"}</span></div>`;
+    }
+    prevSub = c.sub || null;
+    return sep + cardHTML(c);
+  }).join("");
+  g.innerHTML = list.length ? html :
     `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? "Tu n'as encore coché aucune carte de cette extension." : filter === "missing" ? "Bravo, l'extension est complète !" : filter === "trade" ? "Aucune carte de cette extension n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
 }
 
@@ -856,7 +946,7 @@ function renderTrades(){
     groups[k].sort((a, b) => numKey(a) - numKey(b)).forEach(id => {
       const m = ownedMeta[id] || {}, cd = items[id]?.c;
       html += `<article class="card owned tradecard" data-id="${esc(id)}">
-        <button type="button" class="pic" data-open="${esc(id)}" aria-label="Voir ${esc(m.name || id)}">${placeholderHTML(m.name || id, m.n)}${thumbHTML(m.img, m.name || id)}<span class="glare"></span><span class="sheen"></span>${tagsHTML(id)}</button>
+        <button type="button" class="pic" data-open="${esc(id)}" aria-label="Voir ${esc(m.name || id)}">${placeholderHTML(m.name || id, m.n)}${thumbHTML(id, m.img, m.name || id)}<span class="glare"></span><span class="sheen"></span>${tagsHTML(id)}</button>
         <div class="cinfo"><span class="cname" title="${esc(m.name || id)}">${esc(m.name || id)}</span><span class="cnum">n° ${esc(m.n || "")}</span></div>
         <div class="crow"><span class="pslot">${priceHTML(id)}</span><span class="cond">${esc(cd ? CONDS_SHORT[cd] : "état ?")}</span></div>
       </article>`;
@@ -899,8 +989,9 @@ async function autoPriceOwned(set){
 async function openCard(id){
   const dlg = $("#dlg");
   const m = ownedMeta[id] || {};
-  const c = current?.cards.find(x => x.id === id) || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
-  const setName = current?.cards.some(x => x.id === id) ? current.name : (m.set || idSet(id));
+  const inSet = current?.cards.find(x => x.id === id);
+  const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
+  const setName = inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || idSet(id));
   dlg.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
   if(!dlg.open) dlg.showModal();
   let card = null;
@@ -910,7 +1001,8 @@ async function openCard(id){
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
   const p = prices[id] || {};
-  const img = card.image || c.image;
+  await fbReady;
+  const im = imgOf(id, card.image || c.image);
   const cm = p.cm, tp = p.tp;
   const row = (label, v, f = fmtEur) => v != null ? `<tr><th>${label}</th><td>${f(v)}</td></tr>` : "";
   const tpNames = {"normal":"Normale","holofoil":"Holo","reverse-holofoil":"Reverse holo","1st-edition":"1ère édition","1st-edition-holofoil":"1ère édition holo","unlimited":"Unlimited","unlimited-holofoil":"Unlimited holo"};
@@ -919,7 +1011,7 @@ async function openCard(id){
   const dateF = d => d ? new Date(d).toLocaleDateString("fr-FR") : "";
   dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
     <div class="dlg">
-      <div><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${img ? `<img src="${esc(img)}/high.webp" alt="${esc(card.name || c.name)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
+      <div><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${im && FB_NOTE[im.src] ? `<div class="fb-note">${esc(FB_NOTE[im.src][1])}</div>` : ""}${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
       <div style="min-width:0">
         <h2>${esc(card.name || c.name)}</h2>
         <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? " · illustration " + esc(card.illustrator) : ""}</div>
@@ -1104,6 +1196,12 @@ if(FINE && !REDUCED){
 
 updateGlobal();
 loadSeries();
+// Une fois les images de secours chargées, on redessine la vue affichée si elle en a besoin
+fbReady.then(d => {
+  if(!d) return;
+  if(view === "trades") renderTrades();
+  else if(current && $("#grid") && current.cards.some(c => !c.image)) renderGrid();
+});
 
 /* ================= Application installable (PWA) ================= */
 // Mentions légales

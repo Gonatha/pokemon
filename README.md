@@ -60,6 +60,16 @@ puis ouvrir `http://localhost:8000`.
 ## Données & stockage
 
 - Cartes, images et prix : API gratuite [TCGdex](https://tcgdex.dev).
+- **Images de secours** : TCGdex référence certaines cartes sans image (extensions très récentes, reprints, galeries, promos, kits du dresseur…). L'app utilise alors `data/image-fallbacks.json` :
+  - l'**image exacte** de la carte via [Pokémon TCG API](https://pokemontcg.io) (version anglaise, badge « EN »), retenue uniquement si le numéro et le nom concordent ;
+  - à défaut, le **visuel d'une impression équivalente** chez TCGdex (badge « ≈ »), retenu uniquement si nom, illustrateur, PV et attaques (ou texte d'effet) sont identiques.
+  - Pour régénérer ce fichier (à faire quand de nouvelles extensions sortent) :
+
+    ```bash
+    python3 scripts/build-image-fallbacks.py
+    ```
+
+- **Reprints regroupés** : les « Collection Classique » s'affichent dans leur anniversaire (30ᵉ Anniversaire, Célébrations) au lieu d'une entrée séparée, avec un intertitre et un badge « ★ Classique ». Réglable dans `SET_GROUPS` (`index.html`).
 - Ta collection est enregistrée dans ton navigateur (**localStorage**) : pense à **Exporter** régulièrement une sauvegarde.
 - **Synchronisation cloud (optionnelle)** : en configurant Supabase, ta collection est sauvegardée en ligne et synchronisée entre tes appareils — voir la section ci-dessous.
 
@@ -86,6 +96,8 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
 ```
 index.html              L'application (HTML + CSS + JS, sans dépendance)
 config.js               Configuration de la synchro cloud (vide = app locale)
+data/image-fallbacks.json  Images de secours (généré par scripts/build-image-fallbacks.py)
+scripts/                Outils (génération des images de secours)
 supabase-setup.sql      Schéma de base à exécuter dans Supabase (table + sécurité)
 manifest.webmanifest    Métadonnées PWA (nom, icônes, couleurs)
 sw.js                   Service worker (hors-ligne + cache)

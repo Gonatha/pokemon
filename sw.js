@@ -9,7 +9,7 @@
 */
 "use strict";
 
-const VERSION = "v1.1.0";
+const VERSION = "v1.2.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
@@ -27,6 +27,7 @@ const SHELL_ASSETS = [
   "./icons/apple-touch-icon.png",
   "./icons/favicon-32.png",
   "./icons/favicon-16.png",
+  "./data/image-fallbacks.json",
 ];
 
 const MAX_IMAGES = 600; // plafond pour ne pas saturer le stockage
@@ -119,8 +120,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Images des cartes / logos (immuables)
-  if (host === "assets.tcgdex.net") {
+  // Images des cartes / logos (immuables) — TCGdex et images de secours Pokémon TCG API
+  if (host === "assets.tcgdex.net" || host === "images.pokemontcg.io" || host === "images.scrydex.com") {
     event.respondWith(cacheFirst(req, IMAGES, MAX_IMAGES));
     return;
   }
@@ -131,8 +132,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // config.js : réseau d'abord (pour que les réglages Supabase soient pris en compte tout de suite)
-  if (url.origin === self.location.origin && url.pathname.endsWith("config.js")) {
+  // config.js et données : réseau d'abord (réglages et images de secours toujours à jour)
+  if (url.origin === self.location.origin && (url.pathname.endsWith("config.js") || url.pathname.includes("/data/"))) {
     event.respondWith((async () => {
       try {
         const res = await fetch(req);
