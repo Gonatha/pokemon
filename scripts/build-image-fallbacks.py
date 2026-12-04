@@ -125,6 +125,62 @@ def tcgdex_catalogue(http):
     return cards, sets
 
 
+def num_key(s):
+    m = re.search(r"\d+", str(s or ""))
+    return (int(m.group()) if m else 10**9, str(s))
+
+
+def match_cards(cs, pcards):
+    """Associe les cartes TCGdex aux cartes Pokémon TCG API d'une même extension, par passes
+    de plus en plus souples mais toujours sans ambiguïté :
+      1. même numéro et même nom ;
+      2. même nom, unique des deux côtés (les reprints gardent souvent le numéro d'origine) ;
+      3. même nom présent le même nombre de fois (2 ou 3, ex. les deux moitiés d'une carte
+         LÉGENDE) : appariement dans l'ordre des numéros ;
+      4. carte restante dont le nom ne diffère que du suffixe « LV.X », que TCGdex omet parfois
+         (ex. « Palkia » / « Palkia LV.X »), sans aucune autre candidate."""
+    out, used = {}, set()
+
+    def left():
+        return ([c for c in cs if c["id"] not in out], [p for p in pcards if p["id"] not in used])
+
+    def take(c, p):
+        out[c["id"]] = p
+        used.add(p["id"])
+
+    by_num_name = {}
+    for p in pcards:
+        by_num_name.setdefault((norm_num(p["number"]), norm_name(p["name"])), []).append(p)
+    for c in cs:
+        hits = by_num_name.get((norm_num(c["localId"]), norm_name(c["en_name"])), [])
+        if len(hits) == 1 and hits[0]["id"] not in used:
+            take(c, hits[0])
+
+    def groups(items, name):
+        g = {}
+        for x in items:
+            g.setdefault(norm_name(name(x)), []).append(x)
+        return g
+
+    tc, pc = left()
+    tg, pg = groups(tc, lambda c: c["en_name"]), groups(pc, lambda p: p["name"])
+    for nn, ts in tg.items():
+        ps = pg.get(nn, [])
+        if len(ts) == len(ps) and 1 <= len(ts) <= 3:
+            for c, p in zip(sorted(ts, key=lambda c: num_key(c["localId"])),
+                            sorted(ps, key=lambda p: num_key(p["number"]))):
+                take(c, p)
+
+    tc, pc = left()
+    for c in tc:
+        nn = norm_name(c["en_name"])
+        cands = [p for p in pc if p["id"] not in used and norm_name(p["name"]) == nn + "lvx"]
+        rivals = [t for t in tc if t["id"] not in out and norm_name(t["en_name"]) == nn]
+        if nn and len(cands) == 1 and len(rivals) == 1:
+            take(c, cands[0])
+    return out
+
+
 def ptcg_fallbacks(http, missing, sets):
     """Image exacte via Pokémon TCG API, vérifiée par numéro et nom.
     Renvoie (p, s) : p = images.pokemontcg.io (chemin court, ou [petite, grande] en URL complètes),
@@ -162,21 +218,10 @@ def ptcg_fallbacks(http, missing, sets):
             if len(d.get("data", [])) < 250:
                 break
             page += 1
-        by_num_name = {(norm_num(p["number"]), norm_name(p["name"])): p for p in pcards}
-        name_count = {}
-        for p in pcards:
-            name_count[norm_name(p["name"])] = name_count.get(norm_name(p["name"]), 0) + 1
-        miss_count = {}
-        for c in cs:
-            miss_count[norm_name(c["en_name"])] = miss_count.get(norm_name(c["en_name"]), 0) + 1
+        matched = match_cards([c for c in cs if c["en_name"]], pcards)  # sans nom anglais : invérifiable
         found = 0
         for c in cs:
-            if not c["en_name"]:
-                continue  # sans nom anglais, impossible de vérifier
-            nn = norm_name(c["en_name"])
-            p = by_num_name.get((norm_num(c["localId"]), nn))
-            if not p and name_count.get(nn) == 1 and miss_count.get(nn) == 1:
-                p = next(x for x in pcards if norm_name(x["name"]) == nn)
+            p = matched.get(c["id"])
             small = (p or {}).get("images", {}).get("small", "")
             large = (p or {}).get("images", {}).get("large", "") or small
             if small.startswith(PTCG_IMG) and small.endswith(".png") and large == small[:-4] + "_hires.png":
