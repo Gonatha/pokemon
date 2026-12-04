@@ -14,6 +14,7 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - Quantité, état et cartes à échanger
 - Cartes en français ou en anglais
 - Export / import de ta collection (fichier JSON)
+- **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout (voir ci-dessous)
 - **Installable** sur téléphone et ordinateur, **fonctionne hors-ligne** (voir ci-dessous)
 
 ## Application installable (PWA)
@@ -72,6 +73,21 @@ puis ouvrir `http://localhost:8000`.
 - **Reprints regroupés** : les « Collection Classique » s'affichent dans leur anniversaire (30ᵉ Anniversaire, Célébrations) au lieu d'une entrée séparée, avec un intertitre et un badge « ★ Classique ». Réglable dans `SET_GROUPS` (`index.html`).
 - Ta collection est enregistrée dans ton navigateur (**localStorage**) : pense à **Exporter** régulièrement une sauvegarde.
 - **Synchronisation cloud (optionnelle)** : en configurant Supabase, ta collection est sauvegardée en ligne et synchronisée entre tes appareils — voir la section ci-dessous.
+
+## Scanner de cartes (caméra)
+
+Bouton **📷 Scanner** dans l'en-tête. Entièrement **gratuit**, sans compte ni clé d'API :
+
+1. Place la carte dans le cadre (bien éclairée, à plat, sans reflet sur le numéro).
+2. L'app lit en continu le **numéro** en bas de la carte (ex. `025/165`, `TG05/TG30`, `SWSH050`) et le **nom** en haut, grâce à [Tesseract.js](https://tesseract.projectnaptha.com/) — un moteur de reconnaissance de texte open source qui tourne **dans le navigateur** (l'image ne quitte pas l'appareil).
+3. La carte est retrouvée via TCGdex : le numéro + le nombre de cartes de l'extension identifient l'extension, le nom sert à départager (et à rattraper un chiffre mal lu).
+4. L'app affiche la carte trouvée avec son image : **« ✓ Oui, je l'ai »** la coche (ou ajoute un exemplaire si tu l'as déjà), sinon choisis parmi les autres possibilités ou rescanne. Le scan reprend automatiquement pour la carte suivante.
+
+Autres options dans la même fenêtre : **choisir une photo** (utile si la caméra n'est pas autorisée) ou **taper le numéro / le nom**.
+
+- La caméra nécessite un site en **HTTPS** (c'est le cas sur GitHub Pages) ou `localhost`.
+- Le moteur de lecture (~5 Mo) est téléchargé depuis jsDelivr à la **première** ouverture du scanner, puis gardé en cache.
+- Limites : les cartes très anciennes sans numéro « x/y », les cartes japonaises ou très abîmées peuvent ne pas être reconnues — la recherche manuelle reste disponible.
 
 ## Comptes & synchronisation cloud (Supabase)
 
