@@ -60,13 +60,20 @@ puis ouvrir `http://localhost:8000`.
 ## Données & stockage
 
 - Cartes, images et prix : API gratuite [TCGdex](https://tcgdex.dev).
-- **Images de secours** : TCGdex référence certaines cartes sans image (extensions très récentes, reprints, galeries, promos, kits du dresseur…). L'app utilise alors `data/image-fallbacks.json` :
-  - l'**image exacte** de la carte via [Pokémon TCG API](https://pokemontcg.io) (version anglaise, badge « EN »), retenue uniquement si le numéro et le nom concordent ;
-  - à défaut, le **visuel d'une impression équivalente** chez TCGdex (badge « ≈ »), retenu uniquement si nom, illustrateur, PV et attaques (ou texte d'effet) sont identiques.
+- **Images de secours** : TCGdex référence certaines cartes sans image, ou avec une image déclarée mais introuvable (extensions très récentes, reprints, galeries, promos, Mew « RGB » du 30ᵉ Anniversaire…). L'app utilise alors `data/image-fallbacks.json`, par ordre de priorité :
+  1. l'**image exacte** via [Pokémon TCG API](https://pokemontcg.io) (version anglaise, badge « EN »), retenue uniquement si le numéro et le nom concordent ;
+  2. l'**image exacte** chez Scrydex pour les extensions absentes de cette API (ex. promos MEP), retenue uniquement si le **nom lu sur la carte** (OCR) correspond — une carte dont on lit le nom d'une autre n'est jamais retenue ;
+  3. à défaut, le **visuel d'une impression équivalente** chez TCGdex (badge « ≈ »), retenu uniquement si nom, illustrateur, PV et attaques (ou texte d'effet) sont identiques — l'illustration peut différer (ex. promo en illustration alternative).
   - Pour régénérer ce fichier (à faire quand de nouvelles extensions sortent) :
 
     ```bash
     python3 scripts/build-image-fallbacks.py
+    ```
+
+    L'étape OCR (2) nécessite Tesseract, Pillow et RapidFuzz ; sans eux elle est simplement sautée :
+
+    ```bash
+    sudo apt-get install -y tesseract-ocr && pip install pillow rapidfuzz
     ```
 
 - **Reprints regroupés** : les « Collection Classique » s'affichent dans leur anniversaire (30ᵉ Anniversaire, Célébrations) au lieu d'une entrée séparée, avec un intertitre et un badge « ★ Classique ». Réglable dans `SET_GROUPS` (`index.html`).
