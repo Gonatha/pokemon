@@ -3,9 +3,12 @@
  * Chargé après le script principal de index.html : utilise ses variables globales
  * (owned, items, custom, ownedMeta, wantPrefs, LS, onSyncedWrite, $, esc, toast…).
  *
- * Synchronisation : chaque modification locale est datée carte par carte (js/core.js), puis
- * l'app récupère la version en ligne, fusionne et renvoie le résultat. Deux appareils modifiés
- * hors-ligne ne s'écrasent donc plus : chaque carte garde sa modification la plus récente.
+ * Comptes : e-mail + mot de passe. L'inscription demande prénom, nom, date de naissance (privés)
+ * et un pseudo (profil d'échange) ; un compte incomplet est complété à la connexion.
+ *
+ * Synchronisation automatique et continue : chaque modification locale est datée carte par carte
+ * (js/core.js) et envoyée dans la seconde ; l'app vérifie aussi régulièrement si un autre appareil
+ * a modifié la collection. Fusion carte par carte : chaque carte garde sa modification la plus récente.
  *
  * Expose window.Cloud (utilisé par js/trade.js).
  */
@@ -37,6 +40,15 @@
 
   /* ---------------- Messages d'erreur du serveur ---------------- */
   const ERRORS = [
+    [/invalid login credentials/i, "E-mail ou mot de passe incorrect."],
+    [/email not confirmed/i, "Adresse pas encore confirmée : clique sur le lien reçu par e-mail, puis connecte-toi."],
+    [/already registered|already been registered|user_already_exists/i, "Un compte existe déjà avec cet e-mail : connecte-toi (ou « Mot de passe oublié »)."],
+    [/password should be|weak_password|password.*(short|characters)/i, "Mot de passe trop faible : 8 caractères au moins."],
+    [/same_password|different from the old/i, "Choisis un mot de passe différent de l'ancien."],
+    [/rate limit|too many requests|over_email_send_rate/i, "Trop de tentatives : réessaie dans quelques minutes."],
+    [/invalid birth date|account_details_birth_date/i, "Date de naissance invalide."],
+    [/account_details_(first|last)_name/i, "Prénom et nom sont obligatoires (50 caractères au plus)."],
+    [/signups? not allowed|signup_disabled/i, "Les inscriptions sont fermées pour le moment."],
     [/duplicate|profiles_pseudo_lower/i, "Ce pseudo est déjà pris."],
     [/pseudo.*check|profiles_pseudo_check/i, "Pseudo invalide : 3 à 20 caractères, lettres, chiffres, - ou _."],
     [/unknown code/i, "Aucun utilisateur avec ce code ami."],
@@ -67,8 +79,23 @@
     return {
       async session(){ const { data } = await supa.auth.getSession(); return data?.session?.user || null; },
       onAuth(cb){ supa.auth.onAuthStateChange((event, s) => cb(event, s?.user || null)); },
-      async signIn(email){ unwrap(await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: siteUrl } })); },
+      async signIn(email, password){ return unwrap(await supa.auth.signInWithPassword({ email, password }))?.user || null; },
+      async signUp(email, password, details){
+        const data = unwrap(await supa.auth.signUp({ email, password, options: { emailRedirectTo: siteUrl, data: details } }));
+        // Adresse déjà inscrite (avec confirmation par e-mail) : Supabase renvoie un compte sans identité
+        if(data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error("User already registered");
+        return { user: data?.session ? data.user : null, confirm: !data?.session };
+      },
+      async resetPassword(email){ unwrap(await supa.auth.resetPasswordForEmail(email, { redirectTo: siteUrl })); },
+      async updatePassword(password){ unwrap(await supa.auth.updateUser({ password })); },
       async signOut(){ await supa.auth.signOut(); },
+      async getDetails(){ return unwrap(await supa.from("account_details").select("first_name, last_name, birth_date").eq("user_id", uid()).maybeSingle()); },
+      async saveDetails(d){
+        return unwrap(await supa.from("account_details").upsert({ user_id: uid(), ...d, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
+          .select("first_name, last_name, birth_date").single());
+      },
+      // Date de la dernière sauvegarde en ligne (petite requête, pour savoir s'il faut tout recharger)
+      async collectionVersion(){ return unwrap(await supa.from("collections").select("v:data->updatedAt").eq("user_id", uid()).maybeSingle())?.v ?? null; },
       async loadCollection(){ return unwrap(await supa.from("collections").select("data").eq("user_id", uid()).maybeSingle())?.data || null; },
       async saveCollection(data){
         unwrap(await supa.from("collections").upsert({ user_id: uid(), data, updated_at: new Date().toISOString() }, { onConflict: "user_id" }));
@@ -125,7 +152,7 @@
     LS.set(STAMPS, stamps);
   }
   let lastSnap = clone(currentCollection());
-  let applying = false, pushTimer = 0, stampQueued = false;
+  let applying = false, pushTimer = 0, stampQueued = false, dirty = false, status = "idle";
 
   function localDoc(){
     return { v: 2, ...clone(currentCollection()), stamps: clone(stamps), updatedAt: LS.get(CLOUD_META, {}).updatedAt || 0 };
@@ -139,6 +166,8 @@
     if(n){
       LS.set(STAMPS, stamps);
       const m = LS.get(CLOUD_META, {}); m.updatedAt = Date.now(); LS.set(CLOUD_META, m);
+      dirty = true;
+      if(Cloud.user && status !== "syncing" && status !== "offline") setStatus("pending");
       emit("local-change");
       schedulePush();
     }
@@ -174,23 +203,46 @@
   }
   Cloud.replaceCollection = replaceCollection;
 
-  /* ---------------- Synchronisation : récupérer, fusionner, renvoyer ---------------- */
-  let syncing = null, again = false;
+
+  /* ---------------- Synchronisation automatique : récupérer, fusionner, renvoyer ----------------
+   * - chaque modification est envoyée ~1 s après (plusieurs clics d'affilée → un seul envoi) ;
+   * - toutes les 15 s (app visible), une petite requête vérifie si un autre appareil a modifié la collection ;
+   * - au retour sur l'app, au retour de la connexion et en quittant l'app (modifications en attente) ;
+   * - en cas d'échec, nouvel essai automatique (5 s, 10 s, 20 s… jusqu'à 1 min).
+   * Hors connexion, tout reste enregistré sur l'appareil et part dès que possible. */
+  const PUSH_DELAY = 1000, POLL_MS = 15000;
+  let syncing = null, again = false, remoteStamp = null, failures = 0, retryTimer = 0;
+  Cloud.lastSyncAt = 0;
   async function sync(){
     if(!Cloud.user) return;
     if(stampQueued) stampNow();
     if(syncing){ again = true; return syncing; }
+    clearTimeout(pushTimer); clearTimeout(retryTimer);
+    if(navigator.onLine === false){ setStatus("offline"); return; }
+    setStatus("syncing");
     syncing = (async () => {
       try{
         const remote = await Cloud.api.loadCollection();
+        dirty = false;              // une modification faite pendant l'envoi le remettra à true (et relancera un envoi)
         const local = localDoc();
         const merged = remote ? C.mergeCollections(local, remote) : local;
         if(!C.sameContent(merged, local)) applyLocal(merged);
         if(!remote || !C.sameContent(merged, remote)){
-          await Cloud.api.saveCollection({ v: 2, ...merged, legacy: undefined, updatedAt: Date.now() });
-        }
-        setStatus("ok");
-      }catch(e){ console.warn("synchro", e); setStatus("error", e); }
+          const doc = { v: 2, ...merged, legacy: undefined, updatedAt: Date.now() };
+          await Cloud.api.saveCollection(doc);
+          remoteStamp = doc.updatedAt;
+        } else remoteStamp = remote.updatedAt ?? null;
+        failures = 0;
+        Cloud.lastSyncAt = Date.now();
+        setStatus(dirty ? "pending" : "ok");
+      }catch(e){
+        console.warn("synchro", e);
+        dirty = true;
+        failures++;
+        setStatus(navigator.onLine === false ? "offline" : "error");
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(sync, Math.min(60000, 5000 * 2 ** (failures - 1)));
+      }
     })();
     await syncing;
     syncing = null;
@@ -200,18 +252,54 @@
   function schedulePush(){
     if(!Cloud.user || applying) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(sync, 1500);
+    pushTimer = setTimeout(sync, PUSH_DELAY);
   }
-  let status = "idle";
-  function setStatus(s, e){ status = s; if(e) console.warn(e); updateAccountUI(); }
-  // Revenir sur l'app (autre appareil utilisé entre-temps) → on récupère les nouveautés
-  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && Cloud.user) sync(); });
+  // Un autre appareil a-t-il modifié la collection ? (ne télécharge la collection que si c'est le cas)
+  async function checkRemote(){
+    if(!Cloud.user || syncing || navigator.onLine === false) return;
+    if(dirty) return sync();
+    try{
+      const v = await Cloud.api.collectionVersion();
+      if(v !== remoteStamp) await sync();
+    }catch(e){ /* réessayé au prochain passage */ }
+  }
+  Cloud.checkRemote = checkRemote;
+  setInterval(() => { if(document.visibilityState === "visible") checkRemote(); }, POLL_MS);
+  document.addEventListener("visibilitychange", () => {
+    if(!Cloud.user) return;
+    if(document.visibilityState === "visible") sync();
+    else if(dirty || stampQueued) sync();          // on quitte l'app : envoyer tout de suite ce qui attend
+  });
+  window.addEventListener("pagehide", () => { if(Cloud.user && (dirty || stampQueued)) sync(); });
   window.addEventListener("online", () => { if(Cloud.user) sync(); });
+  window.addEventListener("offline", () => { if(Cloud.user) setStatus("offline"); });
 
-  /* ---------------- Profil ---------------- */
+  const STATUS = {
+    idle:    ["", ""],
+    syncing: ["⟳", "Sauvegarde en cours…"],
+    pending: ["⟳", "Sauvegarde en cours…"],
+    ok:      ["✓", "Collection sauvegardée en ligne"],
+    offline: ["⏸", "Hors connexion : tes modifications sont gardées sur cet appareil et seront envoyées au retour de la connexion"],
+    error:   ["⚠", "Sauvegarde momentanément impossible : nouvel essai automatique"],
+  };
+  function setStatus(s){ status = s; updateAccountUI(); }
+  function statusText(){
+    const [, text] = STATUS[status] || STATUS.idle;
+    if(status === "ok" && Cloud.lastSyncAt){
+      return text + " · " + new Date(Cloud.lastSyncAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    }
+    return text;
+  }
+  Cloud.syncStatus = () => status;
+
+  /* ---------------- Informations personnelles et profil ---------------- */
+  // undefined = inconnu (serveur injoignable) ; null = pas encore renseigné
+  Cloud.details = undefined;
   async function loadProfile(){
-    try{ Cloud.profile = Cloud.user ? await Cloud.api.getProfile() : null; }
-    catch(e){ console.warn("profil", e); Cloud.profile = null; }
+    try{ Cloud.profile = Cloud.user ? await Cloud.api.getProfile() : null; Cloud.profileKnown = true; }
+    catch(e){ console.warn("profil", e); Cloud.profile = null; Cloud.profileKnown = false; }
+    try{ Cloud.details = Cloud.user ? await Cloud.api.getDetails() : null; }
+    catch(e){ console.warn("informations", e); Cloud.details = undefined; }
     try{ Cloud.isAdmin = Cloud.user ? await Cloud.api.isAdmin() : false; }
     catch(e){ Cloud.isAdmin = false; }
     emit("profile");
@@ -227,40 +315,84 @@
   async function createProfile(pseudo){
     if(!C.validPseudo(pseudo)) throw new Error("profiles_pseudo_check");
     Cloud.profile = await Cloud.api.createProfile(pseudo);
+    Cloud.profileKnown = true;
     window.track?.("profile_created");
     emit("profile");
     updateAccountUI();
   }
   Cloud.createProfile = createProfile;
+  async function saveDetails(d){
+    const err = detailsError(d);
+    if(err) throw new Error(err);
+    Cloud.details = await Cloud.api.saveDetails(d);
+    updateAccountUI();
+  }
   Cloud.shareUrl = () => Cloud.profile ? `${siteUrl}#u/${Cloud.profile.share_token}` : "";
   function randomToken(){
     const a = new Uint8Array(16); crypto.getRandomValues(a);
     return [...a].map(b => b.toString(16).padStart(2, "0")).join("");
   }
+  const today = () => new Date().toISOString().slice(0, 10);
+  // Message d'erreur (texte affiché tel quel) ou "" si tout est bon
+  function detailsError(d){
+    if(!d.first_name || d.first_name.length > 50) return "Indique ton prénom (50 caractères au plus).";
+    if(!d.last_name || d.last_name.length > 50) return "Indique ton nom (50 caractères au plus).";
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.birth_date || "") || isNaN(Date.parse(d.birth_date))) return "Indique ta date de naissance.";
+    if(d.birth_date < "1900-01-01" || d.birth_date > today()) return "Date de naissance invalide.";
+    return "";
+  }
+  const readDetails = root => ({
+    first_name: root.querySelector("[name=first_name]").value.trim(),
+    last_name: root.querySelector("[name=last_name]").value.trim(),
+    birth_date: root.querySelector("[name=birth_date]").value,
+  });
+  // Un compte doit avoir ses informations et un pseudo : sinon on les demande (une seule fois connu comme manquant)
+  const needsCompletion = () => !!Cloud.user && (Cloud.details === null || (Cloud.profileKnown && !Cloud.profile));
 
-  /* ---------------- Interface : bouton et fenêtre « Mon compte » ---------------- */
+  /* ---------------- Interface : bouton du compte et état de la sauvegarde ---------------- */
   function updateAccountUI(){
     if(!accountBtn) return;
     accountBtn.hidden = false;
     const u = Cloud.user;
-    const name = Cloud.profile?.pseudo || (u?.email ? u.email.split("@")[0] : "Compte");
-    accountBtn.textContent = u ? "👤 " + name + (status === "error" ? " ⚠" : "") : "Se connecter";
-    accountBtn.title = u ? (status === "error" ? "Synchronisation impossible pour le moment" : "Connecté : " + (u.email || "")) : "Se connecter pour sauvegarder en ligne et échanger";
+    if(!u){
+      accountBtn.textContent = "Se connecter";
+      accountBtn.title = "Se connecter pour sauvegarder en ligne et échanger";
+    } else {
+      const name = Cloud.profile?.pseudo || Cloud.details?.first_name || (u.email ? u.email.split("@")[0] : "Compte");
+      const [icon] = STATUS[status] || STATUS.idle;
+      accountBtn.innerHTML = `👤 ${esc(name)}${icon ? ` <span class="syncstate s-${status}" aria-hidden="true">${icon}</span>` : ""}`;
+      accountBtn.title = (statusText() || "Mon compte") + (u.email ? "\nConnecté : " + u.email : "");
+    }
+    const line = $("#acSyncState");
+    if(line){
+      line.textContent = statusText() || "—";
+      line.className = "syncline s-" + status;
+      const retry = $("#acRetry"); if(retry) retry.hidden = status !== "error";
+    }
   }
 
   const VIS = [["private", "Privé", "personne ne voit tes listes (sauf avec ton lien, s'il est activé)"],
                ["friends", "Amis", "tes amis voient tes listes et peuvent te proposer un échange"],
                ["public", "Public", "tous les utilisateurs peuvent te trouver comme partenaire d'échange"]];
+  const PSEUDO_INPUT = `minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}"`;
+  const PSEUDO_NOTE = `<p class="note">Pseudo : 3 à 20 caractères (lettres sans accent, chiffres, - ou _). C'est le seul nom visible des autres collectionneurs : évite ton vrai nom.</p>`;
+  function detailsFields(d = {}){
+    return `<div class="formgrid">
+      <label>Prénom<input class="field" name="first_name" required maxlength="50" autocomplete="given-name" value="${esc(d.first_name || "")}"></label>
+      <label>Nom<input class="field" name="last_name" required maxlength="50" autocomplete="family-name" value="${esc(d.last_name || "")}"></label>
+      <label>Date de naissance<input class="field" name="birth_date" type="date" required min="1900-01-01" max="${today()}" autocomplete="bday" value="${esc(d.birth_date || "")}"></label>
+    </div>`;
+  }
 
   function profileHTML(){
     const p = Cloud.profile;
-    if(!p) return `<h3>Profil d'échange</h3>
-      <p>Choisis un pseudo pour partager tes doubles et tes cartes manquantes, et proposer des échanges. Ton e-mail n'est jamais montré.</p>
-      <form class="row" id="pfCreate"><input class="field" id="pfPseudo" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}" placeholder="Pseudo (ex. Sacha_42)" aria-label="Pseudo" autocomplete="nickname">
+    if(!p) return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
+      <p>Choisis un pseudo pour partager tes doubles et tes cartes manquantes, et proposer des échanges. Ton e-mail, ton nom et ta date de naissance ne sont jamais montrés.</p>
+      <form class="row" id="pfCreate"><input class="field" id="pfPseudo" required ${PSEUDO_INPUT} placeholder="Pseudo (ex. Sacha_42)" aria-label="Pseudo" autocomplete="nickname">
         <button class="btn primary" type="submit">Créer mon profil</button></form>
-      <p class="note">3 à 20 caractères : lettres sans accent, chiffres, - ou _. Évite ton vrai nom.</p>`;
-    return `<h3>Profil d'échange</h3>
-      <form class="row" id="pfRename"><label for="pfPseudo">Pseudo</label><input class="field" id="pfPseudo" value="${esc(p.pseudo)}" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}">
+      ${PSEUDO_NOTE}`;
+    return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
+      <form class="row" id="pfRename"><label for="pfPseudo">Pseudo</label><input class="field" id="pfPseudo" value="${esc(p.pseudo)}" required ${PSEUDO_INPUT}>
         <button class="btn" type="submit">Renommer</button></form>
       <p style="margin-top:10px"><b>Qui voit mes listes ?</b></p>
       <div style="display:grid;gap:4px">${VIS.map(([v, l, d]) => `<label style="display:flex;gap:8px;align-items:baseline;cursor:pointer"><input type="radio" name="pfVis" value="${v}"${p.visibility === v ? " checked" : ""}><span><b>${l}</b> <span class="note">— ${d}</span></span></label>`).join("")}</div>
@@ -272,55 +404,179 @@
       <p style="margin-top:10px">Mon code ami : <b style="font:700 15px var(--f-mono);letter-spacing:.08em">${esc(p.friend_code)}</b> <button class="btn" type="button" id="pfCode">Copier</button></p>`;
   }
 
-  async function openAccountDialog(){
-    const dlg = $("#dlg");
-    const u = Cloud.user;
-    if(!u){
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Se connecter</h2>
-          <p class="sub">Sauvegarde ta collection, retrouve-la sur tous tes appareils et échange avec d'autres collectionneurs.</p>
-          <p>Entre ton e-mail : tu recevras un lien de connexion (sans mot de passe).</p>
-          <form id="acForm" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-            <input class="btn" style="flex:1;min-width:220px" type="email" id="acEmail" required placeholder="ton@email.fr" autocomplete="email">
-            <button class="btn primary" type="submit">Recevoir le lien</button>
-          </form>
-          <p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p>
-        </div></div>`;
-      dlg.querySelector("#acForm").onsubmit = async (e) => {
-        e.preventDefault();
-        const email = dlg.querySelector("#acEmail").value.trim();
-        if(!email) return;
-        const msg = dlg.querySelector("#acMsg");
-        msg.textContent = "Envoi en cours…";
-        try{ await Cloud.api.signIn(email); msg.textContent = "Lien envoyé ! Vérifie ta boîte mail (et les spams)."; }
-        catch(err){ msg.textContent = errText(err); }
-      };
-    } else {
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Mon compte</h2>
-          <p class="sub">Connecté : <b>${esc(u.email || "")}</b></p>
-          <div id="acProfile">${profileHTML()}</div>
-          <h3>Sauvegarde en ligne</h3>
-          <p>Ta collection est sauvegardée en ligne et fusionnée carte par carte entre tes appareils. Une copie est gardée chaque jour (30 jours).</p>
-          ${status === "error" ? `<p class="warnbox">La dernière synchronisation a échoué. Tes modifications restent sur cet appareil et seront envoyées dès que possible.</p>` : ""}
-          <div class="row"><button class="btn" id="acSync">Synchroniser maintenant</button><button class="btn" id="acBackups">Voir les sauvegardes</button></div>
-          <div id="acBackupList"></div>
-          <h3>Compte</h3>
-          <div class="row"><button class="btn" id="acOut">Se déconnecter</button><button class="btn" id="acDelete">Effacer mes données en ligne</button></div>
-          <p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p>
-        </div></div>`;
-      bindAccount(dlg);
-    }
-    dlg.querySelector(".close").onclick = () => dlg.close();
+  const dlg = $("#dlg");
+  // Fenêtre qu'on ne peut pas fermer (profil à compléter) : ni Échap, ni clic à côté
+  dlg.addEventListener("cancel", e => { if(dlg.dataset.locked) e.preventDefault(); });
+  dlg.addEventListener("close", () => { delete dlg.dataset.locked; });
+  function showDialog(html, { locked = false } = {}){
+    if(locked) dlg.dataset.locked = "1"; else delete dlg.dataset.locked;
+    dlg.innerHTML = (locked ? "" : `<button type="button" class="close" aria-label="Fermer">×</button>`)
+      + `<div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>${html}<p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p></div></div>`;
+    const x = dlg.querySelector(".close"); if(x) x.onclick = () => dlg.close();
     if(!dlg.open) dlg.showModal();
+    return dlg;
+  }
+  const say = t => { const m = dlg.querySelector("#acMsg"); if(m) m.textContent = t; };
+  // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle
+  async function busy(form, fn){
+    const btn = form.querySelector("button[type=submit]");
+    if(btn) btn.disabled = true;
+    try{ await fn(); }
+    catch(e){ say(errText(e)); }
+    finally{ if(btn && btn.isConnected) btn.disabled = false; }
+  }
+
+  /* ---------- Connexion, inscription, mot de passe oublié ---------- */
+  function openAuthDialog(mode = "login", email = ""){
+    const tabs = `<div class="authtabs" role="tablist">
+      <button type="button" role="tab" class="btn${mode === "login" ? " primary" : ""}" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
+      <button type="button" role="tab" class="btn${mode === "signup" ? " primary" : ""}" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
+    const emailField = `<label>E-mail<input class="field" type="email" name="email" required autocomplete="email" placeholder="ton@email.fr" value="${esc(email)}"></label>`;
+    let html;
+    if(mode === "signup"){
+      html = `<h2>Créer un compte</h2>${tabs}
+        <p class="sub">Sauvegarde ta collection en continu, retrouve-la sur tous tes appareils et échange avec d'autres collectionneurs.</p>
+        <form id="authForm" class="authform" novalidate>
+          <h3>Tes informations <span class="note">(privées, jamais montrées)</span></h3>
+          ${detailsFields()}
+          <h3>Ton profil d'échange <span class="note">(visible des autres)</span></h3>
+          <label>Pseudo<input class="field" name="pseudo" required ${PSEUDO_INPUT} autocomplete="nickname" placeholder="ex. Sacha_42"></label>
+          ${PSEUDO_NOTE}
+          <h3>Connexion</h3>
+          ${emailField}
+          <label>Mot de passe<input class="field" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"></label>
+          <label>Confirme le mot de passe<input class="field" type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+          <button class="btn primary" type="submit">Créer mon compte</button>
+        </form>`;
+    } else if(mode === "forgot"){
+      html = `<h2>Mot de passe oublié</h2>
+        <p class="sub">Entre ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.</p>
+        <form id="authForm" class="authform">${emailField}<button class="btn primary" type="submit">Recevoir le lien</button></form>
+        <p><button type="button" class="linkbtn" data-mode="login">← Retour à la connexion</button></p>`;
+    } else {
+      html = `<h2>Se connecter</h2>${tabs}
+        <p class="sub">Retrouve ta collection, sauvegardée en continu sur tous tes appareils.</p>
+        <form id="authForm" class="authform">
+          ${emailField}
+          <label>Mot de passe<input class="field" type="password" name="password" required autocomplete="current-password"></label>
+          <button class="btn primary" type="submit">Se connecter</button>
+        </form>
+        <p><button type="button" class="linkbtn" data-mode="forgot">Mot de passe oublié ?</button></p>
+        <p class="note">Tu te connectais avant avec un lien reçu par e-mail ? Utilise « Mot de passe oublié » pour choisir ton mot de passe.</p>`;
+    }
+    showDialog(html);
+    dlg.querySelectorAll("[data-mode]").forEach(b => b.onclick = () =>
+      openAuthDialog(b.dataset.mode, dlg.querySelector("[name=email]")?.value.trim() || email));
+    const form = dlg.querySelector("#authForm");
+    form.onsubmit = e => {
+      e.preventDefault();
+      const v = name => form.querySelector(`[name=${name}]`)?.value || "";
+      const mail = v("email").trim();
+      if(!/^\S+@\S+\.\S+$/.test(mail)) return say("Indique une adresse e-mail valide.");
+      busy(form, async () => {
+        if(mode === "forgot"){
+          await Cloud.api.resetPassword(mail);
+          say("Lien envoyé ! Vérifie ta boîte mail (et les spams).");
+        } else if(mode === "signup"){
+          const details = readDetails(form);
+          const pseudo = v("pseudo").trim();
+          const err = detailsError(details) || (!C.validPseudo(pseudo) ? "Pseudo invalide : 3 à 20 caractères, lettres sans accent, chiffres, - ou _." : "")
+            || (v("password").length < 8 ? "Mot de passe trop court : 8 caractères au moins." : "")
+            || (v("password") !== v("password2") ? "Les deux mots de passe ne sont pas identiques." : "");
+          if(err) return say(err);
+          say("Création du compte…");
+          const res = await Cloud.api.signUp(mail, v("password"), { ...details, pseudo });
+          window.track?.("signup");
+          if(res.user){ dlg.close(); await signedIn(res.user); }
+          else showDialog(`<h2>Confirme ton adresse e-mail</h2>
+            <p>Ton compte est créé. Clique sur le lien envoyé à <b>${esc(mail)}</b> (pense aux spams) : tu seras connecté automatiquement.</p>
+            <p><button type="button" class="btn" data-mode="login">J'ai confirmé : me connecter</button></p>`)
+            .querySelector("[data-mode]").onclick = () => openAuthDialog("login", mail);
+        } else {
+          if(!v("password")) return say("Indique ton mot de passe.");
+          const user = await Cloud.api.signIn(mail, v("password"));
+          dlg.close();
+          await signedIn(user);
+        }
+      });
+    };
+    form.querySelector("input:not([value]), input[value='']")?.focus();
+  }
+
+  // Lien « mot de passe oublié » ouvert : choisir le nouveau mot de passe
+  function openNewPasswordDialog(){
+    showDialog(`<h2>Nouveau mot de passe</h2>
+      <form id="pwForm" class="authform">
+        <label>Nouveau mot de passe<input class="field" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"></label>
+        <label>Confirme le mot de passe<input class="field" type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+        <button class="btn primary" type="submit">Enregistrer</button>
+      </form>`);
+    const form = dlg.querySelector("#pwForm");
+    form.onsubmit = e => {
+      e.preventDefault();
+      const a = form.password.value, b = form.password2.value;
+      if(a.length < 8) return say("Mot de passe trop court : 8 caractères au moins.");
+      if(a !== b) return say("Les deux mots de passe ne sont pas identiques.");
+      busy(form, async () => { await Cloud.api.updatePassword(a); dlg.close(); toast("Mot de passe enregistré ✓"); requireCompletion(); });
+    };
+  }
+
+  /* ---------- Compte incomplet : informations et pseudo demandés à la connexion ---------- */
+  function requireCompletion(){
+    if(!needsCompletion()) return;
+    const needDetails = Cloud.details === null, needPseudo = Cloud.profileKnown && !Cloud.profile;
+    showDialog(`<h2>Complète ton profil</h2>
+      <p class="sub">Pour terminer la création de ton compte${Cloud.user.email ? ` (<b>${esc(Cloud.user.email)}</b>)` : ""}, il nous manque quelques informations.</p>
+      <form id="cpForm" class="authform" novalidate>
+        ${needDetails ? `<h3>Tes informations <span class="note">(privées, jamais montrées)</span></h3>${detailsFields()}` : ""}
+        ${needPseudo ? `<h3>Ton profil d'échange <span class="note">(visible des autres)</span></h3>
+          <label>Pseudo<input class="field" name="pseudo" required ${PSEUDO_INPUT} autocomplete="nickname" placeholder="ex. Sacha_42"></label>${PSEUDO_NOTE}` : ""}
+        <div class="row"><button class="btn primary" type="submit">Enregistrer</button><button class="btn" type="button" id="cpOut">Se déconnecter</button></div>
+      </form>`, { locked: true });
+    const form = dlg.querySelector("#cpForm");
+    dlg.querySelector("#cpOut").onclick = () => signOut();
+    form.onsubmit = e => {
+      e.preventDefault();
+      const details = needDetails ? readDetails(form) : null;
+      const pseudo = needPseudo ? form.pseudo.value.trim() : "";
+      const err = (details && detailsError(details)) || (needPseudo && !C.validPseudo(pseudo) ? "Pseudo invalide : 3 à 20 caractères, lettres sans accent, chiffres, - ou _." : "");
+      if(err) return say(err);
+      busy(form, async () => {
+        if(details && Cloud.details === null) await saveDetails(details);
+        if(needPseudo && !Cloud.profile) await createProfile(pseudo);
+        dlg.close();
+        toast("Profil enregistré ✓");
+      });
+    };
+  }
+  Cloud.requireCompletion = requireCompletion;
+
+  /* ---------- « Mon compte » ---------- */
+  function openAccountDialog(){
+    const u = Cloud.user;
+    if(!u) return openAuthDialog("login");
+    if(needsCompletion()) return requireCompletion();
+    showDialog(`<h2>Mon compte</h2>
+      <p class="sub">Connecté : <b>${esc(u.email || "")}</b></p>
+      <h3>Mes informations <span class="note">(privées, jamais montrées)</span></h3>
+      ${Cloud.details === undefined ? `<p class="note">Informations indisponibles pour le moment.</p>` : `<form id="acDetails" novalidate>${detailsFields(Cloud.details || {})}
+        <div class="row" style="margin-top:8px"><button class="btn" type="submit">Enregistrer</button></div></form>`}
+      <div id="acProfile">${profileHTML()}</div>
+      <h3>Sauvegarde en ligne</h3>
+      <p>Ta collection est sauvegardée <b>automatiquement</b> à chaque modification et mise à jour en continu sur tous tes appareils (fusion carte par carte). Hors connexion, tes modifications restent sur l'appareil et partent dès le retour du réseau. Une copie est gardée chaque jour (30 jours).</p>
+      <p class="row" style="align-items:center"><span id="acSyncState" class="syncline" aria-live="polite"></span>
+        <button class="btn" id="acRetry" type="button" hidden>Réessayer maintenant</button></p>
+      <div class="row"><button class="btn" id="acBackups">Voir les sauvegardes</button></div>
+      <div id="acBackupList"></div>
+      <h3>Compte</h3>
+      <div class="row"><button class="btn" id="acPw">Changer mon mot de passe</button><button class="btn" id="acOut">Se déconnecter</button><button class="btn" id="acDelete">Effacer mes données en ligne</button></div>`);
+    updateAccountUI();
+    bindAccount();
   }
   Cloud.openAccount = openAccountDialog;
 
-  function bindAccount(dlg){
-    const msg = t => { const m = dlg.querySelector("#acMsg"); if(m) m.textContent = t; };
-    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ msg(errText(e)); } };
+  function bindAccount(){
+    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ say(errText(e)); } };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     function bindProfile(){
       const f = dlg.querySelector("#pfCreate");
@@ -342,11 +598,14 @@
       if(nl) nl.onclick = () => { if(confirm("Créer un nouveau lien ? L'ancien ne marchera plus.")) run(async () => { await updateProfile({ share_token: randomToken() }); reprofile(); }, "Nouveau lien créé"); };
     }
     bindProfile();
-    dlg.querySelector("#acSync").onclick = () => run(sync, "À jour ✓");
-    dlg.querySelector("#acOut").onclick = async () => { await Cloud.api.signOut(); dlg.close(); };
+    const df = dlg.querySelector("#acDetails");
+    if(df) df.onsubmit = e => { e.preventDefault(); busy(df, async () => { await saveDetails(readDetails(df)); say(""); toast("Informations enregistrées ✓"); }); };
+    dlg.querySelector("#acRetry").onclick = () => sync();
+    dlg.querySelector("#acPw").onclick = openNewPasswordDialog;
+    dlg.querySelector("#acOut").onclick = () => signOut();
     dlg.querySelector("#acDelete").onclick = () => {
-      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, profil, listes, échanges) ? Ta collection reste sur cet appareil.")) return;
-      run(async () => { await Cloud.api.deleteMyData(); Cloud.profile = null; emit("profile"); await Cloud.api.signOut(); dlg.close(); }, "Données en ligne effacées");
+      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur cet appareil.")) return;
+      run(async () => { await Cloud.api.deleteMyData(); Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut(); }, "Données en ligne effacées");
     };
     dlg.querySelector("#acBackups").onclick = () => run(async () => {
       const list = await Cloud.api.listBackups();
@@ -361,8 +620,44 @@
     });
   }
 
+  /* ---------------- Connexion / déconnexion ---------------- */
+  let activeUser = null;
+  // Appelé une seule fois par connexion (formulaire, lien de confirmation, session déjà ouverte)
+  async function signedIn(user, { quiet = false } = {}){
+    if(!user) return;
+    Cloud.user = user;
+    if(activeUser === user.id){ updateAccountUI(); return; }
+    activeUser = user.id;
+    status = "idle"; failures = 0; remoteStamp = null;
+    updateAccountUI();
+    if(!quiet){ toast("Connecté ✓"); window.track?.("signin"); }
+    await sync();
+    await loadProfile();
+    if(Cloud.ready) emit("auth");
+    requireCompletion();
+  }
+  function signedOut(){
+    if(activeUser === null && !Cloud.user) return;
+    activeUser = null;
+    Cloud.user = null; Cloud.profile = null; Cloud.details = undefined; Cloud.profileKnown = false; Cloud.isAdmin = false;
+    clearTimeout(pushTimer); clearTimeout(retryTimer);
+    status = "idle"; remoteStamp = null;
+    updateAccountUI();
+    toast("Déconnecté");
+    emit("auth");
+  }
+  async function signOut(){
+    // Dernier envoi des modifications en attente avant de couper la session
+    if(dirty || stampQueued){ try{ await sync(); }catch(e){} }
+    try{ await Cloud.api.signOut(); }catch(e){ console.warn(e); }
+    if(dlg.open) dlg.close();
+    signedOut();
+  }
+
   /* ---------------- Démarrage ---------------- */
   (async () => {
+    // Lien « mot de passe oublié » : repéré avant que Supabase ne nettoie l'adresse
+    const recovering = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
     try{
       if(testApi) Cloud.api = testApi;
       else{
@@ -377,18 +672,20 @@
       return;
     }
     accountBtn.addEventListener("click", openAccountDialog);
-    try{ Cloud.user = await Cloud.api.session(); }catch(e){ Cloud.user = null; }
+    let recoveryShown = false;
+    const showRecovery = () => { if(!recoveryShown){ recoveryShown = true; openNewPasswordDialog(); } };
+    Cloud.api.onAuth((event, user) => {
+      if(event === "PASSWORD_RECOVERY"){ if(user) signedIn(user, { quiet: true }); showRecovery(); }
+      else if(event === "SIGNED_IN" || event === "INITIAL_SESSION"){ if(user) signedIn(user, { quiet: !Cloud.ready || event === "INITIAL_SESSION" }); }
+      else if(event === "SIGNED_OUT") signedOut();
+      else if(user && Cloud.user && user.id === Cloud.user.id) Cloud.user = user;   // jeton renouvelé, e-mail modifié…
+    });
+    let user = null;
+    try{ user = await Cloud.api.session(); }catch(e){ user = null; }
     updateAccountUI();
-    if(Cloud.user){ await sync(); await loadProfile(); }
+    if(user) await signedIn(user, { quiet: true });
     Cloud.ready = true;
     emit("ready");
-
-    Cloud.api.onAuth(async (event, user) => {
-      const was = Cloud.user?.id;
-      Cloud.user = user;
-      updateAccountUI();
-      if(event === "SIGNED_IN" && user && user.id !== was){ toast("Connecté ✓"); window.track?.("signin"); await sync(); await loadProfile(); emit("auth"); }
-      else if(event === "SIGNED_OUT"){ Cloud.profile = null; Cloud.isAdmin = false; toast("Déconnecté"); emit("auth"); }
-    });
+    if(recovering && Cloud.user) showRecovery();
   })();
 })();

@@ -46,6 +46,7 @@ test("sans compte : cocher des cartes, doubles et cartes manquantes", async () =
 test("synchro : la collection en ligne et celle de l'appareil sont fusionnées carte par carte", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
   const t = Date.now() - 60_000;
   // En ligne (autre appareil) : sv02-001 cochée et sv01-002 décochée récemment
   fake.collections.set(ALICE, { v: 2, owned: { "sv02-001": true }, items: {}, custom: {}, ownedMeta: { "sv02-001": meta("sv02-001", "Évoli") },
@@ -71,6 +72,95 @@ test("synchro : la collection en ligne et celle de l'appareil sont fusionnées c
   await page.context().close();
 });
 
+test("inscription par e-mail et mot de passe : informations privées et pseudo demandés, puis connexion", async () => {
+  const fake = new FakeServer();
+  fake.setProfile("cccccccc-0000-0000-0000-000000000003", { pseudo: "Pris" });
+  const page = await openApp(env.browser, env.url, { fake, storage: { "pk.owned": { "sv01-001": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu") } } });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  await page.locator("#accountBtn").click();
+  await page.locator('#authForm [name="password"]').waitFor();
+  await page.locator('[data-mode="signup"]').click();
+  const f = page.locator("#authForm");
+  await f.locator('[name="first_name"]').fill("Léa");
+  await f.locator('[name="last_name"]').fill("Durand");
+  await f.locator('[name="birth_date"]').fill("2011-06-02");
+  await f.locator('[name="pseudo"]').fill("Lea_D");
+  await f.locator('[name="email"]').fill("lea@example.test");
+  await f.locator('[name="password"]').fill("motdepasse1");
+  await f.locator('[name="password2"]').fill("motdepasse2");
+  await f.locator('button[type="submit"]').click();
+  await page.locator("#acMsg", { hasText: "pas identiques" }).waitFor();
+  assert.equal(fake.users.size, 0, "rien n'est créé tant que le formulaire est invalide");
+  await f.locator('[name="password2"]').fill("motdepasse1");
+  await f.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => Cloud.user && Cloud.profile && !document.querySelector("#dlg").open);
+  const id = await page.evaluate(() => Cloud.user.id);
+  assert.deepEqual(fake.details.get(id), { first_name: "Léa", last_name: "Durand", birth_date: "2011-06-02" });
+  assert.equal(fake.profiles.get(id).pseudo, "Lea_D");
+  assert.equal(fake.collections.get(id).owned["sv01-001"], true, "la collection de l'appareil est sauvegardée dès l'inscription");
+  assert.match(await page.locator("#accountBtn").innerText(), /Lea_D/);
+
+  // Déconnexion, puis connexion : mauvais mot de passe refusé, bon mot de passe accepté
+  await page.locator("#accountBtn").click();
+  await page.locator("#acOut").click();
+  await page.waitForFunction(() => !Cloud.user);
+  await page.locator("#accountBtn").click();
+  await page.locator('#authForm [name="email"]').fill("lea@example.test");
+  await page.locator('#authForm [name="password"]').fill("faux");
+  await page.locator('#authForm button[type="submit"]').click();
+  await page.locator("#acMsg", { hasText: "E-mail ou mot de passe incorrect" }).waitFor();
+  await page.locator('#authForm [name="password"]').fill("motdepasse1");
+  await page.locator('#authForm button[type="submit"]').click();
+  await page.waitForFunction(() => Cloud.user && Cloud.profile && Cloud.profile.pseudo === "Lea_D");
+  assert.equal(await page.locator("#dlg").evaluate(d => d.open), false, "profil complet : rien à compléter");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const phone = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  const laptop = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await phone.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await laptop.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  assert.match(await phone.locator("#accountBtn .syncstate").innerText(), /✓/);
+
+  // Le téléphone coche une carte : envoyée sans rien cliquer d'autre
+  await phone.locator('input[data-own="sv01-003"]').check();
+  await phone.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(fake.collections.get(ALICE).owned["sv01-003"], true);
+  // L'ordinateur la récupère à la vérification périodique
+  await laptop.evaluate(() => Cloud.checkRemote());
+  await laptop.waitForFunction(() => owned["sv01-003"] === true);
+  assert.equal(await laptop.locator('input[data-own="sv01-003"]').isChecked(), true, "affichage mis à jour");
+
+  // Plus de bouton « Synchroniser maintenant » : l'état est affiché
+  await laptop.locator("#accountBtn").click();
+  assert.equal(await laptop.locator("#acSync").count(), 0);
+  assert.match(await laptop.locator("#acSyncState").innerText(), /sauvegardée en ligne/);
+  await laptop.locator("#dlg .close").click();
+
+  // Hors connexion : la modification reste sur l'appareil, puis part au retour du réseau
+  await phone.context().setOffline(true);
+  await phone.locator('input[data-own="sv01-004"]').check();
+  await phone.waitForFunction(() => Cloud.syncStatus() === "offline");
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(fake.collections.get(ALICE).owned["sv01-004"], undefined);
+  assert.match(await phone.locator("#accountBtn .syncstate").innerText(), /⏸/);
+  await phone.context().setOffline(false);
+  await phone.waitForFunction(() => Cloud.syncStatus() === "ok");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-004"], true);
+
+  assert.deepEqual(phone.errors, []);
+  assert.deepEqual(laptop.errors, []);
+  await phone.context().close();
+  await laptop.context().close();
+});
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
@@ -92,11 +182,19 @@ test("échange complet entre deux utilisateurs : profil, partenaires, propositio
   assert.deepEqual(fake.offers.get(BOB).map(o => o.card_id), ["sv01-003"]);
   assert.deepEqual(fake.wants.get(BOB).map(w => w.card_id), ["sv01-001", "sv01-004"]);
 
-  // Alice crée son profil depuis « Mon compte » et passe en public
+  // Compte d'Alice incomplet (créé avant les profils) : l'app demande ses informations et un pseudo dès la connexion
   await alice.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  await alice.locator("#cpForm").waitFor();
+  assert.equal(await alice.locator("#dlg .close").count(), 0, "fenêtre impossible à fermer tant que le profil est incomplet");
+  await alice.locator('#cpForm [name="first_name"]').fill("Alice");
+  await alice.locator('#cpForm [name="last_name"]').fill("Martin");
+  await alice.locator('#cpForm [name="birth_date"]').fill("2009-03-14");
+  await alice.locator('#cpForm [name="pseudo"]').fill("Alice");
+  await alice.locator('#cpForm button[type="submit"]').click();
+  await alice.waitForFunction(() => Cloud.profile && !document.querySelector("#dlg").open);
+  assert.deepEqual(fake.details.get(ALICE), { first_name: "Alice", last_name: "Martin", birth_date: "2009-03-14" });
+  // Puis passe en public depuis « Mon compte »
   await alice.locator("#accountBtn").click();
-  await alice.locator("#pfPseudo").fill("Alice");
-  await alice.locator("#pfCreate button").click();
   await alice.locator('input[name="pfVis"][value="public"]').check();
   await alice.waitForFunction(() => Cloud.profile && Cloud.profile.visibility === "public");
   assert.equal(fake.profiles.get(ALICE).pseudo, "Alice");

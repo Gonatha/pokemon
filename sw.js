@@ -10,7 +10,7 @@
 */
 "use strict";
 
-const VERSION = "v1.6.1";
+const VERSION = "v1.7.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;

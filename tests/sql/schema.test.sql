@@ -302,3 +302,31 @@ select admin_resolve_report((select id from admin_reports()), 'resolved');
 select t.ok((select count(*) from admin_reports()) = 0 and (select count(*) from admin_reports(null)) = 1, 'signalement traité');
 select t.throws(format('select admin_resolve_report(%s, %L)', (select id from admin_reports(null)), 'pwned'), 'invalid status', 'statut inconnu refusé');
 reset role;
+
+/* ---------- Inscription : informations personnelles et profil créés depuis le formulaire ---------- */
+\set F 'ffffffff-0000-0000-0000-000000000006'
+\set G '99999999-0000-0000-0000-000000000007'
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:'F', 'f@example.test', '{"first_name":" Léa ","last_name":"Martin","birth_date":"2010-04-12","pseudo":"Lea_M"}'),
+  -- pseudo déjà pris et date invalide : l'inscription passe quand même
+  (:'G', 'g@example.test', '{"first_name":"Tom","last_name":"Durand","birth_date":"pas-une-date","pseudo":"sacha"}');
+select t.ok((select first_name = 'Léa' and last_name = 'Martin' and birth_date = '2010-04-12' from account_details where user_id = :'F'), 'informations personnelles créées à l''inscription');
+select t.ok((select pseudo from profiles where user_id = :'F') = 'Lea_M', 'profil d''échange créé à l''inscription');
+select t.ok(not exists (select 1 from account_details where user_id = :'G') and not exists (select 1 from profiles where user_id = :'G'),
+            'données invalides ignorées sans bloquer l''inscription');
+select t.login(:'G'); set role authenticated;
+select t.ok((select count(*) from account_details) = 0, 'les informations personnelles des autres sont illisibles');
+select t.throws(format('insert into account_details (user_id, first_name, last_name, birth_date) values (%L, %L, %L, %L)', :'F', 'X', 'Y', '2000-01-01'),
+                'row-level security', 'impossible d''écrire les informations d''un autre');
+select t.throws(format('insert into account_details (user_id, first_name, last_name, birth_date) values (%L, %L, %L, %L)', :'G', 'Tom', 'Durand', (current_date + 1)::text),
+                'invalid birth date', 'date de naissance dans le futur refusée');
+select t.throws(format('insert into account_details (user_id, first_name, last_name, birth_date) values (%L, %L, %L, %L)', :'G', '  ', 'Durand', '2001-01-01'),
+                'check', 'prénom vide refusé');
+insert into account_details (user_id, first_name, last_name, birth_date) values (:'G', 'Tom', 'Durand', '2001-01-01');
+update account_details set last_name = 'Dupont' where user_id = :'G';
+select t.ok((select last_name from account_details) = 'Dupont', 'informations modifiables par la personne');
+select t.login(:'F');
+select t.ok((select count(*) from account_details) = 1, 'F ne voit que ses informations');
+select delete_my_data();
+select t.ok((select count(*) from account_details) = 0, 'effacées avec les données en ligne');
+reset role;

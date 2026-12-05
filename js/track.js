@@ -10,7 +10,7 @@
 (function initTrack(){
   const C = window.CardfolioCore;
   const Cloud = window.Cloud || { enabled: false, on(){} };
-  const APP_VERSION = "1.6.0";
+  const APP_VERSION = "1.7.0";
   const MAX_QUEUE = 300;
   const off = () => LS.get("pk.noStats", false) === true;
   let device = LS.get("pk.device", "");

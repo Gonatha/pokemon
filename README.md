@@ -14,7 +14,7 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - Quantité, état et cartes à échanger
 - Cartes en français ou en anglais
 - Export / import de ta collection (fichier JSON)
-- **Comptes et sauvegarde en ligne** : collection synchronisée entre appareils (fusion carte par carte) et copie automatique chaque jour (voir ci-dessous)
+- **Comptes et sauvegarde en ligne** : connexion par e-mail et mot de passe, collection sauvegardée automatiquement et en continu entre appareils (fusion carte par carte), copie automatique chaque jour (voir ci-dessous)
 - **Échanges entre collectionneurs** : tes doubles et les cartes qu'il te manque partagés (lien, amis ou public), partenaires trouvés automatiquement, propositions d'échange à valeur équilibrée
 - **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout (voir ci-dessous)
 - **Installable** sur téléphone et ordinateur, **fonctionne hors-ligne** (voir ci-dessous)
@@ -100,21 +100,34 @@ Autres options dans la même fenêtre : **choisir une photo** (utile si la camé
 
 ## Comptes & synchronisation cloud (Supabase)
 
-Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. Une fois activée, chaque personne se connecte par e-mail (lien magique, sans mot de passe) et retrouve sa collection sauvegardée en ligne sur tous ses appareils.
+Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. Une fois activée, chaque personne crée un compte (e-mail + mot de passe) et retrouve sa collection sauvegardée en ligne sur tous ses appareils.
 
 1. Crée un projet gratuit sur [supabase.com](https://supabase.com).
 2. **Settings → API** : copie « Project URL » et la clé « anon public » dans `config.js`.
 3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée les tables et leur sécurité). Le script peut être relancé sans risque à chaque mise à jour de l'app : **relance-le après cette mise à jour** pour ajouter les sauvegardes, profils et échanges.
-4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs**.
-5. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
+4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs** (utilisée par les liens de confirmation d'adresse et de mot de passe oublié).
+5. **Authentication → Providers → Email** : laisse **Email** activé. « Confirm email » activé (conseillé) = un e-mail de confirmation est envoyé à l'inscription ; désactivé = connexion immédiate. Mets la longueur minimale du mot de passe à **8** (l'app l'exige déjà).
+6. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
 
 > La clé « anon public » est **publique** (prévue pour le navigateur) : aucun risque à la committer. Ne mets **jamais** la clé « service_role » (secrète) dans `config.js`.
 >
+### Compte et profil
+
+- **Inscription** (« Se connecter » → « Créer un compte ») : prénom, nom, date de naissance, pseudo, e-mail et mot de passe, en une seule fois.
+  - **Prénom, nom, date de naissance** : informations **privées** (table `account_details`, lisible par la personne seule), jamais montrées aux autres.
+  - **Pseudo** : le **profil d'échange**, seul nom visible des autres collectionneurs.
+  - Le serveur crée les deux à la création du compte, même si l'adresse doit d'abord être confirmée par e-mail.
+- **Connexion** : e-mail + mot de passe. **Mot de passe oublié** envoie un lien pour en choisir un nouveau. Les comptes créés avant (lien magique, sans mot de passe) utilisent « Mot de passe oublié » une fois pour choisir le leur.
+- **Compte incomplet** (créé avant, ou pseudo déjà pris à l'inscription) : à la connexion, une fenêtre « Complète ton profil » demande ce qui manque avant de continuer.
+- **Mon compte** : modifier ses informations, son pseudo et sa visibilité, changer de mot de passe, se déconnecter.
+
 ### Synchronisation et sauvegardes
 
+- **Automatique et continue**, sans bouton à cliquer : chaque modification est envoyée environ 1 s après ; toutes les 15 s (app ouverte) une petite requête vérifie si un autre appareil a modifié la collection ; synchro aussi au retour sur l'app, au retour du réseau et en quittant l'app. En cas d'échec, nouvel essai automatique (5 s, 10 s… jusqu'à 1 min).
+- **État visible** à côté du pseudo : ✓ sauvegardée · ⟳ en cours · ⏸ hors connexion (les modifications restent sur l'appareil et partent au retour du réseau) · ⚠ échec momentané.
 - **Fusion carte par carte** : chaque modification est datée carte par carte (et prix perso par prix perso). À la synchronisation, l'app récupère la version en ligne, garde pour chaque carte la modification la plus récente, puis renvoie le résultat. Deux appareils utilisés hors-ligne ne s'écrasent donc plus ; une carte décochée sur un appareil reste décochée si c'est la modification la plus récente.
 - **Copie quotidienne** : avant une modification, le serveur garde une copie de la version précédente si la dernière a plus de 20 h (30 copies conservées). **Mon compte → Voir les sauvegardes → Restaurer**.
-- **Effacer mes données en ligne** (Mon compte) supprime collection, sauvegardes, profil, listes et échanges. Le compte de connexion lui-même se supprime depuis le tableau de bord Supabase (Authentication → Users).
+- **Effacer mes données en ligne** (Mon compte) supprime collection, sauvegardes, informations personnelles, profil, listes et échanges. Le compte de connexion lui-même se supprime depuis le tableau de bord Supabase (Authentication → Users).
 - L'export/import JSON reste disponible.
 
 ## Échanges entre collectionneurs
@@ -130,7 +143,7 @@ Bouton **⇄ Échanges** dans l'en-tête, quatre onglets :
 
 **Profil et confidentialité** (Mon compte → Profil d'échange) :
 
-- un **pseudo** (l'e-mail n'est jamais montré) ;
+- un **pseudo**, choisi à l'inscription (l'e-mail, le nom et la date de naissance ne sont jamais montrés) ;
 - **qui voit mes listes** : *Privé* (par défaut, personne), *Amis* (amis ajoutés par code), *Public* (tout utilisateur connecté, et tu apparais dans ses partenaires possibles) ;
 - **lien de partage** (désactivé par défaut) : une page lisible même sans compte, qui compare les listes à la collection du visiteur. « Nouveau lien » invalide l'ancien ;
 - « J'accepte les propositions d'échange » ; **bloquer** et **signaler** un utilisateur. Bloquer annule les propositions en cours et cache chacun à l'autre.
