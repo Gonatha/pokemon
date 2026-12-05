@@ -1,0 +1,558 @@
+/* Cardfolio — échanges entre utilisateurs.
+ *
+ *  #echanges                 Mes doubles (liste existante de index.html)
+ *  #echanges/manque          Ce qu'il me manque dans les extensions commencées
+ *  #echanges/partenaires     Amis et partenaires possibles
+ *  #echanges/propositions    Propositions reçues / envoyées et leur suivi
+ *  #p/<id>                   Ce qu'un partenaire et moi pouvons échanger
+ *  #u/<jeton>                Page partagée par lien (lisible sans compte)
+ *
+ * Chargé après index.html et js/cloud.js ; utilise leurs variables globales.
+ */
+"use strict";
+(function initTrade(){
+  const C = window.CardfolioCore;
+  const Cloud = window.Cloud || { enabled: false, ready: true, on(){} };
+  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow };
+  const TABS = [["doubles", "Mes doubles", "echanges"], ["manque", "Ce qu'il me manque", "echanges/manque"],
+                ["partenaires", "Partenaires", "echanges/partenaires"], ["propositions", "Propositions", "echanges/propositions"]];
+  let renderSeq = 0;               // ignore les rendus asynchrones devenus obsolètes
+  const me = () => Cloud.user?.id;
+  const collection = () => ({ owned, items, custom, ownedMeta, prefs: { wantPrefs } });
+
+  /* ================= Navigation ================= */
+  function route(h){
+    if(h === "echanges"){ Trade.tab = "doubles"; return false; }   // géré par renderTrades() de index.html
+    const m = /^echanges\/(manque|partenaires|propositions)$/.exec(h);
+    if(m){ Trade.tab = m[1]; render(); return true; }
+    if(h.startsWith("u/")){ renderShared(h.slice(2)); return true; }
+    if(h.startsWith("p/")){ renderPartner(h.slice(2)); return true; }
+    return false;
+  }
+  function begin(){
+    view = "trades"; current = null;
+    document.body.classList.remove("drawer");
+    renderSide();
+    window.scrollTo({ top: 0 });
+    return ++renderSeq;
+  }
+  function render(){
+    if(Trade.tab === "doubles"){ renderTrades(); return; }
+    if(Trade.tab === "manque") renderWantsTab();
+    else if(Trade.tab === "partenaires") renderPartners();
+    else if(Trade.tab === "propositions") renderProposals();
+  }
+  function tabsHTML(){
+    const tabs = Cloud.enabled ? TABS : TABS.slice(0, 2);
+    const inbox = inboxCount();
+    const doubles = Object.keys(owned).reduce((a, id) => a + tradeN(id), 0);
+    return `<nav class="tabs" aria-label="Échanges">${tabs.map(([k, label, href]) =>
+      `<a href="#${href}"${Trade.tab === k ? ` aria-current="page"` : ""} data-tab="${k}">${label}${k === "doubles" ? ` <span class="note">(${doubles})</span>` : ""}${k === "propositions" && inbox ? `<span class="inbox">${inbox}</span>` : ""}</a>`).join("")}</nav>`;
+  }
+  // Un clic sur l'onglet actif « Mes doubles » doit aussi revenir à la liste
+  $("#main").addEventListener("click", e => {
+    const a = e.target.closest(".tabs a[data-tab]");
+    if(a && a.dataset.tab === "doubles"){ Trade.tab = "doubles"; if(location.hash === "#echanges"){ e.preventDefault(); renderTrades(); } }
+  });
+  const main = () => $("#main");
+  const loader = text => `<div class="loader"><span class="spin"></span>${esc(text)}</div>`;
+
+  /* ================= Cartes ================= */
+  // N'accepte que les images de TCGdex (les listes des autres utilisateurs ne doivent pas charger n'importe quoi)
+  const safeImg = u => (typeof u === "string" && /^https:\/\/assets\.tcgdex\.net\/[\w./-]+$/.test(u) ? u : null);
+  function cardTile(c, opts = {}){
+    const name = c.name || c.card_id;
+    const extra = opts.flag ? `<span class="flag">${esc(opts.flag)}</span>` : "";
+    return `<article class="card${opts.owned ? " owned" : ""}${opts.hl ? " hl" : ""}" data-id="${esc(c.card_id)}">
+      <button type="button" class="pic" data-open="${esc(c.card_id)}" aria-label="Voir ${esc(name)}">${placeholderHTML(name, c.num)}${thumbHTML(c.card_id, safeImg(c.img), name)}<span class="glare"></span><span class="sheen"></span>${extra}${c.qty > 1 ? `<span class="tags"><span class="tag trade">⇄ ${c.qty}</span></span>` : ""}</button>
+      <div class="cinfo"><span class="cname" title="${esc(name)}">${esc(name)}</span><span class="cnum">n° ${esc(c.num || "")}</span></div>
+      <div class="crow"><span class="cond note" title="${esc(c.set_name || "")}">${esc(c.set_name || "")}</span>${opts.right || (c.cond ? `<span class="cond">${esc(CONDS_SHORT[c.cond] || c.cond)}</span>` : "")}</div>
+    </article>`;
+  }
+  const grid = (list, opts) => list.length ? `<div class="grid">${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
+
+  /* ================= Ce qu'il me manque ================= */
+  const setMem = new Map();        // `${lang}:${setId}` → {name, cards}
+  async function loadSets(sids, onProgress){
+    let i = 0, done = 0; const failed = [];
+    const todo = sids.filter(s => !setMem.has(lang + ":" + s));
+    const worker = async () => {
+      while(i < todo.length){
+        const sid = todo[i++];
+        try{ const s = await fetchSet(sid); setMem.set(lang + ":" + sid, { name: s.name, cards: s.cards.map(c => ({ id: c.id, name: c.name, localId: c.localId, image: c.image || null })) }); }
+        catch(e){ failed.push(sid); }
+        onProgress && onProgress(++done, todo.length);
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    const out = {};
+    sids.forEach(s => { const v = setMem.get(lang + ":" + s); if(v) out[s] = v; });
+    return { setCards: out, failed };
+  }
+  // Cartes manquantes des extensions commencées (hors extensions exclues)
+  async function myWants(onProgress){
+    const { setCards } = await loadSets(C.startedSets(collection(), []), onProgress);
+    return C.computeWants(collection(), setCards, wantPrefs);
+  }
+  const savePrefs = patch => { wantPrefs = { ...wantPrefs, ...patch }; LS.set("pk.wantPrefs", wantPrefs); };
+
+  async function renderWantsTab(){
+    const seq = begin();
+    main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
+    const all = C.startedSets(collection(), []);
+    const { setCards, failed } = await loadSets(all, (d, n) => {
+      if(seq === renderSeq){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
+    });
+    if(seq !== renderSeq) return;
+    const excluded = new Set(wantPrefs.excluded || []);
+    const wants = C.computeWants(collection(), setCards, wantPrefs);
+    const bySet = new Map();
+    wants.forEach(w => { if(!bySet.has(w.set_id)) bySet.set(w.set_id, []); bySet.get(w.set_id).push(w); });
+    const prio = wants.filter(w => w.priority).length;
+    let html = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Ce qu'il me manque</h1>
+        <div class="sub">Les cartes qu'il te manque dans les extensions où tu as au moins une carte. Touche ☆ pour marquer une carte prioritaire.</div></div>
+        <div class="kpis"><div class="kpi"><b>${wants.length}</b><span>cartes recherchées</span></div>
+        <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b>${prio}</b><span>prioritaires</span></div></div></section>
+      <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
+        ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
+    if(!all.length) html += `<div class="empty">Coche d'abord des cartes dans une extension : ses cartes manquantes apparaîtront ici.</div>`;
+    else if(!wants.length && !excluded.size) html += `<div class="empty">Bravo, toutes tes extensions commencées sont complètes ! 🎉</div>`;
+    if(failed.length) html += `<div class="error">${failed.length} extension(s) n'ont pas pu être chargées (connexion ?). Elles ne sont pas comptées.</div>`;
+    const many = bySet.size > 3;
+    for(const sid of all.filter(s => !excluded.has(s) && bySet.has(s))){
+      const list = bySet.get(sid);
+      html += `<details class="setgroup"${many ? "" : " open"}><summary class="setgroup-head"><h2>${esc(setCards[sid]?.name || sid)}</h2>
+        <span class="pill">${list.length} manquante${list.length > 1 ? "s" : ""}</span>
+        <label><input type="checkbox" data-exclude="${esc(sid)}"> ne pas chercher cette extension</label></summary>
+        ${grid(list, w => ({ right: `<button type="button" class="star" data-prio="${esc(w.card_id)}" aria-pressed="${w.priority}" aria-label="Carte prioritaire" title="Carte prioritaire">${w.priority ? "★" : "☆"}</button>` }))}</details>`;
+    }
+    const ex = all.filter(s => excluded.has(s));
+    if(ex.length){
+      html += `<div class="panel excluded"><h3>Extensions que tu ne cherches pas à compléter</h3><ul class="people">${ex.map(s =>
+        `<li><span class="who">${esc(setCards[s]?.name || s)}</span><button class="btn" data-include="${esc(s)}">Chercher à nouveau</button></li>`).join("")}</ul></div>`;
+    }
+    main().innerHTML = html;
+    const m = main();
+    m.querySelectorAll("[data-exclude]").forEach(x => x.addEventListener("click", e => e.stopPropagation()));
+    m.querySelectorAll("[data-exclude]").forEach(x => x.onchange = () => { savePrefs({ excluded: [...excluded, x.dataset.exclude] }); renderWantsTab(); });
+    m.querySelectorAll("[data-include]").forEach(x => x.onclick = () => { savePrefs({ excluded: [...excluded].filter(s => s !== x.dataset.include) }); renderWantsTab(); });
+    m.querySelectorAll("[data-prio]").forEach(x => x.onclick = () => {
+      const id = x.dataset.prio, p = { ...(wantPrefs.priority || {}) };
+      if(p[id]) delete p[id]; else p[id] = true;
+      savePrefs({ priority: p });
+      x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
+    });
+    const cp = m.querySelector("#copyWants");
+    if(cp) cp.onclick = () => {
+      const lines = ["Cartes Pokémon que je recherche :"];
+      for(const [sid, list] of bySet){
+        lines.push("", setCards[sid]?.name || sid);
+        list.forEach(w => lines.push(`• ${w.priority ? "★ " : ""}${w.name} (n° ${w.num})`));
+      }
+      copyText(lines.join("\n"), "Liste copiée");
+    };
+  }
+  function copyText(text, ok){
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+      .then(() => toast(ok), () => { prompt("Copie ce texte :", text); });
+  }
+
+  /* ================= Publication des listes ================= */
+  // Les listes sont publiées dès qu'un profil existe ; c'est le serveur qui décide qui peut les voir
+  // (profil privé → personne). Elles servent aussi à vérifier les cartes d'une proposition.
+  let pubTimer = 0, publishing = null;
+  const hash = s => { let h = 5381; for(let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + ":" + s.length; };
+  function schedulePublish(delay = 4000){ clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNow().catch(e => console.warn("publication", e)), delay); }
+  async function publishNow(){
+    if(!Cloud.user || !Cloud.profile) return;
+    if(publishing) await publishing.catch(() => {});
+    publishing = (async () => {
+      const offers = C.computeOffers(collection()).map(o => ({ ...o, img: safeImg(o.img) }));
+      const wants = (await myWants()).map(w => ({ ...w, img: safeImg(w.img) }));
+      const h = hash(Cloud.user.id + JSON.stringify([offers, wants]));
+      if(h === LS.get("pk.pubHash", "")) return;
+      await Cloud.api.publishLists(offers, wants);
+      LS.set("pk.pubHash", h);
+    })();
+    try{ await publishing; } finally { publishing = null; }
+  }
+
+  /* ================= Propositions : chargement, badge, mise à jour de la collection ================= */
+  let trades = [], tradesLoaded = false;
+  function needsMe(t){
+    const acts = C.tradeActions(t, me());
+    return acts.includes("accept") || acts.includes("done");
+  }
+  const inboxCount = () => (Cloud.user ? trades.filter(needsMe).length : 0);
+  function updateInbox(){
+    const b = $("#gInbox"); if(!b) return;
+    const n = inboxCount();
+    b.hidden = !n; b.textContent = n;
+  }
+  async function loadTrades(){
+    if(!Cloud.user){ trades = []; tradesLoaded = false; updateInbox(); return; }
+    trades = await Cloud.api.myTrades();
+    tradesLoaded = true;
+    updateInbox();
+    await autoApply();
+  }
+  // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
+  async function autoApply(){
+    for(const t of trades.filter(t => C.tradeActions(t, me()).includes("apply"))){
+      try{ await Cloud.api.respondTrade(t.id, "applied"); }
+      catch(e){ continue; }   // déjà appliqué depuis un autre appareil
+      const { collection: next, summary } = C.applyTrade(collection(), t, me());
+      Cloud.replaceCollection(next);
+      if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+      toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+    }
+  }
+  setInterval(() => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); }, 120000);
+  document.addEventListener("visibilitychange", () => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); });
+
+  Cloud.on(type => {
+    if(type === "local-change") schedulePublish();
+    if(type === "profile" || type === "ready" || type === "auth"){
+      schedulePublish(500);
+      loadTrades().catch(e => console.warn("propositions", e));
+      if(view === "trades" && Trade.tab !== "doubles" && !/^#(u|p)\//.test(location.hash)) render();
+    }
+  });
+  // Les pages partagées / partenaires ouvertes avant la fin du démarrage sont redessinées une fois prêt
+  const whenReady = () => new Promise(res => { if(Cloud.ready) res(); else { const off = Cloud.on(t => { if(t === "ready"){ off(); res(); } }); } });
+
+  /* ================= Partenaires ================= */
+  function gateHTML(){
+    if(!Cloud.enabled) return `<div class="empty">Les échanges entre utilisateurs nécessitent la synchronisation en ligne (voir le README).</div>`;
+    if(!Cloud.user) return `<div class="empty"><p>Connecte-toi pour trouver des partenaires d'échange et recevoir des propositions.</p><button class="btn primary" data-account>Se connecter</button></div>`;
+    if(!Cloud.profile) return `<div class="empty"><p>Choisis un pseudo pour commencer à échanger. Ton e-mail n'est jamais montré.</p><button class="btn primary" data-account>Créer mon profil</button></div>`;
+    return "";
+  }
+  $("#main").addEventListener("click", e => { if(e.target.closest("[data-account]")) Cloud.openAccount(); });
+  function privacyHint(){
+    const p = Cloud.profile;
+    if(!p) return "";
+    if(p.visibility === "private" && !p.share_enabled)
+      return `<div class="warnbox">Ton profil est <b>privé</b> : personne ne voit tes listes ni ne peut te proposer d'échange. Tu peux quand même proposer des échanges aux autres. <button class="btn" data-account>Changer</button></div>`;
+    if(!p.accepts_trades) return `<div class="warnbox">Tu n'acceptes pas les propositions d'échange en ce moment. <button class="btn" data-account>Changer</button></div>`;
+    return "";
+  }
+
+  async function renderPartners(){
+    const seq = begin();
+    const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Partenaires d'échange</h1>
+      <div class="sub">Les collectionneurs qui ont des cartes qu'il te manque, et qui cherchent tes doubles.</div></div></section>`;
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    const gate = gateHTML();
+    if(gate){ main().innerHTML = head + gate; return; }
+    main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
+    let friends = [], matches = [], err = "";
+    try{
+      await publishNow();
+      [friends, matches] = await Promise.all([Cloud.api.myFriends(), Cloud.api.findMatches()]);
+    }catch(e){ err = Cloud.errText(e); }
+    if(seq !== renderSeq) return;
+    const incoming = friends.filter(f => f.status === "pending" && f.direction === "incoming");
+    const outgoing = friends.filter(f => f.status === "pending" && f.direction === "outgoing");
+    const accepted = friends.filter(f => f.status === "accepted");
+    const p = Cloud.profile;
+    let html = head + privacyHint() + (err ? `<div class="error">${esc(err)}</div>` : "");
+    html += `<div class="panel"><h2>Partenaires possibles</h2>
+      ${matches.length ? `<ul class="people">${matches.map(m => `<li>
+          <span class="who">${esc(m.pseudo)} ${m.is_friend ? `<span class="pill ok">ami</span>` : ""}
+            <small>${m.they_have} carte${m.they_have > 1 ? "s" : ""} qu'il te manque · ${m.i_have} de tes doubles qu'il cherche</small></span>
+          ${m.they_have && m.i_have ? `<span class="pill ok">échange possible</span>` : ""}
+          <a class="btn primary" href="#p/${esc(m.user_id)}">Voir</a></li>`).join("")}</ul>`
+        : `<p class="note">Personne pour l'instant. Ajoute des amis avec leur code, ou passe ton profil en « Public » pour être trouvé par plus de monde. Pense aussi à indiquer tes doubles (« Prêt à échanger » sur une carte).</p>`}
+      </div>
+      <div class="panel"><h2>Mes amis</h2>
+        <p>Mon code ami : <b style="font:700 15px var(--f-mono);letter-spacing:.08em">${esc(p.friend_code)}</b> <button class="btn" id="copyCode">Copier</button></p>
+        <form class="row" id="addFriend"><input class="field" id="friendCode" maxlength="8" placeholder="Code ami (8 caractères)" aria-label="Code ami" autocomplete="off" style="text-transform:uppercase">
+          <button class="btn primary" type="submit">Ajouter</button></form>
+        ${incoming.length ? `<h3>Demandes reçues</h3><ul class="people">${incoming.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
+            <button class="btn primary" data-friend-ok="${esc(f.user_id)}">Accepter</button><button class="btn" data-friend-no="${esc(f.user_id)}">Refuser</button></li>`).join("")}</ul>` : ""}
+        ${accepted.length ? `<h3>Amis</h3><ul class="people">${accepted.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
+            <a class="btn" href="#p/${esc(f.user_id)}">Voir ses cartes</a><button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Retirer</button></li>`).join("")}</ul>` : `<p class="note">Partage ton code ami avec les personnes avec qui tu veux échanger.</p>`}
+        ${outgoing.length ? `<h3>Demandes envoyées</h3><ul class="people">${outgoing.map(f => `<li><span class="who">${esc(f.pseudo)} <small>en attente</small></span>
+            <button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Annuler</button></li>`).join("")}</ul>` : ""}
+      </div>`;
+    main().innerHTML = html;
+    const m = main();
+    const act = async (fn, ok) => { try{ await fn(); if(ok) toast(ok); renderPartners(); }catch(e){ toast(Cloud.errText(e)); } };
+    m.querySelector("#copyCode").onclick = () => copyText(p.friend_code, "Code ami copié");
+    m.querySelector("#addFriend").onsubmit = e => {
+      e.preventDefault();
+      const code = m.querySelector("#friendCode").value.trim();
+      if(code) act(async () => { const r = await Cloud.api.requestFriend(code); toast(r.status === "accepted" ? `Tu es maintenant ami avec ${r.pseudo} ✓` : `Demande envoyée à ${r.pseudo}`); });
+    };
+    m.querySelectorAll("[data-friend-ok]").forEach(b => b.onclick = () => act(() => Cloud.api.respondFriend(b.dataset.friendOk, true), "Ami ajouté ✓"));
+    m.querySelectorAll("[data-friend-no]").forEach(b => b.onclick = () => act(() => Cloud.api.respondFriend(b.dataset.friendNo, false)));
+    m.querySelectorAll("[data-friend-del]").forEach(b => b.onclick = () => { if(confirm(`Retirer ${b.dataset.name} ?`)) act(() => Cloud.api.removeFriend(b.dataset.friendDel)); });
+  }
+
+  /* ================= Page d'un partenaire / page partagée ================= */
+  async function renderPartner(id){
+    Trade.tab = "partenaires";
+    const seq = begin();
+    main().innerHTML = tabsHTML() + loader("Chargement…");
+    await whenReady(); if(seq !== renderSeq) return;
+    const gate = gateHTML();
+    if(gate){ main().innerHTML = tabsHTML() + gate; return; }
+    let data = null;
+    try{ data = await Cloud.api.getUserLists(id); }catch(e){ main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(seq !== renderSeq) return;
+    if(!data){ main().innerHTML = tabsHTML() + `<div class="empty">Ce profil n'est pas visible (privé, réservé à ses amis, ou indisponible).</div>`; return; }
+    showLists(seq, data, { tabs: true });
+  }
+  async function renderShared(token){
+    Trade.tab = "partage";
+    const seq = begin();
+    main().innerHTML = loader("Chargement de la liste partagée…");
+    await whenReady(); if(seq !== renderSeq) return;
+    if(!Cloud.enabled){ main().innerHTML = `<div class="empty">Les listes partagées nécessitent la synchronisation en ligne.</div>`; return; }
+    let data = null;
+    try{ data = await Cloud.api.getShared(token); }catch(e){ main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(seq !== renderSeq) return;
+    if(!data){ main().innerHTML = `<div class="empty">Ce lien de partage n'existe pas ou n'est plus actif.</div>`; return; }
+    showLists(seq, data, { token });
+  }
+
+  async function showLists(seq, data, opts){
+    const prof = data.profile;
+    const isMe = me() === prof.user_id;
+    main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
+    const mine = { offers: C.computeOffers(collection()), wants: await myWants() };
+    if(seq !== renderSeq) return;
+    const m = C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] });
+    const iGetIds = new Set(m.iGet.map(c => c.card_id)), myOfferIds = new Set(mine.offers.map(o => o.card_id));
+    const canPropose = !isMe && Cloud.user && Cloud.profile && prof.accepts_trades;
+    let html = (opts.tabs ? tabsHTML() : "") + `<section class="sethead"><div style="min-width:0">
+        <h1>${esc(prof.pseudo)} ${prof.is_friend ? `<span class="pill ok">ami</span>` : ""}</h1>
+        <div class="sub">${isMe ? "C'est ta page partagée : voici ce que voient les personnes qui ont ton lien." : opts.token ? "Liste partagée par lien." : "Ce que vous pouvez échanger."}</div></div>
+        <div class="kpis"><div class="kpi"><b>${m.iGet.length}</b><span>de ses doubles te manquent</span></div>
+          <div class="kpi"><b>${m.iGive.length}</b><span>de tes doubles l'intéressent</span></div></div></section>
+      <div class="filters">
+        ${canPropose ? `<button class="btn primary" id="propose"${m.iGet.length || m.iGive.length ? "" : " disabled"}>⇄ Proposer un échange</button>` : ""}
+        ${!isMe && !Cloud.user && Cloud.enabled ? `<button class="btn primary" data-account>Se connecter pour proposer un échange</button>` : ""}
+        ${!isMe && Cloud.user && !Cloud.profile ? `<button class="btn primary" data-account>Créer mon profil pour proposer un échange</button>` : ""}
+        ${!isMe && !prof.accepts_trades ? `<span class="pill warn">n'accepte pas les propositions en ce moment</span>` : ""}
+        ${!isMe && Cloud.user ? `<button class="btn" id="report">Signaler</button><button class="btn" id="block">Bloquer</button>` : ""}
+      </div>`;
+    html += `<h2 class="setgroup-head"><span>Ses doubles qui te manquent (${m.iGet.length})</span></h2>`
+      + (grid(m.iGet, c => ({ flag: c.priority ? "★ prioritaire" : "" })) || `<div class="empty">Aucun de ses doubles ne te manque${Cloud.user || Object.keys(owned).length ? "" : " (coche d'abord tes cartes)"}.</div>`);
+    html += `<h2 class="setgroup-head"><span>Tes doubles qu'il cherche (${m.iGive.length})</span></h2>`
+      + (grid(m.iGive, c => ({ owned: true, flag: c.priority ? "★ il la veut" : "" })) || `<div class="empty">Aucun de tes doubles (cartes « Prêt à échanger ») n'est dans sa liste.</div>`);
+    html += `<details class="panel"><summary><b>Tous ses doubles (${(data.offers || []).length})</b></summary>
+        ${grid(data.offers || [], c => ({ owned: !!owned[c.card_id], hl: iGetIds.has(c.card_id), flag: iGetIds.has(c.card_id) ? "il te manque" : owned[c.card_id] ? "tu l'as" : "" })) || `<p class="note">Aucun double.</p>`}</details>
+      <details class="panel"><summary><b>Toutes les cartes qu'il lui manque (${(data.wants || []).length})</b></summary>
+        ${grid(data.wants || [], c => ({ owned: !!owned[c.card_id], hl: myOfferIds.has(c.card_id), flag: myOfferIds.has(c.card_id) ? "ton double" : owned[c.card_id] ? "tu l'as" : "" })) || `<p class="note">Rien.</p>`}</details>`;
+    main().innerHTML = html;
+    const r = main();
+    const pr = r.querySelector("#propose");
+    if(pr) pr.onclick = () => openComposer({ partner: prof, iGive: m.iGive, iGet: m.iGet, token: opts.token });
+    const rp = r.querySelector("#report"); if(rp) rp.onclick = () => reportUser(prof);
+    const bl = r.querySelector("#block"); if(bl) bl.onclick = () => blockUser(prof);
+  }
+  async function reportUser(prof, tradeId){
+    const reason = prompt(`Pourquoi signales-tu ${prof.pseudo || prof.partner_pseudo || "cet utilisateur"} ? (comportement, pseudo inapproprié, arnaque…)`);
+    if(!reason || !reason.trim()) return;
+    try{ await Cloud.api.report(prof.user_id, reason.trim().slice(0, 500), tradeId); toast("Signalement envoyé. Merci."); }
+    catch(e){ toast(Cloud.errText(e)); }
+  }
+  async function blockUser(prof){
+    if(!confirm(`Bloquer ${prof.pseudo || "cet utilisateur"} ? Vous ne vous verrez plus et vos propositions en cours seront annulées.`)) return;
+    try{ await Cloud.api.blockUser(prof.user_id); toast("Utilisateur bloqué"); location.hash = "echanges/partenaires"; }
+    catch(e){ toast(Cloud.errText(e)); }
+  }
+
+  /* ================= Composer une proposition ================= */
+  // Valeur d'une carte pour un échange : prix du marché (moyenne 30 j Cardmarket), décoté selon l'état.
+  // Les prix perso ne comptent pas : les deux personnes doivent voir les mêmes valeurs.
+  const valueOf = (id, cond) => C.cardValue(C.marketPrice(prices[id]), cond);
+
+  async function openComposer({ partner, iGive, iGet, token, parent, preselect }){
+    const dlg = $("#composer");
+    dlg.innerHTML = `<div class="compose">${loader("Calcul de la valeur des cartes…")}</div>`;
+    if(!dlg.open) dlg.showModal();
+    const give = iGive.map(c => ({ ...c, cond: items[c.card_id]?.c ?? c.cond ?? "" }));
+    const get = iGet.map(c => ({ ...c }));
+    await priceQueue([...new Set([...give, ...get].map(c => c.card_id))], false);
+    [...give, ...get].forEach(c => { c.value = valueOf(c.card_id, c.cond); });
+    let tolerance = C.DEFAULT_TOLERANCE;
+    const chosen = { give: new Set(), get: new Set() };
+    function auto(){
+      const p = C.proposeTrade(give, get, { tolerance });
+      chosen.give = new Set(p ? p.give : []); chosen.get = new Set(p ? p.receive : []);
+      return p;
+    }
+    if(preselect){ chosen.give = new Set(preselect.give); chosen.get = new Set(preselect.receive); }
+    else auto();
+
+    const row = (c, side) => `<li><label>
+        <input type="checkbox" data-side="${side}" value="${esc(c.card_id)}"${chosen[side].has(c.card_id) ? " checked" : ""}>
+        <span class="th">${placeholderHTML(c.name, c.num)}${thumbHTML(c.card_id, safeImg(c.img), c.name)}</span>
+        <span class="nm">${c.priority ? "★ " : ""}${esc(c.name || c.card_id)}<small>${esc(c.set_name || "")} · n° ${esc(c.num || "")}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}</small></span>
+        <span class="val">${c.value != null ? esc(fmtEur(c.value)) : `<span class="note">sans prix</span>`}</span></label></li>`;
+    dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+      <div class="compose">
+        <h2>${parent ? "Contre-proposition" : "Proposer un échange"} à ${esc(partner.pseudo || partner.partner_pseudo || "")}</h2>
+        <p class="note">Les valeurs viennent du prix du marché (moyenne 30 jours Cardmarket), réduit selon l'état de la carte (Excellent −15 %, Good −30 %, Light Played −40 %, Played −55 %, Poor −75 %). L'app choisit un échange équilibré ; tu peux cocher ou décocher des cartes.</p>
+        <div class="trade-cols">
+          <div><h4>Je donne (${give.length})</h4>${give.length ? `<ul class="pick">${give.map(c => row(c, "give")).join("")}</ul>` : `<p class="note">Aucun de tes doubles n'est dans sa liste.</p>`}</div>
+          <div><h4>Je reçois (${get.length})</h4>${get.length ? `<ul class="pick">${get.map(c => row(c, "get")).join("")}</ul>` : `<p class="note">Aucun de ses doubles ne te manque.</p>`}</div>
+        </div>
+        <div class="balance" id="bal"></div>
+        <div class="row">
+          <label class="note">Écart accepté <select class="btn" id="tol">${[0.05, 0.1, 0.2, 0.3].map(t => `<option value="${t}"${t === tolerance ? " selected" : ""}>${t * 100} %</option>`).join("")}</select></label>
+          <button class="btn" id="autoBtn">⚖ Équilibrer automatiquement</button>
+          <span style="flex:1"></span>
+          <button class="btn" id="cancelBtn">Annuler</button>
+          <button class="btn primary" id="sendBtn">Envoyer la proposition</button>
+        </div>
+        <p class="note" id="sendMsg" aria-live="polite"></p>
+      </div>`;
+    const pick = (list, side) => list.filter(c => chosen[side].has(c.card_id));
+    function refresh(){
+      const g = pick(give, "give"), r = pick(get, "get");
+      const b = C.tradeBalance(g.map(c => c.value), r.map(c => c.value), tolerance);
+      const unpriced = [...g, ...r].filter(c => c.value == null).length;
+      const total = b.give + b.receive;
+      dlg.querySelector("#bal").innerHTML = `
+        <div class="line"><span>Je donne ${g.length} carte${g.length > 1 ? "s" : ""} : ${esc(fmtEur(b.give))}</span><span>Je reçois ${r.length} carte${r.length > 1 ? "s" : ""} : ${esc(fmtEur(b.receive))}</span></div>
+        <div class="scale" aria-hidden="true"><i class="g" style="width:${total ? b.give / total * 100 : 50}%"></i><i class="r" style="width:${total ? b.receive / total * 100 : 50}%"></i></div>
+        <div>${!g.length && !r.length ? `<span class="note">Choisis des cartes.</span>`
+          : b.balanced ? `<span class="pill ok">Équilibré ✓</span> écart de ${esc(fmtEur(b.gap))} (${Math.round(b.gapPct * 100)} %)`
+          : `<span class="pill warn">Écart de ${esc(fmtEur(b.gap))} (${Math.round(b.gapPct * 100)} %)</span> ${b.favours === "me" ? "en ta faveur" : "en sa faveur"} — au-delà de l'écart accepté`}
+          ${unpriced ? ` · <span class="note">${unpriced} carte(s) sans prix comptée(s) 0 €</span>` : ""}</div>`;
+      dlg.querySelector("#sendBtn").disabled = !g.length && !r.length;
+    }
+    refresh();
+    dlg.querySelector(".close").onclick = dlg.querySelector("#cancelBtn").onclick = () => dlg.close();
+    dlg.querySelectorAll("input[data-side]").forEach(x => x.onchange = () => {
+      const s = chosen[x.dataset.side]; if(x.checked) s.add(x.value); else s.delete(x.value); refresh();
+    });
+    const sync = () => dlg.querySelectorAll("input[data-side]").forEach(x => { x.checked = chosen[x.dataset.side].has(x.value); });
+    dlg.querySelector("#tol").onchange = e => { tolerance = +e.target.value; refresh(); };
+    dlg.querySelector("#autoBtn").onclick = () => {
+      const p = auto(); sync(); refresh();
+      if(!p) toast("Il faut des cartes avec un prix des deux côtés");
+      else if(!p.balanced) toast("Pas d'échange dans l'écart accepté : voici le plus proche");
+    };
+    dlg.querySelector("#sendBtn").onclick = async e => {
+      const btn = e.currentTarget, msg = dlg.querySelector("#sendMsg");
+      const strip = c => ({ card_id: c.card_id, name: c.name, set_name: c.set_name, set_id: c.set_id, num: c.num, img: safeImg(c.img), cond: c.cond || "", value: c.value });
+      btn.disabled = true; msg.textContent = "Envoi…";
+      try{
+        await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
+        await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
+        dlg.close();
+        toast("Proposition envoyée ✓");
+        await loadTrades().catch(() => {});
+        location.hash = "echanges/propositions";
+        if(Trade.tab === "propositions") renderProposals();
+      }catch(err){ msg.textContent = Cloud.errText(err); btn.disabled = false; }
+    };
+  }
+  Trade.openComposer = openComposer;
+
+  /* ================= Mes propositions ================= */
+  const STATUS = {
+    pending: t => t.recipient === me() ? ["Nouvelle proposition", "warn"] : ["En attente de réponse", ""],
+    accepted: () => ["Acceptée — à faire", "ok"], completed: () => ["Terminée", "ok"],
+    declined: () => ["Refusée", "bad"], cancelled: () => ["Annulée", "bad"], countered: () => ["Remplacée par une contre-proposition", ""],
+  };
+  const ACT_LABEL = { accept: "✓ Accepter", decline: "Refuser", counter: "Contre-proposer", cancel: "Annuler", done: "Échange fait", apply: "Mettre à jour ma collection" };
+  function minis(list){
+    return `<div class="mini">${list.map(c => `<figure title="${esc(c.name || c.card_id)}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}">
+      <span class="pic">${placeholderHTML(c.name || c.card_id, c.num)}${thumbHTML(c.card_id, safeImg(c.img), c.name || c.card_id)}</span>
+      ${esc((c.name || c.card_id).slice(0, 18))}<b>${c.value != null ? esc(fmtEur(c.value)) : "—"}</b></figure>`).join("") || `<span class="note">rien</span>`}</div>`;
+  }
+  function tradeHTML(t){
+    const { give, receive } = C.tradeSides(t, me());
+    const b = C.tradeBalance(give.map(c => c.value), receive.map(c => c.value));
+    const [label, cls] = (STATUS[t.status] || (() => [t.status, ""]))(t);
+    const acts = C.tradeActions(t, me());
+    const iDone = t.proposer === me() ? t.proposer_done : t.recipient_done;
+    const theyDone = t.proposer === me() ? t.recipient_done : t.proposer_done;
+    const who = esc(t.partner_pseudo || "?");
+    return `<article class="trade" data-trade="${esc(t.id)}">
+      <div class="trade-head"><b>${t.proposer === me() ? `Toi → ${who}` : `${who} → toi`}</b><span class="pill ${cls}">${label}</span>
+        <span class="note">${esc(new Date(t.updated_at || t.created_at).toLocaleDateString("fr-FR", { dateStyle: "medium" }))}</span>
+        ${t.parent_id ? `<span class="note">contre-proposition</span>` : ""}</div>
+      <div class="trade-cols"><div><h4>Tu donnes · ${esc(fmtEur(b.give))}</h4>${minis(give)}</div><div><h4>Tu reçois · ${esc(fmtEur(b.receive))}</h4>${minis(receive)}</div></div>
+      <p class="note" style="margin:8px 0 0">Écart : ${esc(fmtEur(b.gap))} (${Math.round(b.gapPct * 100)} %)${b.gap ? (b.favours === "me" ? ", en ta faveur" : ", en sa faveur") : ""}</p>
+      ${t.status === "accepted" ? `<p class="warnbox" style="margin-bottom:0">Remettez-vous les cartes, de préférence <b>en main propre</b>. Quand c'est fait de ton côté, clique « Échange fait ». Ta collection sera mise à jour automatiquement quand vous aurez confirmé tous les deux.
+        ${iDone ? "<br>✓ Tu as confirmé." : ""}${theyDone ? `<br>✓ ${who} a confirmé.` : ""}</p>` : ""}
+      <div class="trade-acts">${acts.map(a => `<button class="btn${a === "accept" || a === "done" ? " primary" : ""}" data-act="${a}">${ACT_LABEL[a]}</button>`).join("")}
+        <span style="flex:1"></span><button class="btn" data-act="report">Signaler</button></div>
+    </article>`;
+  }
+
+  async function renderProposals(){
+    const seq = begin();
+    const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Mes propositions d'échange</h1>
+      <div class="sub">Réponds aux propositions reçues et suis tes échanges en cours.</div></div></section>`;
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    const gate = gateHTML();
+    if(gate){ main().innerHTML = head + gate; return; }
+    if(!tradesLoaded) main().innerHTML = head + loader("Chargement des propositions…");
+    let err = "";
+    try{ await loadTrades(); }catch(e){ err = Cloud.errText(e); }
+    if(seq !== renderSeq) return;
+    const todo = trades.filter(needsMe);
+    const waiting = trades.filter(t => !needsMe(t) && (t.status === "pending" || t.status === "accepted"));
+    const past = trades.filter(t => !["pending", "accepted"].includes(t.status));
+    const section = (title, list, empty) => `<h2 class="setgroup-head"><span>${title} (${list.length})</span></h2>${list.length ? list.map(tradeHTML).join("") : `<p class="note">${empty}</p>`}`;
+    main().innerHTML = head + (err ? `<div class="error">${esc(err)}</div>` : "")
+      + section("À traiter", todo, "Rien à faire pour l'instant.")
+      + section("En cours", waiting, `Aucune proposition en cours. Va dans <a href="#echanges/partenaires">Partenaires</a> pour en faire une.`)
+      + (past.length ? `<details class="panel"><summary><b>Historique (${past.length})</b></summary>${past.map(tradeHTML).join("")}</details>` : "");
+    main().querySelectorAll(".trade [data-act]").forEach(b => b.onclick = () => onTradeAction(b.closest(".trade").dataset.trade, b.dataset.act, b));
+  }
+
+  async function onTradeAction(id, act, btn){
+    const t = trades.find(x => x.id === id); if(!t) return;
+    const partner = { user_id: C.tradeSides(t, me()).partner, pseudo: t.partner_pseudo };
+    if(act === "report") return reportUser(partner, id);
+    if(act === "counter") return counter(t, partner);
+    if(act === "cancel" && t.status === "accepted" && !confirm("Annuler cet échange accepté ?")) return;
+    if(act === "decline" && !confirm("Refuser cette proposition ?")) return;
+    btn.disabled = true;
+    try{
+      if(act === "apply"){ await autoApply(); }
+      else{
+        await Cloud.api.respondTrade(id, act === "done" ? "done" : act);
+        toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
+      }
+      await loadTrades();
+    }catch(e){ toast(Cloud.errText(e)); }
+    if(Trade.tab === "propositions") renderProposals();
+  }
+
+  // Contre-proposition : on repart des listes actuelles du partenaire si elles sont visibles,
+  // sinon des cartes de la proposition reçue.
+  async function counter(t, partner){
+    const { give, receive } = C.tradeSides(t, me());
+    let theirs = null;
+    try{ theirs = await Cloud.api.getUserLists(partner.user_id); }catch(e){}
+    const mineOffers = C.computeOffers(collection());
+    const myWantsList = await myWants();
+    let iGive, iGet;
+    if(theirs){
+      const m = C.matchLists({ offers: mineOffers, wants: myWantsList }, theirs);
+      iGive = m.iGive; iGet = m.iGet;
+    } else { iGive = []; iGet = []; }
+    const add = (list, cards) => { const ids = new Set(list.map(c => c.card_id)); cards.forEach(c => { if(!ids.has(c.card_id)){ list.push(c); ids.add(c.card_id); } }); };
+    add(iGive, give.filter(c => mineOffers.some(o => o.card_id === c.card_id)));
+    add(iGet, receive);
+    openComposer({ partner, iGive, iGet, parent: t.id,
+      preselect: { give: give.map(c => c.card_id).filter(id => iGive.some(c => c.card_id === id)), receive: receive.map(c => c.card_id) } });
+  }
+
+  updateInbox();
+  // Si la page a été ouverte directement sur une adresse d'échange avant le chargement de ce fichier
+  // (extensions déjà en cache), on l'affiche maintenant.
+  const h0 = decodeURIComponent(location.hash.slice(1));
+  if(h0 !== "echanges" && /^(echanges\/|u\/|p\/)/.test(h0)) route(h0);
+  else if(h0 === "echanges" && view === "trades") renderTrades();
+})();

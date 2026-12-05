@@ -1,0 +1,75 @@
+// Outils des tests de bout en bout : serveur statique, navigateur, faux TCGdex et faux Supabase.
+"use strict";
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { tcgdex } = require("./fixtures");
+
+const ROOT = path.resolve(__dirname, "../..");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".css": "text/css" };
+
+function startStatic(){
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+      if(p.endsWith("/")) p += "index.html";
+      const file = path.join(ROOT, p);
+      if(!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()){ res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
+      fs.createReadStream(file).pipe(res);
+    });
+    srv.listen(0, "127.0.0.1", () => resolve({ srv, url: `http://127.0.0.1:${srv.address().port}/` }));
+  });
+}
+
+const API_METHODS = ["session", "signIn", "signOut", "loadCollection", "saveCollection", "listBackups", "getBackup",
+  "getProfile", "createProfile", "updateProfile", "publishLists", "getShared", "getUserLists", "findMatches",
+  "myFriends", "requestFriend", "respondFriend", "removeFriend", "blockUser", "report", "myTrades",
+  "proposeTrade", "respondTrade", "deleteMyData"];
+
+// Ouvre l'app dans un nouveau contexte.
+//  fake   : FakeServer partagé (absent → app sans synchro cloud)
+//  user   : identifiant de l'utilisateur connecté (absent → visiteur sans compte)
+//  storage: contenu initial du localStorage
+async function openApp(browser, baseUrl, { fake, user, storage, hash = "" } = {}){
+  const context = await browser.newContext({ serviceWorkers: "block", locale: "fr-FR" });
+  await context.route("https://api.tcgdex.net/**", route => {
+    const body = tcgdex(route.request().url());
+    return body ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }) : route.fulfill({ status: 404, body: "{}" });
+  });
+  // Polices, images et tout le reste d'externe : coupés (les tests ne dépendent pas d'internet)
+  await context.route(/^https:\/\/(?!api\.tcgdex\.net)/, route => route.abort());
+  if(storage){
+    await context.addInitScript(s => {
+      if(sessionStorage.getItem("__seeded")) return;
+      sessionStorage.setItem("__seeded", "1");
+      for(const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
+    }, storage);
+  }
+  if(fake){
+    await context.exposeFunction("__fake", (method, args) => fake.handle(user || null, method, args));
+    await context.addInitScript(methods => {
+      const api = {};
+      for(const m of methods) api[m] = (...args) => window.__fake(m, args);
+      api.onAuth = cb => { window.__authCb = cb; };
+      window.CARDFOLIO_TEST_API = api;
+    }, API_METHODS);
+  }
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(baseUrl + (hash ? "#" + hash : ""));
+  page.errors = errors;
+  return page;
+}
+
+async function setup(){
+  const { srv, url } = await startStatic();
+  const browser = await chromium.launch();
+  return { url, browser, async close(){ await browser.close(); srv.close(); } };
+}
+const ls = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), key);
+
+module.exports = { setup, openApp, ls };

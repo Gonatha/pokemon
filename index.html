@@ -325,6 +325,73 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
 footer.legal{padding:18px max(16px,env(safe-area-inset-left)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));
   color:var(--muted);font-size:11px;line-height:1.5;text-align:center;border-top:1px solid var(--line);background:var(--surface)}
 footer.legal a{color:var(--muted)}
+
+/* ---------- Échanges entre utilisateurs ---------- */
+.inbox{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--accent);color:var(--accent-ink);
+  font:700 11px/18px var(--f-mono);text-align:center;vertical-align:1px}
+.tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{padding:8px 12px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600;text-decoration:none;white-space:nowrap}
+.tabs a[aria-current="page"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs a .inbox{margin-left:4px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0;box-shadow:var(--shadow)}
+.panel h2{font:800 18px var(--f-display);margin:0 0 8px}
+.panel h3{font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 6px}
+.panel p{margin:6px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input[type=text],.row input[type=email],.row input:not([type]),.field{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);min-width:0}
+.people{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.people li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.people .who{font-weight:700;min-width:0;flex:1 1 auto}
+.people .who small{display:block;font-weight:400;color:var(--muted)}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--slot);color:var(--fg)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.warn{background:color-mix(in srgb,var(--gold) 22%,transparent);color:color-mix(in srgb,var(--gold) 70%,var(--fg))}
+.pill.bad{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.note{font-size:12px;color:var(--muted)}
+.warnbox{background:color-mix(in srgb,var(--gold) 14%,var(--surface));border:1px solid var(--gold);border-radius:10px;padding:10px 12px;margin:10px 0}
+.card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
+.card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
+.star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+.star[aria-pressed="true"]{color:var(--gold)}
+.setgroup-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+.setgroup-head h2{font:800 18px var(--f-display);margin:0}
+.setgroup-head label{font-size:12px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.excluded{opacity:.55}
+/* Proposition d'échange */
+.trade{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px;margin:10px 0}
+.trade-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.trade-head b{font:700 15px var(--f-display)}
+.trade-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.trade-cols h4{margin:0 0 6px;font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.mini{display:flex;gap:6px;flex-wrap:wrap}
+.mini figure{margin:0;width:58px;font-size:10px;line-height:1.2;color:var(--muted);text-align:center}
+.mini figure .pic{display:block;width:58px;border-radius:5px;margin-bottom:3px;transform:none}
+.mini figure .pic img{position:absolute;inset:0}
+.mini .noimg{box-shadow:inset 0 0 0 2px #f2c230}
+.mini .noimg .ph-name,.mini .noimg .ph-num,.mini .noimg .ph-note{display:none}
+.mini figure b{display:block;color:var(--fg);font:700 10px var(--f-mono)}
+.trade-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#composer{max-width:min(980px,calc(100vw - 16px))}
+.compose{padding:18px;display:flex;flex-direction:column;gap:12px}
+.compose h2{margin:0 40px 0 0;font:800 22px/1.2 var(--f-display)}
+.pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:46vh;overflow-y:auto}
+.pick li label{display:grid;grid-template-columns:auto 40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:9px;cursor:pointer;background:var(--surface-2)}
+.pick li label:has(input:checked){border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--surface))}
+.pick .th{position:relative;width:40px;aspect-ratio:63/88;border-radius:4px;overflow:hidden;background:var(--slot)}
+.pick .th img{width:100%;height:100%;object-fit:cover;display:block}
+.pick .th .noimg{box-shadow:none}
+.pick .th .noimg .ph-name,.pick .th .noimg .ph-num,.pick .th .noimg .ph-note{display:none}
+.pick .nm{font-weight:600;font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .nm small{display:block;font-weight:400;color:var(--muted)}
+.pick .val{font:700 13px var(--f-mono)}
+.balance{display:grid;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.balance .scale{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--slot)}
+.balance .scale i{display:block;height:100%}
+.balance .scale .g{background:var(--accent)}
+.balance .scale .r{background:var(--ok)}
+.balance .line{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font:600 13px var(--f-mono)}
+@media (max-width:860px){ .trade-cols{grid-template-columns:minmax(0,1fr)} .pick{max-height:none} }
 </style>
 </head>
 <body>
@@ -335,7 +402,7 @@ footer.legal a{color:var(--muted)}
     <div class="gstat"><b id="gOwned">0</b><span>cartes possédées</span></div>
     <div class="gstat"><b id="gValue">—</b><span id="gCover">valeur estimée</span></div>
     <button class="btn" id="gCalc" hidden>Calculer la valeur</button>
-    <button class="btn" id="tradeBtn">⇄ À échanger <b id="gTrade">0</b></button>
+    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges">⇄ Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
   </div>
   <div class="tools">
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra">📷 Scanner</button>
@@ -377,15 +444,17 @@ footer.legal a{color:var(--muted)}
 
 <dialog id="dlg"></dialog>
 <dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
+<dialog id="composer" aria-label="Proposer un échange"></dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
+<script src="js/core.js"></script>
 <script>
 "use strict";
 /* ================= Données & stockage ================= */
 const API = "https://api.tcgdex.net/v2";
 // Clés de la collection à synchroniser dans le cloud (le reste reste local : cache de prix, préférences…)
-const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta"]);
+const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs"]);
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
@@ -401,6 +470,7 @@ let prices = LS.get("pk.prices", {});        // { cardId: {t, cm:{...}, tp:{...}
 let ownedMeta = LS.get("pk.ownedMeta", {});
 let custom = LS.get("pk.custom", {});
 let items = LS.get("pk.items", {});           // { cardId: {q: quantité, c: état, t: nb à échanger} }
+let wantPrefs = LS.get("pk.wantPrefs", {});   // { excluded: [setId], priority: {cardId: true} } — cartes recherchées
 let view = "set";                             // "set" ou "trades"
 const CONDS = [["","Non précisé"],["MT","Mint · parfait"],["NM","Near Mint · quasi neuf"],["EX","Excellent"],["GD","Good · bon"],["LP","Light Played · peu jouée"],["PL","Played · jouée"],["PO","Poor · abîmée"]];
 const CONDS_SHORT = {MT:"Mint",NM:"Near Mint",EX:"Excellent",GD:"Good",LP:"Light Played",PL:"Played",PO:"Poor"};
@@ -650,11 +720,15 @@ $("#series").addEventListener("click", e => {
 $("#setSearch").addEventListener("input", renderSide);
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
+  if(window.Trade && Trade.route(h)) return;     // échanges, partenaires, page partagée (js/trade.js)
   if(h === "echanges") renderTrades();
   else if(h.startsWith("set-")) openSet(h.slice(4));
 }
 window.addEventListener("hashchange", route);
-$("#tradeBtn").addEventListener("click", () => { if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges"; });
+$("#tradeBtn").addEventListener("click", () => {
+  if(window.Trade) Trade.tab = "doubles";
+  if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges";
+});
 $("#menuBtn").addEventListener("click", () => document.body.classList.toggle("drawer"));
 document.addEventListener("click", e => {
   if(document.body.classList.contains("drawer") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) document.body.classList.remove("drawer");
@@ -950,6 +1024,7 @@ async function loadAllPrices(btn){
 }
 
 function renderTrades(){
+  if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
   view = "trades"; current = null;
   document.body.classList.remove("drawer");
   renderSide();
@@ -959,7 +1034,7 @@ function renderTrades(){
   const numKey = id => { const n = parseInt(ownedMeta[id]?.n ?? id.slice(id.lastIndexOf("-") + 1), 10); return isNaN(n) ? 1e6 : n; };
   const total = ids.reduce((a, id) => a + tradeN(id), 0);
   const value = ids.reduce((a, id) => a + (refPrice(id) || 0) * tradeN(id), 0);
-  let html = `<section class="sethead">
+  let html = (window.Trade ? Trade.tabsHTML() : "") + `<section class="sethead">
       <div style="min-width:0"><h1>Mes cartes à échanger</h1>
       <div class="sub">Les cartes que tu es prêt à échanger, toutes extensions confondues.</div></div>
       <div class="kpis">
@@ -1246,7 +1321,8 @@ $("#legalBtn")?.addEventListener("click", () => {
         <p>Cette application est un outil indépendant de suivi de collection. Elle n'est <b>pas affiliée, approuvée ni sponsorisée</b> par Nintendo, The Pokémon Company International, Creatures Inc. ou Game Freak.</p>
         <p>« Pokémon » ainsi que les noms, visuels et logos des cartes sont des <b>marques et œuvres de leurs détenteurs respectifs</b>, utilisés ici à des fins d'identification et d'information.</p>
         <p>Les données et images proviennent de l'API <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Les prix affichés sont <b>indicatifs et non contractuels</b> et ne constituent pas une offre de vente.</p>
-        <p>Tes cartes cochées sont enregistrées <b>localement dans ton navigateur</b> : pense à exporter régulièrement une sauvegarde.</p>
+        <p>Tes cartes cochées sont enregistrées <b>localement dans ton navigateur</b> : pense à exporter régulièrement une sauvegarde. Si tu te connectes, ta collection est aussi sauvegardée en ligne.</p>
+        <p><b>Échanges entre utilisateurs</b> : ton profil est <b>privé par défaut</b>. Seuls ton pseudo et les listes que tu choisis de partager (doubles et cartes manquantes) sont visibles des autres, jamais ton adresse e-mail. L'app aide à proposer des échanges mais n'intervient pas dans la remise des cartes : privilégie les échanges en main propre avec des personnes que tu connais. Tu peux bloquer ou signaler un utilisateur, et effacer tes données en ligne depuis « Mon compte ».</p>
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
@@ -1938,151 +2014,9 @@ if(LS.get("pk.scanUsed")){
   setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(warm, {timeout:4000}) : warm()), 2500);
 }
 
-/* ================= Synchronisation cloud & comptes (Supabase) ================= */
-(function initCloud(){
-  const cfg = window.CARDFOLIO_CONFIG || {};
-  const accountBtn = $("#accountBtn");
-  // Sans configuration valide → fonctionnalités cloud désactivées, l'app reste 100 % locale.
-  if(!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || /VOTRE_|YOUR_|xxxx/i.test(String(cfg.SUPABASE_URL) + String(cfg.SUPABASE_ANON_KEY))){
-    if(accountBtn) accountBtn.hidden = true;
-    return;
-  }
-
-  let supa = null, user = null, pushTimer = 0, applying = false;
-  const CLOUD_META = "pk.cloudMeta";
-  const siteUrl = location.href.split("#")[0];
-
-  const cloudMeta = () => LS.get(CLOUD_META, {});
-  const hasLocalData = () =>
-    Object.keys(owned || {}).length > 0 || Object.keys(items || {}).length > 0 || Object.keys(custom || {}).length > 0;
-  function localTs(){
-    const m = cloudMeta();
-    if(typeof m.updatedAt === "number") return m.updatedAt;
-    const t = hasLocalData() ? Date.now() : 0;   // collection déjà présente → prioritaire sur un cloud vide
-    LS.set(CLOUD_META, { ...m, updatedAt: t });
-    return t;
-  }
-  function bumpLocalTs(){ const m = cloudMeta(); m.updatedAt = Date.now(); LS.set(CLOUD_META, m); }
-  function setLocalTs(t){ const m = cloudMeta(); m.updatedAt = t; LS.set(CLOUD_META, m); }
-
-  const snapshot = () => ({ owned, items, custom, ownedMeta, updatedAt: localTs() });
-
-  function applyRemote(data){
-    applying = true;
-    owned = data.owned || {}; items = data.items || {}; custom = data.custom || {}; ownedMeta = data.ownedMeta || {};
-    const prev = onSyncedWrite; onSyncedWrite = null;          // écrit sans redéclencher d'envoi cloud
-    LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom); LS.set("pk.ownedMeta", ownedMeta);
-    onSyncedWrite = prev;
-    setLocalTs(data.updatedAt || Date.now());
-    applying = false;
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); }catch(e){}
-  }
-
-  async function pull(){
-    try{
-      const { data, error } = await supa.from("collections").select("data").eq("user_id", user.id).maybeSingle();
-      if(error){ console.warn("cloud pull", error); return; }
-      if(!data){ await push(true); return; }                   // rien en ligne → on envoie la collection locale
-      const remote = data.data || {};
-      const rTs = remote.updatedAt || 0, lTs = localTs();
-      if(rTs > lTs){ applyRemote(remote); toast("Collection synchronisée ✓"); }
-      else if(lTs > rTs){ await push(true); }
-    }catch(e){ console.warn("cloud pull", e); }
-  }
-  async function push(){
-    if(!user) return;
-    try{
-      const { error } = await supa.from("collections").upsert(
-        { user_id: user.id, data: snapshot(), updated_at: new Date().toISOString() },
-        { onConflict: "user_id" }
-      );
-      if(error) console.warn("cloud push", error);
-    }catch(e){ console.warn("cloud push", e); }
-  }
-  function schedulePush(){
-    if(!user || applying) return;
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(push, 1500);
-  }
-
-  function updateAccountUI(){
-    if(!accountBtn) return;
-    accountBtn.hidden = false;
-    accountBtn.textContent = user ? ("👤 " + (user.email ? user.email.split("@")[0] : "Compte")) : "Se connecter";
-    accountBtn.title = user ? ("Connecté : " + (user.email || "")) : "Se connecter pour sauvegarder en ligne";
-  }
-
-  function openAccountDialog(){
-    const dlg = $("#dlg");
-    if(user){
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Mon compte</h2>
-          <p class="sub">Connecté : <b>${esc(user.email || "")}</b></p>
-          <p>Ta collection est sauvegardée en ligne et synchronisée sur tous tes appareils.</p>
-          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-            <button class="btn" id="acSync">Synchroniser maintenant</button>
-            <button class="btn" id="acOut">Se déconnecter</button>
-          </div>
-        </div></div>`;
-      dlg.querySelector("#acSync").onclick = async () => { await pull(); toast("À jour ✓"); };
-      dlg.querySelector("#acOut").onclick = async () => { await supa.auth.signOut(); dlg.close(); };
-    } else {
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Se connecter</h2>
-          <p class="sub">Sauvegarde ta collection et retrouve-la sur tous tes appareils.</p>
-          <p>Entre ton e-mail : tu recevras un lien de connexion (sans mot de passe).</p>
-          <form id="acForm" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-            <input class="btn" style="flex:1;min-width:220px" type="email" id="acEmail" required placeholder="ton@email.fr" autocomplete="email">
-            <button class="btn primary" type="submit">Recevoir le lien</button>
-          </form>
-          <p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p>
-        </div></div>`;
-      dlg.querySelector("#acForm").onsubmit = async (e) => {
-        e.preventDefault();
-        const email = dlg.querySelector("#acEmail").value.trim();
-        if(!email) return;
-        const msg = dlg.querySelector("#acMsg");
-        msg.textContent = "Envoi en cours…";
-        try{
-          const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: siteUrl } });
-          msg.textContent = error ? ("Erreur : " + error.message) : "Lien envoyé ! Vérifie ta boîte mail (et les spams).";
-        }catch(err){ msg.textContent = "Erreur : " + (err?.message || err); }
-      };
-    }
-    dlg.querySelector(".close").onclick = () => dlg.close();
-    if(!dlg.open) dlg.showModal();
-  }
-
-  (async () => {
-    try{
-      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-      supa = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
-        { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-    }catch(e){
-      console.warn("Supabase indisponible", e);
-      if(accountBtn) accountBtn.hidden = true;
-      return;
-    }
-    accountBtn.addEventListener("click", openAccountDialog);
-    onSyncedWrite = () => { if(!applying){ bumpLocalTs(); schedulePush(); } };
-
-    try{
-      const { data: { session } } = await supa.auth.getSession();
-      user = session?.user || null;
-    }catch(e){ user = null; }
-    updateAccountUI();
-    if(user) await pull();
-
-    supa.auth.onAuthStateChange(async (event, s) => {
-      user = s?.user || null;
-      updateAccountUI();
-      if(event === "SIGNED_IN"){ toast("Connecté ✓"); await pull(); }
-      else if(event === "SIGNED_OUT"){ toast("Déconnecté"); }
-    });
-  })();
-})();
+/* Synchronisation cloud, comptes et échanges entre utilisateurs : js/cloud.js et js/trade.js */
 </script>
+<script src="js/cloud.js"></script>
+<script src="js/trade.js"></script>
 </body>
 </html>

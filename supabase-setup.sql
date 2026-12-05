@@ -438,7 +438,9 @@ begin
   elsif p_action = 'done' and t.status = 'accepted' then
     if is_p then t.proposer_done := true; else t.recipient_done := true; end if;
     if t.proposer_done and t.recipient_done then t.status := 'completed'; end if;
-  elsif p_action = 'applied' and t.status = 'completed' then
+  elsif p_action = 'applied' and t.status = 'completed'
+        and not (case when is_p then t.proposer_applied else t.recipient_applied end) then
+    -- une seule fois par personne : évite d'appliquer deux fois l'échange depuis deux appareils
     if is_p then t.proposer_applied := true; else t.recipient_applied := true; end if;
   else
     raise exception 'action % not allowed in status %', p_action, t.status;

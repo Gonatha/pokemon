@@ -199,6 +199,7 @@ select respond_trade(:'t1', 'done');
 select t.ok((select status from trades where id = :'t1') = 'completed', 'terminée quand les deux ont confirmé');
 select respond_trade(:'t1', 'applied');
 select t.ok((select proposer_applied and not recipient_applied from trades where id = :'t1'), 'A a mis sa collection à jour');
+select t.throws(format('select respond_trade(%L, %L)', :'t1', 'applied'), 'not allowed', 'la mise à jour ne s''applique qu''une fois');
 select t.throws(format('select respond_trade(%L, %L)', :'t1', 'cancel'), 'not allowed', 'impossible d''annuler un échange terminé');
 
 -- Contre-proposition

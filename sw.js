@@ -10,7 +10,7 @@
 */
 "use strict";
 
-const VERSION = "v1.4.0";
+const VERSION = "v1.5.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
@@ -30,6 +30,10 @@ const SHELL_ASSETS = [
   "./icons/favicon-32.png",
   "./icons/favicon-16.png",
   "./data/image-fallbacks.json",
+  "./config.js",
+  "./js/core.js",
+  "./js/cloud.js",
+  "./js/trade.js",
 ];
 
 const MAX_IMAGES = 600; // plafond pour ne pas saturer le stockage
@@ -140,8 +144,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // config.js et données : réseau d'abord (réglages et images de secours toujours à jour)
-  if (url.origin === self.location.origin && (url.pathname.endsWith("config.js") || url.pathname.includes("/data/"))) {
+  // config.js, scripts et données : réseau d'abord (toujours la dernière version, cache si hors-ligne)
+  if (url.origin === self.location.origin && (url.pathname.endsWith("config.js") || url.pathname.includes("/data/") || url.pathname.includes("/js/"))) {
     event.respondWith((async () => {
       try {
         const res = await fetch(req);
