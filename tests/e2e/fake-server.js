@@ -16,6 +16,8 @@ class FakeServer {
     this.reports = [];
     this.trades = [];
     this.calls = [];
+    this.admins = new Set();
+    this.events = [];
   }
   addUser(id, email){ this.users.set(id, { id, email }); return id; }
   setProfile(id, p){
@@ -146,6 +148,52 @@ class FakeServer {
         this.collections.delete(me); this.profiles.delete(me); this.offers.delete(me); this.wants.delete(me);
         this.trades = this.trades.filter(t => t.proposer !== me && t.recipient !== me);
         return null;
+      case "logEvents": {
+        const [device, events, version] = args;
+        if(!/^[a-z0-9]{16,40}$/.test(device)) throw new Error("invalid events");
+        for(const e of events) this.events.push({ id: this.events.length + 1, created_at: e.at, name: e.name, device_id: device, user_id: me, props: e.props, app_version: version });
+        return events.length;
+      }
+      case "isAdmin": return !!me && this.admins.has(me);
+      case "adminDashboard": case "adminReports": case "adminResolveReport": case "adminEvents": {
+        if(!me || !this.admins.has(me)) throw new Error("admin only");
+        if(method === "adminReports") return this.reports.map((r, i) => ({ id: i + 1, created_at: new Date().toISOString(), reporter: this.profiles.get(r.reporter)?.pseudo,
+          reported: this.profiles.get(r.reported)?.pseudo, reported_id: r.reported, reason: r.reason, trade_id: null, status: r.status || "open" })).filter(r => !args[0] || r.status === args[0]);
+        if(method === "adminResolveReport"){ this.reports[args[0] - 1].status = args[1]; return null; }
+        if(method === "adminEvents") return this.events.filter(e => !args[0] || e.name === args[0]).slice(-(args[1] || 100)).reverse()
+          .map(e => ({ id: e.id, created_at: e.created_at, name: e.name, device: e.device_id.slice(0, 6), pseudo: this.profiles.get(e.user_id)?.pseudo || null, props: e.props, app_version: e.app_version }));
+        // Version simplifiée de admin_dashboard (le calcul réel est testé dans tests/sql)
+        const days = args[0] || 30, now = Date.now(), from = now - days * 864e5;
+        const cur = this.events.filter(e => Date.parse(e.created_at) >= from);
+        const uniq = (list, k) => new Set(list.map(x => x[k]).filter(Boolean)).size;
+        const daily = Array.from({ length: days }, (_, i) => {
+          const d = new Date(now - (days - 1 - i) * 864e5).toISOString().slice(0, 10);
+          const of = cur.filter(e => e.created_at.slice(0, 10) === d);
+          return { day: d, devices: uniq(of, "device_id"), users: uniq(of, "user_id") };
+        });
+        const count = st => this.trades.filter(t => st.includes(t.status)).length;
+        const byName = {};
+        cur.forEach(e => { if(e.name !== "app_open" && e.name !== "error"){ (byName[e.name] ||= { name: e.name, count: 0, dv: new Set() }).count++; byName[e.name].dv.add(e.device_id); } });
+        const prof = [...this.profiles.values()];
+        return {
+          period: { days, from: new Date(from).toISOString(), to: new Date(now).toISOString() },
+          active: { devices: uniq(cur, "device_id"), devices_prev: 0, users: uniq(cur, "user_id"), users_prev: 0, dau_avg: 1, retention_w1: null },
+          daily,
+          accounts: { total: this.users.size, new: this.users.size, new_prev: 0, profiles: prof.length,
+            private: prof.filter(p => p.visibility === "private").length, friends: prof.filter(p => p.visibility === "friends").length,
+            public: prof.filter(p => p.visibility === "public").length, share_enabled: prof.filter(p => p.share_enabled).length,
+            friendships: this.friendships.filter(f => f.status === "accepted").length },
+          collections: { count: this.collections.size, cards: 0, avg_cards: 0 },
+          lists: { traders: this.offers.size, offers: 0, wants: 0 },
+          trades: { proposed: this.trades.length, proposed_prev: 0, accepted: count(["accepted", "completed"]), completed: count(["completed"]),
+            declined: count(["declined"]), cancelled: count(["cancelled"]), countered: count(["countered"]), pending_now: count(["pending"]),
+            accept_rate: null, completion_rate: null, median_hours: null, value: 0, cards: 0 },
+          features: Object.values(byName).map(f => ({ name: f.name, count: f.count, devices: f.dv.size })).sort((a, b) => b.count - a.count),
+          top_sets: [],
+          errors: { count: cur.filter(e => e.name === "error").length, top: [] },
+          moderation: { reports_open: this.reports.filter(r => (r.status || "open") === "open").length, blocks: this.blocks.length },
+        };
+      }
       default: throw new Error("méthode inconnue : " + method);
     }
   }

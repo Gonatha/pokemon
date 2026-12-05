@@ -277,3 +277,26 @@ test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
 });
+
+/* ---------------- Journal d'utilisation ---------------- */
+test("sanitizeEvent : noms connus, propriétés simples et courtes", () => {
+  assert.equal(C.sanitizeEvent("pirate", {}), null);
+  const e = C.sanitizeEvent("set_open", { set: "sv01", name: "x".repeat(100), n: 1.2345, ok: true, obj: { a: 1 }, "Bad-Key": 1, fn: () => 1 }, 0);
+  assert.deepEqual(e.props, { set: "sv01", name: "x".repeat(60), n: 1.23, ok: true });
+  assert.equal(e.at, "1970-01-01T00:00:00.000Z");
+  assert.equal(C.sanitizeEvent("error", { msg: "y".repeat(500) }).props.msg.length, 160);
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + "abcdefghijklmnopqrst"[i], i]));
+  assert.equal(Object.keys(C.sanitizeEvent("app_open", many).props).length, 8);
+});
+
+test("les noms d'événements de l'app sont ceux acceptés par le serveur", () => {
+  const sql = require("node:fs").readFileSync(require("node:path").join(__dirname, "../supabase-setup.sql"), "utf8");
+  const list = /any \(array\[([\s\S]*?)\]\)/.exec(sql)[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual([...list].sort(), [...C.EVENT_NAMES].sort());
+});
+
+test("newDeviceId : 24 caractères acceptés par le serveur", () => {
+  const id = C.newDeviceId();
+  assert.match(id, /^[a-z0-9]{24}$/);
+  assert.notEqual(id, C.newDeviceId());
+});

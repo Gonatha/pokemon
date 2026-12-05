@@ -16,7 +16,7 @@
   const accountBtn = $("#accountBtn");
   const listeners = new Set();
   const Cloud = window.Cloud = {
-    enabled: false, ready: false, user: null, profile: null, api: null,
+    enabled: false, ready: false, user: null, profile: null, api: null, isAdmin: false,
     on(fn){ listeners.add(fn); return () => listeners.delete(fn); },
     openAccount: () => {}, sync: async () => {}, errText,
     collection: currentCollection,
@@ -102,6 +102,12 @@
       },
       async respondTrade(id, action){ return unwrap(await supa.rpc("respond_trade", { p_id: id, p_action: action })); },
       async deleteMyData(){ unwrap(await supa.rpc("delete_my_data")); },
+      async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: events, p_version: version })); },
+      async isAdmin(){ return !!unwrap(await supa.rpc("is_admin")); },
+      async adminDashboard(days){ return unwrap(await supa.rpc("admin_dashboard", { p_days: days })); },
+      async adminReports(status){ return unwrap(await supa.rpc("admin_reports", { p_status: status })) || []; },
+      async adminResolveReport(id, status){ unwrap(await supa.rpc("admin_resolve_report", { p_id: id, p_status: status })); },
+      async adminEvents(name, limit){ return unwrap(await supa.rpc("admin_events", { p_name: name, p_limit: limit })) || []; },
     };
   }
 
@@ -206,6 +212,8 @@
   async function loadProfile(){
     try{ Cloud.profile = Cloud.user ? await Cloud.api.getProfile() : null; }
     catch(e){ console.warn("profil", e); Cloud.profile = null; }
+    try{ Cloud.isAdmin = Cloud.user ? await Cloud.api.isAdmin() : false; }
+    catch(e){ Cloud.isAdmin = false; }
     emit("profile");
     updateAccountUI();
   }
@@ -219,6 +227,7 @@
   async function createProfile(pseudo){
     if(!C.validPseudo(pseudo)) throw new Error("profiles_pseudo_check");
     Cloud.profile = await Cloud.api.createProfile(pseudo);
+    window.track?.("profile_created");
     emit("profile");
     updateAccountUI();
   }
@@ -321,11 +330,11 @@
         const v = dlg.querySelector("#pfPseudo").value.trim();
         if(!C.validPseudo(v)) throw new Error("profiles_pseudo_check");
         await updateProfile({ pseudo: v }); reprofile(); }, "Pseudo modifié ✓"); };
-      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await updateProfile({ visibility: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
+      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await updateProfile({ visibility: x.value }); window.track?.("visibility_changed", { to: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
       const tr = dlg.querySelector("#pfTrades");
       if(tr) tr.onchange = () => run(() => updateProfile({ accepts_trades: tr.checked }), "Enregistré ✓");
       const sh = dlg.querySelector("#pfShare");
-      if(sh) sh.onchange = () => run(async () => { await updateProfile({ share_enabled: sh.checked }); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
+      if(sh) sh.onchange = () => run(async () => { await updateProfile({ share_enabled: sh.checked }); if(sh.checked) window.track?.("share_enabled"); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
       const copy = (text, ok) => navigator.clipboard?.writeText(text).then(() => toast(ok), () => toast("Sélectionne le texte puis copie-le"));
       const cp = dlg.querySelector("#pfCopy"); if(cp) cp.onclick = () => copy(Cloud.shareUrl(), "Lien copié");
       const cc = dlg.querySelector("#pfCode"); if(cc) cc.onclick = () => copy(Cloud.profile.friend_code, "Code ami copié");
@@ -347,7 +356,7 @@
         : `<p class="note">Aucune sauvegarde pour l'instant (la première est faite à la prochaine modification).</p>`;
       box.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => {
         if(!confirm("Remplacer ta collection actuelle par cette sauvegarde ? (La version actuelle sera elle-même sauvegardée.)")) return;
-        run(async () => { const data = await Cloud.api.getBackup(b.dataset.restore); replaceCollection(data); await sync(); }, "Sauvegarde restaurée ✓");
+        run(async () => { const data = await Cloud.api.getBackup(b.dataset.restore); replaceCollection(data); await sync(); window.track?.("backup_restored"); }, "Sauvegarde restaurée ✓");
       });
     });
   }
@@ -378,8 +387,8 @@
       const was = Cloud.user?.id;
       Cloud.user = user;
       updateAccountUI();
-      if(event === "SIGNED_IN" && user && user.id !== was){ toast("Connecté ✓"); await sync(); await loadProfile(); emit("auth"); }
-      else if(event === "SIGNED_OUT"){ Cloud.profile = null; toast("Déconnecté"); emit("auth"); }
+      if(event === "SIGNED_IN" && user && user.id !== was){ toast("Connecté ✓"); window.track?.("signin"); await sync(); await loadProfile(); emit("auth"); }
+      else if(event === "SIGNED_OUT"){ Cloud.profile = null; Cloud.isAdmin = false; toast("Déconnecté"); emit("auth"); }
     });
   })();
 })();

@@ -328,6 +328,34 @@
     return { collection: c, summary };
   }
 
+  /* ============ Journal d'utilisation ============ */
+  // Mêmes noms que la liste acceptée par log_events (supabase-setup.sql)
+  const EVENT_NAMES = ["app_open", "set_open", "card_owned", "card_unowned", "scan_success", "scan_manual",
+    "signin", "profile_created", "share_enabled", "visibility_changed", "wants_view", "partners_view",
+    "partner_view", "shared_view", "trade_proposed", "trade_action", "friend_request", "export", "import",
+    "backup_restored", "install", "error"];
+  // Garde un événement sûr et compact : nom connu, 8 propriétés au plus, valeurs simples, textes courts.
+  // Renvoie null si l'événement doit être ignoré.
+  function sanitizeEvent(name, props, at) {
+    if (!EVENT_NAMES.includes(name)) return null;
+    const out = {};
+    let n = 0;
+    for (const [k, v] of Object.entries(props || {})) {
+      if (n >= 8 || !/^[a-z_]{1,24}$/.test(k)) continue;
+      if (typeof v === "number" && isFinite(v)) out[k] = Math.round(v * 100) / 100;
+      else if (typeof v === "boolean") out[k] = v;
+      else if (typeof v === "string") out[k] = v.slice(0, k === "msg" ? 160 : 60);
+      else continue;
+      n++;
+    }
+    return { name, props: out, at: new Date(at == null ? Date.now() : at).toISOString() };
+  }
+  function newDeviceId(rand) {
+    const r = rand || Math.random, abc = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let s = ""; for (let i = 0; i < 24; i++) s += abc[Math.floor(r() * abc.length)];
+    return s;
+  }
+
   /* ============ Profil ============ */
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
@@ -338,6 +366,6 @@
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
-    validPseudo,
+    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId,
   };
 });

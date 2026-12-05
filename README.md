@@ -142,6 +142,29 @@ Il n'y a **pas de messagerie libre** entre utilisateurs (public potentiellement 
 
 Le serveur vérifie tout (sécurité au niveau des lignes et fonctions dans `supabase-setup.sql`) : on ne voit que les listes autorisées, on ne propose que des cartes réellement dans ses doubles et ceux de l'autre, on ne fait avancer une proposition que si son statut le permet, 20 propositions en attente au maximum.
 
+## Mode administrateur & statistiques d'utilisation
+
+Un compte administrateur voit un bouton **📊 Tableau de bord** (page `#admin`) avec, sur 7, 30 ou 90 jours et comparé à la période précédente :
+
+- **Audience** : appareils actifs, utilisateurs connectés, actifs par jour (moyenne), fidélité à une semaine, nouveaux comptes, courbe d'activité quotidienne ;
+- **Échanges** : propositions envoyées, taux d'acceptation, taux de finalisation, délai médian, valeur échangée, parcours envoyées → acceptées → terminées ;
+- **Partage** : visibilité des profils, liens de partage, amitiés, doubles proposés et cartes recherchées ;
+- **Utilisation** : fonctions les plus utilisées, extensions les plus ouvertes, collections sauvegardées ;
+- **Qualité et modération** : erreurs JavaScript les plus fréquentes, signalements à traiter (traité / rejeté), blocages ;
+- **Journal** : les 100 derniers événements, filtrables.
+
+Chaque graphique a une vue tableau (« Voir les données »).
+
+**Devenir administrateur** — dans Supabase → *SQL Editor*, après avoir exécuté `supabase-setup.sql` :
+
+```sql
+insert into public.admin_emails (email) values ('ton@email.fr');
+```
+
+Le compte avec cette adresse devient administrateur (immédiatement s'il existe, sinon à sa création). Pour retirer le droit : `delete from public.admins where user_id = '…'; delete from public.admin_emails where email = '…';`.
+
+**Vie privée** : les statistiques n'existent que si la synchro en ligne est configurée. Elles utilisent un identifiant d'appareil aléatoire, sans adresse e-mail ni adresse IP enregistrée ; seuls les noms d'événements prévus (ouverture d'une extension, carte cochée, scan, proposition…) et quelques détails courts sont acceptés. Les événements sont conservés 13 mois et limités à 600 par heure et par appareil. Chacun peut les désactiver dans **Mentions** (case « Partager ces statistiques anonymes »). Seuls les administrateurs peuvent les lire.
+
 ## Tests
 
 Aucune dépendance à installer pour les deux premières séries (Node 18+ et PostgreSQL suffisent) :
@@ -167,6 +190,8 @@ index.html              L'application (HTML + CSS + JS, sans dépendance)
 js/core.js              Logique pure : fusion des collections, listes d'échange, valeur, proposition équilibrée
 js/cloud.js             Comptes, synchronisation, sauvegardes, profil (Supabase)
 js/trade.js             Échanges : cartes manquantes, partenaires, page partagée, propositions
+js/track.js             Statistiques d'utilisation anonymes (file locale, envoi par lots)
+js/admin.js             Tableau de bord administrateur (indicateurs, graphiques, modération, journal)
 config.js               Configuration de la synchro cloud (vide = app locale)
 data/image-fallbacks.json  Images de secours (généré par scripts/build-image-fallbacks.py)
 scripts/                Outils (génération des images de secours)

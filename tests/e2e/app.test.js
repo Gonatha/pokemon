@@ -256,3 +256,72 @@ test("amis par code, puis blocage", async () => {
   await alice.context().close();
   await bob.context().close();
 });
+
+test("journal d'utilisation : événements anonymes envoyés par lots, désactivables", async () => {
+  const fake = new FakeServer();
+  const page = await openApp(env.browser, env.url, { fake, hash: "set-sv01" });
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.evaluate(() => track.flush());
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("pk.events") || "[]")).length === 0);
+  const names = fake.events.map(e => e.name);
+  assert.ok(names.includes("app_open") && names.includes("set_open") && names.includes("card_owned"), names.join(","));
+  assert.equal(fake.events.find(e => e.name === "set_open").props.set, "sv01");
+  assert.match(fake.events[0].device_id, /^[a-z0-9]{24}$/);
+  assert.equal(fake.events[0].user_id, null, "visiteur sans compte : aucun utilisateur associé");
+  // Désactivation depuis « Mentions »
+  await page.locator("#legalBtn").click();
+  await page.locator("#statsOpt").uncheck();
+  await page.locator("#dlg .close").click();
+  const before = fake.events.length;
+  await page.locator('input[data-own="sv01-002"]').check();
+  await page.evaluate(() => track.flush());
+  assert.equal(fake.events.length, before, "plus rien n'est envoyé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("mode admin : bouton et tableau de bord réservés aux admins, modération des signalements", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE); fake.addUser(BOB);
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" });
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "friends", share_enabled: true });
+  fake.admins.add(ALICE);
+  fake.reports.push({ reporter: BOB, reported: ALICE, reason: "pseudo bizarre" });
+  const t = new Date().toISOString();
+  ["app_open", "set_open", "set_open", "trade_proposed"].forEach((name, i) => fake.events.push({ id: i + 1, created_at: t, name, device_id: "deviceaaaaaaaaaaaaaaaa" + i, user_id: i ? ALICE : null, props: { set: "sv01" }, app_version: "1.6.0" }));
+
+  // Bob n'est pas admin : pas de bouton, page refusée
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "admin" });
+  await bob.locator(".empty", { hasText: "réservée aux administrateurs" }).waitFor();
+  assert.equal(await bob.locator("#adminBtn").isHidden(), true);
+
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE });
+  await alice.locator("#adminBtn:not([hidden])").click();
+  await alice.locator("h1", { hasText: "Tableau de bord" }).waitFor();
+  const hero = await alice.locator(".stat.hero b").first().innerText();
+  assert.equal(hero, String(new Set(fake.events.filter(e => e.name !== "x").map(e => e.device_id)).size));
+  assert.equal(await alice.locator("#cDaily svg path.vline").count(), 2, "courbes appareils + utilisateurs");
+  assert.ok(await alice.locator("#cFeat .hbar").count() >= 2, "fonctions utilisées");
+  assert.match(await alice.locator("#cFeat").innerText(), /Extensions ouvertes/);
+  assert.equal(await alice.locator("#cVis .seg").count(), 2, "profils : amis + public");
+  // Infobulle au survol de la courbe
+  await alice.locator("#cDaily rect").hover();
+  assert.match(await alice.locator(".vtip").innerText(), /appareils actifs/);
+  // Vue tableau
+  await alice.locator('[data-table="tDaily"]').click();
+  assert.equal(await alice.locator("#tDaily tbody tr").count(), 30);
+  // Période 7 jours
+  await alice.locator('[data-days="7"]').click();
+  await alice.waitForFunction(() => document.querySelectorAll("#tDaily tbody tr").length === 7);
+  // Journal filtré
+  await alice.locator("#adEvent").selectOption("trade_proposed");
+  await alice.waitForFunction(() => document.querySelectorAll("#adLog .dtable tbody tr").length === 1);
+  // Modération
+  await alice.locator('[data-report] [data-resolve="resolved"]').click();
+  await alice.locator(".note", { hasText: "Aucun signalement en attente" }).waitFor();
+  assert.equal(fake.reports[0].status, "resolved");
+  assert.deepEqual(alice.errors, []);
+  assert.deepEqual(bob.errors, []);
+  await alice.context().close();
+  await bob.context().close();
+});

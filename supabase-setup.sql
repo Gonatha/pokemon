@@ -10,6 +10,7 @@
 --   friendships         demandes d'ami et amis
 --   blocks / reports    blocage et signalement d'un utilisateur
 --   trades              propositions d'échange et leur suivi
+--   admins / events     administrateurs, journal d'utilisation anonyme et tableau de bord
 -- La sécurité est assurée par Row Level Security : personne ne lit ni n'écrit ce qui ne le concerne pas.
 
 /* ============================== Collections ============================== */
@@ -485,11 +486,217 @@ begin
   delete from collections where user_id = me;
 end $$;
 
+/* ============================== Administration & statistiques ============================== */
+-- Administrateurs : aucune lecture ni écriture directe. On devient admin par une ligne ajoutée ici
+-- (ou par une adresse de admin_emails, appliquée automatiquement à la création du compte).
+create table if not exists public.admins (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+create table if not exists public.admin_emails (email text primary key check (email = lower(email)));
+alter table public.admin_emails enable row level security;
+
+create or replace function public.grant_admin_from_email() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from admin_emails where email = lower(new.email)) then
+    insert into admins (user_id) values (new.id) on conflict do nothing;
+  end if;
+  return new;
+end $$;
+drop trigger if exists auth_user_admin on auth.users;
+create trigger auth_user_admin after insert on auth.users for each row execute function public.grant_admin_from_email();
+-- Comptes déjà créés dont l'adresse est dans admin_emails
+insert into public.admins (user_id)
+  select u.id from auth.users u join public.admin_emails e on e.email = lower(u.email) on conflict do nothing;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from admins where user_id = auth.uid());
+$$;
+
+-- Journal d'utilisation : anonyme (identifiant d'appareil aléatoire, pas d'adresse IP, pas d'e-mail),
+-- lisible uniquement par les admins, effacé au bout de 13 mois.
+create table if not exists public.events (
+  id         bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  device_id  text not null check (device_id ~ '^[a-z0-9]{16,40}$'),
+  user_id    uuid references auth.users(id) on delete set null,
+  name       text not null check (name ~ '^[a-z_]{2,40}$'),
+  props      jsonb not null default '{}'::jsonb check (pg_column_size(props) < 2000),
+  app_version text check (app_version is null or length(app_version) <= 20)
+);
+create index if not exists events_created_idx on public.events (created_at);
+create index if not exists events_name_idx on public.events (name, created_at);
+create index if not exists events_device_idx on public.events (device_id, created_at);
+alter table public.events enable row level security;   -- aucune règle : accès uniquement par les fonctions
+
+alter table public.reports add column if not exists status text not null default 'open';
+alter table public.reports add column if not exists resolved_at timestamptz;
+do $$ begin
+  alter table public.reports add constraint reports_status_check check (status in ('open', 'resolved', 'dismissed'));
+exception when duplicate_object then null; end $$;
+
+-- Enregistre un lot d'événements (50 au plus). Les noms inconnus sont ignorés ; au-delà de 600 événements
+-- par heure pour un appareil, le lot est ignoré (protection contre les abus).
+create or replace function public.log_events(p_device text, p_events jsonb, p_version text default null) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if p_device !~ '^[a-z0-9]{16,40}$' or jsonb_typeof(p_events) <> 'array' then raise exception 'invalid events'; end if;
+  if jsonb_array_length(p_events) > 50 then raise exception 'too many events'; end if;
+  if (select count(*) from events where device_id = p_device and created_at > now() - interval '1 hour') > 600 then return 0; end if;
+  insert into events (device_id, user_id, name, props, created_at, app_version)
+  select p_device, auth.uid(), e->>'name',
+         case when jsonb_typeof(e->'props') = 'object' and pg_column_size(e->'props') < 2000 then e->'props' else '{}'::jsonb end,
+         case when (e->>'at') ~ '^\d{4}-\d\d-\d\d[T ]\d\d:\d\d' and (e->>'at')::timestamptz between now() - interval '7 days' and now()
+              then (e->>'at')::timestamptz else now() end,
+         left(p_version, 20)
+    from jsonb_array_elements(p_events) e
+   where e->>'name' = any (array['app_open', 'set_open', 'card_owned', 'card_unowned', 'scan_success', 'scan_manual',
+           'signin', 'profile_created', 'share_enabled', 'visibility_changed', 'wants_view', 'partners_view',
+           'partner_view', 'shared_view', 'trade_proposed', 'trade_action', 'friend_request', 'export', 'import',
+           'backup_restored', 'install', 'error']);
+  get diagnostics n = row_count;
+  if random() < 0.01 then delete from events where created_at < now() - interval '13 months'; end if;
+  return n;
+end $$;
+
+-- Tableau de bord (admins) : indicateurs sur les p_days derniers jours, comparés à la période précédente.
+create or replace function public.admin_dashboard(p_days int default 30) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  d int := greatest(1, least(coalesce(p_days, 30), 365));
+  t1 timestamptz := now();
+  t0 timestamptz := now() - make_interval(days => d);
+  tp timestamptz := now() - make_interval(days => 2 * d);
+  out jsonb;
+begin
+  if not is_admin() then raise exception 'admin only'; end if;
+  with
+  ev  as (select * from events where created_at >= tp),
+  cur as (select * from ev where created_at >= t0),
+  prv as (select * from ev where created_at < t0),
+  tr  as (select * from trades where created_at >= t0),
+  w_now  as (select distinct device_id from events where created_at >= now() - interval '7 days'),
+  w_prev as (select distinct device_id from events where created_at >= now() - interval '14 days' and created_at < now() - interval '7 days')
+  select jsonb_build_object(
+    'period', jsonb_build_object('days', d, 'from', t0, 'to', t1),
+    'active', jsonb_build_object(
+      'devices', (select count(distinct device_id) from cur),
+      'devices_prev', (select count(distinct device_id) from prv),
+      'users', (select count(distinct user_id) from cur),
+      'users_prev', (select count(distinct user_id) from prv),
+      'dau_avg', round((select count(distinct (device_id, created_at::date)) from cur)::numeric / d, 1),
+      'retention_w1', (select case when count(*) = 0 then null
+                         else round(100.0 * count(*) filter (where device_id in (select device_id from w_now)) / count(*), 1) end from w_prev)),
+    'daily', (select coalesce(jsonb_agg(jsonb_build_object('day', g.day, 'devices', coalesce(x.devices, 0), 'users', coalesce(x.users, 0)) order by g.day), '[]')
+                from generate_series((t1 - make_interval(days => d - 1))::date, t1::date, interval '1 day') as g(day)
+                left join (select created_at::date as day, count(distinct device_id) devices, count(distinct user_id) users
+                             from cur group by 1) x on x.day = g.day),
+    'accounts', jsonb_build_object(
+      'total', (select count(*) from auth.users),
+      'new', (select count(*) from auth.users where created_at >= t0),
+      'new_prev', (select count(*) from auth.users where created_at >= tp and created_at < t0),
+      'profiles', (select count(*) from profiles),
+      'private', (select count(*) from profiles where visibility = 'private'),
+      'friends', (select count(*) from profiles where visibility = 'friends'),
+      'public', (select count(*) from profiles where visibility = 'public'),
+      'share_enabled', (select count(*) from profiles where share_enabled),
+      'friendships', (select count(*) from friendships where status = 'accepted')),
+    'collections', jsonb_build_object(
+      'count', (select count(*) from collections),
+      'cards', (select coalesce(sum((select count(*) from jsonb_object_keys(coalesce(data->'owned', '{}'::jsonb)))), 0) from collections),
+      'avg_cards', (select coalesce(round(avg((select count(*) from jsonb_object_keys(coalesce(data->'owned', '{}'::jsonb))))::numeric, 1), 0) from collections)),
+    'lists', jsonb_build_object(
+      'traders', (select count(distinct user_id) from offers),
+      'offers', (select coalesce(sum(qty), 0) from offers),
+      'wants', (select count(*) from wants)),
+    'trades', jsonb_build_object(
+      'proposed', (select count(*) from tr),
+      'proposed_prev', (select count(*) from trades where created_at >= tp and created_at < t0),
+      'accepted', (select count(*) from tr where status in ('accepted', 'completed')),
+      'completed', (select count(*) from tr where status = 'completed'),
+      'declined', (select count(*) from tr where status = 'declined'),
+      'cancelled', (select count(*) from tr where status = 'cancelled'),
+      'countered', (select count(*) from tr where status = 'countered'),
+      'pending_now', (select count(*) from trades where status = 'pending'),
+      'accept_rate', (select case when count(*) filter (where status in ('accepted', 'completed', 'declined', 'countered')) = 0 then null
+                        else round(100.0 * count(*) filter (where status in ('accepted', 'completed'))
+                                   / count(*) filter (where status in ('accepted', 'completed', 'declined', 'countered')), 1) end from tr),
+      'completion_rate', (select case when count(*) filter (where status in ('accepted', 'completed')) = 0 then null
+                            else round(100.0 * count(*) filter (where status = 'completed') / count(*) filter (where status in ('accepted', 'completed')), 1) end from tr),
+      'median_hours', (select round((extract(epoch from percentile_cont(0.5) within group (order by updated_at - created_at)) / 3600)::numeric, 1)
+                         from tr where status = 'completed'),
+      'value', (select coalesce(sum(v), 0) from (select (select coalesce(sum((c->>'value')::numeric), 0) from jsonb_array_elements(give || receive) c) v
+                                                   from tr where status = 'completed') s),
+      'cards', (select coalesce(sum(jsonb_array_length(give) + jsonb_array_length(receive)), 0) from tr where status = 'completed')),
+    'features', (select coalesce(jsonb_agg(jsonb_build_object('name', name, 'count', n, 'devices', dv) order by n desc), '[]')
+                   from (select name, count(*) n, count(distinct device_id) dv from cur where name not in ('app_open', 'error') group by name) f),
+    'top_sets', (select coalesce(jsonb_agg(jsonb_build_object('set', s, 'name', nm, 'opens', n) order by n desc), '[]')
+                   from (select props->>'set' s, max(props->>'name') nm, count(*) n from cur where name = 'set_open' and props ? 'set'
+                          group by 1 order by 3 desc limit 10) x),
+    'errors', jsonb_build_object(
+      'count', (select count(*) from cur where name = 'error'),
+      'top', (select coalesce(jsonb_agg(jsonb_build_object('message', m, 'count', n, 'last', l) order by n desc), '[]')
+                from (select left(props->>'msg', 160) m, count(*) n, max(created_at) l from cur where name = 'error' group by 1 order by 2 desc limit 8) e)),
+    'moderation', jsonb_build_object(
+      'reports_open', (select count(*) from reports where status = 'open'),
+      'blocks', (select count(*) from blocks))
+  ) into out;
+  return out;
+end $$;
+
+-- Signalements (admins)
+create or replace function public.admin_reports(p_status text default 'open') returns table (
+  id bigint, created_at timestamptz, reporter text, reported text, reported_id uuid, reason text, trade_id uuid, status text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'admin only'; end if;
+  return query
+    select r.id, r.created_at, pr.pseudo, pd.pseudo, r.reported, r.reason, r.trade_id, r.status
+      from reports r
+      left join profiles pr on pr.user_id = r.reporter
+      left join profiles pd on pd.user_id = r.reported
+     where p_status is null or r.status = p_status
+     order by r.created_at desc limit 200;
+end $$;
+
+create or replace function public.admin_resolve_report(p_id bigint, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'admin only'; end if;
+  if p_status not in ('resolved', 'dismissed', 'open') then raise exception 'invalid status'; end if;
+  update reports set status = p_status, resolved_at = case when p_status = 'open' then null else now() end where id = p_id;
+end $$;
+
+-- Derniers événements du journal (admins), avec le pseudo si l'utilisateur en a un
+create or replace function public.admin_events(p_name text default null, p_limit int default 100) returns table (
+  id bigint, created_at timestamptz, name text, device text, pseudo text, props jsonb, app_version text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'admin only'; end if;
+  return query
+    select e.id, e.created_at, e.name, left(e.device_id, 6), p.pseudo, e.props, e.app_version
+      from events e left join profiles p on p.user_id = e.user_id
+     where p_name is null or e.name = p_name
+     order by e.created_at desc, e.id desc
+     limit greatest(1, least(coalesce(p_limit, 100), 500));
+end $$;
+
 /* ============================== Droits ============================== */
 revoke all on function public.backup_collection() from public, anon, authenticated;
 -- Fonctions internes (appelées par les autres fonctions) : personne ne les appelle directement,
 -- sinon on pourrait savoir qui est ami avec qui ou qui a bloqué qui.
 revoke all on function public.are_friends(uuid, uuid), public.is_blocked(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.grant_admin_from_email() from public, anon, authenticated;
+revoke execute on function public.is_admin(), public.admin_dashboard(int), public.admin_reports(text),
+  public.admin_resolve_report(bigint, text), public.admin_events(text, int) from public, anon;
+grant execute on function public.is_admin(), public.admin_dashboard(int), public.admin_reports(text),
+  public.admin_resolve_report(bigint, text), public.admin_events(text, int) to authenticated;
+-- Le journal d'utilisation accepte aussi les visiteurs sans compte
+grant execute on function public.log_events(text, jsonb, text) to anon, authenticated;
 revoke execute on function public.are_friends(uuid, uuid), public.is_blocked(uuid, uuid), public.can_see(uuid),
   public.publish_lists(jsonb, jsonb), public.get_user_lists(uuid), public.get_shared(text), public.find_matches(),
   public.request_friend(text), public.respond_friend(uuid, boolean), public.my_friends(), public.block_user(uuid),

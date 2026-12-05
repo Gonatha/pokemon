@@ -249,3 +249,56 @@ select delete_my_data();
 reset role;
 select t.ok(not exists (select 1 from profiles where user_id = :'D') and not exists (select 1 from offers where user_id = :'D'), 'données de D effacées');
 select t.ok(exists (select 1 from profiles where user_id = :'A'), 'les autres comptes restent');
+
+/* ---------- Journal d'utilisation & mode admin ---------- */
+\set DEV 'devicedevice0001'
+\set E 'eeeeeeee-0000-0000-0000-000000000005'
+select t.login(null); set role anon;
+select t.ok(log_events(:'DEV', '[{"name":"app_open","props":{"lang":"fr"}},{"name":"set_open","props":{"set":"sv01","name":"Écarlate"}},{"name":"pirate"},{"name":"error","props":{"msg":"boom"}}]') = 3,
+            'visiteur sans compte : événements connus enregistrés, inconnus ignorés');
+select t.throws($$select log_events('court', '[]')$$, 'invalid events', 'identifiant d''appareil invalide');
+select t.throws(format('select log_events(%L, %L)', :'DEV', (select jsonb_agg(jsonb_build_object('name', 'app_open')) from generate_series(1, 51))), 'too many', '50 événements par lot au plus');
+select t.ok((select count(*) from events) = 0, 'journal illisible sans compte');
+select t.throws('select admin_dashboard(30)', 'permission denied', 'tableau de bord réservé');
+reset role;
+select t.login(:'A'); set role authenticated;
+select log_events('devicedevice0002', '[{"name":"app_open"},{"name":"trade_proposed","props":{"cards":2}},{"name":"set_open","props":{"set":"sv01"}}]', '1.6.0');
+select log_events('devicedevice0002', format('[{"name":"app_open","at":"%s"}]', (now() - interval '3 days')::text)::jsonb);
+select t.ok((select count(*) from events) = 0, 'un utilisateur ne lit pas le journal');
+select t.ok(is_admin() = false, 'pas admin par défaut');
+select t.throws('select admin_dashboard(30)', 'admin only', 'tableau de bord refusé aux non-admins');
+select t.throws('select * from admin_events()', 'admin only', 'journal refusé aux non-admins');
+select t.throws('insert into admins (user_id) values (auth.uid())', 'row-level security', 'impossible de se déclarer admin');
+reset role;
+select t.ok((select user_id = :'A' and app_version = '1.6.0' from events where name = 'trade_proposed'), 'utilisateur connecté et version enregistrés');
+select t.ok((select created_at < now() - interval '2 days' from events where device_id = 'devicedevice0002' order by created_at limit 1), 'date d''un événement hors-ligne conservée');
+-- Protection contre les abus : au-delà de 600 événements/heure, le lot est ignoré
+insert into events (device_id, name) select 'devicedevice0003', 'app_open' from generate_series(1, 601);
+select t.ok(log_events('devicedevice0003', '[{"name":"app_open"}]') = 0, 'limite horaire par appareil');
+delete from events where device_id = 'devicedevice0003';
+
+-- Administrateur par adresse e-mail : appliqué à la création du compte
+insert into admin_emails (email) values ('chef@example.test');
+insert into auth.users (id, email) values (:'E', 'Chef@Example.test');
+select t.ok(exists (select 1 from admins where user_id = :'E'), 'admin attribué automatiquement par adresse');
+select t.login(:'E'); set role authenticated;
+select t.ok(is_admin(), 'is_admin');
+select admin_dashboard(30) as dash \gset
+select t.ok((:'dash'::jsonb #>> '{active,devices}')::int = 2, 'appareils actifs');
+select t.ok((:'dash'::jsonb #>> '{active,users}')::int = 1, 'utilisateurs connectés actifs');
+select t.ok(jsonb_array_length(:'dash'::jsonb -> 'daily') = 30, 'une valeur par jour, jours vides compris');
+select t.ok((:'dash'::jsonb #>> '{accounts,total}')::int = 5, 'comptes');
+select t.ok((:'dash'::jsonb #>> '{trades,completed}')::int = 1, 'échanges terminés');
+select t.ok((:'dash'::jsonb #>> '{trades,accept_rate}')::numeric = 33.3, 'taux d''acceptation : 1 acceptée sur 3 réponses (refus, contre-proposition)');
+select t.ok((:'dash'::jsonb #>> '{trades,value}')::numeric = 23.5, 'valeur échangée');
+select t.ok((:'dash'::jsonb -> 'top_sets' -> 0 ->> 'set') = 'sv01' and (:'dash'::jsonb -> 'top_sets' -> 0 ->> 'opens')::int = 2, 'extensions les plus ouvertes');
+select t.ok((:'dash'::jsonb #>> '{errors,count}')::int = 1, 'erreurs comptées');
+select t.ok((:'dash'::jsonb #>> '{moderation,reports_open}')::int = 1, 'signalements ouverts');
+select t.ok((:'dash'::jsonb #>> '{collections,avg_cards}')::numeric = 1.0, 'cartes par collection');
+select t.ok((select count(*) from admin_events()) = 7, 'journal lisible par l''admin');
+select t.ok((select pseudo from admin_events('trade_proposed')) = 'Sacha', 'filtre par nom et pseudo');
+select t.ok((select reported from admin_reports()) is null and (select count(*) from admin_reports()) = 1, 'signalements listés (pseudo effacé avec ses données)');
+select admin_resolve_report((select id from admin_reports()), 'resolved');
+select t.ok((select count(*) from admin_reports()) = 0 and (select count(*) from admin_reports(null)) = 1, 'signalement traité');
+select t.throws(format('select admin_resolve_report(%s, %L)', (select id from admin_reports(null)), 'pwned'), 'invalid status', 'statut inconnu refusé');
+reset role;

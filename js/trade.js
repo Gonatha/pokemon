@@ -98,6 +98,7 @@
 
   async function renderWantsTab(){
     const seq = begin();
+    window.track?.("wants_view");
     main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
     const all = C.startedSets(collection(), []);
     const { setCards, failed } = await loadSets(all, (d, n) => {
@@ -240,6 +241,7 @@
 
   async function renderPartners(){
     const seq = begin();
+    window.track?.("partners_view");
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Partenaires d'échange</h1>
       <div class="sub">Les collectionneurs qui ont des cartes qu'il te manque, et qui cherchent tes doubles.</div></div></section>`;
     if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
@@ -283,7 +285,7 @@
     m.querySelector("#addFriend").onsubmit = e => {
       e.preventDefault();
       const code = m.querySelector("#friendCode").value.trim();
-      if(code) act(async () => { const r = await Cloud.api.requestFriend(code); toast(r.status === "accepted" ? `Tu es maintenant ami avec ${r.pseudo} ✓` : `Demande envoyée à ${r.pseudo}`); });
+      if(code) act(async () => { const r = await Cloud.api.requestFriend(code); window.track?.("friend_request", { status: r.status }); toast(r.status === "accepted" ? `Tu es maintenant ami avec ${r.pseudo} ✓` : `Demande envoyée à ${r.pseudo}`); });
     };
     m.querySelectorAll("[data-friend-ok]").forEach(b => b.onclick = () => act(() => Cloud.api.respondFriend(b.dataset.friendOk, true), "Ami ajouté ✓"));
     m.querySelectorAll("[data-friend-no]").forEach(b => b.onclick = () => act(() => Cloud.api.respondFriend(b.dataset.friendNo, false)));
@@ -302,6 +304,7 @@
     try{ data = await Cloud.api.getUserLists(id); }catch(e){ main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
     if(seq !== renderSeq) return;
     if(!data){ main().innerHTML = tabsHTML() + `<div class="empty">Ce profil n'est pas visible (privé, réservé à ses amis, ou indisponible).</div>`; return; }
+    window.track?.("partner_view", { friend: !!data.profile.is_friend, offers: (data.offers || []).length });
     showLists(seq, data, { tabs: true });
   }
   async function renderShared(token){
@@ -314,6 +317,7 @@
     try{ data = await Cloud.api.getShared(token); }catch(e){ main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
     if(seq !== renderSeq) return;
     if(!data){ main().innerHTML = `<div class="empty">Ce lien de partage n'existe pas ou n'est plus actif.</div>`; return; }
+    window.track?.("shared_view", { logged: !!Cloud.user });
     showLists(seq, data, { token });
   }
 
@@ -445,6 +449,9 @@
       try{
         await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
         await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
+        const b = C.tradeBalance(pick(give, "give").map(c => c.value), pick(get, "get").map(c => c.value), tolerance);
+        window.track?.("trade_proposed", { give: chosen.give.size, receive: chosen.get.size, gap_pct: Math.round(b.gapPct * 100),
+          balanced: b.balanced, counter: !!parent, via_link: !!token, tolerance: Math.round(tolerance * 100) });
         dlg.close();
         toast("Proposition envoyée ✓");
         await loadTrades().catch(() => {});
@@ -522,6 +529,7 @@
       if(act === "apply"){ await autoApply(); }
       else{
         await Cloud.api.respondTrade(id, act === "done" ? "done" : act);
+        window.track?.("trade_action", { action: act });
         toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
       }
       await loadTrades();

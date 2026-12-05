@@ -27,7 +27,8 @@ function startStatic(){
 const API_METHODS = ["session", "signIn", "signOut", "loadCollection", "saveCollection", "listBackups", "getBackup",
   "getProfile", "createProfile", "updateProfile", "publishLists", "getShared", "getUserLists", "findMatches",
   "myFriends", "requestFriend", "respondFriend", "removeFriend", "blockUser", "report", "myTrades",
-  "proposeTrade", "respondTrade", "deleteMyData"];
+  "proposeTrade", "respondTrade", "deleteMyData", "logEvents", "isAdmin", "adminDashboard", "adminReports",
+  "adminResolveReport", "adminEvents"];
 
 // Ouvre l'app dans un nouveau contexte.
 //  fake   : FakeServer partagé (absent → app sans synchro cloud)
