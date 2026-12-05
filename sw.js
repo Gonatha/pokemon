@@ -10,12 +10,13 @@
 */
 "use strict";
 
-const VERSION = "v1.3.0";
+const VERSION = "v1.4.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
 const API    = `api-${VERSION}`;
-const KEEP = new Set([SHELL, FONTS, IMAGES, API]);
+const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
+const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
 
 // Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
 const SHELL_ASSETS = [
@@ -129,7 +130,7 @@ self.addEventListener("fetch", (event) => {
 
   // Moteur de lecture de texte du scanner (Tesseract.js, versions figées donc immuables)
   if (host === "cdn.jsdelivr.net") {
-    event.respondWith(cacheFirst(req, IMAGES));
+    event.respondWith(cacheFirst(req, OCR));
     return;
   }
 
