@@ -5,6 +5,7 @@
 -- Contenu :
 --   collections         une ligne par utilisateur : sa collection complète (privée)
 --   collection_backups  copies automatiques quotidiennes de la collection (30 dernières), pour restaurer
+--   account_details     prénom, nom, date de naissance (privés : lisibles par la personne seule)
 --   profiles            pseudo, visibilité (privé / amis / public), lien de partage, code ami
 --   offers / wants      listes publiées : doubles à échanger, cartes manquantes (selon la visibilité)
 --   friendships         demandes d'ami et amis
@@ -79,6 +80,65 @@ create unique index if not exists profiles_pseudo_lower on public.profiles (lowe
 create unique index if not exists profiles_share_token on public.profiles (share_token);
 create unique index if not exists profiles_friend_code on public.profiles (friend_code);
 alter table public.profiles enable row level security;
+
+/* ============================== Informations personnelles ============================== */
+-- Prénom, nom et date de naissance : saisis à l'inscription, jamais montrés aux autres utilisateurs
+-- (contrairement au profil d'échange, lisible selon sa visibilité).
+create table if not exists public.account_details (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  first_name text not null check (length(btrim(first_name)) between 1 and 50),
+  last_name  text not null check (length(btrim(last_name)) between 1 and 50),
+  birth_date date not null check (birth_date >= date '1900-01-01'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.account_details enable row level security;
+drop policy if exists "read own details" on public.account_details;
+create policy "read own details" on public.account_details for select using (auth.uid() = user_id);
+drop policy if exists "insert own details" on public.account_details;
+create policy "insert own details" on public.account_details for insert with check (auth.uid() = user_id);
+drop policy if exists "update own details" on public.account_details;
+create policy "update own details" on public.account_details for update
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- Date de naissance dans le futur refusée (current_date n'est pas permis dans une contrainte check)
+create or replace function public.check_account_details() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.birth_date > current_date then raise exception 'invalid birth date'; end if;
+  new.first_name := btrim(new.first_name);
+  new.last_name := btrim(new.last_name);
+  return new;
+end $$;
+drop trigger if exists account_details_check on public.account_details;
+create trigger account_details_check before insert or update on public.account_details
+  for each row execute function public.check_account_details();
+
+-- À l'inscription : les informations saisies dans le formulaire (métadonnées du compte) créent
+-- les informations personnelles et le profil d'échange. Une donnée invalide ou un pseudo déjà pris
+-- ne bloque jamais l'inscription : l'app redemande ce qui manque à la première connexion.
+create or replace function public.create_account_from_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+begin
+  begin
+    if coalesce(m ->> 'first_name', '') <> '' and coalesce(m ->> 'last_name', '') <> '' and coalesce(m ->> 'birth_date', '') <> '' then
+      insert into account_details (user_id, first_name, last_name, birth_date)
+        values (new.id, m ->> 'first_name', m ->> 'last_name', (m ->> 'birth_date')::date)
+        on conflict (user_id) do nothing;
+    end if;
+  exception when others then null;
+  end;
+  begin
+    if coalesce(m ->> 'pseudo', '') ~ '^[A-Za-z0-9_-]{3,20}$' then
+      insert into profiles (user_id, pseudo) values (new.id, m ->> 'pseudo') on conflict (user_id) do nothing;
+    end if;
+  exception when others then null;
+  end;
+  return new;
+end $$;
+drop trigger if exists auth_user_signup on auth.users;
+create trigger auth_user_signup after insert on auth.users for each row execute function public.create_account_from_signup();
 
 /* ============================== Amis, blocages, signalements ============================== */
 create table if not exists public.friendships (
@@ -482,6 +542,7 @@ begin
   delete from offers where user_id = me;
   delete from wants where user_id = me;
   delete from profiles where user_id = me;
+  delete from account_details where user_id = me;
   delete from collection_backups where user_id = me;
   delete from collections where user_id = me;
 end $$;
@@ -555,7 +616,7 @@ begin
          left(p_version, 20)
     from jsonb_array_elements(p_events) e
    where e->>'name' = any (array['app_open', 'set_open', 'card_owned', 'card_unowned', 'scan_success', 'scan_manual',
-           'signin', 'profile_created', 'share_enabled', 'visibility_changed', 'wants_view', 'partners_view',
+           'signin', 'signup', 'profile_created', 'share_enabled', 'visibility_changed', 'wants_view', 'partners_view',
            'partner_view', 'shared_view', 'trade_proposed', 'trade_action', 'friend_request', 'export', 'import',
            'backup_restored', 'install', 'error']);
   get diagnostics n = row_count;
@@ -691,6 +752,7 @@ revoke all on function public.backup_collection() from public, anon, authenticat
 -- sinon on pourrait savoir qui est ami avec qui ou qui a bloqué qui.
 revoke all on function public.are_friends(uuid, uuid), public.is_blocked(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.grant_admin_from_email() from public, anon, authenticated;
+revoke all on function public.create_account_from_signup(), public.check_account_details() from public, anon, authenticated;
 revoke execute on function public.is_admin(), public.admin_dashboard(int), public.admin_reports(text),
   public.admin_resolve_report(bigint, text), public.admin_events(text, int) from public, anon;
 grant execute on function public.is_admin(), public.admin_dashboard(int), public.admin_reports(text),

@@ -24,7 +24,8 @@ function startStatic(){
   });
 }
 
-const API_METHODS = ["session", "signIn", "signOut", "loadCollection", "saveCollection", "listBackups", "getBackup",
+const API_METHODS = ["session", "signIn", "signUp", "resetPassword", "updatePassword", "signOut",
+  "getDetails", "saveDetails", "collectionVersion", "loadCollection", "saveCollection", "listBackups", "getBackup",
   "getProfile", "createProfile", "updateProfile", "publishLists", "getShared", "getUserLists", "findMatches",
   "myFriends", "requestFriend", "respondFriend", "removeFriend", "blockUser", "report", "myTrades",
   "proposeTrade", "respondTrade", "deleteMyData", "logEvents", "isAdmin", "adminDashboard", "adminReports",
@@ -50,7 +51,15 @@ async function openApp(browser, baseUrl, { fake, user, storage, hash = "" } = {}
     }, storage);
   }
   if(fake){
-    await context.exposeFunction("__fake", (method, args) => fake.handle(user || null, method, args));
+    // L'utilisateur de la page change quand on se connecte, s'inscrit ou se déconnecte depuis l'app
+    let current = user || null;
+    await context.exposeFunction("__fake", (method, args) => {
+      const res = fake.handle(current, method, args);
+      if(method === "signIn") current = res.id;
+      else if(method === "signUp" && res.user) current = res.user.id;
+      else if(method === "signOut") current = null;
+      return res;
+    });
     await context.addInitScript(methods => {
       const api = {};
       for(const m of methods) api[m] = (...args) => window.__fake(m, args);

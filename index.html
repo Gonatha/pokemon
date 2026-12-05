@@ -350,6 +350,19 @@ footer.legal a{color:var(--muted)}
 .pill.bad{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
 .note{font-size:12px;color:var(--muted)}
 .warnbox{background:color-mix(in srgb,var(--gold) 14%,var(--surface));border:1px solid var(--gold);border-radius:10px;padding:10px 12px;margin:10px 0}
+.authform{display:grid;gap:10px;margin-top:12px;max-width:520px}
+.authform label,.formgrid label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.authform h3{margin:8px 0 0}
+.authform .note{font-weight:400}
+.formgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.authtabs{display:flex;gap:6px;margin:8px 0}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
+.syncstate{font-size:12px;opacity:.85}
+.syncstate.s-ok{color:var(--ok)} .syncstate.s-error{color:var(--accent)} .syncstate.s-offline{color:var(--muted)}
+.syncstate.s-syncing,.syncstate.s-pending{display:inline-block;animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.syncstate.s-syncing,.syncstate.s-pending{animation:none}}
+.syncline{font-size:13px;font-weight:600} .syncline.s-ok{color:var(--ok)} .syncline.s-error{color:var(--accent)} .syncline.s-offline{color:var(--muted)}
 .card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
 .card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
 .star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
@@ -1273,7 +1286,7 @@ async function openCard(id){
   const clr = dlg.querySelector("#myPriceClear");
   if(clr) clr.onclick = () => { delete custom[id]; afterCustom(); };
 }
-$("#dlg").addEventListener("click", e => { if(e.target === e.currentTarget) e.currentTarget.close(); });
+$("#dlg").addEventListener("click", e => { if(e.target === e.currentTarget && !e.currentTarget.dataset.locked) e.currentTarget.close(); });
 
 /* ================= Totaux globaux ================= */
 function updateGlobal(){

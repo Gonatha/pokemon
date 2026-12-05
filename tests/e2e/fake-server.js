@@ -9,6 +9,8 @@ class FakeServer {
     this.collections = new Map();    // id → data
     this.backups = [];               // {id, user_id, data, created_at}
     this.profiles = new Map();       // id → profil
+    this.details = new Map();        // id → {first_name, last_name, birth_date} (privé)
+    this.passwords = new Map();      // email → mot de passe
     this.offers = new Map();         // id → [cartes]
     this.wants = new Map();
     this.friendships = [];           // {requester, addressee, status}
@@ -19,8 +21,11 @@ class FakeServer {
     this.admins = new Set();
     this.events = [];
   }
-  addUser(id, email){ this.users.set(id, { id, email }); return id; }
+  addUser(id, email, password = "secret-pass"){ this.users.set(id, { id, email }); this.passwords.set(email, password); return id; }
+  setDetails(id, d){ this.details.set(id, { first_name: "Test", last_name: "Utilisateur", birth_date: "2000-01-01", ...d }); }
+  // Profil d'échange (les comptes de test ont aussi leurs informations personnelles, comme après l'inscription)
   setProfile(id, p){
+    if(!this.details.has(id)) this.setDetails(id, {});
     this.profiles.set(id, { user_id: id, visibility: "private", accepts_trades: true, share_enabled: false,
       share_token: crypto.randomBytes(16).toString("hex"), friend_code: crypto.randomBytes(4).toString("hex").toUpperCase(), ...p });
   }
@@ -45,8 +50,29 @@ class FakeServer {
     const needProfile = () => { need(); if(!this.profiles.has(me)) throw new Error("profile required"); };
     switch(method){
       case "session": return me ? this.users.get(me) : null;
-      case "signIn": return null;
+      case "signIn": {
+        const [email, password] = args;
+        const user = [...this.users.values()].find(u => u.email === email);
+        if(!user || this.passwords.get(email) !== password) throw new Error("Invalid login credentials");
+        return user;
+      }
+      case "signUp": {
+        const [email, password, d] = args;
+        if([...this.users.values()].some(u => u.email === email)) throw new Error("User already registered");
+        if(String(password).length < 6) throw new Error("Password should be at least 6 characters");
+        const id = crypto.randomUUID();
+        this.addUser(id, email, password);
+        // Comme le déclencheur create_account_from_signup : informations + profil si le pseudo est libre
+        this.setDetails(id, { first_name: d.first_name, last_name: d.last_name, birth_date: d.birth_date });
+        if(![...this.profiles.values()].some(p => p.pseudo.toLowerCase() === String(d.pseudo).toLowerCase())) this.setProfile(id, { pseudo: d.pseudo });
+        return { user: this.users.get(id), confirm: false };
+      }
+      case "resetPassword": return null;
+      case "updatePassword": need(); this.passwords.set(this.users.get(me).email, args[0]); return null;
       case "signOut": return null;
+      case "getDetails": need(); return this.details.get(me) || null;
+      case "saveDetails": need(); this.details.set(me, { ...args[0] }); return this.details.get(me);
+      case "collectionVersion": need(); return this.collections.get(me)?.updatedAt ?? null;
       case "loadCollection": need(); return this.collections.get(me) || null;
       case "saveCollection": need(); this.collections.set(me, JSON.parse(JSON.stringify(args[0]))); return null;
       case "listBackups": need(); return this.backups.filter(b => b.user_id === me).map(({ id, created_at }) => ({ id, created_at }));
@@ -145,7 +171,7 @@ class FakeServer {
         return t;
       }
       case "deleteMyData":
-        this.collections.delete(me); this.profiles.delete(me); this.offers.delete(me); this.wants.delete(me);
+        this.collections.delete(me); this.profiles.delete(me); this.details.delete(me); this.offers.delete(me); this.wants.delete(me);
         this.trades = this.trades.filter(t => t.proposer !== me && t.recipient !== me);
         return null;
       case "logEvents": {
