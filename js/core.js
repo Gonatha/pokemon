@@ -331,7 +331,7 @@
   /* ============ Journal d'utilisation ============ */
   // Mêmes noms que la liste acceptée par log_events (supabase-setup.sql)
   const EVENT_NAMES = ["app_open", "set_open", "card_owned", "card_unowned", "scan_success", "scan_manual",
-    "signin", "profile_created", "share_enabled", "visibility_changed", "wants_view", "partners_view",
+    "signin", "signup", "profile_created", "share_enabled", "visibility_changed", "wants_view", "partners_view",
     "partner_view", "shared_view", "trade_proposed", "trade_action", "friend_request", "export", "import",
     "backup_restored", "install", "error"];
   // Garde un événement sûr et compact : nom connu, 8 propriétés au plus, valeurs simples, textes courts.
