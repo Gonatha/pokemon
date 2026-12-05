@@ -6,15 +6,17 @@
    - Polices Google            -> cache d'abord (stale-while-revalidate)
    - Images des cartes (assets)-> cache d'abord (immuables)
    - API TCGdex                -> cache d'abord + rafraîchissement en arrière-plan
+   - Moteur OCR (jsDelivr)     -> cache d'abord (scanner de cartes)
 */
 "use strict";
 
-const VERSION = "v1.3.0";
+const VERSION = "v1.5.0";   // fusion images de secours (v1.3.0) + scanner (v1.4.0)
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
 const API    = `api-${VERSION}`;
-const KEEP = new Set([SHELL, FONTS, IMAGES, API]);
+const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
+const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
 
 // Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
 const SHELL_ASSETS = [
@@ -123,6 +125,12 @@ self.addEventListener("fetch", (event) => {
   // Images des cartes / logos (immuables) — TCGdex et images de secours Pokémon TCG API
   if (host === "assets.tcgdex.net" || host === "images.pokemontcg.io" || host === "images.scrydex.com") {
     event.respondWith(cacheFirst(req, IMAGES, MAX_IMAGES));
+    return;
+  }
+
+  // Moteur de lecture de texte du scanner (Tesseract.js, versions figées donc immuables)
+  if (host === "cdn.jsdelivr.net") {
+    event.respondWith(cacheFirst(req, OCR));
     return;
   }
 

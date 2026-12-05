@@ -17,6 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="Cardfolio">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
 /* Layout : un classeur — séries/extensions à gauche, pochettes de cartes à droite */
@@ -289,6 +290,34 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
   .dlg .holo{max-width:300px;margin:0 auto}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- Scanner de cartes (caméra + OCR) ---------- */
+#scanDlg{max-width:min(520px,calc(100vw - 16px))}
+#scanDlg .close{z-index:3}
+.scan{position:relative;padding:16px;display:flex;flex-direction:column;gap:12px}
+.scan h2{margin:0 40px 0 0;font:800 20px/1.2 var(--f-display)}
+.scan .sub{color:var(--muted);font-size:13px;margin:0}
+.scan-view{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:58vh;margin:0 auto;width:100%}
+.scan-view video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-frame{position:absolute;left:50%;top:50%;height:88%;aspect-ratio:63/88;max-width:92%;transform:translate(-50%,-50%);
+  border:3px solid rgba(255,255,255,.92);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.42);pointer-events:none;transition:border-color .2s}
+.scan-frame.busy{border-color:var(--gold)}
+.scan-frame.hit{border-color:var(--ok)}
+.scan-msg{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(0,0,0,.66);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;text-align:center}
+.scan-tools{display:flex;gap:8px;flex-wrap:wrap}
+.scan-tools .btn{flex:1 1 auto}
+.scan-manual{display:flex;gap:8px}
+.scan-manual input{flex:1;min-width:0}
+.scan-res{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start}
+.scan-res img{width:100%;border-radius:8px;display:block;background:var(--slot);aspect-ratio:63/88;object-fit:cover}
+.scan-res h3{margin:0;font:800 18px/1.2 var(--f-display)}
+.scan-res .meta{color:var(--muted);font-size:13px;margin:2px 0 10px}
+.scan-res .have{display:inline-block;background:var(--ok);color:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin-bottom:10px}
+.scan-res .acts{display:flex;flex-direction:column;gap:8px}
+.scan-alts{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.scan-alts button{flex:none;width:72px;border:2px solid var(--line);background:var(--surface-2);border-radius:8px;padding:3px;font-size:10px;line-height:1.2;color:var(--muted)}
+.scan-alts button img{width:100%;border-radius:5px;display:block;aspect-ratio:63/88;object-fit:cover;background:var(--slot);margin-bottom:2px}
+.scan.has-res .scan-view{max-height:24vh}
+.scan-done{font-size:13px;color:var(--ok);font-weight:600;margin:0}
 /* ---------- Logo & marque ---------- */
 .brandmark{width:26px;height:26px;border-radius:7px;display:block;flex:none}
 
@@ -309,6 +338,7 @@ footer.legal a{color:var(--muted)}
     <button class="btn" id="tradeBtn">⇄ À échanger <b id="gTrade">0</b></button>
   </div>
   <div class="tools">
+    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra">📷 Scanner</button>
     <select class="btn" id="lang" aria-label="Langue des cartes">
       <option value="fr">Français</option><option value="en">English</option>
     </select>
@@ -346,6 +376,7 @@ footer.legal a{color:var(--muted)}
 </footer>
 
 <dialog id="dlg"></dialog>
+<dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
@@ -398,9 +429,13 @@ function briefSet(id){ for(const s of seriesData) for(const st of s.sets) if(st.
 let FB = null;
 const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : null)
   .then(d => (FB = d)).catch(() => null);
-// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null
+// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null.
+// Le fichier de secours ne liste que des cartes dont l'image TCGdex est absente OU introuvable (fichier
+// manquant, ex. Mew « RGB ») : il passe donc avant l'image TCGdex déclarée. imgFail() reste en filet.
 function imgOf(id, base){
-  if(base) return {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""};
+  return fbImg(id) || (base ? {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""} : null);
+}
+function fbImg(id){
   const p = FB?.p?.[id];
   if(p){
     const [s, l] = Array.isArray(p) ? p : [`https://images.pokemontcg.io/${p}.png`, `https://images.pokemontcg.io/${p}_hires.png`];
@@ -791,7 +826,7 @@ function imgFail(el){
     return;
   }
   // Image TCGdex déclarée mais introuvable (fichier absent) : on tente l'image de secours
-  const im = !el.dataset.fb && el.dataset.cid ? imgOf(el.dataset.cid, null) : null;
+  const im = !el.dataset.fb && el.dataset.cid ? fbImg(el.dataset.cid) : null;
   if(im){
     el.dataset.fb = 1; delete el.dataset.f;
     const big = el.closest(".holo-card");
@@ -842,7 +877,7 @@ function renderGrid(){
 }
 
 function refreshKpis(){
-  if(!current) return;
+  if(!current || !$("#kOwned")) return;
   const st = setStats();
   $("#kOwned").textContent = `${st.n}/${st.total}`;
   $("#kVal").textContent = fmtEur(st.vOwned);
@@ -1282,6 +1317,641 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
       });
     }).catch(() => {});
   });
+}
+
+/* ================= Scanner de cartes (caméra + reconnaissance de texte) ================= */
+// 100 % gratuit et dans le navigateur : Tesseract.js (OCR open source) lit le numéro « 025/165 » en bas
+// de la carte et son nom en haut ; on retrouve ensuite la carte dans TCGdex. Rien n'est envoyé à un serveur
+// d'analyse d'image : la photo reste sur l'appareil. L'utilisateur confirme toujours avant l'ajout.
+const OCR_LIB = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+let ocrP = null;
+function loadScript(src){
+  return new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = src; s.async = true;
+    s.onload = ok; s.onerror = () => ko(new Error("script " + src)); document.head.appendChild(s);
+  });
+}
+// Le moteur (≈ 5 Mo la première fois, ensuite en cache) n'est chargé qu'à la première utilisation du scanner
+// Deux moteurs en parallèle sur les appareils à 4 cœurs ou plus (quasi tous les téléphones récents) :
+// deux lectures de chaque image dans le temps d'une seule.
+const OCR_N = (navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1;
+const ocrPool = {ws:[], busy:new Set(), waiters:[]};
+async function newOCRWorker(){
+  const w = await Tesseract.createWorker("eng", 1);
+  await w.setParameters({tessedit_pageseg_mode:"11"});   // texte épars : idéal pour une carte
+  w._psm = "11";
+  // Petite lecture à blanc : la toute première lecture d'un moteur est plus lente
+  try{
+    const c = document.createElement("canvas"); c.width = 160; c.height = 40;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 160, 40);
+    g.fillStyle = "#000"; g.font = "24px sans-serif"; g.fillText("025/165", 8, 30);
+    await w.recognize(c);
+  }catch(e){}
+  return w;
+}
+function wakeOCR(){ const r = ocrPool.waiters.shift(); if(r) r(); }
+function getOCR(){
+  return ocrP ||= (async () => {
+    if(!window.Tesseract) await loadScript(OCR_LIB);
+    ocrPool.ws.push(await newOCRWorker());
+    LS.set("pk.scanUsed", 1);
+    // Le 2ᵉ moteur démarre après le 1ᵉʳ (il réutilise les données déjà téléchargées)
+    for(let i = 1; i < OCR_N; i++) newOCRWorker().then(w => { ocrPool.ws.push(w); wakeOCR(); }).catch(() => {});
+    return ocrPool;
+  })().catch(e => { ocrP = null; throw e; });
+}
+async function acquireOCR(){
+  await getOCR();
+  for(;;){
+    const w = ocrPool.ws.find(x => !ocrPool.busy.has(x));
+    if(w){ ocrPool.busy.add(w); return w; }
+    await new Promise(r => ocrPool.waiters.push(r));
+  }
+}
+function releaseOCR(w){ ocrPool.busy.delete(w); wakeOCR(); }
+
+// --- Lecture du texte ---
+const normTxt = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const normNum = s => String(s ?? "").toUpperCase().replace(/\s/g, "").replace(/^([A-Z]*)0*(\d)/, "$1$2");
+const PROMO = {SWSH:"swshp", SVP:"svp", SM:"smp", XY:"xyp", BW:"bwp", HGSS:"hgssp", DP:"dpp", MEP:"mep"};
+// Extrait les numéros de carte lus : « 025/165 », « TG05/TG30 », « SWSH050 »…
+function parseNums(text){
+  const t = String(text || "").toUpperCase().replace(/[|\\]/g, "/");
+  const out = [], seen = new Set();
+  const fix = d => d.replace(/[OQD]/g, "0").replace(/[IL]/g, "1");
+  const re = /(?:^|[^A-Z0-9])([A-Z]{0,3})\s?([0-9OQIL]{1,3})\s?\/\s?([A-Z]{0,3})\s?([0-9OQIL]{2,3})(?![0-9])/g;
+  let m;
+  while((m = re.exec(t))){
+    const d = fix(m[2]), td = fix(m[4]);
+    if(!/^\d+$/.test(d) || !/^\d+$/.test(td) || +td < 5) continue;
+    const pre = /^(TG|GG|SV|RC|H)$/.test(m[1]) ? m[1] : "";
+    const num = pre + d, k = num + "/" + td;
+    if(seen.has(k)) continue; seen.add(k);
+    out.push({num, total: m[3] ? null : +td, raw: `${num}/${m[3] || ""}${td}`});
+  }
+  const rp = /(SWSH|SVP|HGSS|MEP|SM|XY|BW|DP)\s?([0-9OQIL]{2,3})(?![0-9])/g;
+  while((m = rp.exec(t))){
+    const d = fix(m[2]); if(!/^\d+$/.test(d)) continue;
+    const num = m[1] + d; if(seen.has(num)) continue; seen.add(num);
+    out.push({num, total:null, promo:PROMO[m[1]], raw: m[1] + " " + d});
+  }
+  return out;
+}
+function lev(a, b){
+  const v = Array.from({length:b.length + 1}, (_, i) => i);
+  for(let i = 1; i <= a.length; i++){
+    let prev = v[0]; v[0] = i;
+    for(let j = 1; j <= b.length; j++){
+      const tmp = v[j];
+      v[j] = Math.min(v[j] + 1, v[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return v[b.length];
+}
+// Ressemblance (0 à 1) entre le nom d'une carte et le texte lu, tolérante aux fautes d'OCR
+function nameSim(name, text){
+  const n = normTxt(name), t = normTxt(text);
+  if(n.length < 2 || !t) return 0;
+  if(t.includes(n)) return 1;
+  let best = 0;
+  for(let len = Math.max(2, n.length - 2); len <= n.length + 2; len++)
+    for(let i = 0; i + len <= t.length; i++){
+      const s = 1 - lev(n, t.substr(i, len)) / n.length;
+      if(s > best) best = s;
+    }
+  return Math.max(0, best);
+}
+
+// --- Recherche de la carte ---
+const officialOf = setId => briefSet(setId)?.cardCount?.official || 0;
+// Chiffres que l'OCR confond souvent (petits caractères en italique) : 8↔5↔6↔3↔0, 1↔7…
+const DIGIT_CONF = {"0":"868", "1":"7", "2":"7", "3":"8", "5":"86", "6":"85", "7":"12", "8":"3560", "9":"8"};
+function totalVariants(t){
+  const s = String(t), out = new Set();
+  for(let i = 0; i < s.length; i++) for(const d of DIGIT_CONF[s[i]] || "") out.add(+(s.slice(0, i) + d + s.slice(i + 1)));
+  out.delete(+s);
+  return out;
+}
+const searchMemo = new Map();
+function searchCards(param, value){
+  const k = `${lang}|${param}=${value}`;
+  if(!searchMemo.has(k)) searchMemo.set(k, searchCardsNet(param, value).catch(e => { searchMemo.delete(k); throw e; }));
+  return searchMemo.get(k);
+}
+// Code officiel d'une extension (« SVI »…), mémorisé
+const abbrMemo = new Map();
+function abbrOf(sid){
+  const k = lang + "|" + sid;
+  if(!abbrMemo.has(k)) abbrMemo.set(k, getJSON(`/${lang}/sets/${encodeURIComponent(sid)}`, `pk.set.${lang}.${sid}`, 2*DAY)
+    .catch(() => getJSON(`/en/sets/${encodeURIComponent(sid)}`, `pk.set.en.${sid}`, 2*DAY))
+    .then(st => { const a = st?.abbreviation?.official; return a && /^[A-Z0-9]{3,4}$/.test(a) ? a : null; })
+    .catch(() => null));
+  return abbrMemo.get(k);
+}
+const setMemo = new Map();
+function setForScan(sid){
+  const k = lang + "|" + sid;
+  if(!setMemo.has(k)) setMemo.set(k, fetchSet(sid).catch(e => { setMemo.delete(k); throw e; }));
+  return setMemo.get(k);
+}
+async function searchCardsNet(param, value){
+  const langs = lang === "en" ? ["en"] : [lang, "en"];
+  const res = await Promise.all(langs.map(l =>
+    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(() => [])));
+  const out = new Map();
+  res.forEach((list, i) => (Array.isArray(list) ? list : []).forEach(c => {
+    const had = out.get(c.id);
+    if(!had) out.set(c.id, {...c, en: i > 0});
+    else if(!had.image && c.image) had.image = c.image;   // image anglaise si la française manque
+  }));
+  return [...out.values()].filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
+}
+// Renvoie les cartes candidates, la plus probable en premier : {id, name, localId, image, setId, score}
+// Lance (sans attendre) les recherches par numéro que findCards fera ; elles sont mémorisées
+function localIdQueries(n){
+  const digits = n.num.replace(/^[A-Z]+/, "");
+  return n.promo ? [n.num, String(+digits)] : /^[A-Z]/.test(n.num) ? [n.num] : [String(+digits)];
+}
+function prefetchNums(nums){ nums.slice(0, 3).forEach(n => localIdQueries(n).forEach(q => searchCards("localId", q).catch(() => {}))); }
+async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
+  const cand = new Map();
+  const add = (c, score) => {
+    const prev = cand.get(c.id);
+    if(!prev || prev.score < score) cand.set(c.id, {id:c.id, name:c.name, localId:c.localId, image:c.image || null, setId:idSet(c.id), en:c.en, score});
+  };
+  const ns = nums.slice(0, 3);
+  // Toutes les recherches par numéro partent en même temps
+  const lists = await Promise.all(ns.map(n => Promise.all(localIdQueries(n).map(q => searchCards("localId", q))).then(l => l.flat())));
+  const fallback = [];
+  ns.forEach((n, ni) => {
+    const key = normNum(n.num);
+    const digits = n.num.replace(/^[A-Z]+/, "");
+    for(const c of lists[ni]){
+      const sid = idSet(c.id), ln = normNum(c.localId);
+      const ok = ln === key || (n.promo && sid === n.promo && ln === normNum(digits));
+      if(!ok) continue;
+      let sc = 40;
+      if(n.total && officialOf(sid) === n.total) sc += 45;
+      else if(n.total && totalVariants(n.total).has(officialOf(sid))) sc += 30;   // total mal lu (198 → 158)
+      if(n.promo && sid === n.promo) sc += 30;
+      sc += 40 * nameSim(c.name, nameText);
+      add(c, sc);
+    }
+    if(n.total && nameText) fallback.push({n, key});
+  });
+  // Images et codes d'extension des candidates : téléchargés dès maintenant, en parallèle de la suite
+  if(snap || bottom) for(const c of [...cand.values()].sort((x, y) => y.score - x.score).slice(0, 10)){
+    if(snap){ const u = imgOf(c.id, c.image)?.s; if(u) refFeat(u); }
+    if(bottom) abbrOf(c.setId);
+  }
+  // Numéro mal lu (ex. 180 lu « 150 ») : on cherche par le nom dans les extensions de même taille.
+  // Inutile si une carte concorde déjà en numéro, total et nom (le numéro est alors bien lu).
+  const sure = [...cand.values()].some(c => c.score >= 40 + 45 + 40 * .8);
+  if(!sure && fallback.length){
+    const jobs = [];
+    for(const {n, key} of fallback){
+      const tv = totalVariants(n.total), sets = [];
+      seriesData.forEach(s => s.sets.forEach(st => { if(st.cardCount?.official === n.total) sets.push(st.id); }));
+      seriesData.forEach(s => s.sets.forEach(st => { if(tv.has(st.cardCount?.official)) sets.push(st.id); }));
+      sets.slice(0, 5).forEach(sid => jobs.push(setForScan(sid).then(set => ({set, key})).catch(() => null)));
+    }
+    for(const j of await Promise.all(jobs)){
+      if(!j) continue;
+      for(const c of j.set.cards){
+        const sim = nameSim(c.name, nameText);
+        if(sim < 0.75) continue;
+        const close = lev(normNum(c.localId), j.key) <= 1 ? 15 : 0;
+        add({...c, en:c.en}, 45 + 40 * sim + close);
+      }
+    }
+  }
+  // Aucun numéro lisible : recherche par le nom seul (moins précise)
+  if(!cand.size && normTxt(nameText).length >= 3){
+    const words = String(nameText).split(/[^\p{L}\p{N}'-]+/u).filter(w => normTxt(w).length >= 3)
+      .sort((a, b) => b.length - a.length).slice(0, 2);
+    const res = await Promise.all(words.map(w => searchCards("name", w).catch(() => [])));
+    for(const list of res){
+      for(const c of list){
+        const sim = nameSim(c.name, nameText);
+        if(sim >= 0.7) add(c, 30 * sim);
+      }
+    }
+  }
+  let list = [...cand.values()].sort((a, b) => b.score - a.score);
+  if(list.length > 1){
+    const top = list.slice(0, 10);
+    // Code d'extension imprimé à côté du numéro (ex. « SVI », « PAL ») et comparaison visuelle
+    // (couleurs et formes) : les deux sont attendus en même temps
+    // Réseau lent : on n'attend pas plus de 2,5 s ces indices ; les téléchargements continuent en fond
+    // et servent à l'image suivante (un résultat serré est toujours revérifié sur une 2ᵉ image)
+    const late = (p, v) => Promise.race([p, new Promise(r => setTimeout(() => r(v), 2500))]);
+    const [abbrs, vs] = await Promise.all([
+      bottom ? Promise.all(top.map(c => late(abbrOf(c.setId), null))) : [],
+      snap ? Promise.all(top.map(async c => {
+        const u = imgOf(c.id, c.image)?.s, f = u ? await late(refFeat(u), null) : null;
+        return f ? Math.max(...snap.map(x => featSim(x, f))) : null;
+      })) : []]);
+    top.forEach((c, i) => {
+      const a = abbrs[i];
+      if(a && new RegExp(`(^|[^A-Za-z])${a}(fr|en|FR|EN)?([^A-Za-z]|$)`).test(bottom)) c.score += 35;
+    });
+    if(snap){
+      const ok = vs.filter(v => v != null);
+      if(ok.length >= 2){
+        const mx = Math.max(...ok), mn = Math.min(...ok);
+        top.forEach((c, i) => { if(vs[i] != null) c.score += 60 * (vs[i] - mn) / Math.max(.1, mx - mn); });
+      }
+    }
+    list.sort((a, b) => b.score - a.score);
+  }
+  // On ne garde que les alternatives plausibles (même nom ou même numéro dans une extension proche)
+  return list.filter(c => c.score >= list[0].score - 50).slice(0, 8);
+}
+
+// --- Comparaison visuelle (empreinte d'image très réduite : 10×14 cases) ---
+const VG_W = 10, VG_H = 14;
+function gridData(src, sx, sy, sw, sh){
+  const c = gridData.c || (gridData.c = Object.assign(document.createElement("canvas"), {width:VG_W, height:VG_H}));
+  const g = c.getContext("2d", {willReadFrequently:true});
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, VG_W, VG_H);
+  return g.getImageData(0, 0, VG_W, VG_H).data;
+}
+// Formes (niveaux de gris normalisés) + teintes (chromaticité, insensible à la luminosité)
+function feat(d){
+  const n = d.length / 4, gray = new Float32Array(n), cr = new Float32Array(n), cg = new Float32Array(n);
+  let m = 0;
+  for(let i = 0; i < n; i++){
+    const r = d[i*4], g = d[i*4 + 1], b = d[i*4 + 2], t = r + g + b + 1;
+    gray[i] = .299*r + .587*g + .114*b; cr[i] = r / t; cg[i] = g / t; m += gray[i];
+  }
+  m /= n; let v = 0;
+  for(let i = 0; i < n; i++){ gray[i] -= m; v += gray[i] * gray[i]; }
+  v = Math.sqrt(v) || 1;
+  for(let i = 0; i < n; i++) gray[i] /= v;
+  return {gray, cr, cg};
+}
+function featSim(a, b){
+  let corr = 0, cd = 0; const n = a.gray.length;
+  for(let i = 0; i < n; i++){ corr += a.gray[i] * b.gray[i]; cd += Math.abs(a.cr[i] - b.cr[i]) + Math.abs(a.cg[i] - b.cg[i]); }
+  return .5 * corr + .5 * Math.max(0, 1 - cd / n * 6);
+}
+// Empreintes de la prise de vue : la carte peut être un peu plus petite que le cadre ou décalée,
+// on essaie donc plusieurs tailles et positions et on garde la meilleure correspondance.
+function snapFeats(src, box, scales){
+  const W = 100, H = 140, c = document.createElement("canvas"); c.width = W; c.height = H;
+  c.getContext("2d").drawImage(src, box.x, box.y, box.w, box.h, 0, 0, W, H);
+  const out = [];
+  for(const k of scales){
+    const w = W * k, h = H * k, steps = k < 1 ? 3 : 1;
+    for(let i = 0; i < steps; i++) for(let j = 0; j < steps; j++){
+      const x = steps > 1 ? (W - w) * i / (steps - 1) : 0, y = steps > 1 ? (H - h) * j / (steps - 1) : 0;
+      out.push(feat(gridData(c, x, y, w, h)));
+    }
+  }
+  return out;
+}
+const refFeats = new Map();
+function refFeat(url){
+  if(!refFeats.has(url)) refFeats.set(url, new Promise(ok => {
+    const im = new Image(); im.crossOrigin = "anonymous";
+    const t = setTimeout(() => { refFeats.delete(url); ok(null); }, 15000);
+    im.onload = () => {
+      clearTimeout(t);
+      try{
+        const c = document.createElement("canvas"); c.width = 100; c.height = 140;
+        c.getContext("2d").drawImage(im, 0, 0, 100, 140);
+        ok(feat(gridData(c, 0, 0, 100, 140)));
+      }catch(e){ ok(null); }
+    };
+    im.onerror = () => { clearTimeout(t); refFeats.delete(url); ok(null); };
+    im.src = url;
+  }));
+  return refFeats.get(url);
+}
+
+// --- Image → texte ---
+// Recadre une zone (fractions de l'image source), l'agrandit et la passe en niveaux de gris contrastés
+function cropCanvas(src, sw, sh, box, fx0, fy0, fx1, fy1, targetW, sharpen){
+  const x = box.x + box.w * fx0, y = box.y + box.h * fy0, w = box.w * (fx1 - fx0), h = box.h * (fy1 - fy0);
+  return cropRegion(src, x, y, w, h, Math.min(4, Math.max(1, targetW / w)), sharpen);
+}
+// Recadre le rectangle (x, y, w, h) de la source avec le facteur d'agrandissement donné
+function cropRegion(src, x, y, w, h, scale, sharpen){
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  const g = c.getContext("2d", {willReadFrequently:true});
+  g.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data, n = p.length / 4;
+  let gray = new Float32Array(n);
+  const hist = new Uint32Array(256);
+  for(let i = 0; i < n; i++){ const v = p[i*4] * .299 + p[i*4 + 1] * .587 + p[i*4 + 2] * .114; gray[i] = v; hist[v | 0]++; }
+  // Étirement du contraste entre les centiles 2 % et 98 % : un reflet ou un coin sombre ne l'écrase plus
+  let lo = 0, hi = 255, acc = 0;
+  for(let v = 0; v < 256; v++){ acc += hist[v]; if(acc >= n * .02){ lo = v; break; } }
+  acc = 0;
+  for(let v = 255; v >= 0; v--){ acc += hist[v]; if(acc >= n * .02){ hi = v; break; } }
+  if(sharpen){   // accentuation (masque flou 3×3) : chiffres fins plus nets
+    const W = c.width, H = c.height, o = new Float32Array(n);
+    for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){
+      const i = y * W + x;
+      if(x === 0 || y === 0 || x === W - 1 || y === H - 1){ o[i] = gray[i]; continue; }
+      o[i] = 5 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - W] - gray[i + W];
+    }
+    gray = o;
+  }
+  const k = hi > lo ? 255 / (hi - lo) : 1;
+  for(let i = 0; i < n; i++){ const v = Math.max(0, Math.min(255, (gray[i] - lo) * k)); p[i*4] = p[i*4 + 1] = p[i*4 + 2] = v; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+async function ocrText(canvas, psm = "11"){ return (await ocrData(canvas, psm)).text || ""; }
+// Lecture avec la position de chaque mot (words: [{text, bbox:{x0,y0,x1,y1}}])
+async function ocrData(canvas, psm = "11", withWords = false){
+  const w = await acquireOCR();
+  try{
+    if(psm !== w._psm){ await w.setParameters({tessedit_pageseg_mode:psm}); w._psm = psm; }
+    const {data} = await w.recognize(canvas, {}, withWords ? {text:true, blocks:true} : {text:true});
+    const words = [];
+    if(withWords) (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(x => words.push(x)))));
+    return {text: data.text || "", words};
+  }finally{ releaseOCR(w); }
+}
+// Relecture précise d'une seule ligne (celle du numéro) : petite image, donc très rapide
+const LINE_MODES = [{psm:"6", sharp:false}, {psm:"11", sharp:true}, {psm:"7", sharp:false}];
+// Réglages essayés à tour de rôle, une image après l'autre (mode de découpage du texte, netteté, agrandissement)
+const OCR_MODES = [{psm:"11", sharp:false, w:1500}, {psm:"6", sharp:true, w:2100}, {psm:"11", sharp:true, w:1500}, {psm:"6", sharp:false, w:2100}];
+let ocrTurn = 0;
+// Lit une carte cadrée (box = rectangle de la carte dans l'image)
+async function readCard(src, sw, sh, box, modes){
+  if(!modes) modes = Array.from({length:Math.max(1, ocrPool.ws.length)}, () => OCR_MODES[ocrTurn++ % OCR_MODES.length]);
+  // Tout est capturé tout de suite (l'image de la caméra change pendant la lecture)
+  let frame = src;
+  if(src instanceof HTMLVideoElement){   // une photo ne bouge pas : inutile de la copier (mémoire)
+    frame = document.createElement("canvas"); frame.width = sw; frame.height = sh;
+    frame.getContext("2d").drawImage(src, 0, 0, sw, sh);
+  }
+  // Moitié basse du cadre : le numéro est trouvé même si la carte est tenue plus loin que le cadre
+  const rx = box.x, ry = box.y + box.h * .55, rw = box.w, rh = box.h * .45;
+  // Zone du nom assez large : la carte est souvent un peu plus petite que le cadre
+  const nameCrop = cropCanvas(frame, sw, sh, box, 0, 0, 1, .3, 1200);
+  const snap = snapFeats(frame, box, [1, .9, .8, .7, .62]);
+  // 1) Repérage rapide en petite résolution : où est le « x/y » ? (le nom est lu en même temps)
+  const ks = 600 / rw;
+  const coarseP = ocrData(cropRegion(frame, rx, ry, rw, rh, ks), "11", true);
+  const nameP = ocrText(nameCrop, "11").catch(() => "");
+  const coarse = await coarseP;
+  const spots = coarse.words.filter(x => /\d.*\/|\/.*\d/.test(x.text)).slice(0, 2);
+  let texts;
+  if(spots.length){
+    // 2) Relecture en haute résolution de la seule ligne du numéro, avec plusieurs réglages en parallèle
+    const jobs = [];
+    for(const sp of spots){
+      const b = sp.bbox, bw = (b.x1 - b.x0) / ks, bh = Math.max(4, (b.y1 - b.y0) / ks);
+      const x0 = Math.max(0, rx + b.x0 / ks - bw * .6), y0 = Math.max(0, ry + b.y0 / ks - bh * 1.2);
+      const x1 = Math.min(sw, rx + b.x1 / ks + bw * .6), y1 = Math.min(sh, ry + b.y1 / ks + bh * 1.2);
+      const sc = Math.min(6, Math.max(1, 48 / bh));
+      for(const m of LINE_MODES) jobs.push(ocrText(cropRegion(frame, x0, y0, x1 - x0, y1 - y0, sc, m.sharp), m.psm));
+    }
+    texts = await Promise.all(jobs);
+    if(!texts.some(t => parseNums(t).length)) texts = null;
+  }
+  // 3) Sinon : lecture complète de la moitié basse en haute résolution (méthode d'origine)
+  if(!texts) texts = await Promise.all(modes.map(m => ocrText(cropRegion(frame, rx, ry, rw, rh, Math.min(4, Math.max(1, m.w / rw)), m.sharp), m.psm)));
+  texts.push(coarse.text);
+  // Un numéro lu par plusieurs réglages passe en premier
+  const seen = new Map();
+  texts.forEach(t => parseNums(t).forEach(n => { const x = seen.get(n.raw); if(x) x.k++; else seen.set(n.raw, {n, k:1}); }));
+  const nums = [...seen.values()].sort((a, b) => b.k - a.k).map(x => x.n);
+  prefetchNums(nums);   // la recherche TCGdex démarre pendant qu'on finit de lire le nom
+  const bottom = texts.join("\n");
+  if(!nums.length) return {nums, nameText:"", bottom};   // pas de numéro : inutile d'attendre le nom
+  return {nums, nameText: await nameP, bottom, snap};
+}
+// Photo libre (carte pas forcément cadrée) : on lit toute l'image
+async function readPhoto(img){
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  const full = {x:0, y:0, w:sw, h:sh};
+  const [text, r] = await Promise.all([
+    ocrText(cropCanvas(img, sw, sh, full, 0, 0, 1, 1, Math.min(2000, Math.max(1200, sw)))),
+    readCard(img, sw, sh, full, [OCR_MODES[0], OCR_MODES[1]])]);
+  const nums = parseNums(text);
+  r.nums.forEach(n => { if(!nums.some(x => x.raw === n.raw)) nums.push(n); });
+  const snap = snapFeats(img, full, [1, .85, .7, .58, .48]);
+  return {nums, nameText: (r.nameText || "") + " " + text.split("\n").slice(0, 6).join(" "), bottom:text + " " + (r.bottom || ""), snap};
+}
+
+// --- Ajout à la collection ---
+function markScanned(c){
+  const id = c.id, st = briefSet(c.setId);
+  if(owned[id]) setItem(id, {q:qty(id) + 1});
+  else {
+    owned[id] = true;
+    ownedMeta[id] = {name:c.name, set:SUBSETS[c.setId]?.name || st?.name || c.setId, setId:c.setId, n:c.localId, img:c.image || null};
+    LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
+  }
+  if(view === "set" && current && $("#grid")){
+    if(current.cards.some(x => x.id === id)){
+      refreshCardEl(id);
+      const el = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+      if(el){ el.classList.add("just-owned"); setTimeout(() => el.classList.remove("just-owned"), 1000); }
+    }
+    refreshKpis();
+  } else if(view === "trades") renderTrades();
+  updateGlobal(); renderSide();
+  fetchPrice(id).then(() => { refreshCardPrice(id); updateGlobal(); if($("#kOwned")) refreshKpis(); }).catch(() => {});
+}
+
+// --- Interface ---
+const scan = {stream:null, timer:0, busy:false, paused:false, cands:[], added:0, votes:{}, tries:0};
+const sdlg = $("#scanDlg");
+function scanStatus(msg){ const m = sdlg.querySelector(".scan-msg"); if(m) m.textContent = msg; }
+function stopCamera(){
+  clearTimeout(scan.timer); scan.timer = 0;
+  if(scan.stream){ scan.stream.getTracks().forEach(t => t.stop()); scan.stream = null; }
+}
+function openScanner(){
+  scan.added = 0; scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
+  sdlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+    <div class="scan">
+      <div><h2>Scanner une carte</h2>
+      <p class="sub">Place la carte dans le cadre, bien éclairée et à plat, en la remplissant au maximum. La carte trouvée te sera proposée : tu confirmes avant l'ajout.</p></div>
+      <div class="scan-view"><video playsinline muted autoplay></video><div class="scan-frame"></div><div class="scan-msg" aria-live="polite">Démarrage de la caméra…</div></div>
+      <div class="scan-out" aria-live="polite"></div>
+      <div class="scan-tools">
+        <button type="button" class="btn" id="scanPhoto">🖼 Choisir une photo</button>
+        <input type="file" id="scanFile" accept="image/*" capture="environment" hidden>
+      </div>
+      <form class="scan-manual" id="scanForm">
+        <input class="btn" id="scanQ" placeholder="Ou tape le n° (ex. 025/165) ou le nom" autocomplete="off" aria-label="Numéro ou nom de la carte">
+        <button class="btn" type="submit">Chercher</button>
+      </form>
+      <p class="scan-done" id="scanDone" hidden></p>
+    </div>`;
+  sdlg.querySelector(".close").onclick = () => sdlg.close();
+  sdlg.querySelector("#scanPhoto").onclick = () => sdlg.querySelector("#scanFile").click();
+  sdlg.querySelector("#scanFile").onchange = onScanPhoto;
+  sdlg.querySelector("#scanForm").onsubmit = onScanManual;
+  if(!sdlg.open) sdlg.showModal();
+  startCamera();
+  getOCR().catch(() => scanStatus("Impossible de charger la lecture de texte : vérifie ta connexion internet."));
+}
+async function startCamera(){
+  const video = sdlg.querySelector("video");
+  if(!navigator.mediaDevices?.getUserMedia){
+    sdlg.querySelector(".scan-view").hidden = true;
+    sdlg.querySelector(".scan-out").innerHTML = `<p class="sub">Caméra indisponible ici (il faut un site en HTTPS). Utilise « Choisir une photo » ou la recherche.</p>`;
+    return;
+  }
+  try{
+    scan.stream = await navigator.mediaDevices.getUserMedia({audio:false,
+      video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}});
+    if(!sdlg.open){ stopCamera(); return; }
+    video.srcObject = scan.stream;
+    await video.play().catch(() => {});
+    scanStatus("Cadre la carte… lecture automatique");
+    scheduleScan(250);
+  }catch(e){
+    sdlg.querySelector(".scan-view").hidden = true;
+    sdlg.querySelector(".scan-out").innerHTML = `<p class="sub">${e && e.name === "NotAllowedError"
+      ? "Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, ou utilise « Choisir une photo »."
+      : "Caméra introuvable. Utilise « Choisir une photo » ou la recherche par numéro."}</p>`;
+  }
+}
+function scheduleScan(ms){ clearTimeout(scan.timer); scan.timer = setTimeout(scanTick, ms); }
+// Rectangle du cadre de visée, converti en pixels de la vidéo (la vidéo est affichée en « cover »)
+function frameBox(video){
+  const view = video.getBoundingClientRect(), fr = sdlg.querySelector(".scan-frame").getBoundingClientRect();
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const k = Math.max(view.width / vw, view.height / vh);
+  const ox = (view.width - vw * k) / 2, oy = (view.height - vh * k) / 2;
+  const x = Math.max(0, (fr.left - view.left - ox) / k), y = Math.max(0, (fr.top - view.top - oy) / k);
+  return {x, y, w:Math.min(vw - x, fr.width / k), h:Math.min(vh - y, fr.height / k)};
+}
+async function scanTick(){
+  if(!sdlg.open || !scan.stream || scan.paused || scan.busy) return;
+  const video = sdlg.querySelector("video");
+  if(!video || !video.videoWidth){ scheduleScan(400); return; }
+  scan.busy = true;
+  const frame = sdlg.querySelector(".scan-frame"); frame.classList.add("busy");
+  try{
+    const r = await readCard(video, video.videoWidth, video.videoHeight, frameBox(video));
+    if(!sdlg.open || scan.paused) return;
+    if(r.nums.length){
+      scanStatus(`N° lu : ${r.nums.map(n => n.raw).join(", ")} — recherche…`);
+      const cands = await findCards(r);
+      if(!sdlg.open || scan.paused) return;
+      if(cands.length){
+        // Résultat net, ou même carte trouvée sur deux images : on le propose. Sinon on relit une image.
+        const top = cands[0], clear = cands.length < 2 || top.score - cands[1].score >= 30;
+        scan.votes[top.id] = (scan.votes[top.id] || 0) + 1; scan.tries++;
+        if(clear || scan.votes[top.id] >= 2 || scan.tries >= 4){
+          scan.votes = {}; scan.tries = 0;
+          frame.classList.add("hit"); showCands(cands, r.nums[0].raw); return;
+        }
+        scanStatus(`N° lu : ${r.nums[0].raw} — vérification…`);
+        return;
+      }
+      scanStatus(`N° ${r.nums[0].raw} lu, mais aucune carte trouvée. Rapproche ou incline un peu la carte.`);
+    } else scanStatus("Je cherche le numéro en bas de la carte… (rapproche-toi, évite les reflets)");
+  }catch(e){
+    scanStatus("Lecture impossible pour le moment : vérifie ta connexion internet.");
+  }finally{
+    scan.busy = false; frame.classList.remove("busy");
+    if(sdlg.open && !scan.paused) scheduleScan(120);
+  }
+}
+async function onScanPhoto(e){
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  scan.paused = true; clearTimeout(scan.timer);
+  const out = sdlg.querySelector(".scan-out");
+  out.innerHTML = `<div class="loader"><span class="spin"></span>Lecture de la photo…</div>`;
+  const url = URL.createObjectURL(f);
+  try{
+    const img = new Image(); img.src = url; await img.decode();
+    const r = await readPhoto(img);
+    const cands = await findCards(r);
+    if(cands.length) showCands(cands, r.nums[0]?.raw);
+    else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
+  }catch(err){ out.innerHTML = `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
+  finally{ URL.revokeObjectURL(url); }
+}
+async function onScanManual(e){
+  e.preventDefault();
+  const q = sdlg.querySelector("#scanQ").value.trim(); if(!q) return;
+  scan.paused = true; clearTimeout(scan.timer);
+  const out = sdlg.querySelector(".scan-out");
+  out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
+  let nums = parseNums(q);
+  if(!nums.length && /^[A-Za-z]{0,4}\s?\d{1,3}$/.test(q)) nums = [{num:q.toUpperCase().replace(/\s/g, ""), total:null, raw:q}];
+  const nameText = q.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
+  try{
+    const cands = await findCards({nums, nameText});
+    if(cands.length) showCands(cands, nums[0]?.raw);
+    else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ».</p>`;
+  }catch(err){ out.innerHTML = `<p class="sub">Recherche impossible : vérifie ta connexion internet.</p>`; }
+}
+function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
+function showCands(cands, readNum){
+  scan.paused = true; clearTimeout(scan.timer);
+  scan.cands = cands;
+  sdlg.querySelector(".scan")?.classList.add("has-res");
+  scanStatus(readNum ? `N° lu : ${readNum}` : "Résultat");
+  renderCand(0);
+}
+function renderCand(i){
+  const c = scan.cands[i], st = briefSet(c.setId), total = st?.cardCount?.official;
+  const others = scan.cands.filter((_, k) => k !== i);
+  const setName = (PARENT_OF[c.setId] ? briefSet(PARENT_OF[c.setId])?.name + " · " : "") + (SUBSETS[c.setId]?.name || st?.name || c.setId);
+  const src = candImg(c);
+  sdlg.querySelector(".scan-out").innerHTML = `
+    <div class="scan-res">
+      <div style="position:relative">${src ? `<img src="${esc(src)}" alt="${esc(c.name)}" onerror="this.style.visibility='hidden'">` : `<img alt="">`}</div>
+      <div>
+        <p class="sub" style="margin:0 0 4px">${others.length ? "Est-ce bien cette carte ?" : "Carte trouvée — est-ce bien elle ?"}</p>
+        <h3>${esc(c.name)}${c.en ? ` <span class="en-tag">EN</span>` : ""}</h3>
+        <div class="meta">${esc(setName)} · n° ${esc(c.localId)}${total ? "/" + esc(total) : ""}</div>
+        ${owned[c.id] ? `<span class="have">Déjà dans ta collection · ×${qty(c.id)}</span>` : ""}
+        <div class="acts">
+          <button type="button" class="btn primary" data-scan-ok="${i}">${owned[c.id] ? "＋ Ajouter un exemplaire" : "✓ Oui, je l'ai"}</button>
+          <button type="button" class="btn" data-scan-no>${scan.stream ? "Non, scanner à nouveau" : "Non, ce n'est pas elle"}</button>
+        </div>
+      </div>
+    </div>
+    ${others.length ? `<p class="sub" style="margin:12px 0 6px">Ce n'est pas la bonne ? Autres possibilités :</p>
+    <div class="scan-alts">${scan.cands.map((o, k) => k === i ? "" : `<button type="button" data-scan-pick="${k}" title="${esc(o.name)} · ${esc(briefSet(o.setId)?.name || o.setId)} n° ${esc(o.localId)}">
+      ${candImg(o) ? `<img src="${esc(imgOf(o.id, o.image).s)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}${esc(o.name)}<br>${esc(o.localId)}</button>`).join("")}</div>` : ""}`;
+}
+function resumeScan(){
+  sdlg.querySelector(".scan-out").innerHTML = "";
+  sdlg.querySelector(".scan")?.classList.remove("has-res");
+  sdlg.querySelector(".scan-frame")?.classList.remove("hit");
+  scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
+  if(scan.stream){ scanStatus("Cadre la carte suivante…"); scheduleScan(900); }
+}
+sdlg.addEventListener("click", e => {
+  if(e.target === sdlg){ sdlg.close(); return; }
+  const ok = e.target.closest("[data-scan-ok]");
+  if(ok){
+    const c = scan.cands[+ok.dataset.scanOk];
+    markScanned(c); scan.added++;
+    toast(`${c.name} ajoutée à ta collection ✓`);
+    const done = sdlg.querySelector("#scanDone");
+    done.hidden = false; done.textContent = `${scan.added} carte${scan.added > 1 ? "s" : ""} ajoutée${scan.added > 1 ? "s" : ""} pendant ce scan.`;
+    resumeScan(); return;
+  }
+  if(e.target.closest("[data-scan-no]")){ resumeScan(); return; }
+  const pk = e.target.closest("[data-scan-pick]");
+  if(pk) renderCand(+pk.dataset.scanPick);
+});
+sdlg.addEventListener("close", () => { stopCamera(); scan.paused = true; });
+$("#scanBtn").addEventListener("click", openScanner);
+$("#scanBtn").addEventListener("pointerdown", () => { getOCR().catch(() => {}); }, {once:true});
+// Déjà utilisé le scanner : on prépare le moteur en arrière-plan, il sera prêt à l'ouverture
+if(LS.get("pk.scanUsed")){
+  const warm = () => getOCR().catch(() => {});
+  setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(warm, {timeout:4000}) : warm()), 2500);
 }
 
 /* ================= Synchronisation cloud & comptes (Supabase) ================= */
