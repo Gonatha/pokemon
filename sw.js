@@ -10,7 +10,7 @@
 */
 "use strict";
 
-const VERSION = "v1.4.0";
+const VERSION = "v1.5.0";   // fusion images de secours (v1.3.0) + scanner (v1.4.0)
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;

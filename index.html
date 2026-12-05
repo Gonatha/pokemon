@@ -429,9 +429,13 @@ function briefSet(id){ for(const s of seriesData) for(const st of s.sets) if(st.
 let FB = null;
 const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : null)
   .then(d => (FB = d)).catch(() => null);
-// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null
+// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null.
+// Le fichier de secours ne liste que des cartes dont l'image TCGdex est absente OU introuvable (fichier
+// manquant, ex. Mew « RGB ») : il passe donc avant l'image TCGdex déclarée. imgFail() reste en filet.
 function imgOf(id, base){
-  if(base) return {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""};
+  return fbImg(id) || (base ? {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""} : null);
+}
+function fbImg(id){
   const p = FB?.p?.[id];
   if(p){
     const [s, l] = Array.isArray(p) ? p : [`https://images.pokemontcg.io/${p}.png`, `https://images.pokemontcg.io/${p}_hires.png`];
@@ -706,7 +710,7 @@ async function openSet(id){
     let metaChanged = false;
     set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
-    if(set.cards.some(c => !c.image)) await fbReady;   // images de secours pour les cartes sans image
+    await fbReady;   // images de secours (cartes sans image, ou dont l'image TCGdex est introuvable)
     if(current !== set) return;                         // l'utilisateur a changé d'extension entre-temps
     renderSet();
     renderSide();
@@ -810,7 +814,7 @@ function thumbHTML(id, base, alt){
   const im = imgOf(id, base);
   if(!im) return "";
   const s = esc(im.s), l = esc(im.l), note = FB_NOTE[im.src];
-  return `<img src="${s}" srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="imgFail(this)">`
+  return `<img src="${s}" srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px" alt="${esc(alt)}" loading="lazy" decoding="async" data-cid="${esc(id)}" onerror="imgFail(this)">`
     + (note ? `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>` : "");
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
@@ -819,11 +823,23 @@ function imgFail(el){
     el.dataset.f = 1;
     if(el.srcset) el.srcset = el.srcset.split(`/${lang}/`).join("/en/");
     el.src = el.src.replace(`/${lang}/`, "/en/");
-  } else {
-    const b = el.nextElementSibling;
-    if(b && b.classList.contains("fb-badge")) b.remove();
-    el.remove();
+    return;
   }
+  // Image TCGdex déclarée mais introuvable (fichier absent) : on tente l'image de secours
+  const im = !el.dataset.fb && el.dataset.cid ? fbImg(el.dataset.cid) : null;
+  if(im){
+    el.dataset.fb = 1; delete el.dataset.f;
+    const big = el.closest(".holo-card");
+    if(big){ el.removeAttribute("srcset"); el.src = im.l; }
+    else { el.srcset = `${im.s} ${im.w[0]}w, ${im.l} ${im.w[1]}w`; el.src = im.s; }
+    const note = FB_NOTE[im.src], next = el.nextElementSibling;
+    if(note && !big && !(next && next.classList.contains("fb-badge")))
+      el.insertAdjacentHTML("afterend", `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>`);
+    return;
+  }
+  const b = el.nextElementSibling;
+  if(b && b.classList.contains("fb-badge")) b.remove();
+  el.remove();
 }
 function placeholderHTML(name, num){
   return `<span class="noimg" aria-hidden="true"><span class="ph-ball"></span><span class="ph-name">${esc(name)}</span>${num ? `<span class="ph-num">n° ${esc(num)}</span>` : ""}<span class="ph-note">image pas encore disponible</span></span>`;
@@ -1042,7 +1058,7 @@ async function openCard(id){
   const dateF = d => d ? new Date(d).toLocaleDateString("fr-FR") : "";
   dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
     <div class="dlg">
-      <div><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${im && FB_NOTE[im.src] ? `<div class="fb-note">${esc(FB_NOTE[im.src][1])}</div>` : ""}${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
+      <div><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${im && FB_NOTE[im.src] ? `<div class="fb-note">${esc(FB_NOTE[im.src][1])}</div>` : ""}${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
       <div style="min-width:0">
         <h2>${esc(card.name || c.name)}</h2>
         <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? " · illustration " + esc(card.illustrator) : ""}</div>
