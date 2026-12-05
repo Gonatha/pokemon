@@ -1,0 +1,371 @@
+/* Cardfolio — logique pure (sans DOM ni réseau), partagée par l'app et les tests.
+ *
+ *  - Fusion de collections carte par carte (synchro multi-appareils sans perte)
+ *  - Listes d'échange : doubles proposés, cartes manquantes des extensions commencées
+ *  - Correspondances entre deux utilisateurs
+ *  - Valeur d'une carte selon son état, proposition d'échange équilibrée
+ *  - Cycle de vie d'une proposition d'échange et mise à jour de la collection
+ *
+ * Fonctionne dans le navigateur (window.CardfolioCore) et sous Node (module.exports).
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.CardfolioCore = api;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k);
+  const round2 = v => Math.round(v * 100) / 100;
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+  /* ============ Identifiants ============ */
+  // "sv01-025" → "sv01" ; "swsh12.5-GG01" → "swsh12.5"
+  function idSet(id) { const i = String(id).lastIndexOf("-"); return i > 0 ? String(id).slice(0, i) : String(id); }
+
+  /* ============ Fusion de collections (synchro) ============ */
+  // Une collection : { owned, items, custom, ownedMeta, prefs, stamps, updatedAt }
+  //  - stamps[cardId]      : date de la dernière modification de la carte (possédée, quantité, état, échange)
+  //  - stamps["$"+cardId]  : date de la dernière modification du prix perso
+  //  - stamps["#"+pref]    : date de la dernière modification d'une préférence synchronisée
+  // Une suppression laisse son tampon : elle l'emporte sur une version plus ancienne de l'autre appareil.
+  const PRICE = "$", PREF = "#";
+
+  function emptyCollection() {
+    return { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 0 };
+  }
+  function normalize(doc) {
+    const d = doc || {};
+    return {
+      owned: d.owned || {}, items: d.items || {}, custom: d.custom || {}, ownedMeta: d.ownedMeta || {},
+      prefs: d.prefs || {}, stamps: d.stamps || {}, updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : 0,
+      legacy: !d.stamps,
+    };
+  }
+  // Tampon effectif : celui de l'entrée ; pour une ancienne sauvegarde sans tampons, la date globale du document ;
+  // sinon 0 (entrée jamais modifiée sur cet appareil).
+  const stampOf = (doc, key) => (typeof doc.stamps[key] === "number" ? doc.stamps[key] : doc.legacy ? doc.updatedAt : 0);
+
+  // Ajoute un tampon `now` à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
+  function stampChanges(prev, next, stamps, now) {
+    const p = normalize(prev), n = normalize(next);
+    let count = 0;
+    const cards = new Set([...Object.keys(p.owned), ...Object.keys(n.owned), ...Object.keys(p.items), ...Object.keys(n.items)]);
+    for (const id of cards) {
+      if (!!p.owned[id] !== !!n.owned[id] || !same(p.items[id], n.items[id])) { stamps[id] = now; count++; }
+    }
+    for (const id of new Set([...Object.keys(p.custom), ...Object.keys(n.custom)])) {
+      if (!same(p.custom[id], n.custom[id])) { stamps[PRICE + id] = now; count++; }
+    }
+    for (const k of new Set([...Object.keys(p.prefs), ...Object.keys(n.prefs)])) {
+      if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = now; count++; }
+    }
+    return count;
+  }
+
+  // Fusion carte par carte : pour chaque entrée, la version la plus récente gagne (égalité → local).
+  function mergeCollections(local, remote) {
+    const L = normalize(local), R = normalize(remote);
+    const out = emptyCollection();
+    const cards = new Set([
+      ...Object.keys(L.owned), ...Object.keys(R.owned), ...Object.keys(L.items), ...Object.keys(R.items),
+      ...Object.keys(L.stamps).filter(k => k[0] !== PRICE && k[0] !== PREF),
+      ...Object.keys(R.stamps).filter(k => k[0] !== PRICE && k[0] !== PREF),
+    ]);
+    for (const id of cards) {
+      const lt = stampOf(L, id), rt = stampOf(R, id);
+      const win = rt > lt ? R : L, lose = win === R ? L : R;
+      if (win.owned[id]) {
+        out.owned[id] = true;
+        if (win.items[id]) out.items[id] = win.items[id];
+        const meta = win.ownedMeta[id] || lose.ownedMeta[id];
+        if (meta) out.ownedMeta[id] = meta;
+      }
+      const t = Math.max(lt, rt);
+      if (own(L.stamps, id) || own(R.stamps, id)) out.stamps[id] = t;
+    }
+    for (const id of new Set([...Object.keys(L.custom), ...Object.keys(R.custom),
+      ...Object.keys(L.stamps).filter(k => k[0] === PRICE).map(k => k.slice(1)),
+      ...Object.keys(R.stamps).filter(k => k[0] === PRICE).map(k => k.slice(1))])) {
+      const k = PRICE + id, lt = stampOf(L, k), rt = stampOf(R, k);
+      const win = rt > lt ? R : L;
+      if (typeof win.custom[id] === "number") out.custom[id] = win.custom[id];
+      if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
+    }
+    for (const name of new Set([...Object.keys(L.prefs), ...Object.keys(R.prefs)])) {
+      const k = PREF + name, lt = stampOf(L, k), rt = stampOf(R, k);
+      const win = rt > lt ? R : L;
+      if (own(win.prefs, name)) out.prefs[name] = win.prefs[name];
+      if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
+    }
+    out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
+    return out;
+  }
+  // Donne un tampon à chaque entrée d'une collection qui n'en a pas (passage à la fusion carte par carte)
+  function ensureStamps(collection, ts) {
+    const c = normalize(collection), t = ts || c.updatedAt || 0;
+    const set = k => { if (typeof c.stamps[k] !== "number") c.stamps[k] = t; };
+    Object.keys(c.owned).forEach(set);
+    Object.keys(c.items).forEach(set);
+    Object.keys(c.custom).forEach(id => set(PRICE + id));
+    Object.keys(c.prefs).forEach(k => set(PREF + k));
+    c.legacy = false;
+    return c;
+  }
+  // Les deux collections ont-elles le même contenu (hors date globale) ?
+  function sameContent(a, b) {
+    const A = normalize(a), B = normalize(b);
+    return ["owned", "items", "custom", "prefs", "stamps"].every(k => same(sortKeys(A[k]), sortKeys(B[k])));
+  }
+  function sortKeys(o) { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; }
+
+  /* ============ Listes d'échange ============ */
+  const qtyOf = (c, id) => (c.owned[id] ? Math.max(1, (c.items[id] && c.items[id].q) || 1) : 0);
+  const tradeOf = (c, id) => (c.owned[id] ? Math.min((c.items[id] && c.items[id].t) || 0, qtyOf(c, id)) : 0);
+
+  // Doubles proposés à l'échange : [{card_id, qty, cond, name, set_name, set_id, num, img}]
+  function computeOffers(collection) {
+    const c = normalize(collection), out = [];
+    for (const id of Object.keys(c.owned)) {
+      const t = tradeOf(c, id);
+      if (!t) continue;
+      const m = c.ownedMeta[id] || {};
+      out.push({ card_id: id, qty: t, cond: (c.items[id] && c.items[id].c) || "",
+        name: m.name || id, set_name: m.set || idSet(id), set_id: m.setId || idSet(id), num: m.n || "", img: m.img || null });
+    }
+    return out.sort((a, b) => a.card_id.localeCompare(b.card_id));
+  }
+
+  // Extensions commencées : au moins une carte possédée (moins celles exclues)
+  function startedSets(collection, excluded) {
+    const c = normalize(collection), ex = new Set(excluded || []), sets = new Set();
+    for (const id of Object.keys(c.owned)) {
+      const sid = (c.ownedMeta[id] && c.ownedMeta[id].setId) || idSet(id);
+      if (!ex.has(sid)) sets.add(sid);
+    }
+    return [...sets].sort();
+  }
+
+  // Cartes manquantes dans les extensions commencées.
+  // setCards : { setId: { name, cards:[{id, name, localId, image}] } } (extensions déjà chargées)
+  function computeWants(collection, setCards, prefs) {
+    const c = normalize(collection), p = prefs || {};
+    const priority = p.priority || {}, out = [];
+    for (const sid of startedSets(c, p.excluded)) {
+      const set = setCards[sid];
+      if (!set) continue;
+      for (const card of set.cards || []) {
+        if (c.owned[card.id]) continue;
+        out.push({ card_id: card.id, name: card.name || card.id, set_name: set.name || sid, set_id: sid,
+          num: card.localId != null ? String(card.localId) : "", img: card.image || null, priority: !!priority[card.id] });
+      }
+    }
+    return out;
+  }
+
+  // Ce que chacun peut donner à l'autre
+  function matchLists(mine, theirs) {
+    const myWants = new Set((mine.wants || []).map(w => w.card_id));
+    const theirWants = new Map((theirs.wants || []).map(w => [w.card_id, w]));
+    const myWantsMap = new Map((mine.wants || []).map(w => [w.card_id, w]));
+    const iGive = (mine.offers || []).filter(o => theirWants.has(o.card_id))
+      .map(o => ({ ...o, priority: !!theirWants.get(o.card_id).priority }));
+    const iGet = (theirs.offers || []).filter(o => myWants.has(o.card_id))
+      .map(o => ({ ...o, priority: !!myWantsMap.get(o.card_id).priority }));
+    return { iGive, iGet, mutual: iGive.length > 0 && iGet.length > 0 };
+  }
+
+  /* ============ Valeur des cartes ============ */
+  // Décote selon l'état (base : prix du marché, supposé Near Mint). « Non précisé » est compté comme Near Mint.
+  const COND_FACTOR = { MT: 1, NM: 1, "": 1, EX: 0.85, GD: 0.7, LP: 0.6, PL: 0.45, PO: 0.25 };
+  function conditionFactor(cond) { return own(COND_FACTOR, cond || "") ? COND_FACTOR[cond || ""] : 1; }
+  function cardValue(price, cond) {
+    if (typeof price !== "number" || !isFinite(price) || price <= 0) return null;
+    return round2(price * conditionFactor(cond));
+  }
+  // Prix du marché Cardmarket (moyenne 30 jours en priorité), sans prix perso : même base pour tout le monde
+  function marketPrice(p) {
+    const c = p && p.cm; if (!c) return null;
+    const v = [c.avg30, c.avg7, c.avg, c.trend, c.avg30H, c.trendH].find(x => typeof x === "number" && x > 0);
+    return v == null ? null : v;
+  }
+
+  /* ============ Équilibre d'un échange ============ */
+  const DEFAULT_TOLERANCE = 0.10;   // écart accepté : 10 % de la plus grosse part…
+  const MIN_GAP = 1;                // … et au moins 1 € (pour les petites cartes)
+  function allowedGap(a, b, tolerance) {
+    const tol = tolerance == null ? DEFAULT_TOLERANCE : tolerance;
+    return Math.max(MIN_GAP, tol * Math.max(a, b));
+  }
+  function tradeBalance(giveValues, receiveValues, tolerance) {
+    const sum = vs => round2(vs.reduce((s, v) => s + (typeof v === "number" ? v : 0), 0));
+    const give = sum(giveValues), receive = sum(receiveValues);
+    const gap = round2(Math.abs(give - receive));
+    const base = Math.max(give, receive);
+    return { give, receive, gap, gapPct: base ? gap / base : 0,
+      balanced: gap <= allowedGap(give, receive, tolerance) + 1e-9,
+      favours: give > receive ? "them" : receive > give ? "me" : "none" };
+  }
+
+  // Choisit, parmi les cartes que je peux donner et celles que je peux recevoir, un échange dont les
+  // valeurs se rapprochent. Objectif : échanger le plus de cartes possible (les cartes prioritaires
+  // comptent double), écart sous le seuil ; à égalité, le plus petit écart puis la plus grosse valeur.
+  // Les cartes sans prix ne sont pas proposées automatiquement.
+  // giveCands / getCands : [{card_id, value, priority}] — renvoie {give:[ids], receive:[ids], giveValue, receiveValue, gap, balanced…}
+  function proposeTrade(giveCands, getCands, opts) {
+    const o = opts || {};
+    const tol = o.tolerance == null ? DEFAULT_TOLERANCE : o.tolerance;
+    const maxPerSide = o.maxPerSide || 20;
+    const prep = list => (list || [])
+      .filter(c => typeof c.value === "number" && c.value > 0)
+      .sort((a, b) => (b.priority - a.priority) || (b.value - a.value) || String(a.card_id).localeCompare(String(b.card_id)))
+      .slice(0, maxPerSide);
+    const G = prep(giveCands), R = prep(getCands);
+    if (!G.length || !R.length) return null;
+
+    // Valeurs en unités entières (pas adaptatif, au plus ~2000 unités par côté)
+    const total = Math.max(G.reduce((s, c) => s + c.value, 0), R.reduce((s, c) => s + c.value, 0));
+    const unit = Math.max(0.01, Math.ceil(total * 100 / 2000) / 100);
+    const toU = v => Math.max(1, Math.round(v / unit));
+
+    // Sac à dos : meilleur score atteignable pour chaque somme, avec reconstruction
+    function table(list) {
+      const S = list.reduce((s, c) => s + toU(c.value), 0);
+      const n = list.length;
+      const best = new Float64Array(S + 1).fill(-1); best[0] = 0;
+      const take = [];   // take[i][s] = 1 si l'objet i est pris pour atteindre s
+      for (let i = 0; i < n; i++) {
+        const w = toU(list[i].value), sc = list[i].priority ? 2 : 1;
+        const tk = new Uint8Array(S + 1);
+        for (let s = S; s >= w; s--) {
+          if (best[s - w] >= 0 && best[s - w] + sc > best[s]) { best[s] = best[s - w] + sc; tk[s] = 1; }
+        }
+        take.push(tk);
+      }
+      const pick = s => {   // reconstruit un sous-ensemble de somme s
+        const chosen = [];
+        for (let i = n - 1; i >= 0 && s > 0; i--) if (take[i][s]) { chosen.push(list[i]); s -= toU(list[i].value); }
+        return chosen;
+      };
+      return { best, S, pick };
+    }
+    const tg = table(G), tr = table(R);
+    const evalPair = (sg, sr) => {
+      const a = sg * unit, b = sr * unit, gap = Math.abs(a - b);
+      return { score: tg.best[sg] + tr.best[sr], gap, value: a + b, ok: gap <= allowedGap(a, b, tol) + unit };
+    };
+    let bestOk = null, bestAny = null;
+    for (let sg = 1; sg <= tg.S; sg++) {
+      if (tg.best[sg] < 0) continue;
+      for (let sr = 1; sr <= tr.S; sr++) {
+        if (tr.best[sr] < 0) continue;
+        const e = evalPair(sg, sr);
+        if (e.ok && (!bestOk || e.score > bestOk.score || (e.score === bestOk.score &&
+          (e.gap < bestOk.gap - 1e-9 || (Math.abs(e.gap - bestOk.gap) < 1e-9 && e.value > bestOk.value))))) bestOk = { ...e, sg, sr };
+        if (!bestAny || e.gap < bestAny.gap - 1e-9 || (Math.abs(e.gap - bestAny.gap) < 1e-9 && e.score > bestAny.score)) bestAny = { ...e, sg, sr };
+      }
+    }
+    const win = bestOk || bestAny;
+    const give = tg.pick(win.sg), receive = tr.pick(win.sr);
+    const bal = tradeBalance(give.map(c => c.value), receive.map(c => c.value), tol);
+    return { give: give.map(c => c.card_id), receive: receive.map(c => c.card_id),
+      giveValue: bal.give, receiveValue: bal.receive, gap: bal.gap, gapPct: bal.gapPct, balanced: bal.balanced, favours: bal.favours };
+  }
+
+  /* ============ Propositions d'échange ============ */
+  // Statuts : pending → accepted | declined | cancelled | countered ; accepted → completed | cancelled
+  const TRADE_STATUSES = ["pending", "accepted", "declined", "cancelled", "countered", "completed"];
+  // Actions possibles pour l'utilisateur `me` sur la proposition `t`
+  function tradeActions(t, me) {
+    const isProposer = t.proposer === me, isRecipient = t.recipient === me;
+    if (!isProposer && !isRecipient) return [];
+    const acts = [];
+    if (t.status === "pending") {
+      if (isRecipient) acts.push("accept", "decline", "counter");
+      if (isProposer) acts.push("cancel");
+    } else if (t.status === "accepted") {
+      const done = isProposer ? t.proposer_done : t.recipient_done;
+      if (!done) acts.push("done");
+      acts.push("cancel");
+    } else if (t.status === "completed") {
+      const applied = isProposer ? t.proposer_applied : t.recipient_applied;
+      if (!applied) acts.push("apply");
+    }
+    return acts;
+  }
+  // Du point de vue de `me` : ce que je donne / ce que je reçois
+  function tradeSides(t, me) {
+    return t.proposer === me ? { give: t.give || [], receive: t.receive || [], partner: t.recipient }
+      : { give: t.receive || [], receive: t.give || [], partner: t.proposer };
+  }
+
+  // Applique un échange terminé à ma collection (renvoie une nouvelle collection et un résumé)
+  function applyTrade(collection, t, me) {
+    const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
+    const { give, receive } = tradeSides(t, me);
+    const summary = { removed: 0, added: 0, missing: [] };
+    for (const card of give) {
+      const id = card.card_id;
+      if (!c.owned[id]) { summary.missing.push(id); continue; }
+      const it = { q: 1, c: "", t: 0, ...(c.items[id] || {}) };
+      const q = Math.max(1, it.q || 1) - 1;
+      if (q <= 0) { delete c.owned[id]; delete c.items[id]; delete c.ownedMeta[id]; }
+      else { it.q = q; it.t = Math.max(0, Math.min(q, (it.t || 0) - 1)); c.items[id] = it; }
+      summary.removed++;
+    }
+    for (const card of receive) {
+      const id = card.card_id;
+      if (c.owned[id]) {
+        const it = { q: 1, c: "", t: 0, ...(c.items[id] || {}) };
+        it.q = Math.min(999, Math.max(1, it.q || 1) + 1); c.items[id] = it;
+      } else {
+        c.owned[id] = true;
+        c.items[id] = { q: 1, c: card.cond || "", t: 0 };
+        c.ownedMeta[id] = { name: card.name || id, set: card.set_name || idSet(id), setId: card.set_id || idSet(id), n: card.num || "", img: card.img || null };
+      }
+      summary.added++;
+    }
+    return { collection: c, summary };
+  }
+
+  /* ============ Journal d'utilisation ============ */
+  // Mêmes noms que la liste acceptée par log_events (supabase-setup.sql)
+  const EVENT_NAMES = ["app_open", "set_open", "card_owned", "card_unowned", "scan_success", "scan_manual",
+    "signin", "profile_created", "share_enabled", "visibility_changed", "wants_view", "partners_view",
+    "partner_view", "shared_view", "trade_proposed", "trade_action", "friend_request", "export", "import",
+    "backup_restored", "install", "error"];
+  // Garde un événement sûr et compact : nom connu, 8 propriétés au plus, valeurs simples, textes courts.
+  // Renvoie null si l'événement doit être ignoré.
+  function sanitizeEvent(name, props, at) {
+    if (!EVENT_NAMES.includes(name)) return null;
+    const out = {};
+    let n = 0;
+    for (const [k, v] of Object.entries(props || {})) {
+      if (n >= 8 || !/^[a-z_]{1,24}$/.test(k)) continue;
+      if (typeof v === "number" && isFinite(v)) out[k] = Math.round(v * 100) / 100;
+      else if (typeof v === "boolean") out[k] = v;
+      else if (typeof v === "string") out[k] = v.slice(0, k === "msg" ? 160 : 60);
+      else continue;
+      n++;
+    }
+    return { name, props: out, at: new Date(at == null ? Date.now() : at).toISOString() };
+  }
+  function newDeviceId(rand) {
+    const r = rand || Math.random, abc = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let s = ""; for (let i = 0; i < 24; i++) s += abc[Math.floor(r() * abc.length)];
+    return s;
+  }
+
+  /* ============ Profil ============ */
+  const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
+  function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
+
+  return {
+    idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
+    computeOffers, startedSets, computeWants, matchLists,
+    COND_FACTOR, conditionFactor, cardValue, marketPrice,
+    DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
+    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId,
+  };
+});

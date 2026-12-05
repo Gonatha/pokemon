@@ -1,0 +1,327 @@
+// Tests de bout en bout (navigateur Chromium via Playwright) — lancer avec : npm run test:e2e
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { setup, openApp, ls } = require("./helpers");
+const { FakeServer } = require("./fake-server");
+
+const ALICE = "aaaaaaaa-0000-0000-0000-000000000001";
+const BOB = "bbbbbbbb-0000-0000-0000-000000000002";
+const meta = (id, name) => ({ name, set: "Écarlate et Violet", setId: id.split("-")[0], n: id.split("-")[1], img: null });
+
+let env;
+test.before(async () => { env = await setup(); });
+test.after(async () => { await env.close(); });
+
+test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator("#accountBtn").isHidden(), true, "pas de bouton compte sans configuration");
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.locator('input[data-own="sv01-002"]').check();
+  // Fiche : 2 exemplaires, 1 à échanger
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator('#mine [data-step="q"][data-d="1"]').click();
+  await page.locator('#mine [data-step="t"][data-d="1"]').click();
+  assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 2, c: "", t: 1 } });
+  await page.locator("#dlg .close").click();
+
+  await page.locator("#tradeBtn").click();
+  await page.locator("h1", { hasText: "Mes cartes à échanger" }).waitFor();
+  assert.equal(await page.locator(".tabs a").count(), 2, "sans cloud : onglets Doubles et Manquantes seulement");
+  await page.locator(".tabs a", { hasText: "Ce qu'il me manque" }).click();
+  await page.locator("h1", { hasText: "Ce qu'il me manque" }).waitFor();
+  const missing = await page.locator(".setgroup .card").evaluateAll(els => els.map(e => e.dataset.id));
+  assert.deepEqual(missing, ["sv01-003", "sv01-004"], "seulement l'extension commencée");
+  // Carte prioritaire puis exclusion de l'extension
+  await page.locator('[data-prio="sv01-004"]').click();
+  assert.deepEqual(await ls(page, "pk.wantPrefs"), { priority: { "sv01-004": true } });
+  await page.locator('[data-exclude="sv01"]').click();
+  await page.locator("[data-include=\"sv01\"]").waitFor();
+  assert.equal(await page.locator(".setgroup .card").count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("synchro : la collection en ligne et celle de l'appareil sont fusionnées carte par carte", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  const t = Date.now() - 60_000;
+  // En ligne (autre appareil) : sv02-001 cochée et sv01-002 décochée récemment
+  fake.collections.set(ALICE, { v: 2, owned: { "sv02-001": true }, items: {}, custom: {}, ownedMeta: { "sv02-001": meta("sv02-001", "Évoli") },
+    prefs: {}, stamps: { "sv02-001": t, "sv01-002": t }, updatedAt: t });
+  // Sur cet appareil : sv01-001 cochée après, sv01-002 cochée avant sa suppression ailleurs
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") },
+    "pk.stamps": { "sv01-001": t + 1000, "sv01-002": t - 1000 },
+    "pk.cloudMeta": { updatedAt: t + 1000 },
+  } });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv02-001"]);
+  assert.deepEqual(Object.keys(fake.collections.get(ALICE).owned).sort(), ["sv01-001", "sv02-001"], "le résultat est renvoyé en ligne");
+  // Une modification locale est datée puis envoyée
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator('input[data-own="sv02-002"]').check();
+  await page.waitForFunction(() => true);
+  await new Promise(r => setTimeout(r, 2200));
+  assert.equal(fake.collections.get(ALICE).owned["sv02-002"], true);
+  assert.equal(typeof fake.collections.get(ALICE).stamps["sv02-002"], "number");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.addUser(BOB, "bob@example.test");
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+
+  // Alice : Pikachu en double (1 à échanger) + Salamèche. Il lui manque Carapuce et Dracaufeu.
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") },
+  } });
+  // Bob : Carapuce en double (1 à échanger) + Salamèche. Il lui manque Pikachu et Dracaufeu.
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, storage: {
+    "pk.owned": { "sv01-003": true, "sv01-002": true }, "pk.items": { "sv01-003": { q: 2, c: "EX", t: 1 } },
+    "pk.ownedMeta": { "sv01-003": meta("sv01-003", "Carapuce"), "sv01-002": meta("sv01-002", "Salamèche") },
+  } });
+  await bob.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  await bob.evaluate(() => Trade.publishNow());
+  assert.deepEqual(fake.offers.get(BOB).map(o => o.card_id), ["sv01-003"]);
+  assert.deepEqual(fake.wants.get(BOB).map(w => w.card_id), ["sv01-001", "sv01-004"]);
+
+  // Alice crée son profil depuis « Mon compte » et passe en public
+  await alice.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  await alice.locator("#accountBtn").click();
+  await alice.locator("#pfPseudo").fill("Alice");
+  await alice.locator("#pfCreate button").click();
+  await alice.locator('input[name="pfVis"][value="public"]').check();
+  await alice.waitForFunction(() => Cloud.profile && Cloud.profile.visibility === "public");
+  assert.equal(fake.profiles.get(ALICE).pseudo, "Alice");
+  await alice.locator("#dlg .close").click();
+
+  // Partenaires : Bob est proposé, échange possible dans les deux sens
+  await alice.evaluate(() => { location.hash = "echanges/partenaires"; });
+  const row = alice.locator(".people li", { hasText: "Bob" });
+  await row.waitFor();
+  assert.match(await row.innerText(), /1 carte qu'il te manque · 1 de tes doubles/);
+  await row.locator("a", { hasText: "Voir" }).click();
+  await alice.locator("#propose").waitFor();
+  assert.deepEqual(await alice.locator(".card").evaluateAll(els => els.slice(0, 2).map(e => e.dataset.id)), ["sv01-003", "sv01-001"]);
+
+  // Proposition automatique : Pikachu (5 €) contre Carapuce (4,80 € −15 % état EX = 4,08 €) → écart 0,92 € ≤ 1 €
+  await alice.locator("#propose").click();
+  await alice.locator("#bal .pill.ok").waitFor();
+  assert.equal(await alice.locator('#composer input[value="sv01-001"]').isChecked(), true);
+  assert.equal(await alice.locator('#composer input[value="sv01-003"]').isChecked(), true);
+  assert.match(await alice.locator("#bal").innerText(), /5,00\s€[\s\S]*4,08\s€/);
+  await alice.locator("#sendBtn").click();
+  await alice.locator(".trade", { hasText: "En attente de réponse" }).waitFor();
+  assert.equal(fake.trades.length, 1);
+  assert.deepEqual(fake.trades[0].give.map(c => [c.card_id, c.value]), [["sv01-001", 5]]);
+  assert.deepEqual(fake.trades[0].receive.map(c => [c.card_id, c.cond, c.value]), [["sv01-003", "EX", 4.08]]);
+
+  // Bob reçoit la proposition (badge), l'accepte et confirme l'échange
+  await bob.reload();
+  await bob.locator("#gInbox:not([hidden])").waitFor();
+  assert.equal(await bob.locator("#gInbox").innerText(), "1");
+  await bob.evaluate(() => { location.hash = "echanges/propositions"; });
+  const card = bob.locator(".trade", { hasText: "Nouvelle proposition" });
+  await card.waitFor();
+  await card.locator('[data-act="accept"]').click();
+  await bob.locator('.trade [data-act="done"]').click();
+  await bob.locator(".trade", { hasText: "Tu as confirmé" }).waitFor();
+
+  // Alice confirme à son tour → échange terminé, sa collection est mise à jour automatiquement
+  await alice.evaluate(() => { location.hash = "echanges/partenaires"; location.hash = "echanges/propositions"; });
+  await alice.locator('.trade [data-act="done"]').click();
+  await alice.waitForFunction(() => owned["sv01-003"] === true);
+  assert.equal(fake.trades[0].status, "completed");
+  assert.deepEqual(await ls(alice, "pk.items"), { "sv01-001": { q: 1, c: "NM", t: 0 }, "sv01-003": { q: 1, c: "EX", t: 0 } });
+
+  // Bob : mise à jour au prochain chargement des propositions, une seule fois
+  await bob.reload();
+  await bob.waitForFunction(() => owned["sv01-001"] === true);
+  assert.deepEqual((await ls(bob, "pk.items"))["sv01-003"], { q: 1, c: "EX", t: 0 });
+  assert.equal(fake.trades[0].recipient_applied, true);
+  await bob.reload();
+  await bob.waitForFunction(() => window.Cloud && window.Cloud.ready);
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual((await ls(bob, "pk.items"))["sv01-001"], { q: 1, c: "NM", t: 0 }, "pas appliqué deux fois");
+
+  assert.deepEqual(alice.errors, []);
+  assert.deepEqual(bob.errors, []);
+  await alice.context().close();
+  await bob.context().close();
+});
+
+test("contre-proposition et refus", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE); fake.addUser(BOB);
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" });
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(BOB, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(BOB, [{ card_id: "sv01-001" }]);
+  fake.handle(ALICE, "proposeTrade", [BOB, [{ card_id: "sv01-001", name: "Pikachu", value: 5 }], [{ card_id: "sv01-004", name: "Dracaufeu ex", value: 30 }]]);
+
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "echanges/propositions", storage: {
+    "pk.owned": { "sv01-003": true, "sv01-004": true, "sv01-002": true },
+    "pk.items": { "sv01-003": { q: 2, c: "", t: 1 }, "sv01-004": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-003": meta("sv01-003", "Carapuce"), "sv01-004": meta("sv01-004", "Dracaufeu ex"), "sv01-002": meta("sv01-002", "Salamèche") },
+  } });
+  const card = bob.locator(".trade", { hasText: "Nouvelle proposition" });
+  await card.waitFor();
+  assert.match(await card.innerText(), /en ta faveur|en sa faveur/);
+  await card.locator('[data-act="counter"]').click();
+  await bob.locator("#composer #sendBtn").waitFor();
+  // Bob remplace Dracaufeu (30 €) par Carapuce (4,80 €) grâce au bouton d'équilibrage
+  await bob.locator("#autoBtn").click();
+  assert.equal(await bob.locator('#composer input[value="sv01-003"]').isChecked(), true);
+  assert.equal(await bob.locator('#composer input[value="sv01-004"]').isChecked(), false);
+  await bob.locator("#sendBtn").click();
+  await bob.locator(".trade", { hasText: "En attente de réponse" }).waitFor();
+  assert.equal(fake.trades[0].status, "countered");
+  assert.equal(fake.trades[1].parent_id, fake.trades[0].id);
+
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 } } } });
+  const counter = alice.locator(".trade", { hasText: "contre-proposition" }).first();
+  await counter.waitFor();
+  alice.on("dialog", d => d.accept());
+  await counter.locator('[data-act="decline"]').click();
+  await alice.waitForFunction(() => document.querySelector("details.panel") !== null);
+  assert.equal(fake.trades[1].status, "declined");
+  assert.deepEqual(alice.errors, []);
+  await alice.context().close();
+  await bob.context().close();
+});
+
+test("lien de partage lisible sans compte, comparé à la collection du visiteur", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE);
+  fake.setProfile(ALICE, { pseudo: "Alice", share_enabled: true });   // profil privé, mais lien activé
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu", num: "001", set_name: "Écarlate et Violet", img: "javascript:alert(1)" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-002", name: "Salamèche", num: "002" }]);
+  const token = fake.profiles.get(ALICE).share_token;
+
+  // Visiteur sans compte, qui a Salamèche en double et à qui il manque Pikachu
+  const page = await openApp(env.browser, env.url, { fake, hash: "u/" + token, storage: {
+    "pk.owned": { "sv01-002": true, "sv01-003": true }, "pk.items": { "sv01-002": { q: 3, c: "", t: 2 } },
+    "pk.ownedMeta": { "sv01-002": meta("sv01-002", "Salamèche"), "sv01-003": meta("sv01-003", "Carapuce") },
+  } });
+  await page.locator("h1", { hasText: "Alice" }).waitFor();
+  const kpis = await page.locator(".kpi b").allInnerTexts();
+  assert.deepEqual(kpis, ["1", "1"], "1 double d'Alice me manque, 1 de mes doubles l'intéresse");
+  assert.equal(await page.locator("button", { hasText: "Se connecter pour proposer un échange" }).count(), 1);
+  assert.equal(await page.locator('img[src^="javascript"]').count(), 0, "les images d'origine inconnue sont ignorées");
+  await page.goto(env.url + "#u/jeton-inconnu");
+  await page.reload();
+  await page.locator(".empty", { hasText: "n'existe pas" }).waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("amis par code, puis blocage", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE); fake.addUser(BOB);
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "friends" });
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "friends" });
+  fake.offers.set(BOB, [{ card_id: "sv01-003", name: "Carapuce" }]);
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires",
+    storage: { "pk.owned": { "sv01-001": true } } });
+  await alice.locator("#addFriend").waitFor();
+  assert.equal(await alice.locator(".people li", { hasText: "Bob" }).count(), 0, "Bob invisible avant d'être ami");
+  await alice.locator("#friendCode").fill(fake.profiles.get(BOB).friend_code.toLowerCase());
+  await alice.locator("#addFriend button").click();
+  await alice.locator(".people li", { hasText: "en attente" }).waitFor();
+
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "echanges/partenaires" });
+  await bob.locator("[data-friend-ok]").click();
+  await bob.locator(".people li", { hasText: "Voir ses cartes" }).waitFor();
+
+  await alice.reload();
+  await alice.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).first().click();
+  await alice.locator("h1", { hasText: "Bob" }).waitFor();
+  alice.on("dialog", d => d.accept());
+  await alice.locator("#block").click();
+  await alice.waitForFunction(() => location.hash === "#echanges/partenaires");
+  assert.equal(fake.blocks.length, 1);
+  assert.equal(fake.friendships.length, 0);
+  assert.deepEqual(alice.errors, []);
+  assert.deepEqual(bob.errors, []);
+  await alice.context().close();
+  await bob.context().close();
+});
+
+test("journal d'utilisation : événements anonymes envoyés par lots, désactivables", async () => {
+  const fake = new FakeServer();
+  const page = await openApp(env.browser, env.url, { fake, hash: "set-sv01" });
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.evaluate(() => track.flush());
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("pk.events") || "[]")).length === 0);
+  const names = fake.events.map(e => e.name);
+  assert.ok(names.includes("app_open") && names.includes("set_open") && names.includes("card_owned"), names.join(","));
+  assert.equal(fake.events.find(e => e.name === "set_open").props.set, "sv01");
+  assert.match(fake.events[0].device_id, /^[a-z0-9]{24}$/);
+  assert.equal(fake.events[0].user_id, null, "visiteur sans compte : aucun utilisateur associé");
+  // Désactivation depuis « Mentions »
+  await page.locator("#legalBtn").click();
+  await page.locator("#statsOpt").uncheck();
+  await page.locator("#dlg .close").click();
+  const before = fake.events.length;
+  await page.locator('input[data-own="sv01-002"]').check();
+  await page.evaluate(() => track.flush());
+  assert.equal(fake.events.length, before, "plus rien n'est envoyé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("mode admin : bouton et tableau de bord réservés aux admins, modération des signalements", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE); fake.addUser(BOB);
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" });
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "friends", share_enabled: true });
+  fake.admins.add(ALICE);
+  fake.reports.push({ reporter: BOB, reported: ALICE, reason: "pseudo bizarre" });
+  const t = new Date().toISOString();
+  ["app_open", "set_open", "set_open", "trade_proposed"].forEach((name, i) => fake.events.push({ id: i + 1, created_at: t, name, device_id: "deviceaaaaaaaaaaaaaaaa" + i, user_id: i ? ALICE : null, props: { set: "sv01" }, app_version: "1.6.0" }));
+
+  // Bob n'est pas admin : pas de bouton, page refusée
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "admin" });
+  await bob.locator(".empty", { hasText: "réservée aux administrateurs" }).waitFor();
+  assert.equal(await bob.locator("#adminBtn").isHidden(), true);
+
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE });
+  await alice.locator("#adminBtn:not([hidden])").click();
+  await alice.locator("h1", { hasText: "Tableau de bord" }).waitFor();
+  const hero = await alice.locator(".stat.hero b").first().innerText();
+  assert.equal(hero, String(new Set(fake.events.filter(e => e.name !== "x").map(e => e.device_id)).size));
+  assert.equal(await alice.locator("#cDaily svg path.vline").count(), 2, "courbes appareils + utilisateurs");
+  assert.ok(await alice.locator("#cFeat .hbar").count() >= 2, "fonctions utilisées");
+  assert.match(await alice.locator("#cFeat").innerText(), /Extensions ouvertes/);
+  assert.equal(await alice.locator("#cVis .seg").count(), 2, "profils : amis + public");
+  // Infobulle au survol de la courbe
+  await alice.locator("#cDaily rect").hover();
+  assert.match(await alice.locator(".vtip").innerText(), /appareils actifs/);
+  // Vue tableau
+  await alice.locator('[data-table="tDaily"]').click();
+  assert.equal(await alice.locator("#tDaily tbody tr").count(), 30);
+  // Période 7 jours
+  await alice.locator('[data-days="7"]').click();
+  await alice.waitForFunction(() => document.querySelectorAll("#tDaily tbody tr").length === 7);
+  // Journal filtré
+  await alice.locator("#adEvent").selectOption("trade_proposed");
+  await alice.waitForFunction(() => document.querySelectorAll("#adLog .dtable tbody tr").length === 1);
+  // Modération
+  await alice.locator('[data-report] [data-resolve="resolved"]').click();
+  await alice.locator(".note", { hasText: "Aucun signalement en attente" }).waitFor();
+  assert.equal(fake.reports[0].status, "resolved");
+  assert.deepEqual(alice.errors, []);
+  assert.deepEqual(bob.errors, []);
+  await alice.context().close();
+  await bob.context().close();
+});

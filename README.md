@@ -14,6 +14,8 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - Quantité, état et cartes à échanger
 - Cartes en français ou en anglais
 - Export / import de ta collection (fichier JSON)
+- **Comptes et sauvegarde en ligne** : collection synchronisée entre appareils (fusion carte par carte) et copie automatique chaque jour (voir ci-dessous)
+- **Échanges entre collectionneurs** : tes doubles et les cartes qu'il te manque partagés (lien, amis ou public), partenaires trouvés automatiquement, propositions d'échange à valeur équilibrée
 - **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout (voir ci-dessous)
 - **Installable** sur téléphone et ordinateur, **fonctionne hors-ligne** (voir ci-dessous)
 
@@ -102,13 +104,87 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
 
 1. Crée un projet gratuit sur [supabase.com](https://supabase.com).
 2. **Settings → API** : copie « Project URL » et la clé « anon public » dans `config.js`.
-3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée la table `collections` et sa sécurité).
+3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée les tables et leur sécurité). Le script peut être relancé sans risque à chaque mise à jour de l'app : **relance-le après cette mise à jour** pour ajouter les sauvegardes, profils et échanges.
 4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs**.
 5. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
 
 > La clé « anon public » est **publique** (prévue pour le navigateur) : aucun risque à la committer. Ne mets **jamais** la clé « service_role » (secrète) dans `config.js`.
 >
-> La fusion des données utilise le principe « la version la plus récente gagne » entre appareils ; l'export/import JSON reste disponible comme sauvegarde.
+### Synchronisation et sauvegardes
+
+- **Fusion carte par carte** : chaque modification est datée carte par carte (et prix perso par prix perso). À la synchronisation, l'app récupère la version en ligne, garde pour chaque carte la modification la plus récente, puis renvoie le résultat. Deux appareils utilisés hors-ligne ne s'écrasent donc plus ; une carte décochée sur un appareil reste décochée si c'est la modification la plus récente.
+- **Copie quotidienne** : avant une modification, le serveur garde une copie de la version précédente si la dernière a plus de 20 h (30 copies conservées). **Mon compte → Voir les sauvegardes → Restaurer**.
+- **Effacer mes données en ligne** (Mon compte) supprime collection, sauvegardes, profil, listes et échanges. Le compte de connexion lui-même se supprime depuis le tableau de bord Supabase (Authentication → Users).
+- L'export/import JSON reste disponible.
+
+## Échanges entre collectionneurs
+
+Bouton **⇄ Échanges** dans l'en-tête, quatre onglets :
+
+| Onglet | Contenu |
+|---|---|
+| **Mes doubles** | les cartes réglées « Prêt à échanger » sur leur fiche |
+| **Ce qu'il me manque** | les cartes manquantes des extensions où tu as **au moins une carte**. Une extension peut être exclue (« ne pas chercher cette extension »), une carte marquée prioritaire (☆) |
+| **Partenaires** | ton code ami, tes amis, et les utilisateurs qui ont des cartes qu'il te manque et cherchent tes doubles (classés : échanges possibles dans les deux sens d'abord) |
+| **Propositions** | propositions reçues et envoyées, et leur suivi |
+
+**Profil et confidentialité** (Mon compte → Profil d'échange) :
+
+- un **pseudo** (l'e-mail n'est jamais montré) ;
+- **qui voit mes listes** : *Privé* (par défaut, personne), *Amis* (amis ajoutés par code), *Public* (tout utilisateur connecté, et tu apparais dans ses partenaires possibles) ;
+- **lien de partage** (désactivé par défaut) : une page lisible même sans compte, qui compare les listes à la collection du visiteur. « Nouveau lien » invalide l'ancien ;
+- « J'accepte les propositions d'échange » ; **bloquer** et **signaler** un utilisateur. Bloquer annule les propositions en cours et cache chacun à l'autre.
+
+Il n'y a **pas de messagerie libre** entre utilisateurs (public potentiellement jeune) : l'app propose, suit et met à jour ; la remise des cartes se fait entre vous, de préférence en main propre.
+
+**Valeur des cartes dans un échange** : prix du marché Cardmarket (moyenne 30 jours, puis 7 jours, moyenne, tendance), le même pour les deux personnes (les prix perso ne comptent pas), réduit selon l'état :
+
+| Mint / Near Mint / non précisé | Excellent | Good | Light Played | Played | Poor |
+|---|---|---|---|---|---|
+| 100 % | 85 % | 70 % | 60 % | 45 % | 25 % |
+
+**Proposition automatique** : parmi tes doubles qu'il cherche et ses doubles qu'il te manque, l'app choisit l'échange qui fait passer **le plus de cartes possible** (les cartes prioritaires comptent double) avec un **écart de valeur sous le seuil** — 10 % de la plus grosse part, et au moins 1 € toléré pour les petites cartes ; réglable à 5, 10, 20 ou 30 %. À égalité, le plus petit écart puis la plus grosse valeur l'emportent. Les cartes sans prix ne sont pas choisies automatiquement. Tu peux ensuite cocher/décocher : l'écart se met à jour en direct.
+
+**Déroulé d'une proposition** : en attente → **acceptée** (ou refusée, annulée, remplacée par une **contre-proposition**) → chacun clique **« Échange fait »** → **terminée**. Les deux collections sont alors mises à jour automatiquement (cartes données retirées, cartes reçues cochées avec leur état), une seule fois même avec plusieurs appareils.
+
+Le serveur vérifie tout (sécurité au niveau des lignes et fonctions dans `supabase-setup.sql`) : on ne voit que les listes autorisées, on ne propose que des cartes réellement dans ses doubles et ceux de l'autre, on ne fait avancer une proposition que si son statut le permet, 20 propositions en attente au maximum.
+
+## Mode administrateur & statistiques d'utilisation
+
+Un compte administrateur voit un bouton **📊 Tableau de bord** (page `#admin`) avec, sur 7, 30 ou 90 jours et comparé à la période précédente :
+
+- **Audience** : appareils actifs, utilisateurs connectés, actifs par jour (moyenne), fidélité à une semaine, nouveaux comptes, courbe d'activité quotidienne ;
+- **Échanges** : propositions envoyées, taux d'acceptation, taux de finalisation, délai médian, valeur échangée, parcours envoyées → acceptées → terminées ;
+- **Partage** : visibilité des profils, liens de partage, amitiés, doubles proposés et cartes recherchées ;
+- **Utilisation** : fonctions les plus utilisées, extensions les plus ouvertes, collections sauvegardées ;
+- **Qualité et modération** : erreurs JavaScript les plus fréquentes, signalements à traiter (traité / rejeté), blocages ;
+- **Journal** : les 100 derniers événements, filtrables.
+
+Chaque graphique a une vue tableau (« Voir les données »).
+
+**Devenir administrateur** — dans Supabase → *SQL Editor*, après avoir exécuté `supabase-setup.sql` :
+
+```sql
+insert into public.admin_emails (email) values ('ton@email.fr');
+```
+
+Le compte avec cette adresse devient administrateur (immédiatement s'il existe, sinon à sa création). Pour retirer le droit : `delete from public.admins where user_id = '…'; delete from public.admin_emails where email = '…';`.
+
+**Vie privée** : les statistiques n'existent que si la synchro en ligne est configurée. Elles utilisent un identifiant d'appareil aléatoire, sans adresse e-mail ni adresse IP enregistrée ; seuls les noms d'événements prévus (ouverture d'une extension, carte cochée, scan, proposition…) et quelques détails courts sont acceptés. Les événements sont conservés 13 mois et limités à 600 par heure et par appareil. Chacun peut les désactiver dans **Mentions** (case « Partager ces statistiques anonymes »). Seuls les administrateurs peuvent les lire.
+
+## Tests
+
+Aucune dépendance à installer pour les deux premières séries (Node 18+ et PostgreSQL suffisent) :
+
+```bash
+npm test            # logique pure (js/core.js) : fusion, listes, valeur, proposition équilibrée, cycle de vie
+npm run test:sql    # schéma Supabase sur un vrai PostgreSQL (sécurité, sauvegardes, amis, échanges)
+npm run test:e2e    # bout en bout dans Chromium (Playwright) : deux utilisateurs font un échange complet
+```
+
+- `test:sql` lance un serveur PostgreSQL temporaire (ou utilise `DATABASE_URL`) avec une imitation du schéma `auth` de Supabase.
+- `test:e2e` simule TCGdex et Supabase (faux serveur en mémoire qui reproduit les règles du schéma) : aucun accès réseau. Un test de contrat vérifie que `js/cloud.js` appelle bien les fonctions et paramètres SQL réels.
+- Les trois séries tournent sur GitHub Actions à chaque push (`.github/workflows/tests.yml`).
 
 ## Pistes d'évolution
 
@@ -118,10 +194,17 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
 
 ```
 index.html              L'application (HTML + CSS + JS, sans dépendance)
+js/core.js              Logique pure : fusion des collections, listes d'échange, valeur, proposition équilibrée
+js/cloud.js             Comptes, synchronisation, sauvegardes, profil (Supabase)
+js/trade.js             Échanges : cartes manquantes, partenaires, page partagée, propositions
+js/track.js             Statistiques d'utilisation anonymes (file locale, envoi par lots)
+js/admin.js             Tableau de bord administrateur (indicateurs, graphiques, modération, journal)
 config.js               Configuration de la synchro cloud (vide = app locale)
 data/image-fallbacks.json  Images de secours (généré par scripts/build-image-fallbacks.py)
 scripts/                Outils (génération des images de secours)
-supabase-setup.sql      Schéma de base à exécuter dans Supabase (table + sécurité)
+supabase-setup.sql      Schéma à exécuter dans Supabase (tables, sécurité, fonctions)
+tests/                  Tests : logique (Node), SQL (PostgreSQL), bout en bout (Playwright)
+package.json            Scripts de test uniquement (le site n'a pas de build)
 manifest.webmanifest    Métadonnées PWA (nom, icônes, couleurs)
 sw.js                   Service worker (hors-ligne + cache)
 icons/                  Icônes de l'application

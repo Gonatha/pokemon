@@ -325,6 +325,137 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
 footer.legal{padding:18px max(16px,env(safe-area-inset-left)) calc(18px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));
   color:var(--muted);font-size:11px;line-height:1.5;text-align:center;border-top:1px solid var(--line);background:var(--surface)}
 footer.legal a{color:var(--muted)}
+
+/* ---------- Échanges entre utilisateurs ---------- */
+.inbox{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--accent);color:var(--accent-ink);
+  font:700 11px/18px var(--f-mono);text-align:center;vertical-align:1px}
+.tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{padding:8px 12px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600;text-decoration:none;white-space:nowrap}
+.tabs a[aria-current="page"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs a .inbox{margin-left:4px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0;box-shadow:var(--shadow)}
+.panel h2{font:800 18px var(--f-display);margin:0 0 8px}
+.panel h3{font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 6px}
+.panel p{margin:6px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input[type=text],.row input[type=email],.row input:not([type]),.field{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);min-width:0}
+.people{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.people li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.people .who{font-weight:700;min-width:0;flex:1 1 auto}
+.people .who small{display:block;font-weight:400;color:var(--muted)}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--slot);color:var(--fg)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.warn{background:color-mix(in srgb,var(--gold) 22%,transparent);color:color-mix(in srgb,var(--gold) 70%,var(--fg))}
+.pill.bad{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.note{font-size:12px;color:var(--muted)}
+.warnbox{background:color-mix(in srgb,var(--gold) 14%,var(--surface));border:1px solid var(--gold);border-radius:10px;padding:10px 12px;margin:10px 0}
+.card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
+.card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
+.star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+.star[aria-pressed="true"]{color:var(--gold)}
+.setgroup-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+.setgroup-head h2{font:800 18px var(--f-display);margin:0}
+.setgroup-head label{font-size:12px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.excluded{opacity:.55}
+/* Proposition d'échange */
+.trade{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px;margin:10px 0}
+.trade-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.trade-head b{font:700 15px var(--f-display)}
+.trade-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.trade-cols h4{margin:0 0 6px;font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.mini{display:flex;gap:6px;flex-wrap:wrap}
+.mini figure{margin:0;width:58px;font-size:10px;line-height:1.2;color:var(--muted);text-align:center}
+.mini figure .pic{display:block;width:58px;border-radius:5px;margin-bottom:3px;transform:none}
+.mini figure .pic img{position:absolute;inset:0}
+.mini .noimg{box-shadow:inset 0 0 0 2px #f2c230}
+.mini .noimg .ph-name,.mini .noimg .ph-num,.mini .noimg .ph-note{display:none}
+.mini figure b{display:block;color:var(--fg);font:700 10px var(--f-mono)}
+.trade-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#composer{max-width:min(980px,calc(100vw - 16px))}
+.compose{padding:18px;display:flex;flex-direction:column;gap:12px}
+.compose h2{margin:0 40px 0 0;font:800 22px/1.2 var(--f-display)}
+.pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:46vh;overflow-y:auto}
+.pick li label{display:grid;grid-template-columns:auto 40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:9px;cursor:pointer;background:var(--surface-2)}
+.pick li label:has(input:checked){border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--surface))}
+.pick .th{position:relative;width:40px;aspect-ratio:63/88;border-radius:4px;overflow:hidden;background:var(--slot)}
+.pick .th img{width:100%;height:100%;object-fit:cover;display:block}
+.pick .th .noimg{box-shadow:none}
+.pick .th .noimg .ph-name,.pick .th .noimg .ph-num,.pick .th .noimg .ph-note{display:none}
+.pick .nm{font-weight:600;font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .nm small{display:block;font-weight:400;color:var(--muted)}
+.pick .val{font:700 13px var(--f-mono)}
+.balance{display:grid;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.balance .scale{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--slot)}
+.balance .scale i{display:block;height:100%}
+.balance .scale .g{background:var(--accent)}
+.balance .scale .r{background:var(--ok)}
+.balance .line{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font:600 13px var(--f-mono)}
+@media (max-width:860px){ .trade-cols{grid-template-columns:minmax(0,1fr)} .pick{max-height:none} }
+
+/* ---------- Mode admin : tableau de bord (palette validée : scripts du skill dataviz) ---------- */
+.viz-root{--series-1:#257de0;--series-2:#f47230;--series-3:#00b894;--ord-1:#84b9f3;--ord-2:#338ced;--ord-3:#1b64be;
+  --grid:#e7ebf2;--axis:#c2c8d4;--up:#006c10;--down:#dc3c3d}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;
+  --ord-1:#84b9f3;--ord-2:#338ced;--ord-3:#1757ac;--grid:#263052;--axis:#3a4672;--up:#53c556;--down:#eb6263}}
+:root[data-theme="dark"] .viz-root{--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--ord-1:#84b9f3;--ord-2:#338ced;--ord-3:#1757ac;
+  --grid:#263052;--axis:#3a4672;--up:#53c556;--down:#eb6263}
+.ad-h{font:800 18px var(--f-display);margin:26px 0 10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat .lbl{font-size:12px;color:var(--muted)}
+.stat b{font:600 24px/1.2 var(--f-body)}
+.stat.hero b{font-size:48px;line-height:1.05}
+.stat .delta{font-size:12px;color:var(--muted)}
+.stat .delta.up{color:var(--up)} .stat .delta.down{color:var(--down)}
+.mini-stats{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-top:12px}
+.mini-stats .stat{padding:8px 10px;background:var(--surface-2)} .mini-stats .stat b{font-size:18px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin-top:12px}
+.chart-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px;min-width:0}
+.grid2 .chart-card{margin-top:0}
+.chart-card h3{margin:0 0 10px;font:700 15px var(--f-display)}
+.chart-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.chart-head h3{margin:0;flex:1 1 auto}
+.btn.small{padding:3px 9px;font-size:12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.key{display:inline-block;width:14px;height:2px;border-radius:1px;background:var(--series-1)}
+.key.box{width:10px;height:10px;border-radius:3px}
+.key.s1{background:var(--series-1)} .key.s2{background:var(--series-2)} .key.s3{background:var(--series-3)}
+.chart{width:100%;min-height:230px}
+.vsvg{display:block;max-width:100%}
+.vsvg .grid{stroke:var(--grid);stroke-width:1} .vsvg .axis{stroke:var(--axis);stroke-width:1}
+.vsvg .tick{fill:var(--muted);font:11px var(--f-body);font-variant-numeric:tabular-nums}
+.vsvg .endlbl{fill:var(--fg);font:600 12px var(--f-body)}
+.vsvg .vline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.vsvg .vline.s1{stroke:var(--series-1)} .vsvg .vline.s2{stroke:var(--series-2)}
+.vsvg .vdot{stroke:var(--surface);stroke-width:2} .vsvg .vdot.s1{fill:var(--series-1)} .vsvg .vdot.s2{fill:var(--series-2)}
+.vsvg .cross{stroke:var(--axis);stroke-width:1}
+.hbars{display:grid;gap:8px}
+.hbar{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:10px;align-items:center;font-size:13px;border-radius:6px;padding:2px 0}
+.hbar:hover .htrack i,.hbar:focus .htrack i{filter:brightness(1.12)}
+.hlbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.htrack{display:flex;align-items:center;gap:8px;min-width:0}
+.htrack i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--series-1);flex:none;max-width:calc(100% - 52px)}
+.htrack i.o1{background:var(--ord-1)} .htrack i.o2{background:var(--ord-2)} .htrack i.o3{background:var(--ord-3)}
+.htrack b{font:600 12px var(--f-body);font-variant-numeric:tabular-nums;white-space:nowrap}
+.segbar{display:flex;gap:2px;height:28px;margin:6px 0 10px}
+.segbar .seg{display:flex;align-items:center;padding-left:8px;border-radius:4px;color:#fff;font:600 12px var(--f-body);min-width:4px;white-space:nowrap;overflow:visible}
+.segbar .seg.s1{background:var(--series-1)} .segbar .seg.s2{background:var(--series-2)} .segbar .seg.s3{background:var(--series-3)}
+.tview{margin-top:10px}
+.tscroll{overflow-x:auto}
+#adLog .tscroll{max-height:520px;overflow:auto}
+#adLog .dtable{min-width:640px}
+#adLog .dtable th{position:sticky;top:0;background:var(--surface)}
+.dtable{width:100%;border-collapse:collapse;font-size:12.5px}
+.dtable th{text-align:left;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dtable td{padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+.dtable td.first{white-space:nowrap}
+.vtip{position:fixed;z-index:60;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;
+  padding:7px 10px;box-shadow:var(--shadow);font-size:12px;min-width:120px}
+.vtip-t{color:var(--muted);margin-bottom:3px}
+.vtip-r{display:flex;align-items:center;gap:6px} .vtip-r b{font-weight:700;font-size:13px} .vtip-r span{color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -335,7 +466,7 @@ footer.legal a{color:var(--muted)}
     <div class="gstat"><b id="gOwned">0</b><span>cartes possédées</span></div>
     <div class="gstat"><b id="gValue">—</b><span id="gCover">valeur estimée</span></div>
     <button class="btn" id="gCalc" hidden>Calculer la valeur</button>
-    <button class="btn" id="tradeBtn">⇄ À échanger <b id="gTrade">0</b></button>
+    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges">⇄ Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
   </div>
   <div class="tools">
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra">📷 Scanner</button>
@@ -351,6 +482,7 @@ footer.legal a{color:var(--muted)}
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
     <button class="btn" id="accountBtn" hidden>Se connecter</button>
+    <a class="btn" id="adminBtn" href="#admin" hidden title="Tableau de bord administrateur">📊 Tableau de bord</a>
     <button class="btn primary" id="installBtn" hidden>⬇ Installer l'app</button>
     <button class="btn" id="legalBtn">Mentions</button>
   </div>
@@ -377,15 +509,17 @@ footer.legal a{color:var(--muted)}
 
 <dialog id="dlg"></dialog>
 <dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
+<dialog id="composer" aria-label="Proposer un échange"></dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
+<script src="js/core.js"></script>
 <script>
 "use strict";
 /* ================= Données & stockage ================= */
 const API = "https://api.tcgdex.net/v2";
 // Clés de la collection à synchroniser dans le cloud (le reste reste local : cache de prix, préférences…)
-const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta"]);
+const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs"]);
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
@@ -401,6 +535,7 @@ let prices = LS.get("pk.prices", {});        // { cardId: {t, cm:{...}, tp:{...}
 let ownedMeta = LS.get("pk.ownedMeta", {});
 let custom = LS.get("pk.custom", {});
 let items = LS.get("pk.items", {});           // { cardId: {q: quantité, c: état, t: nb à échanger} }
+let wantPrefs = LS.get("pk.wantPrefs", {});   // { excluded: [setId], priority: {cardId: true} } — cartes recherchées
 let view = "set";                             // "set" ou "trades"
 const CONDS = [["","Non précisé"],["MT","Mint · parfait"],["NM","Near Mint · quasi neuf"],["EX","Excellent"],["GD","Good · bon"],["LP","Light Played · peu jouée"],["PL","Played · jouée"],["PO","Poor · abîmée"]];
 const CONDS_SHORT = {MT:"Mint",NM:"Near Mint",EX:"Excellent",GD:"Good",LP:"Light Played",PL:"Played",PO:"Poor"};
@@ -654,11 +789,15 @@ $("#series").addEventListener("click", e => {
 $("#setSearch").addEventListener("input", renderSide);
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
+  if(window.Trade && Trade.route(h)) return;     // échanges, partenaires, page partagée (js/trade.js)
   if(h === "echanges") renderTrades();
   else if(h.startsWith("set-")) openSet(h.slice(4));
 }
 window.addEventListener("hashchange", route);
-$("#tradeBtn").addEventListener("click", () => { if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges"; });
+$("#tradeBtn").addEventListener("click", () => {
+  if(window.Trade) Trade.tab = "doubles";
+  if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges";
+});
 $("#menuBtn").addEventListener("click", () => document.body.classList.toggle("drawer"));
 document.addEventListener("click", e => {
   if(document.body.classList.contains("drawer") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) document.body.classList.remove("drawer");
@@ -707,6 +846,7 @@ async function openSet(id){
       }catch(e){ console.warn("sous-extension indisponible", sid, e); }
     }
     current = set; view = "set";
+    window.track?.("set_open", { set: set.id, name: set.name });
     let metaChanged = false;
     set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
@@ -903,6 +1043,7 @@ function refreshCardPrice(id){
 }
 
 function setOwned(id, val){
+  window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
   if(val){ owned[id] = true; const c = current?.cards.find(x => x.id === id); if(c) ownedMeta[id] = metaFrom(c, current); }
   else { delete owned[id]; delete ownedMeta[id]; delete items[id]; LS.set("pk.items", items); }
   LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
@@ -966,6 +1107,7 @@ async function loadAllPrices(btn){
 }
 
 function renderTrades(){
+  if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
   view = "trades"; current = null;
   document.body.classList.remove("drawer");
   renderSide();
@@ -975,7 +1117,7 @@ function renderTrades(){
   const numKey = id => { const n = parseInt(ownedMeta[id]?.n ?? id.slice(id.lastIndexOf("-") + 1), 10); return isNaN(n) ? 1e6 : n; };
   const total = ids.reduce((a, id) => a + tradeN(id), 0);
   const value = ids.reduce((a, id) => a + (refPrice(id) || 0) * tradeN(id), 0);
-  let html = `<section class="sethead">
+  let html = (window.Trade ? Trade.tabsHTML() : "") + `<section class="sethead">
       <div style="min-width:0"><h1>Mes cartes à échanger</h1>
       <div class="sub">Les cartes que tu es prêt à échanger, toutes extensions confondues.</div></div>
       <div class="kpis">
@@ -1172,6 +1314,7 @@ $("#exportBtn").addEventListener("click", () => {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast("Sauvegarde exportée");
+  window.track?.("export", { cards: Object.keys(owned).length });
 });
 $("#importBtn").addEventListener("click", () => $("#importFile").click());
 $("#importFile").addEventListener("change", async e => {
@@ -1186,6 +1329,7 @@ $("#importFile").addEventListener("change", async e => {
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
     toast(`${d.owned.length} cartes importées`);
+    window.track?.("import", { cards: d.owned.length });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
 });
@@ -1262,10 +1406,18 @@ $("#legalBtn")?.addEventListener("click", () => {
         <p>Cette application est un outil indépendant de suivi de collection. Elle n'est <b>pas affiliée, approuvée ni sponsorisée</b> par Nintendo, The Pokémon Company International, Creatures Inc. ou Game Freak.</p>
         <p>« Pokémon » ainsi que les noms, visuels et logos des cartes sont des <b>marques et œuvres de leurs détenteurs respectifs</b>, utilisés ici à des fins d'identification et d'information.</p>
         <p>Les données et images proviennent de l'API <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Les prix affichés sont <b>indicatifs et non contractuels</b> et ne constituent pas une offre de vente.</p>
-        <p>Tes cartes cochées sont enregistrées <b>localement dans ton navigateur</b> : pense à exporter régulièrement une sauvegarde.</p>
+        <p>Tes cartes cochées sont enregistrées <b>localement dans ton navigateur</b> : pense à exporter régulièrement une sauvegarde. Si tu te connectes, ta collection est aussi sauvegardée en ligne.</p>
+        <p><b>Statistiques d'utilisation</b> : quand la synchronisation en ligne est active, l'app enregistre des statistiques <b>anonymes</b> (pages ouvertes, fonctions utilisées, erreurs) avec un identifiant d'appareil tiré au hasard, sans adresse IP ni e-mail. Elles servent uniquement à améliorer l'app et sont effacées au bout de 13 mois.
+          <label style="display:flex;gap:8px;align-items:center;margin-top:6px;cursor:pointer"><input type="checkbox" id="statsOpt"> Partager ces statistiques anonymes</label></p>
+        <p><b>Échanges entre utilisateurs</b> : ton profil est <b>privé par défaut</b>. Seuls ton pseudo et les listes que tu choisis de partager (doubles et cartes manquantes) sont visibles des autres, jamais ton adresse e-mail. L'app aide à proposer des échanges mais n'intervient pas dans la remise des cartes : privilégie les échanges en main propre avec des personnes que tu connais. Tu peux bloquer ou signaler un utilisateur, et effacer tes données en ligne depuis « Mon compte ».</p>
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
+  const so = dlg.querySelector("#statsOpt");
+  if(so){
+    if(!window.track || !window.Cloud?.enabled) so.closest("p").hidden = true;
+    else { so.checked = track.enabled(); so.onchange = () => { track.setEnabled(so.checked); toast(so.checked ? "Merci !" : "Statistiques désactivées"); }; }
+  }
   if(!dlg.open) dlg.showModal();
 });
 
@@ -1284,6 +1436,7 @@ window.addEventListener("appinstalled", () => {
   deferredPrompt = null;
   if(installBtn) installBtn.hidden = true;
   toast("Application installée ✓");
+  window.track?.("install");
 });
 // iOS ne déclenche pas d'invite automatique : on propose le bouton avec la marche à suivre.
 if(isIOS && !standalone && installBtn) installBtn.hidden = false;
@@ -1880,6 +2033,7 @@ async function onScanPhoto(e){
 async function onScanManual(e){
   e.preventDefault();
   const q = sdlg.querySelector("#scanQ").value.trim(); if(!q) return;
+  window.track?.("scan_manual");
   scan.paused = true; clearTimeout(scan.timer);
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
@@ -1936,6 +2090,7 @@ sdlg.addEventListener("click", e => {
   if(ok){
     const c = scan.cands[+ok.dataset.scanOk];
     markScanned(c); scan.added++;
+    window.track?.("scan_success", { set: idSet(c.id) });
     toast(`${c.name} ajoutée à ta collection ✓`);
     const done = sdlg.querySelector("#scanDone");
     done.hidden = false; done.textContent = `${scan.added} carte${scan.added > 1 ? "s" : ""} ajoutée${scan.added > 1 ? "s" : ""} pendant ce scan.`;
@@ -1954,151 +2109,11 @@ if(LS.get("pk.scanUsed")){
   setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(warm, {timeout:4000}) : warm()), 2500);
 }
 
-/* ================= Synchronisation cloud & comptes (Supabase) ================= */
-(function initCloud(){
-  const cfg = window.CARDFOLIO_CONFIG || {};
-  const accountBtn = $("#accountBtn");
-  // Sans configuration valide → fonctionnalités cloud désactivées, l'app reste 100 % locale.
-  if(!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || /VOTRE_|YOUR_|xxxx/i.test(String(cfg.SUPABASE_URL) + String(cfg.SUPABASE_ANON_KEY))){
-    if(accountBtn) accountBtn.hidden = true;
-    return;
-  }
-
-  let supa = null, user = null, pushTimer = 0, applying = false;
-  const CLOUD_META = "pk.cloudMeta";
-  const siteUrl = location.href.split("#")[0];
-
-  const cloudMeta = () => LS.get(CLOUD_META, {});
-  const hasLocalData = () =>
-    Object.keys(owned || {}).length > 0 || Object.keys(items || {}).length > 0 || Object.keys(custom || {}).length > 0;
-  function localTs(){
-    const m = cloudMeta();
-    if(typeof m.updatedAt === "number") return m.updatedAt;
-    const t = hasLocalData() ? Date.now() : 0;   // collection déjà présente → prioritaire sur un cloud vide
-    LS.set(CLOUD_META, { ...m, updatedAt: t });
-    return t;
-  }
-  function bumpLocalTs(){ const m = cloudMeta(); m.updatedAt = Date.now(); LS.set(CLOUD_META, m); }
-  function setLocalTs(t){ const m = cloudMeta(); m.updatedAt = t; LS.set(CLOUD_META, m); }
-
-  const snapshot = () => ({ owned, items, custom, ownedMeta, updatedAt: localTs() });
-
-  function applyRemote(data){
-    applying = true;
-    owned = data.owned || {}; items = data.items || {}; custom = data.custom || {}; ownedMeta = data.ownedMeta || {};
-    const prev = onSyncedWrite; onSyncedWrite = null;          // écrit sans redéclencher d'envoi cloud
-    LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom); LS.set("pk.ownedMeta", ownedMeta);
-    onSyncedWrite = prev;
-    setLocalTs(data.updatedAt || Date.now());
-    applying = false;
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); }catch(e){}
-  }
-
-  async function pull(){
-    try{
-      const { data, error } = await supa.from("collections").select("data").eq("user_id", user.id).maybeSingle();
-      if(error){ console.warn("cloud pull", error); return; }
-      if(!data){ await push(true); return; }                   // rien en ligne → on envoie la collection locale
-      const remote = data.data || {};
-      const rTs = remote.updatedAt || 0, lTs = localTs();
-      if(rTs > lTs){ applyRemote(remote); toast("Collection synchronisée ✓"); }
-      else if(lTs > rTs){ await push(true); }
-    }catch(e){ console.warn("cloud pull", e); }
-  }
-  async function push(){
-    if(!user) return;
-    try{
-      const { error } = await supa.from("collections").upsert(
-        { user_id: user.id, data: snapshot(), updated_at: new Date().toISOString() },
-        { onConflict: "user_id" }
-      );
-      if(error) console.warn("cloud push", error);
-    }catch(e){ console.warn("cloud push", e); }
-  }
-  function schedulePush(){
-    if(!user || applying) return;
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(push, 1500);
-  }
-
-  function updateAccountUI(){
-    if(!accountBtn) return;
-    accountBtn.hidden = false;
-    accountBtn.textContent = user ? ("👤 " + (user.email ? user.email.split("@")[0] : "Compte")) : "Se connecter";
-    accountBtn.title = user ? ("Connecté : " + (user.email || "")) : "Se connecter pour sauvegarder en ligne";
-  }
-
-  function openAccountDialog(){
-    const dlg = $("#dlg");
-    if(user){
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Mon compte</h2>
-          <p class="sub">Connecté : <b>${esc(user.email || "")}</b></p>
-          <p>Ta collection est sauvegardée en ligne et synchronisée sur tous tes appareils.</p>
-          <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-            <button class="btn" id="acSync">Synchroniser maintenant</button>
-            <button class="btn" id="acOut">Se déconnecter</button>
-          </div>
-        </div></div>`;
-      dlg.querySelector("#acSync").onclick = async () => { await pull(); toast("À jour ✓"); };
-      dlg.querySelector("#acOut").onclick = async () => { await supa.auth.signOut(); dlg.close(); };
-    } else {
-      dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-        <div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>
-          <h2>Se connecter</h2>
-          <p class="sub">Sauvegarde ta collection et retrouve-la sur tous tes appareils.</p>
-          <p>Entre ton e-mail : tu recevras un lien de connexion (sans mot de passe).</p>
-          <form id="acForm" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-            <input class="btn" style="flex:1;min-width:220px" type="email" id="acEmail" required placeholder="ton@email.fr" autocomplete="email">
-            <button class="btn primary" type="submit">Recevoir le lien</button>
-          </form>
-          <p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p>
-        </div></div>`;
-      dlg.querySelector("#acForm").onsubmit = async (e) => {
-        e.preventDefault();
-        const email = dlg.querySelector("#acEmail").value.trim();
-        if(!email) return;
-        const msg = dlg.querySelector("#acMsg");
-        msg.textContent = "Envoi en cours…";
-        try{
-          const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: siteUrl } });
-          msg.textContent = error ? ("Erreur : " + error.message) : "Lien envoyé ! Vérifie ta boîte mail (et les spams).";
-        }catch(err){ msg.textContent = "Erreur : " + (err?.message || err); }
-      };
-    }
-    dlg.querySelector(".close").onclick = () => dlg.close();
-    if(!dlg.open) dlg.showModal();
-  }
-
-  (async () => {
-    try{
-      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-      supa = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY,
-        { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-    }catch(e){
-      console.warn("Supabase indisponible", e);
-      if(accountBtn) accountBtn.hidden = true;
-      return;
-    }
-    accountBtn.addEventListener("click", openAccountDialog);
-    onSyncedWrite = () => { if(!applying){ bumpLocalTs(); schedulePush(); } };
-
-    try{
-      const { data: { session } } = await supa.auth.getSession();
-      user = session?.user || null;
-    }catch(e){ user = null; }
-    updateAccountUI();
-    if(user) await pull();
-
-    supa.auth.onAuthStateChange(async (event, s) => {
-      user = s?.user || null;
-      updateAccountUI();
-      if(event === "SIGNED_IN"){ toast("Connecté ✓"); await pull(); }
-      else if(event === "SIGNED_OUT"){ toast("Déconnecté"); }
-    });
-  })();
-})();
+/* Synchronisation cloud, comptes et échanges entre utilisateurs : js/cloud.js et js/trade.js */
 </script>
+<script src="js/cloud.js"></script>
+<script src="js/track.js"></script>
+<script src="js/trade.js"></script>
+<script src="js/admin.js"></script>
 </body>
 </html>

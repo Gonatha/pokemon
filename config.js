@@ -18,6 +18,6 @@
  * "service_role" (secrète).
  */
 window.CARDFOLIO_CONFIG = {
-  SUPABASE_URL: "",       // ex. "https://abcdxyzproject.supabase.co"
-  SUPABASE_ANON_KEY: ""   // la clé "anon public" (longue chaîne commençant souvent par "eyJ...")
+  SUPABASE_URL: "https://uppmuawunkerbptcsgvt.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwcG11YXd1bmtlcmJwdGNzZ3Z0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MzY4ODYsImV4cCI6MjExMjAxMjg4Nn0.Z-AQQKgC5g2imSKDIVNKOF22QEstIwalnOwl3B4afqc"   // clé "anon public" (publique, faite pour le navigateur)
 };

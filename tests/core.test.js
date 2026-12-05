@@ -1,0 +1,302 @@
+// Tests de la logique pure — lancer avec : node --test tests/
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const C = require("../js/core.js");
+
+const meta = (name, setId, n) => ({ name, set: setId.toUpperCase(), setId, n, img: null });
+
+/* ---------------- Synchro : tampons & fusion ---------------- */
+test("stampChanges tamponne les cartes, prix perso et préférences modifiés", () => {
+  const prev = { owned: { "a-1": true, "a-2": true }, items: { "a-1": { q: 1, c: "", t: 0 } }, custom: {}, prefs: {} };
+  const next = { owned: { "a-1": true, "a-3": true }, items: { "a-1": { q: 2, c: "", t: 1 } }, custom: { "a-3": 4 }, prefs: { wantPrefs: { excluded: ["b"] } } };
+  const stamps = {};
+  const n = C.stampChanges(prev, next, stamps, 100);
+  assert.equal(n, 5);
+  assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100 });
+});
+
+test("stampChanges ne tamponne rien si rien ne change", () => {
+  const doc = { owned: { x: true }, items: { x: { q: 1, c: "NM", t: 0 } }, custom: { x: 1 }, prefs: { p: 1 } };
+  const stamps = {};
+  assert.equal(C.stampChanges(doc, JSON.parse(JSON.stringify(doc)), stamps, 5), 0);
+  assert.deepEqual(stamps, {});
+});
+
+test("fusion : chaque carte garde sa version la plus récente (modifs sur deux appareils)", () => {
+  // Téléphone : coche a-1 à t=10. Ordinateur : coche a-2 à t=20. Les deux doivent survivre.
+  const phone = { owned: { "a-1": true }, items: {}, ownedMeta: { "a-1": meta("Pika", "a", "1") }, stamps: { "a-1": 10 }, updatedAt: 10 };
+  const desk = { owned: { "a-2": true }, items: {}, ownedMeta: { "a-2": meta("Bulbi", "a", "2") }, stamps: { "a-2": 20 }, updatedAt: 20 };
+  const m = C.mergeCollections(phone, desk);
+  assert.deepEqual(Object.keys(m.owned).sort(), ["a-1", "a-2"]);
+  assert.equal(m.ownedMeta["a-1"].name, "Pika");
+  assert.equal(m.updatedAt, 20);
+});
+
+test("fusion : une suppression plus récente l'emporte sur une carte possédée plus ancienne", () => {
+  const local = { owned: {}, stamps: { "a-1": 50 }, updatedAt: 50 };
+  const remote = { owned: { "a-1": true }, items: { "a-1": { q: 3 } }, stamps: { "a-1": 40 }, updatedAt: 40 };
+  const m = C.mergeCollections(local, remote);
+  assert.equal(m.owned["a-1"], undefined);
+  assert.equal(m.items["a-1"], undefined);
+  assert.equal(m.stamps["a-1"], 50);
+});
+
+test("fusion : une suppression plus ancienne ne fait pas disparaître une carte recochée", () => {
+  const local = { owned: {}, stamps: { "a-1": 30 } };
+  const remote = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "EX", t: 1 } }, stamps: { "a-1": 31 } };
+  const m = C.mergeCollections(local, remote);
+  assert.equal(m.owned["a-1"], true);
+  assert.deepEqual(m.items["a-1"], { q: 2, c: "EX", t: 1 });
+});
+
+test("fusion : prix perso et préférences fusionnés séparément", () => {
+  const local = { custom: { x: 2 }, prefs: { wantPrefs: { excluded: ["s1"] } }, stamps: { "$x": 10, "#wantPrefs": 30 } };
+  const remote = { custom: { x: 5 }, prefs: { wantPrefs: { excluded: [] } }, stamps: { "$x": 20, "#wantPrefs": 25 } };
+  const m = C.mergeCollections(local, remote);
+  assert.equal(m.custom.x, 5);
+  assert.deepEqual(m.prefs.wantPrefs, { excluded: ["s1"] });
+});
+
+test("fusion : prix perso supprimé plus récemment", () => {
+  const m = C.mergeCollections({ custom: {}, stamps: { "$x": 9 } }, { custom: { x: 3 }, stamps: { "$x": 1 } });
+  assert.equal(m.custom.x, undefined);
+});
+
+test("fusion : ancienne sauvegarde sans tampons → sa date globale sert de tampon", () => {
+  const legacy = { owned: { "a-1": true, "a-2": true }, updatedAt: 100 };
+  const fresh = { owned: { "a-1": true }, stamps: { "a-2": 200 }, updatedAt: 200 };   // a-2 décochée après
+  const m = C.mergeCollections(legacy, fresh);
+  assert.deepEqual(Object.keys(m.owned), ["a-1"]);
+});
+
+test("fusion : égalité de tampons → la version locale gagne, et la fusion est idempotente", () => {
+  const local = { owned: { k: true }, items: { k: { q: 1, c: "NM", t: 0 } }, stamps: { k: 5 } };
+  const remote = { owned: { k: true }, items: { k: { q: 4, c: "", t: 0 } }, stamps: { k: 5 } };
+  const m = C.mergeCollections(local, remote);
+  assert.equal(m.items.k.q, 1);
+  assert.ok(C.sameContent(C.mergeCollections(m, remote), m));
+});
+
+test("ensureStamps : migre une collection sans tampons", () => {
+  const c = C.ensureStamps({ owned: { a: true }, custom: { b: 2 }, prefs: { wantPrefs: {} }, updatedAt: 7 });
+  assert.deepEqual(c.stamps, { a: 7, "$b": 7, "#wantPrefs": 7 });
+  assert.equal(C.ensureStamps({ owned: { a: true }, stamps: { a: 3 } }, 9).stamps.a, 3);
+});
+
+test("sameContent ignore la date globale", () => {
+  assert.ok(C.sameContent({ owned: { a: true }, updatedAt: 1 }, { owned: { a: true }, updatedAt: 9 }));
+  assert.ok(!C.sameContent({ owned: { a: true } }, { owned: { b: true } }));
+});
+
+/* ---------------- Listes d'échange ---------------- */
+const coll = {
+  owned: { "s1-1": true, "s1-2": true, "s2-7": true },
+  items: { "s1-1": { q: 3, c: "EX", t: 2 }, "s1-2": { q: 1, c: "", t: 0 }, "s2-7": { q: 2, c: "", t: 5 } },
+  ownedMeta: { "s1-1": meta("Salamèche", "s1", "1"), "s1-2": meta("Carapuce", "s1", "2"), "s2-7": meta("Évoli", "s2", "7") },
+};
+
+test("computeOffers : uniquement les exemplaires à échanger, plafonnés à la quantité", () => {
+  const offers = C.computeOffers(coll);
+  assert.deepEqual(offers.map(o => [o.card_id, o.qty, o.cond]), [["s1-1", 2, "EX"], ["s2-7", 2, ""]]);
+  assert.equal(offers[0].name, "Salamèche");
+  assert.equal(offers[0].set_id, "s1");
+});
+
+test("computeWants : cartes manquantes des extensions commencées seulement, exclusions et priorités", () => {
+  const setCards = {
+    s1: { name: "Set 1", cards: [{ id: "s1-1", name: "Salamèche", localId: "1" }, { id: "s1-2", name: "Carapuce", localId: "2" }, { id: "s1-3", name: "Bulbizarre", localId: "3", image: "img" }] },
+    s2: { name: "Set 2", cards: [{ id: "s2-7", name: "Évoli", localId: "7" }, { id: "s2-8", name: "Aquali", localId: "8" }] },
+    s3: { name: "Set 3 (pas commencé)", cards: [{ id: "s3-1", name: "Mew", localId: "1" }] },
+  };
+  const wants = C.computeWants(coll, setCards, { priority: { "s2-8": true } });
+  assert.deepEqual(wants.map(w => w.card_id), ["s1-3", "s2-8"]);
+  assert.equal(wants[0].img, "img");
+  assert.equal(wants[1].priority, true);
+  const excl = C.computeWants(coll, setCards, { excluded: ["s1"] });
+  assert.deepEqual(excl.map(w => w.card_id), ["s2-8"]);
+});
+
+test("startedSets s'appuie sur l'extension enregistrée (sous-extensions) ou l'identifiant", () => {
+  const c = { owned: { "cel25cc-4": true, "sv01-1": true }, ownedMeta: { "cel25cc-4": { setId: "cel25cc" } } };
+  assert.deepEqual(C.startedSets(c), ["cel25cc", "sv01"]);
+  assert.equal(C.idSet("swsh12.5-GG01"), "swsh12.5");
+});
+
+test("matchLists : ce que chacun peut donner à l'autre", () => {
+  const mine = { offers: [{ card_id: "a" }, { card_id: "b" }], wants: [{ card_id: "x", priority: true }, { card_id: "y" }] };
+  const theirs = { offers: [{ card_id: "x" }, { card_id: "z" }], wants: [{ card_id: "b" }] };
+  const m = C.matchLists(mine, theirs);
+  assert.deepEqual(m.iGive.map(c => c.card_id), ["b"]);
+  assert.deepEqual(m.iGet.map(c => c.card_id), ["x"]);
+  assert.equal(m.iGet[0].priority, true);
+  assert.equal(m.mutual, true);
+  assert.equal(C.matchLists({ offers: [], wants: [] }, theirs).mutual, false);
+});
+
+/* ---------------- Valeur ---------------- */
+test("cardValue applique la décote d'état ; sans prix → null", () => {
+  assert.equal(C.cardValue(10, "NM"), 10);
+  assert.equal(C.cardValue(10, ""), 10);
+  assert.equal(C.cardValue(10, "EX"), 8.5);
+  assert.equal(C.cardValue(10, "PO"), 2.5);
+  assert.equal(C.cardValue(null, "NM"), null);
+  assert.equal(C.cardValue(0, "NM"), null);
+  assert.equal(C.cardValue(3.333, "LP"), 2);
+});
+
+test("marketPrice ignore les prix perso et préfère la moyenne 30 jours", () => {
+  assert.equal(C.marketPrice({ cm: { avg30: 4, trend: 9 } }), 4);
+  assert.equal(C.marketPrice({ cm: { avg30: 0, avg7: null, avg: 3 } }), 3);
+  assert.equal(C.marketPrice({}), null);
+  assert.equal(C.marketPrice(null), null);
+});
+
+test("tradeBalance : écart, pourcentage et seuil (10 % ou 1 € minimum)", () => {
+  const b = C.tradeBalance([10, 5], [14], 0.1);
+  assert.equal(b.give, 15); assert.equal(b.receive, 14); assert.equal(b.gap, 1);
+  assert.ok(b.balanced); assert.equal(b.favours, "them");
+  assert.ok(!C.tradeBalance([30], [20], 0.1).balanced);
+  assert.ok(C.tradeBalance([0.5], [1.4], 0.1).balanced);      // petites cartes : 1 € d'écart toléré
+  assert.ok(C.tradeBalance([30], [20], 0.4).balanced);
+});
+
+/* ---------------- Proposition automatique ---------------- */
+const cand = (id, value, priority = false) => ({ card_id: id, value, priority });
+
+test("proposeTrade : trouve un échange équilibré qui maximise le nombre de cartes", () => {
+  const give = [cand("g1", 10), cand("g2", 5), cand("g3", 5), cand("g4", 40)];
+  const get = [cand("r1", 9), cand("r2", 6), cand("r3", 100)];
+  const p = C.proposeTrade(give, get, { tolerance: 0.1 });
+  assert.ok(p.balanced, JSON.stringify(p));
+  assert.deepEqual(p.receive.sort(), ["r1", "r2"]);         // 15 €
+  assert.equal(p.give.length, 2);                            // g1 + (g2 ou g3) = 15 €
+  assert.ok(p.give.includes("g1"));
+  assert.equal(p.gap, 0);
+});
+
+test("proposeTrade : respecte toujours le seuil quand une solution existe (essais aléatoires)", () => {
+  let seed = 42; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 40; k++) {
+    const give = Array.from({ length: 2 + Math.floor(rnd() * 8) }, (_, i) => cand("g" + i, Math.round((0.2 + rnd() * 30) * 100) / 100));
+    const get = Array.from({ length: 2 + Math.floor(rnd() * 8) }, (_, i) => cand("r" + i, Math.round((0.2 + rnd() * 30) * 100) / 100));
+    const p = C.proposeTrade(give, get, { tolerance: 0.1 });
+    assert.ok(p && p.give.length && p.receive.length);
+    const vg = p.give.reduce((s, id) => s + give.find(c => c.card_id === id).value, 0);
+    const vr = p.receive.reduce((s, id) => s + get.find(c => c.card_id === id).value, 0);
+    assert.equal(p.giveValue, Math.round(vg * 100) / 100);
+    assert.equal(p.receiveValue, Math.round(vr * 100) / 100);
+    assert.equal(p.gap, Math.round(Math.abs(vg - vr) * 100) / 100);
+    // Brute force : si une paire équilibrée existe, la proposition doit l'être aussi (marge d'arrondi d'une unité)
+    if (give.length <= 6 && get.length <= 6) {
+      let exists = false;
+      for (let a = 1; a < 1 << give.length && !exists; a++) for (let b = 1; b < 1 << get.length && !exists; b++) {
+        const sa = give.reduce((s, c, i) => s + (a >> i & 1 ? c.value : 0), 0), sb = get.reduce((s, c, i) => s + (b >> i & 1 ? c.value : 0), 0);
+        if (Math.abs(sa - sb) <= C.allowedGap(sa, sb, 0.1)) exists = true;
+      }
+      if (exists) assert.ok(p.gap <= C.allowedGap(vg, vr, 0.1) + 0.2, `cas ${k} : ${JSON.stringify(p)}`);
+    }
+  }
+});
+
+test("proposeTrade : les cartes prioritaires sont privilégiées à nombre égal", () => {
+  const give = [cand("g1", 10)];
+  const get = [cand("rA", 10), cand("rB", 10, true)];
+  const p = C.proposeTrade(give, get, { tolerance: 0.1 });
+  assert.deepEqual(p.receive, ["rB"]);
+});
+
+test("proposeTrade : écarte les cartes sans prix, renvoie null s'il manque un côté", () => {
+  assert.equal(C.proposeTrade([cand("g", null)], [cand("r", 3)]), null);
+  assert.equal(C.proposeTrade([], [cand("r", 3)]), null);
+  const p = C.proposeTrade([cand("g", 3), cand("gx", null)], [cand("r", 3)]);
+  assert.deepEqual(p.give, ["g"]);
+});
+
+test("proposeTrade : sans solution équilibrée, renvoie la plus proche (balanced = false)", () => {
+  const p = C.proposeTrade([cand("g", 100)], [cand("r1", 5), cand("r2", 6)], { tolerance: 0.1 });
+  assert.equal(p.balanced, false);
+  assert.deepEqual(p.receive.sort(), ["r1", "r2"]);
+  assert.equal(p.gap, 89);
+});
+
+test("proposeTrade : limite le nombre de cartes par côté", () => {
+  const give = Array.from({ length: 30 }, (_, i) => cand("g" + i, 1));
+  const get = Array.from({ length: 30 }, (_, i) => cand("r" + i, 1));
+  const p = C.proposeTrade(give, get, { maxPerSide: 5 });
+  assert.equal(p.give.length, 5); assert.equal(p.receive.length, 5);
+  assert.ok(p.balanced);
+});
+
+/* ---------------- Cycle de vie & application ---------------- */
+const T0 = { proposer: "A", recipient: "B", status: "pending", give: [{ card_id: "a1" }], receive: [{ card_id: "b1" }] };
+
+test("tradeActions : qui peut faire quoi selon le statut", () => {
+  assert.deepEqual(C.tradeActions(T0, "B"), ["accept", "decline", "counter"]);
+  assert.deepEqual(C.tradeActions(T0, "A"), ["cancel"]);
+  assert.deepEqual(C.tradeActions(T0, "Z"), []);
+  const acc = { ...T0, status: "accepted", proposer_done: true };
+  assert.deepEqual(C.tradeActions(acc, "A"), ["cancel"]);
+  assert.deepEqual(C.tradeActions(acc, "B"), ["done", "cancel"]);
+  const done = { ...T0, status: "completed", proposer_applied: true };
+  assert.deepEqual(C.tradeActions(done, "A"), []);
+  assert.deepEqual(C.tradeActions(done, "B"), ["apply"]);
+  for (const s of ["declined", "cancelled", "countered"]) assert.deepEqual(C.tradeActions({ ...T0, status: s }, "B"), []);
+});
+
+test("tradeSides : inverse les côtés pour le destinataire", () => {
+  assert.deepEqual(C.tradeSides(T0, "A"), { give: T0.give, receive: T0.receive, partner: "B" });
+  assert.deepEqual(C.tradeSides(T0, "B"), { give: T0.receive, receive: T0.give, partner: "A" });
+});
+
+test("applyTrade : retire les cartes données, ajoute les cartes reçues", () => {
+  const mine = {
+    owned: { "s-1": true, "s-2": true }, items: { "s-1": { q: 2, c: "NM", t: 1 }, "s-2": { q: 1, c: "", t: 1 } },
+    ownedMeta: { "s-1": meta("A", "s", "1"), "s-2": meta("B", "s", "2") },
+  };
+  const t = { proposer: "me", recipient: "you", status: "completed",
+    give: [{ card_id: "s-1" }, { card_id: "s-2" }, { card_id: "s-404" }],
+    receive: [{ card_id: "s-9", name: "Mew", set_name: "S", set_id: "s", num: "9", cond: "EX" }, { card_id: "s-1" }] };
+  const { collection: c, summary } = C.applyTrade(mine, t, "me");
+  assert.deepEqual(c.items["s-1"], { q: 2, c: "NM", t: 0 });        // 2 −1 donné +1 reçu
+  assert.equal(c.owned["s-2"], undefined);                          // dernier exemplaire donné
+  assert.equal(c.owned["s-9"], true);
+  assert.deepEqual(c.items["s-9"], { q: 1, c: "EX", t: 0 });
+  assert.equal(c.ownedMeta["s-9"].name, "Mew");
+  assert.deepEqual(summary, { removed: 2, added: 2, missing: ["s-404"] });
+  assert.equal(mine.owned["s-2"], true, "la collection d'origine n'est pas modifiée");
+});
+
+test("applyTrade côté destinataire", () => {
+  const { collection: c } = C.applyTrade({ owned: { b1: true } }, T0, "B");
+  assert.equal(c.owned.b1, undefined);
+  assert.equal(c.owned.a1, true);
+});
+
+test("validPseudo", () => {
+  for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
+  for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
+});
+
+/* ---------------- Journal d'utilisation ---------------- */
+test("sanitizeEvent : noms connus, propriétés simples et courtes", () => {
+  assert.equal(C.sanitizeEvent("pirate", {}), null);
+  const e = C.sanitizeEvent("set_open", { set: "sv01", name: "x".repeat(100), n: 1.2345, ok: true, obj: { a: 1 }, "Bad-Key": 1, fn: () => 1 }, 0);
+  assert.deepEqual(e.props, { set: "sv01", name: "x".repeat(60), n: 1.23, ok: true });
+  assert.equal(e.at, "1970-01-01T00:00:00.000Z");
+  assert.equal(C.sanitizeEvent("error", { msg: "y".repeat(500) }).props.msg.length, 160);
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + "abcdefghijklmnopqrst"[i], i]));
+  assert.equal(Object.keys(C.sanitizeEvent("app_open", many).props).length, 8);
+});
+
+test("les noms d'événements de l'app sont ceux acceptés par le serveur", () => {
+  const sql = require("node:fs").readFileSync(require("node:path").join(__dirname, "../supabase-setup.sql"), "utf8");
+  const list = /any \(array\[([\s\S]*?)\]\)/.exec(sql)[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual([...list].sort(), [...C.EVENT_NAMES].sort());
+});
+
+test("newDeviceId : 24 caractères acceptés par le serveur", () => {
+  const id = C.newDeviceId();
+  assert.match(id, /^[a-z0-9]{24}$/);
+  assert.notEqual(id, C.newDeviceId());
+});
