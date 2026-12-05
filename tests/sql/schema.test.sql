@@ -234,6 +234,8 @@ select t.ok(get_user_lists(:'B') is null, 'bloqué : listes de B inaccessibles')
 select t.throws(format('select propose_trade(%L, %L, %L)', :'B', '[{"card_id":"a1"}]', '[{"card_id":"b1"}]'), 'unavailable', 'bloqué : pas de proposition');
 select t.login(:'B');
 select t.ok(get_shared(:'atoken') is null, 'bloqué : le lien de partage de A ne marche plus pour B');
+select t.throws(format('select are_friends(%L, %L)', :'A', :'C'), 'permission denied', 'are_friends inaccessible aux comptes');
+select t.throws(format('select is_blocked(%L, %L)', :'A', :'B'), 'permission denied', 'is_blocked inaccessible aux comptes');
 select t.ok((select count(*) from blocks) = 1, 'B voit son blocage');
 select t.login(:'A');
 select t.ok((select count(*) from blocks) = 0, 'A ne voit pas qui l''a bloqué');

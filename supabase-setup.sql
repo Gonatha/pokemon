@@ -486,7 +486,10 @@ begin
 end $$;
 
 /* ============================== Droits ============================== */
-revoke all on function public.backup_collection() from public;
+revoke all on function public.backup_collection() from public, anon, authenticated;
+-- Fonctions internes (appelées par les autres fonctions) : personne ne les appelle directement,
+-- sinon on pourrait savoir qui est ami avec qui ou qui a bloqué qui.
+revoke all on function public.are_friends(uuid, uuid), public.is_blocked(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.are_friends(uuid, uuid), public.is_blocked(uuid, uuid), public.can_see(uuid),
   public.publish_lists(jsonb, jsonb), public.get_user_lists(uuid), public.get_shared(text), public.find_matches(),
   public.request_friend(text), public.respond_friend(uuid, boolean), public.my_friends(), public.block_user(uuid),
