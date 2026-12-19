@@ -4,16 +4,18 @@
    - Navigation (la page)      -> réseau d'abord, repli sur la page en cache
    - Coquille (icônes, manifest)-> cache d'abord
    - Polices Google            -> cache d'abord (stale-while-revalidate)
-   - Images des cartes (assets)-> cache d'abord (immuables)
+   - Images des cartes (assets)-> cache d'abord (immuables), redemandées en CORS pour pouvoir
+                                  être mises en cache ; cache au nom fixe, gardé entre les versions
    - API TCGdex                -> cache d'abord + rafraîchissement en arrière-plan
    - Moteur OCR (jsDelivr)     -> cache d'abord (scanner de cartes)
 */
 "use strict";
 
-const VERSION = "v1.8.3";
+const VERSION = "v1.9.1";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
-const IMAGES = `images-${VERSION}`;
+// Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
+const IMAGES = "images-v2";
 const API    = `api-${VERSION}`;
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
 const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
@@ -39,7 +41,8 @@ const SHELL_ASSETS = [
   "./js/calendar.js",
 ];
 
-const MAX_IMAGES = 600; // plafond pour ne pas saturer le stockage
+const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage
+const TRIM_EVERY = 50;   // on ne compte les entrées du cache qu'une écriture sur 50 (lister 3000 clés coûte)
 const MAX_API = 400;
 
 self.addEventListener("install", (event) => {
@@ -69,6 +72,28 @@ async function trimCache(cacheName, max) {
   const keys = await cache.keys();
   if (keys.length <= max) return;
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
+
+// Images des cartes : la page les demande en « no-cors » (balise <img>), ce qui donne une réponse
+// opaque, illisible et donc jamais mise en cache. Les serveurs d'images autorisent le CORS : on
+// redemande l'image en CORS pour obtenir une vraie réponse, rangée sous son URL.
+let imagePuts = 0;
+async function imageFirst(request) {
+  const cache = await caches.open(IMAGES);
+  const url = request.url;
+  const hit = await cache.match(url);
+  if (hit) return hit;
+  let res;
+  try {
+    res = await fetch(new Request(url, { mode: "cors", credentials: "omit" }));
+  } catch {
+    return fetch(request);          // CORS refusé ou réseau coupé : comportement d'origine
+  }
+  if (res && res.ok) {
+    await cache.put(url, res.clone());
+    if (++imagePuts % TRIM_EVERY === 1) trimCache(IMAGES, MAX_IMAGES);
+  }
+  return res;
 }
 
 async function cacheFirst(request, cacheName, max) {
@@ -131,7 +156,7 @@ self.addEventListener("fetch", (event) => {
 
   // Images des cartes / logos (immuables) — TCGdex et images de secours Pokémon TCG API
   if (host === "assets.tcgdex.net" || host === "images.pokemontcg.io" || host === "images.scrydex.com") {
-    event.respondWith(cacheFirst(req, IMAGES, MAX_IMAGES));
+    event.respondWith(imageFirst(req));
     return;
   }
 

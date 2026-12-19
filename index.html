@@ -1517,10 +1517,59 @@ function renderSet(){
       </select>
       <button class="btn primary" id="loadPrices">${st.priced >= st.total ? "Actualiser les prix" : "Charger les prix du set"}</button>
       <button class="btn" id="checkAll">Tout cocher</button>
+      <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
       <span class="progress-note" id="pnote">${st.priced}/${st.total} prix chargés</span>
     </div>
     <div class="grid" id="grid"></div>`;
   renderGrid();
+  offlineButton(s);
+}
+
+/* ================= Hors ligne : images d'une extension ================= */
+// Les images passent par le service worker (sw.js), qui les range dans ce cache au nom fixe.
+const IMG_CACHE = "images-v2";
+const canKeepOffline = () => "caches" in window && !!navigator.serviceWorker?.controller;
+// Les vignettes que la grille affichera sur cet écran (même choix que srcset)
+function setThumbUrls(set){
+  const slot = innerWidth <= 860 ? innerWidth * .46 : 200;
+  const urls = set.cards.map(c => CardfolioCore.pickThumb(imgOf(c.id, c.image), slot, devicePixelRatio, saveData()));
+  return [...new Set(urls.filter(Boolean))];
+}
+async function offlineButton(set){
+  const btn = $("#keepOffline");
+  if(!btn || !canKeepOffline()) return;
+  const urls = setThumbUrls(set);
+  if(!urls.length) return;
+  let have = 0;
+  try{ const c = await caches.open(IMG_CACHE); for(const u of urls) if(await c.match(u)) have++; }catch(e){ return; }
+  if(current !== set || !btn.isConnected) return;
+  btn.hidden = false;
+  if(have >= urls.length){ btn.textContent = "✓ Disponible hors ligne"; btn.disabled = true; }
+}
+async function keepOffline(btn){
+  const set = current, urls = setThumbUrls(set);
+  btn.disabled = true;
+  let done = 0, fail = 0, next = 0;
+  // Image absente dans la langue choisie : la grille bascule sur l'anglais (imgFail), on fait de même
+  const get = async u => {
+    let r = await fetch(u, {mode:"cors", credentials:"omit"}).catch(() => null);
+    if(!r?.ok && lang !== "en" && u.includes(`/${lang}/`)) r = await fetch(u.replace(`/${lang}/`, "/en/"), {mode:"cors", credentials:"omit"}).catch(() => null);
+    return !!r?.ok;
+  };
+  const worker = async () => {
+    while(next < urls.length){
+      const u = urls[next++];
+      if(!(await get(u))) fail++;
+      done++;
+      if(btn.isConnected) btn.textContent = `Images… ${done}/${urls.length}`;
+    }
+  };
+  await Promise.all(Array.from({length: 4}, worker));
+  if(btn.isConnected){
+    btn.textContent = fail ? "Garder hors ligne" : "✓ Disponible hors ligne";
+    btn.disabled = !fail;
+  }
+  toast(fail ? `${urls.length - fail} images gardées hors ligne, ${fail} indisponibles` : `${urls.length} images disponibles hors ligne`);
 }
 
 function visibleCards(){
@@ -1566,13 +1615,16 @@ function tagsHTML(id){
   if(t) tags.push(`<span class="tag trade" title="${t} à échanger">⇄ ${t}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";
 }
-// Image de vignette : petite version sur écran standard, version HD sur écran haute densité (téléphone, Retina).
+// Image de vignette : petite version sur écran standard, version HD sur écran haute densité (téléphone, Retina),
+// toujours la petite en mode « économie de données ».
 // Sans image TCGdex, on utilise l'image de secours (si elle existe) avec un petit badge explicatif.
+const saveData = () => !!navigator.connection?.saveData;
 function thumbHTML(id, base, alt){
   const im = imgOf(id, base);
   if(!im) return "";
   const s = esc(im.s), l = esc(im.l), note = FB_NOTE[im.src];
-  return `<img src="${s}" srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px" alt="${esc(alt)}" loading="lazy" decoding="async" data-cid="${esc(id)}" onerror="imgFail(this)">`
+  const srcset = saveData() ? "" : ` srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px"`;
+  return `<img src="${s}"${srcset} alt="${esc(alt)}" loading="lazy" decoding="async" data-cid="${esc(id)}" onerror="imgFail(this)">`
     + (note ? `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>` : "");
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
@@ -1589,7 +1641,7 @@ function imgFail(el){
     el.dataset.fb = 1; delete el.dataset.f;
     const big = el.closest(".holo-card");
     if(big){ el.removeAttribute("srcset"); el.src = im.l; }
-    else { el.srcset = `${im.s} ${im.w[0]}w, ${im.l} ${im.w[1]}w`; el.src = im.s; }
+    else { if(!saveData()) el.srcset = `${im.s} ${im.w[0]}w, ${im.l} ${im.w[1]}w`; el.src = im.s; }
     const note = FB_NOTE[im.src], next = el.nextElementSibling;
     if(note && !big && !(next && next.classList.contains("fb-badge")))
       el.insertAdjacentHTML("afterend", `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>`);
@@ -1693,6 +1745,7 @@ $("#main").addEventListener("click", async e => {
   const op = e.target.closest("[data-open]");
   if(op){ openCard(op.dataset.open); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
+  if(e.target.id === "keepOffline") keepOffline(e.target);
   if(e.target.id === "checkAll"){
     const list = visibleCards(); const allOwned = list.every(c => owned[c.id]);
     if(!allOwned && !e.target.dataset.confirm){

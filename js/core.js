@@ -438,6 +438,16 @@
     return s;
   }
 
+  /* ============ Images ============ */
+  // Choisit la vignette d'une carte comme le ferait l'attribut srcset : la plus petite image assez large
+  // pour l'emplacement (largeur CSS × densité de pixels de l'écran). En mode économie de données, toujours
+  // la petite. im = { s: petite image, l: grande image, w: [largeur petite, largeur grande] }.
+  function pickThumb(im, slot, dpr, saveData) {
+    if (!im) return null;
+    if (saveData || !im.l) return im.s;
+    return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.l;
+  }
+
   /* ============ Profil ============ */
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
@@ -449,6 +459,6 @@
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
-    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId,
+    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
   };
 });

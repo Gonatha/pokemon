@@ -45,6 +45,9 @@ _(rien — passe du 2026-12-19 terminée)_
   comme le 1er (NM) · 1 à l'échange ») tant qu'aucun n'a d'état propre, bouton « Préciser leur
   état » / « Replier », nouvel exemplaire mis en évidence ; « état ? » devient « état non précisé ».
   Le focus n'est pas déplacé après « + » (sinon les appuis répétés au clavier cassent).
+- [humain] Images des cartes : cache du service worker réparé (il restait vide), conservé
+  entre les mises à jour, plafond 3000 ; bouton « Garder hors ligne » par extension ;
+  petites vignettes en mode économie de données ; images de secours vérifiées (déjà à jour).
 - [architecte] PR #17 — passe du 2026-12-19 : une carte reçue en échange s'ajoute **avant** les
   exemplaires à l'échange (`keepCopy`) et n'est donc pas reproposée ; test de propriété sur
   les opérations d'exemplaires ; test de contrat « chaque `CardfolioCore.xxx` utilisé est
