@@ -37,6 +37,7 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `js/cloud.js`            | Client Supabase : auth, sauvegarde, synchro, amis, échanges |
 | `js/trade.js`            | Logique et UI des échanges entre collectionneurs |
 | `js/admin.js`            | Mode admin : KPIs, tableau de bord anonyme |
+| `js/calendar.js`         | Calendrier des sorties France / Japon (données + logique pure testée + page `#calendrier`) |
 | `js/track.js`            | Journal d'usage anonyme |
 | `config.js`              | Config Supabase (URL + clé anon publique) |
 | `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |

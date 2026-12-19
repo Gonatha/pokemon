@@ -10,7 +10,7 @@
 */
 "use strict";
 
-const VERSION = "v1.7.1";
+const VERSION = "v1.8.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
@@ -36,6 +36,7 @@ const SHELL_ASSETS = [
   "./js/trade.js",
   "./js/track.js",
   "./js/admin.js",
+  "./js/calendar.js",
 ];
 
 const MAX_IMAGES = 600; // plafond pour ne pas saturer le stockage

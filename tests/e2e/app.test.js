@@ -487,3 +487,33 @@ test("mobile : le panneau des réglages passe au-dessus de la page", async t => 
   }
   assert.deepEqual(page.errors,[]);
 });
+
+test("calendrier des sorties : France et Japon, filtres et liens vers les extensions", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.locator("#calBtn").click();
+  await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
+  assert.equal(await page.locator(".cal-tick").count(), 2, "un compte à rebours par pays");
+  assert.ok(await page.locator(".cal-set.jp").count() > 10);
+  assert.ok(await page.locator(".cal-set.fr").count() > 10);
+  assert.equal(await page.locator(".cal-today").count(), 1);
+  // Les extensions françaises rappellent leur origine japonaise et la carte possédée
+  const ev = page.locator("#cal-sv01");
+  assert.match(await ev.innerText(), /D'après SV1S \+ SV1V/);
+  assert.match((await ev.locator(".cal-open").textContent()).replace(/\s+/g, " "), /· 1 carte à moi/);
+  // Lien vers l'extension japonaise d'origine
+  await ev.locator('[data-cal-goto="SV1S"]').click();
+  await page.locator("#cal-SV1S.flash").waitFor();
+  // Filtre « Japon » : plus aucune extension française, choix mémorisé
+  await page.locator('[data-cal-show="jp"]').click();
+  assert.equal(await page.locator(".cal-set.fr").count(), 0);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.calShow"))), "jp");
+  await page.locator('[data-cal-show="both"]').click();
+  // Ouvrir l'extension depuis le calendrier
+  await page.locator('#cal-sv01 .cal-open').click();
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator(".cal").count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

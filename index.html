@@ -581,7 +581,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .sections .btn,.tools .btn,.side-title .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .sections .btn:not(.primary){border:none;background:none;color:var(--muted)}
 .sections .btn.menu-btn,#hideSide{display:none}
-body:not(:has(.tabs)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
+body:not(:has(.tabs)):not(:has(.cal)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.cal) #calBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
@@ -728,7 +728,7 @@ dialog::backdrop{background:#101714b5}
   .tools{gap:6px}
   #accountBtn{font-size:13px;padding:6px 9px;max-width:33vw}
   #adminBtn{border:none;background:none}
-  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;
+  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;
     background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     box-shadow:0 -4px 20px #15251c0c}
   .sections .btn,.sections .btn.menu-btn,.sections #scanBtn{display:flex;position:relative;flex-direction:column;gap:4px;
@@ -874,6 +874,7 @@ dialog::backdrop{background:#101714b5}
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
+    <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
   </nav>
   <div class="tools">
@@ -2904,5 +2905,6 @@ if(LS.get("pk.scanUsed")){
 <script src="js/track.js"></script>
 <script src="js/trade.js"></script>
 <script src="js/admin.js"></script>
+<script src="js/calendar.js"></script>
 </body>
 </html>
