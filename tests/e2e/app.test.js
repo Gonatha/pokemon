@@ -423,3 +423,50 @@ test("mode admin : bouton et tableau de bord réservés aux admins, modération 
   await alice.context().close();
   await bob.context().close();
 });
+
+test("Héros Transcendants : logo de secours, révélation, plein écran et retour à la fiche", async t => {
+  const page = await openApp(env.browser, env.url);
+  t.after(() => page.context().close());
+  await page.setViewportSize({ width:390, height:844 });
+  const image = route => route.fulfill({ contentType:"image/svg+xml",
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="360" height="500"><rect width="360" height="500" fill="navy"/></svg>' });
+  const logo = "https://images.scrydex.com/pokemon/me2pt5-logo/logo";
+  await page.route(logo, image);
+  const base = "https://assets.tcgdex.net/fr/me/me02.5";
+  const set = { id:"me02.5", name:"Héros Transcendants", serie:{id:"me", name:"Méga-Évolution"},
+    logo:base+"/logo", cardCount:{total:2,official:2}, cards:["001","002"].map(localId =>
+      ({id:"me02.5-"+localId, localId, name:"Carte "+localId, image:base+"/"+localId})) };
+  await page.route("**/sets/me02.5", route => route.fulfill({json:set}));
+  await page.route("**/cards/me02.5-*", route => {
+    const special = route.request().url().endsWith("001");
+    return route.fulfill({json:{...set.cards[special ? 0 : 1], rarity:special ? "Illustration spéciale rare" : "Commune"}});
+  });
+  // Le premier visuel échoue, seule la version anglaise fonctionne.
+  await page.route("https://assets.tcgdex.net/en/me/me02.5/*/high.webp", image);
+  await page.evaluate(() => { location.hash = "set-me02.5"; });
+  await page.waitForFunction(url => {
+    const img = document.querySelector(".expansion img.logo");
+    return img?.naturalWidth > 0 && img.src === url;
+  },logo);
+  await page.click('[data-open="me02.5-001"]');
+  await page.waitForSelector(".art-stage.rare");
+  await page.click(".replay");
+  assert.ok(await page.evaluate(() => document.querySelector(".holo-card").getAnimations()
+    .some(a => a.animationName === "turn-card")));
+  await page.click(".holo-open");
+  const viewer = page.locator("#viewer[open]");
+  await viewer.waitFor();
+  assert.equal((await viewer.boundingBox()).width,390);
+  await viewer.locator(".zoom-in").click();
+  assert.equal(await viewer.locator(".zoom-reset").innerText(),"150 %");
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({state:"hidden"});
+  assert.ok(await page.locator("#dlg[open] #dlgOwn").isVisible());
+  await page.click("#dlg .close");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.click('[data-open="me02.5-002"]');
+  await page.click(".art-tools [data-enlarge]");
+  assert.equal(await viewer.evaluate(el => el.getAnimations({subtree:true}).length),0);
+  await viewer.locator(".viewer-close").click();
+  assert.deepEqual(page.errors,[]);
+});
