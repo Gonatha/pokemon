@@ -378,7 +378,7 @@
     const dlg = $("#composer");
     dlg.innerHTML = `<div class="compose">${loader("Calcul de la valeur des cartes…")}</div>`;
     if(!dlg.open) dlg.showModal();
-    const give = iGive.map(c => ({ ...c, cond: items[c.card_id]?.c ?? c.cond ?? "" }));
+    const give = iGive.map(c => ({ ...c, cond: items[c.card_id] ? C.tradeCond(items[c.card_id]) : (c.cond ?? "") }));
     const get = iGet.map(c => ({ ...c }));
     await priceQueue([...new Set([...give, ...get].map(c => c.card_id))], false);
     [...give, ...get].forEach(c => { c.value = valueOf(c.card_id, c.cond); });
