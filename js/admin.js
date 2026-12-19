@@ -15,7 +15,7 @@
     profile_created: "Profils créés", share_enabled: "Liens de partage activés", visibility_changed: "Changements de visibilité",
     wants_view: "Vues « Il me manque »", partners_view: "Vues « Partenaires »", partner_view: "Profils consultés",
     shared_view: "Pages partagées vues", trade_proposed: "Propositions envoyées", trade_action: "Réponses aux propositions",
-    friend_request: "Demandes d'ami", export: "Exports", import: "Imports", backup_restored: "Restaurations", install: "Installations",
+    friend_request: "Demandes d'ami", export: "Exports", import: "Imports", backup_restored: "Restaurations", install: "Installations", print_missing: "Impressions des manquantes",
     app_open: "Ouvertures de l'app", error: "Erreurs",
   };
 
