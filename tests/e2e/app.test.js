@@ -22,18 +22,39 @@ test("état de chaque exemplaire : les doubles prennent l'état du 1er par défa
   await page.locator("#mC").selectOption("NM");
   await page.locator('#mine [data-step="q"][data-d="1"]').click();
   await page.locator('#mine [data-step="q"][data-d="1"]').click();
-  // Deux doubles, réglés par défaut « comme le 1er »
-  assert.deepEqual(await page.locator("#mCopies select").evaluateAll(l => l.map(s => s.value)), ["=", "="]);
+  // Deux doubles, « comme le 1er » par défaut : la liste est repliée en un résumé
+  assert.equal(await page.locator("#mCopies select").count(), 0, "pas de menu tant que tous suivent le 1er");
+  assert.match(await page.locator("#mCopies").innerText(), /2 doubles[\s\S]*comme le 1er \(NM\)/);
   assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "NM", t: 0 } });
+  await page.locator("#mCopies [data-detail]").click();
+  assert.deepEqual(await page.locator("#mCopies select").evaluateAll(l => l.map(s => s.value)), ["=", "="]);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.i), "1", "le focus va au 1er double");
   // Le 3e est abîmé ; puis le 1er change : le 2e suit, le 3e garde son état
   await page.locator('#mCopies select[data-i="2"]').selectOption("PL");
   await page.locator("#mC").selectOption("EX");
   assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "EX", t: 0, x: [null, "PL"] } });
+  // Fiche rouverte avec un double différent : elle s'ouvre dépliée, et remettre ce double
+  // « comme le 1er » ne replie pas la liste sous le curseur
+  await page.locator("#dlg .close").click();
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator('#mCopies select[data-i="2"]').waitFor({ timeout: 5000 });
+  assert.equal(await page.locator("#mCopies select").count(), 2, "dépliée à l'ouverture");
+  await page.locator('#mCopies select[data-i="2"]').focus();
+  await page.locator('#mCopies select[data-i="2"]').selectOption("=");
+  assert.equal(await page.locator("#mCopies select").count(), 2, "toujours dépliée");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.i), "2", "le focus reste sur le menu");
+  await page.locator('#mCopies select[data-i="2"]').selectOption("PL");
   await page.locator('#mine [data-step="t"][data-d="1"]').click();
   assert.equal(await page.locator('#mCopies .copy').nth(1).locator(".tag.trade").count(), 1, "le dernier est à l'échange");
   // Tout remettre comme le 1er
   await page.locator("#mCopies [data-same]").click();
   assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "EX", t: 1 } });
+  assert.equal(await page.locator("#mCopies select").count(), 0, "replié à nouveau");
+  assert.match(await page.locator("#mCopies").innerText(), /1 à l'échange/);
+  // Un exemplaire ajouté pendant que la liste est dépliée est mis en évidence
+  await page.locator("#mCopies [data-detail]").click();
+  await page.locator('#mine [data-step="q"][data-d="1"]').click();
+  assert.deepEqual(await page.locator("#mCopies .copy.new select").evaluateAll(l => l.map(s => s.dataset.i)), ["3"]);
   await page.close();
 });
 

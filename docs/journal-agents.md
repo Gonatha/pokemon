@@ -23,6 +23,29 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-19 — [testeur] Un test de non-régression doit échouer sans le correctif
+- Contexte : le relecteur a signalé qu'une fiche rouverte avec un double différent repliait la
+  liste sous le curseur. Le premier test écrit passait aussi **sans** le correctif : il dépliait
+  la liste à la main au lieu de rouvrir la fiche. Deux pièges Playwright en plus : `selectOption`
+  ne déplace pas le focus, et la fiche rouverte se remplit de façon asynchrone.
+- Leçon : retirer le correctif et voir le test passer au rouge avant de le croire.
+- Action : règle « contrôle négatif obligatoire » et pièges e2e ajoutés à `.claude/agents/testeur.md`.
+
+### 2026-12-19 — [équipe] La branche fusionnée ne peut pas être supprimée d'ici
+- Contexte : après la fusion de la PR #17, `gh api -X DELETE …/git/refs/heads/<branche>` est
+  refusé par le proxy (403) et `git push origin --delete` est coupé par le serveur.
+- Leçon : ne pas perdre de temps ni de budget à réessayer ; une branche fusionnée qui reste
+  sur le dépôt est sans danger. La suppression reste à faire par un humain (ou via le réglage
+  GitHub « Automatically delete head branches »).
+- Action : rien d'autre ; signalé dans le résumé de la passe.
+
+### 2026-12-19 — [avocat-utilisateur] Mettre en évidence plutôt que déplacer le focus
+- Contexte : l'avocat proposait de mettre le focus sur le menu du nouvel exemplaire après « + ».
+- Leçon : déplacer le focus après un bouton qu'on presse plusieurs fois casse la saisie au
+  clavier et aux lecteurs d'écran ; on met l'élément en évidence (et on respecte
+  `prefers-reduced-motion`), et on ne déplace le focus que sur une action explicite (« Préciser »).
+- Action : consigné ici.
+
 ### 2026-12-19 — [équipe] Mise en route du système autonome
 - Contexte : création de l'équipe d'agents et de la boucle qui ouvre des PR, les
   auto-valide et les auto-fusionne, se répare et monte en compétence toute seule.

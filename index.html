@@ -167,7 +167,11 @@ select.btn{padding-right:8px}
 .copy>span{font-size:13px;white-space:nowrap;min-width:4.2em}
 .copy select{width:100%;min-width:0;color:var(--muted)}
 .copy.diff select{color:inherit;font-weight:600}
-.copy .tag{position:static;display:inline-block;font-size:11px;padding:0 5px}
+.copy .tag{display:inline-block;font-size:11px;padding:0 5px}
+.copies-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.copy.new select{animation:copyNew 1.6s ease-out}
+@keyframes copyNew{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 3px transparent}}
+@media (prefers-reduced-motion:reduce){.copy.new select{animation:none;outline:2px solid var(--gold)}}
 .tradegroup h2{font:800 18px var(--f-display);margin:22px 0 10px}
 .tradecard .cond{font-size:11px;color:var(--muted)}
 .cinfo{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
@@ -1751,7 +1755,7 @@ function renderTrades(){
       html += `<article class="card owned tradecard" data-id="${esc(id)}">
         <button type="button" class="pic" data-open="${esc(id)}" aria-label="Voir ${esc(m.name || id)}">${placeholderHTML(m.name || id, m.n)}${thumbHTML(id, m.img, m.name || id)}<span class="glare"></span><span class="sheen"></span>${tagsHTML(id)}</button>
         <div class="cinfo"><span class="cname" title="${esc(m.name || id)}">${esc(m.name || id)}</span><span class="cnum">n° ${esc(m.n || "")}</span></div>
-        <div class="crow"><span class="pslot">${priceHTML(id)}</span><span class="cond">${esc(cd ? CONDS_SHORT[cd] : "état ?")}</span></div>
+        <div class="crow"><span class="pslot">${priceHTML(id)}</span><span class="cond">${esc(cd ? CONDS_SHORT[cd] : "état non précisé")}</span></div>
       </article>`;
     });
     html += `</div></div>`;
@@ -2071,24 +2075,34 @@ async function openCard(id){
   };
   // Un sélecteur par double : « comme le 1er » par défaut, ou un état propre.
   // Les t derniers exemplaires sont ceux proposés à l'échange (marqués ⇄).
+  // Tant que tous les doubles ont l'état du 1er, la liste est repliée en un résumé (un seul geste
+  // pour la déplier) ; un exemplaire qui vient d'être ajouté est mis en évidence.
   const MAX_COPIES = 30;
+  let detail = false, lastQ = qty(id) || 1;
   function syncCopies(q, t){
     const list = dlg.querySelector("#mCopies"), it = CardfolioCore.normalizeItem(items[id]);
     list.hidden = !owned[id] || q < 2;
     if(list.hidden){ list.innerHTML = ""; return; }
     const focus = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.i : null;
-    const first = it.c || "non précisé", n = Math.min(q, MAX_COPIES);
+    const first = it.c || "non précisé", n = Math.min(q, MAX_COPIES), added = q > lastQ ? lastQ : q;
+    lastQ = q;
+    if(!detail && !it.x){
+      const d = q - 1;
+      list.innerHTML = `<div class="copies-head"><span>${d} double${d > 1 ? "s" : ""}<small>${d > 1 ? "tous" : ""} comme le 1<sup>er</sup> (${esc(first)})${t ? ` · ${t} à l'échange` : ""}</small></span>
+        <button type="button" class="btn" data-detail aria-expanded="false">Préciser leur état</button></div>`;
+      return;
+    }
     let rows = "";
     for(let i = 1; i < n; i++){
       const own = it.x && it.x[i - 1] != null ? it.x[i - 1] : "=", tr = i >= q - t;
-      rows += `<div class="copy${own === "=" ? "" : " diff"}"><span>${i + 1}<sup>e</sup> ex.${tr ? ` <span class="tag trade" title="Proposé à l'échange">⇄</span>` : ""}</span>
+      rows += `<div class="copy${own === "=" ? "" : " diff"}${i >= added ? " new" : ""}"><span>${i + 1}<sup>e</sup> ex.${tr ? ` <span class="tag trade" title="Proposé à l'échange">⇄</span>` : ""}</span>
         <select data-i="${i}" aria-label="État du ${i + 1}e exemplaire">
           <option value="=">Comme le 1er (${esc(first)})</option>
           ${CONDS.map(([v, l]) => `<option value="${v}"${own === v ? " selected" : ""}>${l}</option>`).join("")}
         </select></div>`;
     }
     const diff = !!it.x;
-    list.innerHTML = `<div class="copies-head"><span>Doubles</span>${diff ? `<button type="button" class="btn" data-same>Tous comme le 1er</button>` : ""}</div>${rows}
+    list.innerHTML = `<div class="copies-head"><span>Doubles</span>${diff ? `<button type="button" class="btn" data-same>Tous comme le 1er</button>` : `<button type="button" class="btn" data-fold aria-expanded="true">Replier</button>`}</div>${rows}
       ${q > n ? `<p class="sub">Les exemplaires ${n + 1} à ${q} ont l'état du 1er.</p>` : ""}`;
     if(focus){ const el = list.querySelector(`select[data-i="${focus}"]`); if(el) el.focus(); }
   }
@@ -2102,12 +2116,19 @@ async function openCard(id){
   dlg.querySelector("#mC").onchange = e => { setCopyCond(id, 0, e.target.value); afterItem(); };
   dlg.querySelector("#mCopies").addEventListener("change", e => {
     const sel = e.target.closest("select[data-i]"); if(!sel) return;
+    detail = true;   // la liste reste dépliée sous le curseur, même si tous redeviennent « comme le 1er »
     const it = CardfolioCore.normalizeItem(items[id]);
     setCopyCond(id, +sel.dataset.i, sel.value === "=" ? it.c : sel.value); afterItem();
   });
   dlg.querySelector("#mCopies").addEventListener("click", e => {
+    if(e.target.closest("[data-detail]")){
+      detail = true; syncMine();
+      const sel = dlg.querySelector('#mCopies select[data-i="1"]'); if(sel) sel.focus();
+      return;
+    }
+    if(e.target.closest("[data-fold]")){ detail = false; syncMine(); dlg.querySelector("#mCopies [data-detail]").focus(); return; }
     if(!e.target.closest("[data-same]")) return;
-    setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC").focus();
+    detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC").focus();
   });
   dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
