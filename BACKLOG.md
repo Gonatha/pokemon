@@ -1,0 +1,44 @@
+# Backlog vivant — Cardfolio
+
+Mémoire partagée de l'équipe d'agents (voir `docs/amelioration-continue.md`).
+Chaque cycle d'amélioration continue lit et met à jour ce fichier : ce qu'on fait,
+ce qu'on décide, ce qu'on reporte et **pourquoi**. C'est l'historique des décisions,
+y compris celles prises en autonomie quand personne n'était là.
+
+## Comment s'en servir
+
+- **Idées** : réservoir de pistes, non triées, de n'importe quel agent.
+- **En cours** : ce que le cycle courant a choisi de faire.
+- **Fait** : livré (avec le numéro de PR si connu).
+- **Écarté / reporté** : ce qu'on a décidé de ne pas faire maintenant, avec la raison —
+  pour ne pas re-proposer dix fois la même chose.
+
+Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)`.
+
+---
+
+## En cours
+
+_(rien pour l'instant — le premier cycle autonome remplira cette section)_
+
+## Idées
+
+- [architecte] Extraire progressivement la logique métier encore dans `index.html`
+  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
+- [testeur] Renforcer la couverture des cas limites de fusion/synchro concurrente
+  (horodatages égaux, suppression vs ajout sur deux appareils).
+- [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
+  parcours mobile : sont-ils clairs pour un débutant ?
+- [avocat-utilisateur] Audit d'accessibilité (contraste, cibles tactiles, textes
+  alternatifs des cartes, navigation clavier).
+- [relecteur] Vérifier que chaque fonction RPC/table utilisée par `cloud.js` est bien
+  bornée par une politique RLS côté `supabase-setup.sql`.
+
+## Fait
+
+- [équipe] Mise en place du système multi-agents d'amélioration continue
+  (`CLAUDE.md`, `.claude/agents/`, `docs/amelioration-continue.md`, ce backlog).
+
+## Écarté / reporté
+
+_(rien pour l'instant)_
