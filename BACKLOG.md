@@ -36,6 +36,9 @@ _(rien pour l'instant — le premier cycle autonome remplira cette section)_
 
 ## Fait
 
+- [humain] Images des cartes : cache du service worker réparé (il restait vide), conservé
+  entre les mises à jour, plafond 3000 ; bouton « Garder hors ligne » par extension ;
+  petites vignettes en mode économie de données ; images de secours régénérées.
 - [humain] Calendrier des sorties France / Japon (`#calendrier`, `js/calendar.js`) : compte à
   rebours, frise à deux voies reliant chaque extension française à ses origines japonaises.
   Les dates sont des données statiques : penser à les mettre à jour à chaque annonce.
