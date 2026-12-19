@@ -23,8 +23,8 @@
 /* Layout : un classeur — séries/extensions à gauche, pochettes de cartes à droite */
 :root{
   --bg:#eef1f6; --surface:#ffffff; --surface-2:#f5f7fb; --line:#d9dfea;
-  --fg:#18203a; --muted:#5d6886; --accent:#e3350d; --accent-ink:#ffffff;
-  --gold:#d9a400; --ok:#1d9a5b; --slot:#e3e8f1;
+  --fg:#18203a; --muted:#505c78; --accent:#bd300f; --accent-ink:#ffffff;
+  --gold:#d9a400; --ok:#10683f; --slot:#e3e8f1;
   --shadow:0 1px 2px rgba(24,32,58,.08),0 4px 14px rgba(24,32,58,.06);
   --f-display:"Rubik",system-ui,sans-serif;
   --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -33,12 +33,12 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0f1424; --surface:#171d31; --surface-2:#1d2440; --line:#2b3456;
-  --fg:#e8ecf7; --muted:#97a2c3; --accent:#ff5a36; --accent-ink:#ffffff;
+  --fg:#e8ecf7; --muted:#b2bcdb; --accent:#ff896e; --accent-ink:#171327;
   --gold:#f2c230; --ok:#3cc982; --slot:#212945;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1424; --surface:#171d31; --surface-2:#1d2440; --line:#2b3456;
-  --fg:#e8ecf7; --muted:#97a2c3; --accent:#ff5a36; --accent-ink:#ffffff;
+  --fg:#e8ecf7; --muted:#b2bcdb; --accent:#ff896e; --accent-ink:#171327;
   --gold:#f2c230; --ok:#3cc982; --slot:#212945;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3); color-scheme:dark}
 
@@ -500,6 +500,48 @@ footer.legal a{color:var(--muted)}
 .vtip-t{color:var(--muted);margin-bottom:3px}
 .vtip-r{display:flex;align-items:center;gap:6px} .vtip-r b{font-weight:700;font-size:13px} .vtip-r span{color:var(--muted)}
 
+
+/* Collection et fiche */
+.btn,.seg button,.own,.field,.side-search,.serie>button,.filters input,.mine select,#myPrice{min-height:44px}
+.btn{border-radius:11px;font-weight:600;white-space:normal}
+.btn:disabled{cursor:not-allowed}
+.btn.primary:hover{filter:none;box-shadow:var(--shadow)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.seg button:focus-visible,.stepper button:focus-visible,.tabs a:focus-visible{outline-offset:-4px;outline-color:currentColor}
+.sethead{gap:16px;border-radius:18px}
+.kpi{min-width:0;overflow-wrap:anywhere}
+.kpi span{display:block;margin-top:5px;text-transform:none;letter-spacing:0;font-size:12px}
+#kOwned{color:var(--ok)}
+.bigbar{height:10px;border-radius:10px}
+.card{border-radius:16px;box-shadow:var(--shadow)}
+.card:not(.owned) .pic img{filter:grayscale(1);opacity:.62}
+.card .cinfo{display:grid;gap:4px;padding:2px 3px}
+.card .cname{font:650 14px/1.3 var(--f-display);white-space:normal;overflow-wrap:anywhere;
+  min-height:2.6em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cnum{font-size:12px}
+.crow{flex-wrap:wrap;margin-top:auto}
+.price{font-size:14px}
+.own{border-radius:10px;justify-content:center;gap:7px}
+.own input,.pick input[type=checkbox]{width:19px;height:19px}
+.card.owned .own,.own:has(input:checked){background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:var(--ok)}
+.badge-owned,.scan-res .have{color:var(--surface)}
+.close,.stepper button{width:44px;height:44px}
+.close{box-shadow:var(--shadow);font-size:23px}
+.mine-row{padding-block:8px;gap:10px}
+.mine select{max-width:65%}
+.dlg h3{margin:22px 0 8px;line-height:1.45}
+.ptable :is(th,td){padding-block:9px;font-size:14px}
+.updated{font-size:12px}
+@media(max-width:860px){
+  .sethead{gap:12px}
+  .kpis{gap:6px;border-top:1px solid var(--line);padding-top:12px}
+  .kpi span{font-size:11px}
+  .filters .seg button{padding-inline:6px;flex-shrink:1}
+  .card:has(input[data-own]) .crow{display:grid;gap:8px}
+  .card .own{font-size:14px}
+  .card .pslot{padding-inline:3px}
+  .dlg input:not([type=checkbox]),.dlg select,.side-search,.filters input{font-size:16px}
+}
 </style>
 </head>
 <body>
