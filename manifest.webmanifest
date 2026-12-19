@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
   "orientation": "any",
-  "background_color": "#eef1f6",
-  "theme_color": "#e3350d",
+  "background_color": "#f5f4ef",
+  "theme_color": "#143f35",
   "categories": ["utilities", "lifestyle"],
   "icons": [
     { "src": "icons/favicon-16.png", "sizes": "16x16", "type": "image/png" },
