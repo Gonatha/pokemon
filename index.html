@@ -232,7 +232,7 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
 .holo-card.tilting{transition:transform .07s linear;will-change:transform}
 .holo-card img{display:block;width:100%;border-radius:inherit}
 .holo-card .glare,.holo-card .sheen{position:absolute;inset:0;pointer-events:none;border-radius:inherit;transition:opacity .4s}
- .holo-card .glare,.holo-card .sheen{opacity:0}
+.holo-card .glare,.holo-card .sheen{opacity:0}
 .holo-card .glare{background:radial-gradient(closest-side,#fff8,transparent);transform:translate(calc(var(--mx,50%) - 50%),calc(var(--my,50%) - 50%))}
 .holo-card .sheen{background:linear-gradient(112deg,transparent 23%,#8df5,#fff9,#ffacdb66,transparent 75%);
   transform:translateX(calc(var(--mx,50%) - 50%)) scale(1.6)}
@@ -537,10 +537,37 @@ footer.legal a{color:var(--muted)}
   .kpis{gap:6px;border-top:1px solid var(--line);padding-top:12px}
   .kpi span{font-size:11px}
   .filters .seg button{padding-inline:6px;flex-shrink:1}
-  .card:has(input[data-own]) .crow{display:grid;gap:8px}
+  .card:has(input[data-own]) .crow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
   .card .own{font-size:14px}
   .card .pslot{padding-inline:3px}
+  .price button{min-height:44px;width:100%;text-align:left}
   .dlg input:not([type=checkbox]),.dlg select,.side-search,.filters input{font-size:16px}
+}
+
+/* Compte et échanges */
+.authform,.formgrid{gap:16px}
+.authform label,.formgrid label{gap:6px;font-size:14px;min-width:0}
+.dlg .field{width:100%;max-width:100%;border-radius:10px;padding:10px}
+#dlg:has(#acMsg){max-width:min(590px,calc(100vw - 24px))}
+#dlg:has(#acMsg) h2{padding-right:44px}
+#acMsg:not(:empty){border-left:4px solid var(--accent);padding:12px;background:var(--surface-2);color:var(--fg);font-weight:600;overflow-wrap:anywhere}
+.syncstate{opacity:1}
+.pill:is(.warn,.bad,.ok){color:var(--fg)}
+.empty{padding:36px 20px;line-height:1.65}
+.tabs a{display:flex;align-items:center;justify-content:center;min-height:46px}
+.tabs a[aria-current=page]{background:var(--surface);border-radius:10px 10px 0 0}
+.people li,.trade,.balance{padding:16px;border-radius:15px;overflow-wrap:anywhere}
+.trade,.balance{box-shadow:var(--shadow)}
+.pick li label{padding:10px}
+.pick .nm{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){
+  .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;gap:6px}
+  .tabs a{white-space:normal;text-align:center;padding:6px;background:var(--surface-2);font-size:13px;border-radius:10px}
+  .compose{padding:14px}
+  .authform,.formgrid{grid-template-columns:minmax(0,1fr)}
+  .authtabs .btn{flex:1}
+  .linkbtn{min-height:44px}
+  .row input,.compose select{font-size:16px}
 }
 </style>
 </head>
