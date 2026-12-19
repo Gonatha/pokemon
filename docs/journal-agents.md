@@ -23,6 +23,16 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-19 — [relecteur] Un nom d'événement inconnu est jeté sans bruit
+- Contexte : l'impression des cartes manquantes (PR #20) appelait `track("print_missing")`, mais ce
+  nom n'était ni dans `EVENT_NAMES` (`js/core.js`) ni dans `log_events` (`supabase-setup.sql`) :
+  `sanitizeEvent` renvoie `null`, rien n'est envoyé, aucun test ni la CI ne l'ont vu. Le relecteur
+  l'a repéré après coup.
+- Leçon : un nouvel événement d'usage s'ajoute à trois endroits : `EVENT_NAMES`, la liste de
+  `log_events` en SQL (et donc la fonction à redéployer dans Supabase), le libellé dans `js/admin.js`.
+- Action : test « chaque événement envoyé par l'app est un nom accepté » dans `tests/core.test.js`
+  (vérifié rouge sans le correctif).
+
 ### 2026-12-19 — [testeur] Un test de non-régression doit échouer sans le correctif
 - Contexte : le relecteur a signalé qu'une fiche rouverte avec un double différent repliait la
   liste sous le curseur. Le premier test écrit passait aussi **sans** le correctif : il dépliait
