@@ -420,3 +420,15 @@ test("pickThumb choisit la vignette comme srcset, la petite en économie de donn
   assert.equal(C.pickThumb(null, 200, 1), null);
   assert.equal(C.pickThumb(im, 200, undefined), "petite", "densité inconnue = 1");
 });
+
+/* ---------------- Adresse publique (application des stores) ---------------- */
+test("publicSiteUrl : la page elle-même dans le navigateur, l'adresse publique dans l'app native", () => {
+  const pub = "https://gonatha.github.io/pokemon/";
+  assert.equal(C.publicSiteUrl("https://exemple.fr/app/#set-sv01", pub, false), "https://exemple.fr/app/", "navigateur : adresse de la page, sans ancre");
+  assert.equal(C.publicSiteUrl("capacitor://localhost/#u/abc", pub, true), pub, "app iOS : adresse publique");
+  assert.equal(C.publicSiteUrl("https://localhost/index.html", "https://gonatha.github.io/pokemon", true), pub, "barre finale ajoutée");
+  assert.equal(C.publicSiteUrl("https://localhost/", "", true), "https://localhost/", "sans adresse configurée : repli sur la page");
+  assert.equal(C.publicSiteUrl("https://localhost/", "http://pas-sur.fr/", true), "https://localhost/", "http refusé");
+  assert.equal(C.publicSiteUrl("https://localhost/", "javascript:alert(1)", true), "https://localhost/", "adresse invalide refusée");
+  assert.equal(C.publicSiteUrl("https://localhost/", "https://x.fr/#ancre", true), "https://localhost/", "ancre refusée");
+});

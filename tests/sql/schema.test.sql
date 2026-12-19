@@ -330,3 +330,23 @@ select t.ok((select count(*) from account_details) = 1, 'F ne voit que ses infor
 select delete_my_data();
 select t.ok((select count(*) from account_details) = 0, 'effacées avec les données en ligne');
 reset role;
+
+/* ---------- Suppression définitive du compte (App Store / Google Play) ---------- */
+\set H '88888888-0000-0000-0000-000000000008'
+insert into auth.users (id, email) values (:'H', 'h@example.test');
+select t.login(:'H'); set role authenticated;
+insert into collections (user_id, data) values (:'H', '{"owned":{"x-9":true}}');
+insert into profiles (user_id, pseudo) values (:'H', 'Hugo_H');
+insert into reports (reporter, reported, reason) values (:'H', :'A', 'test');
+select log_events('devicedevice0009', '[{"name":"app_open"}]');
+select t.throws('delete from auth.users', 'permission denied', 'un utilisateur ne touche pas directement aux comptes');
+select delete_my_account();
+reset role;
+select t.ok(not exists (select 1 from auth.users where id = :'H'), 'compte de connexion supprimé');
+select t.ok(not exists (select 1 from collections where user_id = :'H') and not exists (select 1 from profiles where user_id = :'H')
+            and not exists (select 1 from reports where reporter = :'H'), 'toutes ses données supprimées');
+select t.ok(exists (select 1 from events where device_id = 'devicedevice0009' and user_id is null), 'journal anonyme gardé, sans lien vers le compte');
+select t.ok(exists (select 1 from auth.users where id = :'A'), 'les autres comptes restent');
+select t.login(null); set role anon;
+select t.throws('select delete_my_account()', 'permission denied', 'interdit sans compte');
+reset role;

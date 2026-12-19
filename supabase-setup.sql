@@ -547,6 +547,18 @@ begin
   delete from collections where user_id = me;
 end $$;
 
+-- Supprime définitivement mon compte (exigé par l'App Store et Google Play) : toutes mes données
+-- en ligne, puis le compte de connexion lui-même. Les tables liées à auth.users suivent
+-- (on delete cascade) ; le journal d'usage, anonyme, garde ses lignes sans lien vers le compte.
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not authenticated'; end if;
+  perform public.delete_my_data();
+  delete from auth.users where id = me;
+end $$;
+
 /* ============================== Administration & statistiques ============================== */
 -- Administrateurs : aucune lecture ni écriture directe. On devient admin par une ligne ajoutée ici
 -- (ou par une adresse de admin_emails, appliquée automatiquement à la création du compte).
@@ -763,12 +775,12 @@ revoke execute on function public.are_friends(uuid, uuid), public.is_blocked(uui
   public.publish_lists(jsonb, jsonb), public.get_user_lists(uuid), public.get_shared(text), public.find_matches(),
   public.request_friend(text), public.respond_friend(uuid, boolean), public.my_friends(), public.block_user(uuid),
   public.clean_trade_cards(jsonb), public.propose_trade(uuid, jsonb, jsonb, uuid, text),
-  public.respond_trade(uuid, text), public.my_trades(), public.delete_my_data() from public, anon;
+  public.respond_trade(uuid, text), public.my_trades(), public.delete_my_data(), public.delete_my_account() from public, anon;
 -- are_friends / is_blocked restent internes (appelées par les fonctions ci-dessous)
 grant execute on function public.can_see(uuid),
   public.publish_lists(jsonb, jsonb), public.get_user_lists(uuid), public.get_shared(text), public.find_matches(),
   public.request_friend(text), public.respond_friend(uuid, boolean), public.my_friends(), public.block_user(uuid),
   public.clean_trade_cards(jsonb), public.propose_trade(uuid, jsonb, jsonb, uuid, text),
-  public.respond_trade(uuid, text), public.my_trades(), public.delete_my_data() to authenticated;
+  public.respond_trade(uuid, text), public.my_trades(), public.delete_my_data(), public.delete_my_account() to authenticated;
 -- La page partagée par lien est lisible sans compte ; can_see sert aux règles de lecture des tables
 grant execute on function public.get_shared(text), public.can_see(uuid) to anon;

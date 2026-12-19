@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confidentialité et assistance — Cardfolio</title>
+<meta name="description" content="Politique de confidentialité de Cardfolio : données collectées, usage, conservation, suppression du compte et contact.">
+<meta name="theme-color" content="#143f35">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root{--bg:#f5f4ef;--surface:#fffefa;--line:#d9dad2;--fg:#1f2926;--muted:#59635f;--accent:#ae321f;--head:#143f35}
+  @media (prefers-color-scheme:dark){:root{--bg:#121715;--surface:#1c2320;--line:#3a443f;--fg:#f6f3e9;--muted:#b7c1bc;--accent:#ff9177;--head:#87d9b4}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+  main{max-width:760px;margin:0 auto;padding:24px 18px 64px}
+  h1{color:var(--head);font-size:1.8rem;margin:.2em 0 .1em}
+  h2{color:var(--head);font-size:1.2rem;margin-top:2em;padding-top:.6em;border-top:1px solid var(--line)}
+  a{color:var(--accent)}
+  .sub{color:var(--muted);margin-top:0}
+  table{width:100%;border-collapse:collapse;background:var(--surface);font-size:.95rem}
+  th,td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+  .back{display:inline-block;margin-bottom:12px}
+  nav ul{padding-left:1.2em}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">← Retour à Cardfolio</a>
+  <h1>Confidentialité et assistance</h1>
+  <p class="sub">Cardfolio — application non officielle de suivi de collection de cartes. Dernière mise à jour : 19 décembre 2026.</p>
+
+  <nav aria-label="Sommaire"><ul>
+    <li><a href="#resume">En bref</a></li>
+    <li><a href="#donnees">Données collectées</a></li>
+    <li><a href="#partage">Qui voit quoi</a></li>
+    <li><a href="#tiers">Services tiers</a></li>
+    <li><a href="#conservation">Conservation</a></li>
+    <li><a href="#suppression">Supprimer ton compte et tes données</a></li>
+    <li><a href="#droits">Tes droits</a></li>
+    <li><a href="#contact">Assistance et contact</a></li>
+  </ul></nav>
+
+  <h2 id="resume">En bref</h2>
+  <ul>
+    <li><b>Sans compte</b>, ta collection reste uniquement sur ton appareil. Rien n'est envoyé à nos serveurs, sauf les statistiques d'utilisation si la synchronisation en ligne est disponible (désactivables).</li>
+    <li><b>Avec un compte</b>, ta collection est sauvegardée en ligne pour être retrouvée sur tous tes appareils.</li>
+    <li>Nous ne vendons <b>aucune donnée</b>, n'affichons <b>aucune publicité</b> et n'utilisons <b>aucun traceur publicitaire</b>.</li>
+    <li>Tu peux <b>supprimer ton compte</b> à tout moment depuis l'application.</li>
+  </ul>
+
+  <h2 id="donnees">Données collectées</h2>
+  <table>
+    <thead><tr><th>Donnée</th><th>Quand</th><th>Pourquoi</th></tr></thead>
+    <tbody>
+      <tr><td>Collection (cartes cochées, quantités, état, prix saisis)</td><td>Toujours, sur ton appareil. En ligne seulement si tu as un compte.</td><td>Faire fonctionner l'application, synchroniser tes appareils.</td></tr>
+      <tr><td>Adresse e-mail et mot de passe (chiffré)</td><td>Création de compte</td><td>Connexion, réinitialisation du mot de passe.</td></tr>
+      <tr><td>Prénom, nom, date de naissance</td><td>Création de compte</td><td>Informations privées du compte, jamais montrées aux autres utilisateurs.</td></tr>
+      <tr><td>Pseudo, code ami, visibilité du profil</td><td>Si tu utilises les échanges</td><td>Permettre les échanges entre collectionneurs.</td></tr>
+      <tr><td>Listes de doubles et de cartes recherchées, amis, propositions d'échange, blocages, signalements</td><td>Si tu utilises les échanges</td><td>Faire fonctionner les échanges et la modération.</td></tr>
+      <tr><td>Copies de sauvegarde de ta collection</td><td>Avec un compte, une par jour</td><td>Restaurer ta collection en cas d'erreur.</td></tr>
+      <tr><td>Statistiques d'utilisation : identifiant d'appareil tiré au hasard, pages ouvertes, fonctions utilisées, messages d'erreur, version de l'app. Si tu es connecté, elles sont rattachées à ton compte.</td><td>Quand la synchronisation en ligne est disponible, sauf si tu les désactives (« Mentions » dans l'app)</td><td>Améliorer l'application et corriger les bugs. Aucune adresse IP ni e-mail n'y est enregistré.</td></tr>
+      <tr><td>Images de la caméra</td><td>Uniquement quand tu utilises le scanner</td><td>Reconnaître une carte. L'analyse se fait <b>sur ton appareil</b> ; aucune image n'est envoyée ni conservée.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="partage">Qui voit quoi</h2>
+  <p>Ton profil est <b>privé par défaut</b>. Les autres utilisateurs ne voient que ton pseudo et les listes que tu choisis de partager (selon la visibilité choisie : amis, tout le monde ou lien de partage). Ton adresse e-mail, ton nom et ta date de naissance ne sont <b>jamais</b> montrés. Les administrateurs voient les statistiques d'utilisation et les signalements, pour la modération.</p>
+
+  <h2 id="tiers">Services tiers</h2>
+  <ul>
+    <li><b>Supabase</b> : hébergement des comptes et des données en ligne.</li>
+    <li><b>TCGdex</b> (api.tcgdex.net, assets.tcgdex.net) : liste des cartes, images et prix indicatifs.</li>
+    <li><b>Google Fonts</b>, <b>jsDelivr</b> et <b>esm.sh</b> : polices, moteur de reconnaissance de texte du scanner et bibliothèque de connexion, téléchargés par ton appareil.</li>
+    <li><b>GitHub Pages</b> : hébergement de l'application.</li>
+  </ul>
+  <p>Ces services reçoivent, comme tout site web, l'adresse IP de ton appareil lors du téléchargement. Ils ne reçoivent aucune donnée de ta collection ni de ton compte, sauf Supabase qui les héberge.</p>
+
+  <h2 id="conservation">Conservation</h2>
+  <ul>
+    <li>Données du compte : tant que le compte existe.</li>
+    <li>Copies de sauvegarde : 30 jours.</li>
+    <li>Statistiques d'utilisation : 13 mois. À la suppression du compte, elles ne sont plus rattachées à lui.</li>
+    <li>Données sur ton appareil : jusqu'à ce que tu les effaces (réglages du navigateur ou désinstallation de l'application).</li>
+  </ul>
+
+  <h2 id="suppression">Supprimer ton compte et tes données</h2>
+  <p>Dans l'application : <b>Mon compte → Supprimer mon compte</b>. La suppression est immédiate et définitive : adresse e-mail, informations personnelles, profil, listes, amis, échanges, signalements et sauvegardes en ligne sont effacés. Ta collection reste sur ton appareil, tu peux continuer à utiliser l'application sans compte.</p>
+  <p>Tu peux aussi n'effacer que tes données en ligne en gardant ton compte : <b>Mon compte → Effacer mes données en ligne</b>.</p>
+  <p>Si tu ne peux plus te connecter, demande la suppression via le <a href="#contact">contact</a> ci-dessous : elle est faite sous 30 jours.</p>
+
+  <h2 id="droits">Tes droits</h2>
+  <p>Conformément au RGPD, tu peux accéder à tes données, les rectifier, les exporter (export de la collection dans l'app), t'opposer à leur traitement et les supprimer. Tu peux aussi saisir la CNIL (<a href="https://www.cnil.fr" rel="noopener">cnil.fr</a>).</p>
+  <p>Les moins de 15 ans doivent avoir l'accord d'un parent pour créer un compte. Sans compte, l'application fonctionne entièrement sur l'appareil.</p>
+
+  <h2 id="contact">Assistance et contact</h2>
+  <p>Une question, un bug, une demande sur tes données ? Écris-nous en ouvrant un ticket sur <a href="https://github.com/Gonatha/pokemon/issues" rel="noopener">la page du projet</a>.</p>
+
+  <h2 id="mentions">Mentions</h2>
+  <p>Cardfolio est un outil indépendant. Il n'est pas affilié, approuvé ni sponsorisé par Nintendo, The Pokémon Company International, Creatures Inc. ou Game Freak. Les noms et visuels des cartes appartiennent à leurs détenteurs respectifs et sont utilisés à des fins d'identification. Les prix affichés sont indicatifs.</p>
+</main>
+</body>
+</html>

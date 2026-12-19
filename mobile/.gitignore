@@ -1,0 +1,3 @@
+node_modules/
+# Copie du site, refaite par « npm run copier » avant chaque build
+www/

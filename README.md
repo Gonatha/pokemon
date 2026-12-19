@@ -31,6 +31,13 @@ L'app peut s'installer comme une vraie application et s'ouvrir hors-ligne (les c
 Fichiers qui rendent cela possible : `manifest.webmanifest`, `sw.js` (service worker), dossier `icons/`.
 Le service worker ne s'active que sur un site servi en **HTTPS** (ou `localhost`) — il reste inactif si on ouvre simplement `index.html` depuis le disque.
 
+### Applications App Store et Google Play
+
+Le dossier `mobile/` emballe le site dans une application native (Capacitor) publiable sur les
+stores, sans changer le site lui-même. Pas à pas : [`mobile/README.md`](mobile/README.md) ;
+textes et questionnaires des stores : [`docs/publication-stores.md`](docs/publication-stores.md) ;
+politique de confidentialité : [`confidentialite.html`](confidentialite.html).
+
 ## Hébergement (gratuit)
 
 Le site est 100 % statique : aucun serveur ni base de données à gérer.
@@ -120,7 +127,7 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
   - Le serveur crée les deux à la création du compte, même si l'adresse doit d'abord être confirmée par e-mail.
 - **Connexion** : e-mail + mot de passe. **Mot de passe oublié** envoie un lien pour en choisir un nouveau. Les comptes créés avant (lien magique, sans mot de passe) utilisent « Mot de passe oublié » une fois pour choisir le leur.
 - **Compte incomplet** (créé avant, ou pseudo déjà pris à l'inscription) : à la connexion, une fenêtre « Complète ton profil » demande ce qui manque avant de continuer.
-- **Mon compte** : modifier ses informations, son pseudo et sa visibilité, changer de mot de passe, se déconnecter.
+- **Mon compte** : modifier ses informations, son pseudo et sa visibilité, changer de mot de passe, se déconnecter, effacer ses données en ligne ou **supprimer définitivement son compte** (fonction `delete_my_account`).
 
 ### Synchronisation et sauvegardes
 

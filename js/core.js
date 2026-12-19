@@ -448,6 +448,19 @@
     return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.l;
   }
 
+  /* ============ Adresse publique du site ============ */
+  // Adresse à mettre dans les liens envoyés hors de l'app (partage, e-mails de confirmation et de
+  // mot de passe). Dans le navigateur : la page elle-même. Dans l'application des stores (coque
+  // native), la page vit à une adresse interne (capacitor://localhost…) qui ne marche nulle part
+  // ailleurs : on prend alors l'adresse publique de config.js, si elle est valide.
+  function publicSiteUrl(href, configured, native) {
+    const here = String(href || "").split("#")[0];
+    if (!native) return here;
+    const s = String(configured || "").trim();
+    if (!/^https:\/\/[^\s#]+$/.test(s)) return here;
+    return s.endsWith("/") ? s : s + "/";
+  }
+
   /* ============ Profil ============ */
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
@@ -459,6 +472,6 @@
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
-    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
+    validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb, publicSiteUrl,
   };
 });

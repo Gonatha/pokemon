@@ -55,6 +55,7 @@ img{max-width:100%}
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:6px 12px;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{border-color:var(--accent);color:var(--accent)}
 .btn:disabled{opacity:.55;cursor:default}
 select.btn{padding-right:8px}
 .menu-btn{display:none}
@@ -2416,7 +2417,8 @@ $("#legalBtn")?.addEventListener("click", () => {
         <p>Tes cartes cochées sont enregistrées <b>localement dans ton navigateur</b> : pense à exporter régulièrement une sauvegarde. Si tu te connectes, ta collection est aussi sauvegardée en ligne.</p>
         <p><b>Statistiques d'utilisation</b> : quand la synchronisation en ligne est active, l'app enregistre des statistiques <b>anonymes</b> (pages ouvertes, fonctions utilisées, erreurs) avec un identifiant d'appareil tiré au hasard, sans adresse IP ni e-mail. Elles servent uniquement à améliorer l'app et sont effacées au bout de 13 mois.
           <label style="display:flex;gap:8px;align-items:center;margin-top:6px;cursor:pointer"><input type="checkbox" id="statsOpt"> Partager ces statistiques anonymes</label></p>
-        <p><b>Échanges entre utilisateurs</b> : ton profil est <b>privé par défaut</b>. Seuls ton pseudo et les listes que tu choisis de partager (doubles et cartes manquantes) sont visibles des autres, jamais ton adresse e-mail. L'app aide à proposer des échanges mais n'intervient pas dans la remise des cartes : privilégie les échanges en main propre avec des personnes que tu connais. Tu peux bloquer ou signaler un utilisateur, et effacer tes données en ligne depuis « Mon compte ».</p>
+        <p><b>Échanges entre utilisateurs</b> : ton profil est <b>privé par défaut</b>. Seuls ton pseudo et les listes que tu choisis de partager (doubles et cartes manquantes) sont visibles des autres, jamais ton adresse e-mail. L'app aide à proposer des échanges mais n'intervient pas dans la remise des cartes : privilégie les échanges en main propre avec des personnes que tu connais. Tu peux bloquer ou signaler un utilisateur, effacer tes données en ligne ou supprimer ton compte depuis « Mon compte ».</p>
+        <p><a href="confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité et assistance</a></p>
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();

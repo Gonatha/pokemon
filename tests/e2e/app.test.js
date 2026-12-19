@@ -174,6 +174,27 @@ test("inscription par e-mail et mot de passe : informations privées et pseudo d
   await page.context().close();
 });
 
+test("suppression définitive du compte depuis « Mon compte » : serveur vidé, collection gardée sur l'appareil", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.collections.set(ALICE, { owned: { "sv01-001": true }, updatedAt: 1 });
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }]);
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-001": true } } });
+  await page.waitForFunction(() => Cloud.user && Cloud.profile);
+  await page.locator("#accountBtn").click();
+  const messages = [];
+  page.on("dialog", d => { messages.push(d.message()); d.accept(); });
+  await page.locator("#acDeleteAccount").click();
+  await page.waitForFunction(() => !Cloud.user);
+  assert.match(messages[0], /définitivement/);
+  assert.equal(fake.users.has(ALICE), false, "compte de connexion supprimé");
+  assert.equal(fake.profiles.has(ALICE) || fake.collections.has(ALICE) || fake.offers.has(ALICE) || fake.details.has(ALICE), false, "données en ligne effacées");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true }, "la collection reste sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
