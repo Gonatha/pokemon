@@ -574,3 +574,48 @@ test("calendrier des sorties : France et Japon, filtres et liens vers les extens
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle et impression directe", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  // Images des cartes : une vraie image (servie en CORS) sauf pour Dracaufeu, introuvable → fiche de remplacement
+  const png = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../icons/icon-512.png"));
+  await page.context().route("https://assets.tcgdex.net/**", route => route.request().url().includes("/004/")
+    ? route.fulfill({ status: 404, body: "" })
+    : route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png }));
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator('input[data-own="sv01-001"]').check();
+
+  await page.locator("#printMissing").click();
+  await page.locator("#dlg h2", { hasText: "Imprimer les cartes manquantes" }).waitFor();
+  assert.match(await page.locator("#prSum").textContent(), /3 cartes manquantes · 1 feuille A4 · 9 cartes par feuille/);
+  assert.equal(await page.locator("#prMark").inputValue(), "MANQUANTE", "filigrane par défaut");
+  await page.locator("#prMark").fill("  À  TROUVER ");
+  assert.equal((await ls(page, "pk.print")).mark, "À TROUVER", "choix mémorisé");
+
+  // PDF : une feuille, trois cartes à 63 × 88 mm, titre de l'extension
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#prPdf").click()]);
+  assert.equal(dl.suggestedFilename(), "cartes-manquantes-sv01.pdf");
+  const pdf = require("node:fs").readFileSync(await dl.path()).toString("latin1");
+  assert.ok(pdf.startsWith("%PDF-1.4") && pdf.endsWith("%%EOF\n"));
+  assert.match(pdf, /\/Count 1 >>/);
+  assert.equal((pdf.match(/\/Filter \/DCTDecode/g) || []).length, 3);
+  assert.equal((pdf.match(/q 178\.58 0 0 249\.45 [\d.]+ [\d.]+ cm \/I\d Do Q/g) || []).length, 3);
+  await page.locator("#prNote", { hasText: "PDF prêt : 1 feuille. 1 carte sans image" }).waitFor();
+
+  // Impression directe : page d'impression à taille réelle dans un cadre invisible
+  await page.locator("#prPrint").click();
+  await page.locator("#prNote", { hasText: "Fenêtre d'impression ouverte" }).waitFor();
+  const sheet = await page.evaluate(() => {
+    const d = document.querySelector("iframe[aria-hidden]")?.contentDocument;
+    return d && { pages: d.querySelectorAll(".pg").length, imgs: [...d.images].map(i => [i.style.width, i.style.height]),
+      css: d.querySelector("style").textContent.includes("@page{size:210mm 297mm;margin:0}") };
+  });
+  assert.deepEqual(sheet, { pages: 1, imgs: [["63mm", "88mm"], ["63mm", "88mm"], ["63mm", "88mm"]], css: true });
+
+  // Extension complète : plus de bouton
+  await page.locator("#dlg .close").click();
+  for(const id of ["sv01-002", "sv01-003", "sv01-004"]) await page.locator(`input[data-own="${id}"]`).check();
+  assert.equal(await page.locator("#printMissing").isHidden(), true);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

@@ -41,6 +41,11 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [humain] Impression des cartes manquantes d'une extension (`js/print.js`) : taille réelle 63 × 88 mm,
+  9 par A4 / Lettre US, filigrane personnalisable (« MANQUANTE » par défaut, mémorisé), noir et blanc,
+  traits de coupe ; PDF écrit sans dépendance (images JPEG) ou impression directe via un cadre invisible.
+  Image introuvable → fiche avec nom et numéro. Pistes : choisir une plage de cartes, imprimer depuis
+  « Ce qu'il me manque » (toutes extensions).
 - [avocat-utilisateur] Passe du 2026-12-19 : doubles repliés en un résumé (« 2 doubles · tous
   comme le 1er (NM) · 1 à l'échange ») tant qu'aucun n'a d'état propre, bouton « Préciser leur
   état » / « Replier », nouvel exemplaire mis en évidence ; « état ? » devient « état non précisé ».
