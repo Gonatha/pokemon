@@ -19,10 +19,14 @@ test("état de chaque exemplaire : les doubles prennent l'état du 1er par défa
   await page.locator('input[data-own="sv01-001"]').check();
   await page.locator('[data-open="sv01-001"]').first().click();
   assert.equal(await page.locator("#mCopies").isHidden(), true, "pas de liste avec un seul exemplaire");
-  // L'état se choisit avec des pastilles colorées, expliquées sous le choix
+  // L'état se choisit avec des pastilles colorées ; les explications restent repliées
   await page.locator('#mC [data-c="NM"]').waitFor();
   assert.equal(await page.locator("#mC .cpill").count(), 8, "Non précisé + 7 états");
   await page.locator('#mC [data-c="NM"]').click();
+  assert.equal(await page.locator("#mCDesc").isVisible(), false, "explications cachées par défaut");
+  assert.equal(await page.locator(".cond-guide").isVisible(), false, "guide caché aussi");
+  // … et s'affichent seulement si l'utilisateur le demande
+  await page.locator(".cond-help summary").click();
   assert.match(await page.locator("#mCDesc").innerText(), /Near Mint · Quasi neuve[\s\S]*100 % du prix/);
   assert.equal(await page.locator(".cond-guide dt").count(), 7, "guide des 7 états");
   await page.locator('#mine [data-step="q"][data-d="1"]').click();

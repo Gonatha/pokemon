@@ -190,12 +190,19 @@ select.btn{padding-right:8px}
 .copy .cpill span{min-width:34px;min-height:32px;padding:0 7px;font-size:12px}
 .copy .cond-pick{gap:5px}
 .copy:not(.diff) .cpill.cond-same input:checked+span{background:var(--surface);color:var(--muted);border-color:var(--line);box-shadow:none}
-.cond-desc{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+.cond-help{font-size:13px}
+.cond-help summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;width:max-content;color:var(--muted);font-weight:600;
+  padding:2px 0;border-radius:6px}
+.cond-help summary::-webkit-details-marker{display:none}
+.cond-help summary::before{content:"?";display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;
+  border:1.5px solid currentColor;font:700 11px/1 var(--f-body)}
+.cond-help summary:hover,.cond-help[open] summary{color:var(--fg)}
+.cond-help summary:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.cond-help-body{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--surface-2);display:grid;gap:10px}
+.cond-desc{margin:0;line-height:1.5;color:var(--muted)}
 .cond-desc b{color:var(--fg)}
 .cond-val{color:var(--muted);white-space:nowrap}
-.cond-guide{font-size:13px}
-.cond-guide summary{cursor:pointer;color:var(--ok);font-weight:600;width:max-content}
-.cond-guide dl{display:grid;gap:8px;margin:8px 0 0}
+.cond-guide{display:grid;gap:8px;margin:0;padding-top:10px;border-top:1px solid var(--line)}
 .cond-guide dt{font-weight:600}
 .cond-guide dt .tag{margin-right:4px}
 .cond-guide dd{margin:2px 0 0;color:var(--muted);line-height:1.45}
@@ -203,7 +210,7 @@ select.btn{padding-right:8px}
 .copies-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .copy.new .cond-pick{animation:copyNew 1.6s ease-out;border-radius:999px}
 @keyframes copyNew{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 3px transparent}}
-@media (prefers-reduced-motion:reduce){.copy.new select{animation:none;outline:2px solid var(--gold)}}
+@media (prefers-reduced-motion:reduce){.copy.new .cond-pick{animation:none;outline:2px solid var(--gold)}}
 .tradegroup h2{font:800 18px var(--f-display);margin:22px 0 10px}
 .tradecard .cond{font-size:11px;color:var(--muted)}
 .cinfo{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
@@ -1084,10 +1091,12 @@ function condPicker(name, value, {label, same, i} = {}){
   return `<div class="cond-pick" role="radiogroup" aria-label="${esc(label || "État")}"${i != null ? ` data-i="${i}"` : ""}>${opts.map(([v, txt, title]) =>
     `<label class="cpill cond-${v === "=" ? "same" : v || "none"}" title="${esc(title)}" data-c="${esc(v)}"><input type="radio" name="${esc(name)}" value="${esc(v)}"${value === v ? " checked" : ""}><span>${esc(txt)}</span></label>`).join("")}</div>`;
 }
-// Guide des états, dépliable
-function condGuideHTML(){
-  return `<details class="cond-guide"><summary>Comment choisir l'état ?</summary><dl>${CONDS.filter(([v]) => v).map(([v]) =>
-    `<div><dt><span class="tag cond-${v}">${v}</span> ${esc(CONDS_SHORT[v])} · ${esc(COND_INFO[v].fr)}</dt><dd>${esc(COND_INFO[v].desc)} <span class="cond-val">${Math.round(CardfolioCore.conditionFactor(v) * 100)} % du prix</span></dd></div>`).join("")}</dl></details>`;
+// Aide sur les états, repliée : ne s'ouvre que si l'utilisateur veut savoir.
+// Elle explique l'état choisi (#mCDesc), puis liste les 7 états.
+function condHelpHTML(){
+  return `<details class="cond-help"><summary>Que veut dire chaque état ?</summary><div class="cond-help-body">
+    <p class="cond-desc" id="mCDesc" aria-live="polite"></p><dl class="cond-guide">${CONDS.filter(([v]) => v).map(([v]) =>
+    `<div><dt><span class="tag cond-${v}">${v}</span> ${esc(CONDS_SHORT[v])} · ${esc(COND_INFO[v].fr)}</dt><dd>${esc(COND_INFO[v].desc)} <span class="cond-val">${Math.round(CardfolioCore.conditionFactor(v) * 100)} % du prix</span></dd></div>`).join("")}</dl></div></details>`;
 }
 const qty = id => owned[id] ? Math.max(1, items[id]?.q || 1) : 0;
 const tradeN = id => owned[id] ? Math.min(items[id]?.t || 0, qty(id)) : 0;
@@ -2150,8 +2159,7 @@ async function openCard(id){
             <span class="stepper"><button type="button" data-step="q" data-d="-1" aria-label="Un de moins">−</button><output id="mQ"></output><button type="button" data-step="q" data-d="1" aria-label="Un de plus">+</button></span></div>
           <div class="cond-row"><span class="cond-head" id="mCLabel">État</span>
             ${condPicker("mC-" + id, items[id]?.c || "", {label:"État de la carte"}).replace('class="cond-pick"', 'class="cond-pick" id="mC"')}
-            <p class="cond-desc" id="mCDesc" aria-live="polite"></p>
-            ${condGuideHTML()}</div>
+            ${condHelpHTML()}</div>
           <div class="copies" id="mCopies" hidden></div>
           <div class="mine-row"><span>Prêt à échanger<small>nombre d'exemplaires que tu veux bien échanger</small></span>
             <span class="stepper"><button type="button" data-step="t" data-d="-1" aria-label="Un de moins">−</button><output id="mT"></output><button type="button" data-step="t" data-d="1" aria-label="Un de plus">+</button></span></div>
