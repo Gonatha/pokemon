@@ -143,13 +143,13 @@
     for (let i = 1; i < it.q; i++) out.push(it.x && it.x[i - 1] != null ? it.x[i - 1] : it.c);
     return out;
   }
-  // Change l'état de l'exemplaire n° i (0 = le 1er). Le 1er entraîne ceux qui n'ont pas d'état propre.
+  // Change l'état de l'exemplaire n° i (0 = le 1er). Le 1er entraîne ceux qui n'ont pas d'état propre ;
+  // un exemplaire qui avait un état propre garde sa valeur (s'il devient égal au nouveau 1er, il le suit ensuite).
   function setCopyCond(item, i, cond) {
     const it = normalizeItem(item), v = validCond(cond) ? cond : "";
     if (i === 0) {
       const old = copyConds(it);
       it.c = v;
-      // un exemplaire qui avait un état propre le garde, même s'il devient égal au nouveau 1er
       it.x = (it.x || []).map((e, k) => (e == null ? null : old[k + 1]));
     } else if (i > 0 && i < it.q) {
       const x = (it.x || []).slice();
@@ -159,14 +159,22 @@
     }
     return normalizeItem(it);
   }
-  // Ajoute un exemplaire (à la fin). Sans état donné, il prend celui du 1er.
-  function addCopy(item, cond) {
+  // Ajoute un exemplaire. Sans état donné, il prend celui du 1er.
+  // `at` : sa place (1 = juste après le 1er ; par défaut, à la fin). Le 1er exemplaire ne bouge jamais.
+  function addCopy(item, cond, at) {
     const it = normalizeItem(item);
     if (it.q >= 999) return it;
     const x = (it.x || []).slice();
     while (x.length < it.q - 1) x.push(null);
-    x.push(validCond(cond) && cond !== it.c ? cond : null);
+    const k = at == null ? it.q : Math.max(1, Math.min(it.q, at | 0));
+    x.splice(k - 1, 0, validCond(cond) && cond !== it.c ? cond : null);
     return normalizeItem({ ...it, q: it.q + 1, x });
+  }
+  // Ajoute un exemplaire juste avant ceux mis à l'échange (les t derniers) : il est gardé, pas proposé,
+  // et les exemplaires déjà à l'échange restent les mêmes.
+  function keepCopy(item, cond) {
+    const it = normalizeItem(item);
+    return addCopy(it, cond, it.q - it.t);
   }
   // Retire un exemplaire : celui dans l'état `cond` en partant du dernier (jamais le 1er s'il en reste
   // d'autres), sinon le dernier. Renvoie null s'il n'en reste plus.
@@ -391,7 +399,7 @@
     for (const card of receive) {
       const id = card.card_id;
       if (c.owned[id]) {
-        c.items[id] = addCopy(c.items[id], card.cond == null ? null : card.cond);
+        c.items[id] = keepCopy(c.items[id], card.cond == null ? null : card.cond);
       } else {
         c.owned[id] = true;
         c.items[id] = { q: 1, c: card.cond || "", t: 0 };
@@ -446,7 +454,7 @@
 
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
-    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, removeCopy, tradeCond,
+    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     computeOffers, startedSets, computeWants, matchLists,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,

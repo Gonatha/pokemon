@@ -332,6 +332,55 @@ test("applyTrade : donne l'exemplaire dans l'état proposé, garde l'état de ce
   assert.equal(c.items["s-1"].t, 0);
 });
 
+test("addCopy à une place donnée ; keepCopy insère avant les exemplaires à l'échange", () => {
+  const it = { q: 3, c: "NM", t: 1, x: [null, "PL"] };       // NM, NM, PL (le PL est à l'échange)
+  assert.deepEqual(C.copyConds(C.addCopy(it, "EX", 1)), ["NM", "EX", "NM", "PL"]);
+  assert.deepEqual(C.copyConds(C.addCopy(it, "EX", 0)), ["NM", "EX", "NM", "PL"], "le 1er ne bouge jamais");
+  assert.deepEqual(C.copyConds(C.addCopy(it, "EX", 99)), ["NM", "NM", "PL", "EX"]);
+  const k = C.keepCopy(it, "GD");
+  assert.deepEqual(C.copyConds(k), ["NM", "NM", "GD", "PL"]);
+  assert.equal(k.t, 1);
+  assert.equal(C.tradeCond(k), "PL", "l'exemplaire à l'échange reste le même");
+  assert.deepEqual(C.copyConds(C.keepCopy({ q: 2, c: "NM", t: 0 }, "LP")), ["NM", "NM", "LP"], "sans échange : à la fin");
+  // Tout est à l'échange (t == q) : le 1er ne bouge pas, la carte reçue se place juste après lui.
+  const all = C.keepCopy({ q: 2, c: "NM", t: 2, x: ["PL"] }, "EX");
+  assert.deepEqual(C.copyConds(all), ["NM", "EX", "PL"]);
+  assert.equal(all.t, 2);
+});
+
+test("applyTrade : une carte reçue n'est pas remise à l'échange", () => {
+  const mine = { owned: { "s-1": true, "s-2": true },
+    items: { "s-1": { q: 2, c: "NM", t: 0 }, "s-2": { q: 3, c: "NM", t: 2, x: [null, "PL"] } } };
+  const t = { proposer: "me", recipient: "you", status: "completed",
+    give: [{ card_id: "s-1", cond: "NM" }], receive: [{ card_id: "s-2", cond: "EX" }] };
+  const { collection: c } = C.applyTrade(mine, t, "me");
+  assert.deepEqual(C.copyConds(c.items["s-2"]), ["NM", "EX", "NM", "PL"]);
+  assert.equal(c.items["s-2"].t, 2);
+  assert.equal(C.tradeCond(c.items["s-2"]), "PL", "les mêmes exemplaires restent proposés");
+});
+
+test("propriété : toute suite d'opérations garde q états et des entrées normalisées", () => {
+  let seed = 42;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let run = 0; run < 200; run++) {
+    let it = { q: 1, c: "", t: 0 };
+    for (let step = 0; step < 30; step++) {
+      const cond = C.COND_CODES[rnd(C.COND_CODES.length)];
+      switch (rnd(5)) {
+        case 0: it = C.addCopy(it, rnd(2) ? cond : null, rnd(2) ? rnd(it.q + 2) : undefined); break;
+        case 1: it = C.keepCopy(it, cond); break;
+        case 2: it = C.removeCopy(it, rnd(2) ? cond : null) || { q: 1, c: "", t: 0 }; break;
+        case 3: it = C.setCopyCond(it, rnd(it.q + 1), cond); break;
+        default: it = C.normalizeItem({ ...it, t: rnd(it.q + 2) });
+      }
+      assert.equal(C.copyConds(it).length, it.q);
+      assert.ok(it.t >= 0 && it.t <= it.q);
+      assert.deepEqual(C.normalizeItem(it), it, "normalizeItem est idempotent");
+      if (it.x) assert.ok(it.x.length <= it.q - 1 && it.x[it.x.length - 1] != null && !it.x.includes(it.c));
+    }
+  }
+});
+
 test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
