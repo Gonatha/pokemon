@@ -226,25 +226,46 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
 .holo{perspective:1100px;width:100%}
 .holo-card{position:relative;border-radius:12px;overflow:hidden;
   transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(var(--sc,1));transform-style:preserve-3d;
-  transition:transform .4s cubic-bezier(.2,.75,.25,1),box-shadow .4s;box-shadow:0 16px 42px rgba(0,0,0,.4)}
-.holo-card.tilting{transition:transform .07s linear;box-shadow:0 26px 60px rgba(0,0,0,.5);will-change:transform}
+  transition:transform .4s cubic-bezier(.2,.75,.25,1);box-shadow:0 16px 42px rgba(0,0,0,.4)}
+.holo-card.tilting{transition:transform .07s linear;will-change:transform}
 .holo-card img{display:block;width:100%;border-radius:inherit}
 .holo-card .glare,.holo-card .sheen{position:absolute;inset:0;pointer-events:none;border-radius:inherit;transition:opacity .4s}
-.holo-card .glare{background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.7),rgba(255,255,255,0) 55%);mix-blend-mode:soft-light;opacity:var(--holo,0)}
-.holo-card .sheen{background:repeating-linear-gradient(112deg,rgba(255,0,132,.55),rgba(255,176,0,.55) 13%,rgba(68,255,110,.55) 26%,rgba(0,198,255,.55) 39%,rgba(150,60,255,.55) 52%,rgba(255,0,132,.55) 65%);
-  background-size:280% 280%;background-position:var(--mx,50%) var(--my,50%);mix-blend-mode:color-dodge;opacity:calc(var(--holo,0)*.45)}
+ .holo-card .glare,.holo-card .sheen{opacity:0}
+.holo-card .glare{background:radial-gradient(closest-side,#fff8,transparent);transform:translate(calc(var(--mx,50%) - 50%),calc(var(--my,50%) - 50%))}
+.holo-card .sheen{background:linear-gradient(112deg,transparent 23%,#8df5,#fff9,#ffacdb66,transparent 75%);
+  transform:translateX(calc(var(--mx,50%) - 50%)) scale(1.6)}
 .holo-card:not(:has(img)){aspect-ratio:63/88}
 .holo-card .noimg .ph-name{font-size:20px}
 .holo-card .noimg .ph-num{font-size:13px}
 .holo-card .noimg .ph-note{font-size:12px}
 .holo-hint{font-size:11px;color:var(--muted);text-align:center;margin-top:16px}
-/* Sur écran tactile : scintillement doux automatique, et la carte penche quand on glisse le doigt dessus */
-@media (hover:none){
-  .holo{touch-action:none}
-  .holo-card .sheen{opacity:.28;animation:holoshift 7s ease-in-out infinite}
-  .holo-card.tilting .sheen{animation:none;opacity:.5}
+/* Le décor reste dans la colonne de l’image, à distance des prix. */
+.card-sheet{padding:0;gap:0;grid-template-columns:45% minmax(0,1fr)}
+.card-sheet>div+div{padding:24px}
+.card-sheet h2{padding-right:36px}
+.art-stage{position:relative;isolation:isolate;overflow:hidden;padding:32px;align-self:start}
+.art-stage::before,.art-stage::after{content:"";position:absolute;inset:0;z-index:-1}
+.art-stage::after{background:linear-gradient(transparent 62%,var(--surface) 96%)}
+.art-stage.rare::before{background:var(--art) center 36%/145% auto no-repeat;filter:blur(16px);transform:scale(1.18);opacity:.74}
+.holo-hint{display:none}
+.rare .holo-hint,.art-stage .fb-note{display:block;width:fit-content;margin:18px auto 0;background:var(--surface);padding:5px 10px;border-radius:12px}
+#dlg .close{z-index:3}
+@media (prefers-reduced-motion:no-preference){
+  .rare::before{animation:art-in .48s ease-out}
+  .rare .holo{animation:card-in .38s ease-out}
+  .rare .sheen{animation:foil-in .54s ease-in-out}
+  .rare .tilting .sheen,.rare .tilting .glare{opacity:.36}
 }
-@keyframes holoshift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes art-in{from{opacity:0}}
+@keyframes card-in{from{transform:scale(.94);opacity:0}}
+@keyframes foil-in{0%{transform:translateX(-100%);opacity:0}50%{opacity:.55}100%{transform:translateX(100%);opacity:0}}
+@media(max-width:860px){
+  .dlg.card-sheet{padding:0}
+  .art-stage{padding:24px 14% 0}
+  .card-sheet>div+div{padding:18px}
+  .card-sheet h2{padding:0}
+}
+
 
 .toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);
   padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow)}
@@ -1188,8 +1209,54 @@ async function autoPriceOwned(set){
 }
 
 /* ================= Fiche détaillée ================= */
+function isSpecialRarity(rarity){
+  const label = String(rarity || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  return /illustration|hyper rare|rare hyper|ultra rare|rare ultra|secret|double rare|rare double|rare holo|holo rare|shiny|brillant|gold|doree/.test(label);
+}
+
+function showArtwork(dlg, rarity){
+  const stage = dlg.querySelector(".art-stage");
+  const img = stage.querySelector("img");
+  if(!img || !isSpecialRarity(rarity)) return;
+  const events = new AbortController();
+  const options = {signal:events.signal};
+  const zone = stage.querySelector(".holo");
+  const card = zone.firstElementChild;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+  function reset(){
+    cancelAnimationFrame(frame);
+    tiltReset(card);
+  }
+  function dispose(){
+    dlg.disposeArtwork = null;
+    events.abort();
+    reset();
+    stage.classList.remove("rare");
+    stage.style.removeProperty("--art");
+  }
+  function reveal(){
+    if(!dlg.open || !stage.isConnected || !img.naturalWidth) return;
+    stage.style.setProperty("--art", 'url(' + JSON.stringify(img.currentSrc) + ')');
+    stage.classList.add("rare");
+  }
+  dlg.addEventListener("close", dispose, options);
+  img.addEventListener("error", dispose, options);
+  img.addEventListener("load", reveal, options);
+  if(img.complete) reveal();
+  motion.addEventListener("change", reset, options);
+  zone.addEventListener("pointermove", e => {
+    if(motion.matches || !stage.classList.contains("rare")) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => tiltMove(card,e.clientX,e.clientY,7));
+  }, options);
+  for(const name of ["pointerleave","pointerup","pointercancel"]) zone.addEventListener(name,reset,options);
+  return dispose;
+}
+
 async function openCard(id){
   const dlg = $("#dlg");
+  dlg.disposeArtwork?.();
   const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
   const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
@@ -1212,8 +1279,8 @@ async function openCard(id){
   const tpUrl = `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent((card.name || c.name))}`;
   const dateF = d => d ? new Date(d).toLocaleDateString("fr-FR") : "";
   dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
-    <div class="dlg">
-      <div><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${im && FB_NOTE[im.src] ? `<div class="fb-note">${esc(FB_NOTE[im.src][1])}</div>` : ""}${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
+    <div class="dlg card-sheet">
+      <div class="art-stage"><div class="holo"><div class="holo-card">${placeholderHTML(card.name || c.name, c.localId)}${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}<span class="glare"></span><span class="sheen"></span></div></div>${im && FB_NOTE[im.src] ? `<div class="fb-note">${esc(FB_NOTE[im.src][1])}</div>` : ""}${REDUCED ? "" : `<div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour la faire scintiller ✨</div>`}</div>
       <div style="min-width:0">
         <h2>${esc(card.name || c.name)}</h2>
         <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? " · illustration " + esc(card.illustrator) : ""}</div>
@@ -1247,16 +1314,7 @@ async function openCard(id){
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
-  const holoCard = dlg.querySelector(".holo-card");
-  if(holoCard && !REDUCED){
-    // Souris : la carte suit le pointeur. Tactile : elle penche quand on glisse le doigt dessus.
-    const zone = holoCard.parentElement; let rafH = 0, hx = 0, hy = 0;
-    const follow = e => { hx = e.clientX; hy = e.clientY; if(!rafH) rafH = requestAnimationFrame(() => { rafH = 0; tiltMove(holoCard, hx, hy, 14); }); };
-    const release = () => { cancelAnimationFrame(rafH); rafH = 0; tiltReset(holoCard); };
-    zone.addEventListener("pointermove", e => { if(e.pointerType === "mouse" || e.buttons || e.pointerType === "touch") follow(e); });
-    zone.addEventListener("pointerdown", follow);
-    ["pointerleave", "pointerup", "pointercancel"].forEach(t => zone.addEventListener(t, e => { if(t === "pointerleave" || e.pointerType !== "mouse") release(); }));
-  }
+  dlg.disposeArtwork = showArtwork(dlg, card.rarity);
   const syncMine = () => {
     const box = dlg.querySelector("#mine"); if(!box) return;
     box.hidden = !owned[id];
