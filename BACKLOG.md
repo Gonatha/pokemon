@@ -36,6 +36,9 @@ _(rien pour l'instant — le premier cycle autonome remplira cette section)_
 
 ## Fait
 
+- [humain] Calendrier des sorties France / Japon (`#calendrier`, `js/calendar.js`) : compte à
+  rebours, frise à deux voies reliant chaque extension française à ses origines japonaises.
+  Les dates sont des données statiques : penser à les mettre à jour à chaque annonce.
 - [équipe] Mise en place du système multi-agents d'amélioration continue
   (`CLAUDE.md`, `.claude/agents/`, `docs/amelioration-continue.md`, ce backlog).
 

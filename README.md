@@ -212,6 +212,7 @@ js/cloud.js             Comptes, synchronisation, sauvegardes, profil (Supabase)
 js/trade.js             Échanges : cartes manquantes, partenaires, page partagée, propositions
 js/track.js             Statistiques d'utilisation anonymes (file locale, envoi par lots)
 js/admin.js             Tableau de bord administrateur (indicateurs, graphiques, modération, journal)
+js/calendar.js          Calendrier des sorties France / Japon (page #calendrier)
 config.js               Configuration de la synchro cloud (vide = app locale)
 data/image-fallbacks.json  Images de secours (généré par scripts/build-image-fallbacks.py)
 scripts/                Outils (génération des images de secours)
