@@ -1,0 +1,108 @@
+# CLAUDE.md — Cardfolio
+
+Contexte du projet pour Claude Code et les sous-agents. **Lis ce fichier en premier.**
+
+## Ce qu'est le projet
+
+**Cardfolio** : application web (PWA) pour recenser ses cartes à collectionner
+(Pokémon, via l'API TCGdex). Rangement par série/extension, image de chaque carte,
+case « Je l'ai », prix du marché, échanges entre collectionneurs, scanner par caméra,
+comptes et synchronisation cloud optionnelle.
+
+Application **non officielle**, non affiliée à Nintendo / The Pokémon Company.
+
+## Principes à respecter (non négociables)
+
+1. **Site 100 % statique.** Aucun build, aucun bundler, aucun framework. On ouvre
+   `index.html` et ça marche. N'ajoute **jamais** d'étape de compilation ni de
+   dépendance d'exécution côté navigateur.
+2. **JavaScript vanilla**, style UMD : chaque module `js/*.js` s'exécute dans le
+   navigateur **et** sous Node (pour les tests). Garde ce double usage.
+3. **Tout en français** : interface, commentaires, messages de commit, noms de
+   branches exceptés.
+4. **La clé `anon` Supabase est publique** (dans `config.js`) — c'est voulu. Ne mets
+   **jamais** la clé `service_role` dans le dépôt. Toute la sécurité des données passe
+   par les politiques RLS définies dans `supabase-setup.sql`.
+5. **Hors-ligne d'abord** : la PWA doit continuer à fonctionner sans réseau. Si tu
+   touches aux fichiers mis en cache, mets `sw.js` à jour en conséquence.
+6. **Vie privée** : le journal d'usage (`js/track.js`) est anonyme. N'y ajoute
+   aucune donnée personnelle identifiante.
+
+## Carte du code
+
+| Fichier / dossier        | Rôle |
+|--------------------------|------|
+| `index.html`             | Toute l'UI et l'orchestration (gros fichier, ~127 Ko) |
+| `js/core.js`             | **Logique pure** : fusion de collections, prix, offres d'échange, profils. Testée à fond. |
+| `js/cloud.js`            | Client Supabase : auth, sauvegarde, synchro, amis, échanges |
+| `js/trade.js`            | Logique et UI des échanges entre collectionneurs |
+| `js/admin.js`            | Mode admin : KPIs, tableau de bord anonyme |
+| `js/track.js`            | Journal d'usage anonyme |
+| `config.js`              | Config Supabase (URL + clé anon publique) |
+| `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |
+| `data/`                  | Données statiques (fallbacks d'images) |
+| `scripts/`               | Outils hors-ligne (ex. génération de fallbacks) |
+| `sw.js`, `manifest.webmanifest`, `icons/` | PWA (hors-ligne, installation) |
+| `tests/`                 | Voir ci-dessous |
+
+## Tests — toujours faire tourner avant de livrer
+
+```bash
+npm test            # logique pure (node --test tests/*.test.js)
+npm run test:sql    # schéma Supabase — nécessite PostgreSQL local
+npm run test:e2e    # bout en bout, Chromium/Playwright
+npm run test:all    # les trois
+```
+
+- `tests/core.test.js` — logique pure (`js/core.js`).
+- `tests/contract.test.js` — **garde-fou** : vérifie que `js/cloud.js` appelle bien
+  les fonctions/tables/paramètres du schéma SQL. Si tu changes un appel RPC ou le SQL,
+  ce test doit rester vert.
+- `tests/sql/` — teste le schéma sur un vrai PostgreSQL (RLS comprise).
+- `tests/e2e/` — parcours utilisateur réels avec un faux serveur Supabase.
+
+Règle : **toute nouvelle logique dans `js/core.js` vient avec un test**. Si
+PostgreSQL n'est pas disponible localement pour `test:sql`, c'est la CI GitHub
+Actions (`.github/workflows/tests.yml`) qui tranche.
+
+## Flux de livraison
+
+- `main` se déploie tout seul sur GitHub Pages (`.github/workflows/deploy-pages.yml`) :
+  **toute fusion dans `main` part en production.**
+- La boucle d'amélioration continue autonome travaille sur une branche `claude/...`,
+  ouvre une **Pull Request**, puis **la valide et la fusionne elle-même** (squash),
+  sans attendre d'humain — c'est son mandat explicite. Elle ne fusionne **que** si
+  (a) la suite de tests est verte en local, (b) la CI de la PR est verte, et (c) le
+  relecteur a dit GO. Jamais de fusion au rouge.
+- En session interactive avec un humain, travaille sur une branche `claude/...` sauf
+  demande contraire.
+
+## Invariants — ne jamais les affaiblir, même en autonomie
+
+Ces règles sont **sacrées**. La montée en compétence des agents peut faire évoluer
+leurs instructions, mais **jamais** retirer ou adoucir ces garde-fous :
+
+1. On ne fusionne dans `main` que si **toute la suite de tests est verte** en local
+   **et** en CI sur la PR (preuve à l'appui), et que le relecteur a dit GO.
+2. On ne rend **jamais** les tests verts en les désactivant, les sautant ou en
+   affaiblissant une assertion.
+3. Site 100 % **statique**, **vanilla**, **aucun build/framework/dépendance**
+   d'exécution navigateur ; modules utilisables sous Node.
+4. **Hors-ligne d'abord.** Aucun secret dans le dépôt (seule la clé anon publique).
+5. Si une fusion casse la CI de `main`, la **première** priorité du cycle suivant est
+   de réparer ou revenir en arrière (PR de revert) pour remettre `main` au vert — avant
+   toute nouveauté.
+6. Un agent ne modifie pas ses propres instructions pour se donner le droit de violer
+   1–5.
+
+## Amélioration continue multi-agents
+
+Le projet est suivi par une équipe de sous-agents qui se challengent :
+l'**architecte**, le **testeur**, l'**avocat de l'utilisateur** et le **relecteur**.
+Ils **montent en compétence** : quand un cycle rate quelque chose ou découvre une
+leçon, on met à jour les instructions des agents (`.claude/agents/`), ce fichier, ou
+le journal `docs/journal-agents.md`, pour que les cycles suivants fassent mieux.
+Le fonctionnement de la boucle est décrit dans
+[`docs/amelioration-continue.md`](docs/amelioration-continue.md), le backlog vivant
+dans [`BACKLOG.md`](BACKLOG.md), les leçons apprises dans
+[`docs/journal-agents.md`](docs/journal-agents.md). Lis-les avant de lancer un cycle.
