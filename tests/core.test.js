@@ -273,6 +273,65 @@ test("applyTrade côté destinataire", () => {
   assert.equal(c.owned.a1, true);
 });
 
+/* ---------------- État de chaque exemplaire ---------------- */
+test("copyConds : sans état propre, les doubles ont l'état du 1er exemplaire", () => {
+  assert.deepEqual(C.copyConds({ q: 3, c: "NM", t: 0 }), ["NM", "NM", "NM"]);
+  assert.deepEqual(C.copyConds({ q: 3, c: "NM", t: 0, x: [null, "PL"] }), ["NM", "NM", "PL"]);
+  assert.deepEqual(C.copyConds(undefined), [""]);
+  assert.deepEqual(C.copyConds({ q: 2, c: "NM", x: ["EX", "PO", "GD"] }), ["NM", "EX"], "x tronqué à q-1");
+});
+
+test("normalizeItem : n'ajoute rien aux anciennes données, nettoie x", () => {
+  assert.deepEqual(C.normalizeItem({ q: 2, c: "", t: 1 }), { q: 2, c: "", t: 1 });
+  assert.deepEqual(C.normalizeItem({ q: 3, c: "NM", t: 9, x: ["NM", "zz", null] }), { q: 3, c: "NM", t: 3 });
+  assert.deepEqual(C.normalizeItem({ q: 3, c: "NM", t: 0, x: ["EX", null] }), { q: 3, c: "NM", t: 0, x: ["EX"] });
+  assert.deepEqual(C.normalizeItem({ q: 0, c: "??" }), { q: 1, c: "", t: 0 });
+});
+
+test("setCopyCond : chaque exemplaire a son état ; le 1er entraîne ceux qui le suivent", () => {
+  let it = { q: 3, c: "NM", t: 0 };
+  it = C.setCopyCond(it, 2, "PL");
+  assert.deepEqual(C.copyConds(it), ["NM", "NM", "PL"]);
+  it = C.setCopyCond(it, 0, "EX");                    // le 2e suit le 1er, le 3e garde son état
+  assert.deepEqual(C.copyConds(it), ["EX", "EX", "PL"]);
+  it = C.setCopyCond(it, 2, "EX");                    // redevient comme le 1er : plus d'état propre
+  assert.deepEqual(it, { q: 3, c: "EX", t: 0 });
+  assert.deepEqual(C.setCopyCond(it, 5, "PO"), it, "exemplaire hors limite ignoré");
+  assert.deepEqual(C.copyConds(C.setCopyCond({ q: 2, c: "NM" }, 1, "bidon")), ["NM", ""]);
+});
+
+test("addCopy / removeCopy : le nouvel exemplaire prend l'état du 1er par défaut", () => {
+  let it = C.addCopy({ q: 1, c: "NM", t: 0 });
+  assert.deepEqual(it, { q: 2, c: "NM", t: 0 });
+  it = C.addCopy(it, "GD");
+  assert.deepEqual(C.copyConds(it), ["NM", "NM", "GD"]);
+  it = C.addCopy(C.setCopyCond(it, 1, "EX"));
+  assert.deepEqual(C.copyConds(it), ["NM", "EX", "GD", "NM"]);
+  assert.deepEqual(C.copyConds(C.removeCopy(it)), ["NM", "EX", "GD"], "par défaut, le dernier");
+  assert.deepEqual(C.copyConds(C.removeCopy(it, "EX")), ["NM", "GD", "NM"], "celui dans l'état demandé");
+  assert.deepEqual(C.copyConds(C.removeCopy(it, "NM")), ["NM", "EX", "GD"], "le 1er n'est retiré qu'en dernier");
+  assert.equal(C.removeCopy({ q: 1, c: "NM" }), null);
+  assert.equal(C.removeCopy({ q: 3, c: "", t: 3 }).t, 2);
+  assert.equal(C.addCopy({ q: 999, c: "" }).q, 999);
+});
+
+test("tradeCond et computeOffers : état des exemplaires mis à l'échange (les derniers)", () => {
+  assert.equal(C.tradeCond({ q: 3, c: "NM", t: 0 }), "NM");
+  assert.equal(C.tradeCond({ q: 3, c: "NM", t: 1, x: [null, "PL"] }), "PL");
+  assert.equal(C.tradeCond({ q: 4, c: "NM", t: 3, x: ["EX", "EX", "PL"] }), "EX");
+  const offers = C.computeOffers({ owned: { "s-1": true }, items: { "s-1": { q: 2, c: "NM", t: 1, x: ["LP"] } } });
+  assert.equal(offers[0].cond, "LP");
+});
+
+test("applyTrade : donne l'exemplaire dans l'état proposé, garde l'état de celui reçu", () => {
+  const mine = { owned: { "s-1": true }, items: { "s-1": { q: 3, c: "NM", t: 1, x: ["LP"] } } };
+  const t = { proposer: "me", recipient: "you", status: "completed",
+    give: [{ card_id: "s-1", cond: "LP" }], receive: [{ card_id: "s-1", cond: "PO" }] };
+  const { collection: c } = C.applyTrade(mine, t, "me");
+  assert.deepEqual(C.copyConds(c.items["s-1"]), ["NM", "NM", "PO"]);
+  assert.equal(c.items["s-1"].t, 0);
+});
+
 test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));

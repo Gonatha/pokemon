@@ -108,11 +108,11 @@ select.btn{padding-right:8px}
   transition:transform .35s cubic-bezier(.2,.75,.25,1),box-shadow .35s}
 .pic.tilting{transition:transform .07s linear;box-shadow:0 10px 24px rgba(23,30,27,.22);will-change:transform;z-index:1}
 .pic img{position:relative;width:100%;height:100%;object-fit:cover;display:block;transition:filter .25s,opacity .25s}
-/* Cartes manquantes grisées, en couleur au survol */
-.card:not(.owned) .pic img,.card:not(.owned) .pic .noimg{filter:grayscale(1);opacity:.62}
+/* Cartes manquantes légèrement atténuées (on les reconnaît encore bien), en couleur au survol */
+.card:not(.owned) .pic img,.card:not(.owned) .pic .noimg{filter:saturate(.35);opacity:.88}
 .card:not(.owned):hover .pic img,.card:not(.owned):hover .pic .noimg{filter:none;opacity:1}
 /* Carte possédée : bien visible dans le classeur */
-.card.owned{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 25%,transparent)}
+.card.owned{border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
 .card.owned .pic{box-shadow:0 2px 6px rgba(0,0,0,.22)}
 /* Petit effet quand on coche « Je l'ai » */
 .card.just-owned{animation:ownpop .5s cubic-bezier(.2,.75,.25,1.4)}
@@ -139,6 +139,8 @@ select.btn{padding-right:8px}
 .badge-owned{position:absolute;top:6px;right:6px;background:var(--ok);color:#fff;border-radius:50%;width:24px;height:24px;
   display:grid;place-items:center;font-weight:700;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .card:not(.owned) .badge-owned{display:none}
+/* Dans la grille, la case « Je l'ai » cochée suffit : pas de second ✓ sur l'image */
+.card .pic .badge-owned{display:none}
 .tags{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap}
 .tag{background:var(--fg);color:var(--bg);border-radius:6px;padding:1px 6px;font:700 11px/1.5 var(--f-mono)}
 .tag.trade{background:var(--gold);color:#1a1300}
@@ -158,6 +160,14 @@ select.btn{padding-right:8px}
 .stepper button:disabled{opacity:.35;cursor:default}
 .stepper output{min-width:30px;text-align:center;font:700 14px var(--f-mono)}
 .mine select{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.copies{display:grid;gap:6px;border-top:1px dashed var(--line);padding-top:8px}
+.copies-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
+.copies-head .btn{min-height:32px;padding:4px 10px;font-size:13px}
+.copy{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+.copy>span{font-size:13px;white-space:nowrap;min-width:4.2em}
+.copy select{width:100%;min-width:0;color:var(--muted)}
+.copy.diff select{color:inherit;font-weight:600}
+.copy .tag{position:static;display:inline-block;font-size:11px;padding:0 5px}
 .tradegroup h2{font:800 18px var(--f-display);margin:22px 0 10px}
 .tradecard .cond{font-size:11px;color:var(--muted)}
 .cinfo{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
@@ -527,7 +537,8 @@ footer.legal a{color:var(--muted)}
 .price{font-size:14px}
 .own{border-radius:7px;justify-content:center;gap:7px}
 .own input,.pick input[type=checkbox]{width:19px;height:19px}
-.card.owned .own,.own:has(input:checked){background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:var(--ok)}
+.own:has(input:checked){background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:var(--ok)}
+.card.owned .own{background:none;color:inherit}
 .badge-owned,.scan-res .have{color:var(--surface)}
 .close,.stepper button{width:44px;height:44px}
 .close{box-shadow:var(--shadow);font-size:23px}
@@ -1014,10 +1025,14 @@ const CONDS_SHORT = {MT:"Mint",NM:"Near Mint",EX:"Excellent",GD:"Good",LP:"Light
 const qty = id => owned[id] ? Math.max(1, items[id]?.q || 1) : 0;
 const tradeN = id => owned[id] ? Math.min(items[id]?.t || 0, qty(id)) : 0;
 function setItem(id, patch){
-  const it = {q:1, c:"", t:0, ...(items[id] || {}), ...patch};
-  it.q = Math.max(1, Math.min(999, it.q|0)); it.t = Math.max(0, Math.min(it.q, it.t|0));
-  items[id] = it; LS.set("pk.items", items);
+  items[id] = CardfolioCore.normalizeItem({...(items[id] || {}), ...patch}); LS.set("pk.items", items);
 }
+// État de l'exemplaire n° i (0 = le 1er) ; les doubles sans état propre suivent le 1er.
+function setCopyCond(id, i, cond){
+  items[id] = CardfolioCore.setCopyCond(items[id], i, cond); LS.set("pk.items", items);
+}
+const copyConds = id => CardfolioCore.copyConds(items[id]);
+const tradeCondOf = id => CardfolioCore.tradeCond(items[id]);
 function metaFrom(c, set){ return {name:c.name, set:set.name, setId:set.id, n:c.localId, img:c.image || null}; }
 
 /* ================= Extensions regroupées ================= */
@@ -1583,10 +1598,16 @@ function priceHTML(id){
 
 function tagsHTML(id){
   if(!owned[id]) return "";
-  const q = qty(id), t = tradeN(id), cd = items[id]?.c;
+  const q = qty(id), t = tradeN(id), cs = copyConds(id);
   const tags = [];
   if(q > 1) tags.push(`<span class="tag" title="${q} exemplaires">×${q}</span>`);
-  if(cd) tags.push(`<span class="tag" title="${esc(CONDS_SHORT[cd])}">${esc(cd)}</span>`);
+  const kinds = [...new Set(cs)];
+  if(kinds.length > 1){
+    const n = {}; cs.forEach(c => n[c] = (n[c] || 0) + 1);
+    const title = kinds.map(c => `${n[c]} × ${c ? CONDS_SHORT[c] : "état non précisé"}`).join(", ");
+    const txt = kinds.slice(0, 3).map(c => c || "?").join("/") + (kinds.length > 3 ? "…" : "");
+    tags.push(`<span class="tag" title="${esc(title)}">${esc(txt)}</span>`);
+  } else if(cs[0]) tags.push(`<span class="tag" title="${esc(CONDS_SHORT[cs[0]])}">${esc(cs[0])}</span>`);
   if(t) tags.push(`<span class="tag trade" title="${t} à échanger">⇄ ${t}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";
 }
@@ -1779,7 +1800,7 @@ function renderTrades(){
   Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).forEach(k => {
     html += `<div class="tradegroup"><h2>${esc(k)}</h2><div class="grid">`;
     groups[k].sort((a, b) => numKey(a) - numKey(b)).forEach(id => {
-      const m = ownedMeta[id] || {}, cd = items[id]?.c;
+      const m = ownedMeta[id] || {}, cd = tradeCondOf(id);
       html += `<article class="card owned tradecard" data-id="${esc(id)}">
         <button type="button" class="pic" data-open="${esc(id)}" aria-label="Voir ${esc(m.name || id)}">${placeholderHTML(m.name || id, m.n)}${thumbHTML(id, m.img, m.name || id)}<span class="glare"></span><span class="sheen"></span>${tagsHTML(id)}</button>
         <div class="cinfo"><span class="cname" title="${esc(m.name || id)}">${esc(m.name || id)}</span><span class="cnum">n° ${esc(m.n || "")}</span></div>
@@ -1795,7 +1816,7 @@ function renderTrades(){
     Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).forEach(k => {
       lines.push("", k);
       groups[k].sort((a, b) => numKey(a) - numKey(b)).forEach(id => {
-        const m = ownedMeta[id] || {}, cd = items[id]?.c, p = refPrice(id);
+        const m = ownedMeta[id] || {}, cd = tradeCondOf(id), p = refPrice(id);
         lines.push(`• ${m.name || id} (n° ${m.n || "?"})${tradeN(id) > 1 ? " ×" + tradeN(id) : ""}${cd ? " – " + CONDS_SHORT[cd] : ""}${p ? " – env. " + fmtEur(p) : ""}`);
       });
     });
@@ -2059,8 +2080,9 @@ async function openCard(id){
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
             <span class="stepper"><button type="button" data-step="q" data-d="-1" aria-label="Un de moins">−</button><output id="mQ"></output><button type="button" data-step="q" data-d="1" aria-label="Un de plus">+</button></span></div>
-          <div class="mine-row"><span>État</span>
+          <div class="mine-row"><span id="mCLabel">État</span>
             <select id="mC" aria-label="État de la carte">${CONDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>
+          <div class="copies" id="mCopies" hidden></div>
           <div class="mine-row"><span>Prêt à échanger<small>nombre d'exemplaires que tu veux bien échanger</small></span>
             <span class="stepper"><button type="button" data-step="t" data-d="-1" aria-label="Un de moins">−</button><output id="mT"></output><button type="button" data-step="t" data-d="1" aria-label="Un de plus">+</button></span></div>
         </div>
@@ -2093,10 +2115,36 @@ async function openCard(id){
     dlg.querySelector("#mQ").textContent = q;
     dlg.querySelector("#mT").textContent = t;
     dlg.querySelector("#mC").value = items[id]?.c || "";
+    dlg.querySelector("#mCLabel").innerHTML = q > 1 ? `État du 1<sup>er</sup><small>repris par les doubles</small>` : "État";
+    dlg.querySelector("#mC").setAttribute("aria-label", q > 1 ? "État du 1er exemplaire" : "État de la carte");
+    syncCopies(q, t);
     box.querySelector('[data-step="q"][data-d="-1"]').disabled = q <= 1;
     box.querySelector('[data-step="t"][data-d="-1"]').disabled = t <= 0;
     box.querySelector('[data-step="t"][data-d="1"]').disabled = t >= q;
   };
+  // Un sélecteur par double : « comme le 1er » par défaut, ou un état propre.
+  // Les t derniers exemplaires sont ceux proposés à l'échange (marqués ⇄).
+  const MAX_COPIES = 30;
+  function syncCopies(q, t){
+    const list = dlg.querySelector("#mCopies"), it = CardfolioCore.normalizeItem(items[id]);
+    list.hidden = !owned[id] || q < 2;
+    if(list.hidden){ list.innerHTML = ""; return; }
+    const focus = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.i : null;
+    const first = it.c || "non précisé", n = Math.min(q, MAX_COPIES);
+    let rows = "";
+    for(let i = 1; i < n; i++){
+      const own = it.x && it.x[i - 1] != null ? it.x[i - 1] : "=", tr = i >= q - t;
+      rows += `<div class="copy${own === "=" ? "" : " diff"}"><span>${i + 1}<sup>e</sup> ex.${tr ? ` <span class="tag trade" title="Proposé à l'échange">⇄</span>` : ""}</span>
+        <select data-i="${i}" aria-label="État du ${i + 1}e exemplaire">
+          <option value="=">Comme le 1er (${esc(first)})</option>
+          ${CONDS.map(([v, l]) => `<option value="${v}"${own === v ? " selected" : ""}>${l}</option>`).join("")}
+        </select></div>`;
+    }
+    const diff = !!it.x;
+    list.innerHTML = `<div class="copies-head"><span>Doubles</span>${diff ? `<button type="button" class="btn" data-same>Tous comme le 1er</button>` : ""}</div>${rows}
+      ${q > n ? `<p class="sub">Les exemplaires ${n + 1} à ${q} ont l'état du 1er.</p>` : ""}`;
+    if(focus){ const el = list.querySelector(`select[data-i="${focus}"]`); if(el) el.focus(); }
+  }
   syncMine();
   const afterItem = () => { syncMine(); refreshCardEl(id); refreshKpis(); updateGlobal(); };
   dlg.querySelector("#mine").addEventListener("click", e => {
@@ -2104,7 +2152,16 @@ async function openCard(id){
     const k = b.dataset.step, d = +b.dataset.d;
     setItem(id, {[k]: (k === "q" ? qty(id) : tradeN(id)) + d}); afterItem();
   });
-  dlg.querySelector("#mC").onchange = e => { setItem(id, {c:e.target.value}); afterItem(); };
+  dlg.querySelector("#mC").onchange = e => { setCopyCond(id, 0, e.target.value); afterItem(); };
+  dlg.querySelector("#mCopies").addEventListener("change", e => {
+    const sel = e.target.closest("select[data-i]"); if(!sel) return;
+    const it = CardfolioCore.normalizeItem(items[id]);
+    setCopyCond(id, +sel.dataset.i, sel.value === "=" ? it.c : sel.value); afterItem();
+  });
+  dlg.querySelector("#mCopies").addEventListener("click", e => {
+    if(!e.target.closest("[data-same]")) return;
+    setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC").focus();
+  });
   dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
   dlg.querySelector("#myPriceSave").onclick = () => {

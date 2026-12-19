@@ -119,6 +119,81 @@
   }
   function sortKeys(o) { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; }
 
+  /* ============ État de chaque exemplaire ============ */
+  // Une carte possédée : { q: nombre d'exemplaires, c: état du 1er, t: nombre à échanger,
+  //   x: [état du 2e, du 3e…] (facultatif) }. Dans `x`, null (ou une case absente) veut dire
+  //   « même état que le 1er » : c'est le défaut, et ces exemplaires suivent le 1er s'il change.
+  //   `x` n'est stocké que s'il contient au moins un état propre (anciennes données inchangées).
+  const COND_CODES = ["", "MT", "NM", "EX", "GD", "LP", "PL", "PO"];
+  const validCond = v => typeof v === "string" && COND_CODES.includes(v);
+  // Nettoie une entrée : bornes de q et t, `x` raccourci à q-1 cases, sans null en queue.
+  function normalizeItem(item) {
+    const it = { q: 1, c: "", t: 0, ...(item || {}) };
+    it.q = Math.max(1, Math.min(999, it.q | 0 || 1));
+    it.t = Math.max(0, Math.min(it.q, it.t | 0));
+    if (!validCond(it.c)) it.c = "";
+    const x = (Array.isArray(it.x) ? it.x : []).slice(0, it.q - 1).map(v => (validCond(v) && v !== it.c ? v : null));
+    while (x.length && x[x.length - 1] == null) x.pop();
+    if (x.length) it.x = x; else delete it.x;
+    return it;
+  }
+  // États des q exemplaires, dans l'ordre (le 1er en tête)
+  function copyConds(item) {
+    const it = normalizeItem(item), out = [it.c];
+    for (let i = 1; i < it.q; i++) out.push(it.x && it.x[i - 1] != null ? it.x[i - 1] : it.c);
+    return out;
+  }
+  // Change l'état de l'exemplaire n° i (0 = le 1er). Le 1er entraîne ceux qui n'ont pas d'état propre.
+  function setCopyCond(item, i, cond) {
+    const it = normalizeItem(item), v = validCond(cond) ? cond : "";
+    if (i === 0) {
+      const old = copyConds(it);
+      it.c = v;
+      // un exemplaire qui avait un état propre le garde, même s'il devient égal au nouveau 1er
+      it.x = (it.x || []).map((e, k) => (e == null ? null : old[k + 1]));
+    } else if (i > 0 && i < it.q) {
+      const x = (it.x || []).slice();
+      while (x.length < i) x.push(null);
+      x[i - 1] = v === it.c ? null : v;
+      it.x = x;
+    }
+    return normalizeItem(it);
+  }
+  // Ajoute un exemplaire (à la fin). Sans état donné, il prend celui du 1er.
+  function addCopy(item, cond) {
+    const it = normalizeItem(item);
+    if (it.q >= 999) return it;
+    const x = (it.x || []).slice();
+    while (x.length < it.q - 1) x.push(null);
+    x.push(validCond(cond) && cond !== it.c ? cond : null);
+    return normalizeItem({ ...it, q: it.q + 1, x });
+  }
+  // Retire un exemplaire : celui dans l'état `cond` en partant du dernier (jamais le 1er s'il en reste
+  // d'autres), sinon le dernier. Renvoie null s'il n'en reste plus.
+  function removeCopy(item, cond) {
+    const it = normalizeItem(item);
+    if (it.q <= 1) return null;
+    const conds = copyConds(it);
+    let k = conds.length - 1;
+    if (cond != null) for (let i = conds.length - 1; i >= 1; i--) if (conds[i] === cond) { k = i; break; }
+    const x = (it.x || []).slice();
+    while (x.length < it.q - 1) x.push(null);
+    x.splice(k - 1, 1);
+    return normalizeItem({ ...it, q: it.q - 1, t: Math.min(it.t, it.q - 1), x });
+  }
+  // État des exemplaires mis à l'échange (les t derniers) : le plus fréquent, à égalité le plus loin dans la liste.
+  function tradeCond(item) {
+    const it = normalizeItem(item);
+    if (!it.t) return it.c;
+    const conds = copyConds(it).slice(it.q - it.t), n = {};
+    let best = conds[conds.length - 1];
+    for (let i = conds.length - 1; i >= 0; i--) {
+      n[conds[i]] = (n[conds[i]] || 0) + 1;
+      if (n[conds[i]] > (n[best] || 0)) best = conds[i];
+    }
+    return best;
+  }
+
   /* ============ Listes d'échange ============ */
   const qtyOf = (c, id) => (c.owned[id] ? Math.max(1, (c.items[id] && c.items[id].q) || 1) : 0);
   const tradeOf = (c, id) => (c.owned[id] ? Math.min((c.items[id] && c.items[id].t) || 0, qtyOf(c, id)) : 0);
@@ -130,7 +205,7 @@
       const t = tradeOf(c, id);
       if (!t) continue;
       const m = c.ownedMeta[id] || {};
-      out.push({ card_id: id, qty: t, cond: (c.items[id] && c.items[id].c) || "",
+      out.push({ card_id: id, qty: t, cond: tradeCond(c.items[id]),
         name: m.name || id, set_name: m.set || idSet(id), set_id: m.setId || idSet(id), num: m.n || "", img: m.img || null });
     }
     return out.sort((a, b) => a.card_id.localeCompare(b.card_id));
@@ -307,17 +382,16 @@
     for (const card of give) {
       const id = card.card_id;
       if (!c.owned[id]) { summary.missing.push(id); continue; }
-      const it = { q: 1, c: "", t: 0, ...(c.items[id] || {}) };
-      const q = Math.max(1, it.q || 1) - 1;
-      if (q <= 0) { delete c.owned[id]; delete c.items[id]; delete c.ownedMeta[id]; }
-      else { it.q = q; it.t = Math.max(0, Math.min(q, (it.t || 0) - 1)); c.items[id] = it; }
+      const before = normalizeItem(c.items[id]);
+      const it = removeCopy(before, card.cond == null ? null : card.cond);
+      if (!it) { delete c.owned[id]; delete c.items[id]; delete c.ownedMeta[id]; }
+      else { it.t = Math.max(0, Math.min(it.q, before.t - 1)); c.items[id] = it; }
       summary.removed++;
     }
     for (const card of receive) {
       const id = card.card_id;
       if (c.owned[id]) {
-        const it = { q: 1, c: "", t: 0, ...(c.items[id] || {}) };
-        it.q = Math.min(999, Math.max(1, it.q || 1) + 1); c.items[id] = it;
+        c.items[id] = addCopy(c.items[id], card.cond == null ? null : card.cond);
       } else {
         c.owned[id] = true;
         c.items[id] = { q: 1, c: card.cond || "", t: 0 };
@@ -372,6 +446,7 @@
 
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
+    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, removeCopy, tradeCond,
     computeOffers, startedSets, computeWants, matchLists,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,

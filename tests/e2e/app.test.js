@@ -13,6 +13,30 @@ let env;
 test.before(async () => { env = await setup(); });
 test.after(async () => { await env.close(); });
 
+test("état de chaque exemplaire : les doubles prennent l'état du 1er par défaut", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.locator('[data-open="sv01-001"]').first().click();
+  assert.equal(await page.locator("#mCopies").isHidden(), true, "pas de liste avec un seul exemplaire");
+  await page.locator("#mC").selectOption("NM");
+  await page.locator('#mine [data-step="q"][data-d="1"]').click();
+  await page.locator('#mine [data-step="q"][data-d="1"]').click();
+  // Deux doubles, réglés par défaut « comme le 1er »
+  assert.deepEqual(await page.locator("#mCopies select").evaluateAll(l => l.map(s => s.value)), ["=", "="]);
+  assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "NM", t: 0 } });
+  // Le 3e est abîmé ; puis le 1er change : le 2e suit, le 3e garde son état
+  await page.locator('#mCopies select[data-i="2"]').selectOption("PL");
+  await page.locator("#mC").selectOption("EX");
+  assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "EX", t: 0, x: [null, "PL"] } });
+  await page.locator('#mine [data-step="t"][data-d="1"]').click();
+  assert.equal(await page.locator('#mCopies .copy').nth(1).locator(".tag.trade").count(), 1, "le dernier est à l'échange");
+  // Tout remettre comme le 1er
+  await page.locator("#mCopies [data-same]").click();
+  assert.deepEqual(await ls(page, "pk.items"), { "sv01-001": { q: 3, c: "EX", t: 1 } });
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
