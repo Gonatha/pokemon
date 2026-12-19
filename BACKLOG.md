@@ -19,11 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Saisie des doubles en un geste : après « + », le sélecteur d'état du
-  nouvel exemplaire est prêt (« Comme le 1er » présélectionné) ; liste repliée en résumé
-  quand tous les doubles sont identiques. Prévu juste après la passe du 2026-12-19.
+_(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
+
+- [avocat-utilisateur] Bouton explicite « Proposer tous mes doubles à l'échange » (au lieu
+  d'un défaut implicite), et lien « Choisir mes doubles » dans les états vides de `js/trade.js`.
+- [avocat-utilisateur] Fiche carte plus courte sur mobile : replier les prix TCGplayer par
+  défaut ; vérifier contraste et cibles tactiles des steppers.
 
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
@@ -38,10 +41,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-19 : doubles repliés en un résumé (« 2 doubles · tous
+  comme le 1er (NM) · 1 à l'échange ») tant qu'aucun n'a d'état propre, bouton « Préciser leur
+  état » / « Replier », nouvel exemplaire mis en évidence ; « état ? » devient « état non précisé ».
+  Le focus n'est pas déplacé après « + » (sinon les appuis répétés au clavier cassent).
 - [humain] Images des cartes : cache du service worker réparé (il restait vide), conservé
   entre les mises à jour, plafond 3000 ; bouton « Garder hors ligne » par extension ;
   petites vignettes en mode économie de données ; images de secours vérifiées (déjà à jour).
-- [architecte] Passe du 2026-12-19 : une carte reçue en échange s'ajoute **avant** les
+- [architecte] PR #17 — passe du 2026-12-19 : une carte reçue en échange s'ajoute **avant** les
   exemplaires à l'échange (`keepCopy`) et n'est donc pas reproposée ; test de propriété sur
   les opérations d'exemplaires ; test de contrat « chaque `CardfolioCore.xxx` utilisé est
   exporté » ; commentaire de `setCopyCond` corrigé.

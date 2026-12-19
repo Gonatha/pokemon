@@ -48,6 +48,11 @@ npm run test:all    # tout
 - Si `test:sql` ne peut pas tourner (pas de PostgreSQL), dis-le explicitement et
   signale que la vérification repose sur la CI — ne prétends pas que c'est vert.
 - Un correctif sans test de non-régression est un correctif incomplet.
+- **Contrôle négatif obligatoire** pour un test de non-régression : retire (temporairement)
+  le correctif et montre que le test passe au ROUGE, puis remets-le. Un test qui reste vert
+  sans le correctif ne reproduit pas le bug.
+- En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
+  asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
 
 ## Ce que tu produis
 
