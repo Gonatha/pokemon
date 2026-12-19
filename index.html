@@ -65,6 +65,8 @@ header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bot
 .gstat{display:flex;flex-direction:column;line-height:1.15}
 .gstat b{font:700 16px var(--f-mono);font-variant-numeric:tabular-nums}
 .gstat span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.more-tools,.settings{display:contents}
+#moreBtn{display:none}
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:6px 12px;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -278,7 +280,7 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
     transition:transform .2s;box-shadow:var(--shadow);padding-top:calc(12px + env(safe-area-inset-top))}
   body.drawer aside.side{transform:none}
   body.drawer::after{content:"";position:fixed;inset:0;background:rgba(10,14,28,.5);z-index:35}
-  /* En-tête compact : logo + menu, puis les totaux, puis les réglages sur une ligne qui défile */
+  /* Les actions secondaires se déplient sous les raccourcis. */
   header.top{gap:8px 12px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
   .menu-btn{padding:5px 10px}
   .brand{font-size:17px;gap:8px}
@@ -287,9 +289,17 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
   .gstat b{font-size:14px}
   .gstat span{font-size:10px;letter-spacing:.03em;white-space:nowrap}
   #tradeBtn{margin-left:auto}
-  .tools{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-  .tools::-webkit-scrollbar{display:none}
-  .tools .btn{padding:5px 10px;font-size:13px;flex:none}
+  .brand{order:-1;margin-right:auto}
+  .tools{order:3;width:100%}
+  .tools .btn,.gstats .btn,.menu-btn{padding:6px 10px;font-size:13px;min-height:44px}
+  .tools .btn{flex:auto}
+  #accountBtn{max-width:45%;overflow-wrap:anywhere;white-space:normal}
+  #adminBtn{order:1;text-align:center}
+  .tools #moreBtn{display:block;flex:none}
+  .tools #moreBtn[aria-expanded=false]+.settings{display:none}
+  .tools .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+    width:100%;padding:12px;background:var(--bg);border-radius:14px}
+  .settings select,.settings #legalBtn,.settings #installBtn{grid-column:1/-1;width:100%;font-size:16px}
   main{padding-top:12px}
   .sethead{padding:12px 14px;gap:8px 14px;border-radius:12px}
   .sethead img.logo{height:38px;max-width:110px}
@@ -506,6 +516,9 @@ footer.legal a{color:var(--muted)}
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra">📷 Scanner</button>
     <button class="btn" id="accountBtn" hidden>Se connecter</button>
     <a class="btn" id="adminBtn" href="#admin" hidden title="Tableau de bord administrateur">📊 Tableau de bord</a>
+    <div class="more-tools">
+      <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false">Plus ▾</button>
+      <div class="settings" id="settings">
     <select class="btn" id="lang" aria-label="Langue des cartes">
       <option value="fr">Français</option><option value="en">English</option>
     </select>
@@ -519,6 +532,8 @@ footer.legal a{color:var(--muted)}
     <input type="file" id="importFile" accept="application/json" hidden>
     <button class="btn primary" id="installBtn" hidden>⬇ Installer l'app</button>
     <button class="btn" id="legalBtn">Mentions</button>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -553,6 +568,15 @@ footer.legal a{color:var(--muted)}
 /* ================= Données & stockage ================= */
 const API = "https://api.tcgdex.net/v2";
 // Clés de la collection à synchroniser dans le cloud (le reste reste local : cache de prix, préférences…)
+const moreBtn = document.getElementById("moreBtn");
+moreBtn.onclick = () => moreBtn.setAttribute("aria-expanded", moreBtn.getAttribute("aria-expanded") !== "true");
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape" && moreBtn.closest(".tools").contains(e.target) && moreBtn.getAttribute("aria-expanded") === "true"){
+    moreBtn.setAttribute("aria-expanded", "false");
+    moreBtn.focus();
+  }
+});
+
 const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs"]);
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
