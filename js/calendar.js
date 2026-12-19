@@ -17,8 +17,8 @@
 
   /* ============ Données ============
    * c     : pays ("jp" ou "fr")
-   * code  : code imprimé sur les cartes          name : nom (japonais pour le Japon)
-   * fr    : traduction / nom courant en français  date : sortie (AAAA-MM-JJ, heure locale)
+   * code  : code imprimé sur les cartes          name : nom en français (traduit pour le Japon)
+   * note  : précision éventuelle sur le nom       date : sortie (AAAA-MM-JJ, heure locale)
    * cards : cartes numérotées (hors secrètes)    era  : "sv" | "mega" | "anniv" | "exstar"
    * set   : identifiant TCGdex (ouvre l'extension dans l'app)
    * from  : extensions japonaises dont l'extension française est adaptée
@@ -27,44 +27,44 @@
   const UPDATED = "2026-12-19";
   const RELEASES = [
     // —— Japon : Écarlate et Violet ——
-    { id: "SV1S", c: "jp", code: "SV1S", name: "スカーレットex", fr: "Scarlet ex", date: "2023-01-20", cards: 78, era: "sv" },
-    { id: "SV1V", c: "jp", code: "SV1V", name: "バイオレットex", fr: "Violet ex", date: "2023-01-20", cards: 78, era: "sv" },
-    { id: "SV1a", c: "jp", code: "SV1a", name: "トリプレットビート", fr: "Triplet Beat", date: "2023-03-10", cards: 73, era: "sv" },
-    { id: "SV2P", c: "jp", code: "SV2P", name: "スノーハザード", fr: "Snow Hazard", date: "2023-04-14", cards: 71, era: "sv" },
-    { id: "SV2D", c: "jp", code: "SV2D", name: "クレイバースト", fr: "Clay Burst", date: "2023-04-14", cards: 71, era: "sv" },
-    { id: "SV2a", c: "jp", code: "SV2a", name: "ポケモンカード151", fr: "Pokémon Card 151", date: "2023-06-16", cards: 165, era: "sv" },
-    { id: "SV3", c: "jp", code: "SV3", name: "黒炎の支配者", fr: "Le Souverain de la flamme noire", date: "2023-07-28", cards: 108, era: "sv" },
-    { id: "SV3a", c: "jp", code: "SV3a", name: "レイジングサーフ", fr: "Raging Surf", date: "2023-09-22", cards: 62, era: "sv" },
-    { id: "SV4K", c: "jp", code: "SV4K", name: "古代の咆哮", fr: "Le Rugissement ancien", date: "2023-10-27", cards: 66, era: "sv" },
-    { id: "SV4M", c: "jp", code: "SV4M", name: "未来の一閃", fr: "L'Éclair du futur", date: "2023-10-27", cards: 66, era: "sv" },
-    { id: "SV4a", c: "jp", code: "SV4a", name: "シャイニートレジャーex", fr: "Shiny Treasure ex", date: "2023-12-01", cards: 190, era: "sv" },
-    { id: "SV5K", c: "jp", code: "SV5K", name: "ワイルドフォース", fr: "Wild Force", date: "2024-01-26", cards: 71, era: "sv" },
-    { id: "SV5M", c: "jp", code: "SV5M", name: "サイバージャッジ", fr: "Cyber Judge", date: "2024-01-26", cards: 71, era: "sv" },
-    { id: "SV5a", c: "jp", code: "SV5a", name: "クリムゾンヘイズ", fr: "Crimson Haze", date: "2024-03-22", cards: 66, era: "sv" },
-    { id: "SV6", c: "jp", code: "SV6", name: "変幻の仮面", fr: "Le Masque changeant", date: "2024-04-26", cards: 101, era: "sv" },
-    { id: "SV6a", c: "jp", code: "SV6a", name: "ナイトワンダラー", fr: "Night Wanderer", date: "2024-06-07", cards: 64, era: "sv" },
-    { id: "SV7", c: "jp", code: "SV7", name: "ステラミラクル", fr: "Stellar Miracle", date: "2024-07-19", cards: 102, era: "sv" },
-    { id: "SV7a", c: "jp", code: "SV7a", name: "楽園ドラゴーナ", fr: "Paradise Dragona", date: "2024-09-13", cards: 64, era: "sv" },
-    { id: "SV8", c: "jp", code: "SV8", name: "超電ブレイカー", fr: "Super Electric Breaker", date: "2024-10-18", cards: 106, era: "sv" },
-    { id: "SV8a", c: "jp", code: "SV8a", name: "テラスタルフェスex", fr: "Terastal Festival ex", date: "2024-12-06", cards: 187, era: "sv" },
-    { id: "SV9", c: "jp", code: "SV9", name: "バトルパートナーズ", fr: "Battle Partners", date: "2025-01-24", cards: 100, era: "sv" },
-    { id: "SV9a", c: "jp", code: "SV9a", name: "熱風のアリーナ", fr: "L'Arène du vent brûlant", date: "2025-03-14", cards: 63, era: "sv" },
-    { id: "SV10", c: "jp", code: "SV10", name: "ロケット団の栄光", fr: "La Gloire de la Team Rocket", date: "2025-04-18", cards: 98, era: "sv" },
-    { id: "SV11B", c: "jp", code: "SV11B", name: "ブラックボルト", fr: "Black Bolt", date: "2025-06-06", cards: 86, era: "sv" },
-    { id: "SV11W", c: "jp", code: "SV11W", name: "ホワイトフレア", fr: "White Flare", date: "2025-06-06", cards: 86, era: "sv" },
+    { id: "SV1S", c: "jp", code: "SV1S", name: "Écarlate ex", date: "2023-01-20", cards: 78, era: "sv" },
+    { id: "SV1V", c: "jp", code: "SV1V", name: "Violet ex", date: "2023-01-20", cards: 78, era: "sv" },
+    { id: "SV1a", c: "jp", code: "SV1a", name: "Triple Rythme", date: "2023-03-10", cards: 73, era: "sv" },
+    { id: "SV2P", c: "jp", code: "SV2P", name: "Péril des Neiges", date: "2023-04-14", cards: 71, era: "sv" },
+    { id: "SV2D", c: "jp", code: "SV2D", name: "Explosion d'Argile", date: "2023-04-14", cards: 71, era: "sv" },
+    { id: "SV2a", c: "jp", code: "SV2a", name: "Pokémon 151", date: "2023-06-16", cards: 165, era: "sv" },
+    { id: "SV3", c: "jp", code: "SV3", name: "Le Souverain de la Flamme Noire", date: "2023-07-28", cards: 108, era: "sv" },
+    { id: "SV3a", c: "jp", code: "SV3a", name: "Vague Déchaînée", date: "2023-09-22", cards: 62, era: "sv" },
+    { id: "SV4K", c: "jp", code: "SV4K", name: "Le Rugissement Ancien", date: "2023-10-27", cards: 66, era: "sv" },
+    { id: "SV4M", c: "jp", code: "SV4M", name: "L'Éclair du Futur", date: "2023-10-27", cards: 66, era: "sv" },
+    { id: "SV4a", c: "jp", code: "SV4a", name: "Trésor Chromatique ex", date: "2023-12-01", cards: 190, era: "sv" },
+    { id: "SV5K", c: "jp", code: "SV5K", name: "Force Sauvage", date: "2024-01-26", cards: 71, era: "sv" },
+    { id: "SV5M", c: "jp", code: "SV5M", name: "Cyber-Juge", date: "2024-01-26", cards: 71, era: "sv" },
+    { id: "SV5a", c: "jp", code: "SV5a", name: "Brume Pourpre", date: "2024-03-22", cards: 66, era: "sv" },
+    { id: "SV6", c: "jp", code: "SV6", name: "Le Masque Changeant", date: "2024-04-26", cards: 101, era: "sv" },
+    { id: "SV6a", c: "jp", code: "SV6a", name: "Vagabond de la Nuit", date: "2024-06-07", cards: 64, era: "sv" },
+    { id: "SV7", c: "jp", code: "SV7", name: "Miracle Stellaire", date: "2024-07-19", cards: 102, era: "sv" },
+    { id: "SV7a", c: "jp", code: "SV7a", name: "Paradis Dragona", date: "2024-09-13", cards: 64, era: "sv" },
+    { id: "SV8", c: "jp", code: "SV8", name: "Briseur Électrique", date: "2024-10-18", cards: 106, era: "sv" },
+    { id: "SV8a", c: "jp", code: "SV8a", name: "Festival Téracristal ex", date: "2024-12-06", cards: 187, era: "sv" },
+    { id: "SV9", c: "jp", code: "SV9", name: "Partenaires de Combat", date: "2025-01-24", cards: 100, era: "sv" },
+    { id: "SV9a", c: "jp", code: "SV9a", name: "L'Arène du Vent Brûlant", date: "2025-03-14", cards: 63, era: "sv" },
+    { id: "SV10", c: "jp", code: "SV10", name: "La Gloire de la Team Rocket", date: "2025-04-18", cards: 98, era: "sv" },
+    { id: "SV11B", c: "jp", code: "SV11B", name: "Foudre Noire", date: "2025-06-06", cards: 86, era: "sv" },
+    { id: "SV11W", c: "jp", code: "SV11W", name: "Flamme Blanche", date: "2025-06-06", cards: 86, era: "sv" },
     // —— Japon : Méga-Évolution ——
-    { id: "M1L", c: "jp", code: "M1L", name: "メガブレイブ", fr: "Mega Brave", date: "2025-08-01", cards: 63, era: "mega" },
-    { id: "M1S", c: "jp", code: "M1S", name: "メガシンフォニア", fr: "Mega Symphonia", date: "2025-08-01", cards: 63, era: "mega" },
-    { id: "M2", c: "jp", code: "M2", name: "インフェルノX", fr: "Inferno X", date: "2025-09-26", cards: 80, era: "mega" },
-    { id: "M2a", c: "jp", code: "M2a", name: "MEGAドリームex", fr: "MEGA Dream ex", date: "2025-11-28", cards: 193, era: "mega" },
-    { id: "M3", c: "jp", code: "M3", name: "ムニキスゼロ", fr: "Nihil Zero", date: "2026-01-23", cards: 80, era: "mega" },
-    { id: "M4", c: "jp", code: "M4", name: "ニンジャスピナー", fr: "Ninja Spinner", date: "2026-03-13", cards: 83, era: "mega" },
-    { id: "M5", c: "jp", code: "M5", name: "アビスアイ", fr: "Abyss Eye", date: "2026-05-22", cards: 81, era: "mega" },
-    { id: "M6", c: "jp", code: "M6", name: "ストームエメラルダ", fr: "Storm Emeralda", date: "2026-07-31", cards: 76, era: "mega" },
-    { id: "M6a", c: "jp", code: "M6a", name: "30th CELEBRATION", fr: "30ᵉ anniversaire", date: "2026-09-16", cards: 103, era: "anniv" },
-    { id: "M7", c: "jp", code: "M7", name: "ハドウシーカー", fr: "Aura Seeker", date: "2026-11-27", era: "mega" },
-    { id: "MMP", c: "jp", code: "?", name: "MEGA×MEGAパレード", fr: "MEGA×MEGA Parade", date: "2027-02-19", era: "mega", rumor: true },
-    { id: "EXS", c: "jp", code: "ex★", name: "ex★", fr: "Magma Heartbeat · Lightning Impact · Aurora Ripples", date: "2027-05-21", era: "exstar", rumor: true },
+    { id: "M1L", c: "jp", code: "M1L", name: "Méga Bravoure", date: "2025-08-01", cards: 63, era: "mega" },
+    { id: "M1S", c: "jp", code: "M1S", name: "Méga Symphonie", date: "2025-08-01", cards: 63, era: "mega" },
+    { id: "M2", c: "jp", code: "M2", name: "Inferno X", date: "2025-09-26", cards: 80, era: "mega" },
+    { id: "M2a", c: "jp", code: "M2a", name: "Méga Rêve ex", date: "2025-11-28", cards: 193, era: "mega" },
+    { id: "M3", c: "jp", code: "M3", name: "Néant Zéro", date: "2026-01-23", cards: 80, era: "mega" },
+    { id: "M4", c: "jp", code: "M4", name: "Toupie Ninja", date: "2026-03-13", cards: 83, era: "mega" },
+    { id: "M5", c: "jp", code: "M5", name: "Œil des Abysses", date: "2026-05-22", cards: 81, era: "mega" },
+    { id: "M6", c: "jp", code: "M6", name: "Tempête Émeraude", date: "2026-07-31", cards: 76, era: "mega" },
+    { id: "M6a", c: "jp", code: "M6a", name: "Célébration des 30 ans", date: "2026-09-16", cards: 103, era: "anniv" },
+    { id: "M7", c: "jp", code: "M7", name: "Chercheur d'Aura", date: "2026-11-27", era: "mega" },
+    { id: "MMP", c: "jp", code: "?", name: "Parade Méga × Méga", date: "2027-02-19", era: "mega", rumor: true },
+    { id: "EXS", c: "jp", code: "ex★", name: "Battement de Magma, Impact Foudroyant, Ondes Aurorales", date: "2027-05-21", era: "exstar", rumor: true },
 
     // —— France : Écarlate et Violet ——
     { id: "sv01", c: "fr", code: "EV01", name: "Écarlate et Violet", date: "2023-03-31", cards: 198, era: "sv", set: "sv01", from: ["SV1S", "SV1V"] },
@@ -92,7 +92,7 @@
     { id: "me05", c: "fr", code: "ME05", name: "Nuit Noire", date: "2026-07-17", cards: 84, era: "mega", set: "me05", from: ["M5"] },
     { id: "30th", c: "fr", code: "30C", name: "30ᵉ Anniversaire", date: "2026-09-16", cards: 128, era: "anniv", set: "30th", from: ["M6a"] },
     { id: "me06", c: "fr", code: "ME06", name: "Règne Delta", date: "2026-11-06", cards: 103, era: "mega", set: "me06", from: ["M6"] },
-    { id: "me07", c: "fr", code: "ME07", name: "Flowing Fists", fr: "titre français à confirmer", date: "2027-02-06", era: "mega", from: ["M7"] },
+    { id: "me07", c: "fr", code: "ME07", name: "Poings Fluides", note: "titre français provisoire", date: "2027-02-06", era: "mega", from: ["M7"] },
   ];
 
   const ERAS = {
@@ -235,6 +235,7 @@
   };
 });
 
+
 /* ================= Interface (navigateur uniquement) ================= */
 (function initCalendarUI(){
   "use strict";
@@ -257,8 +258,9 @@
   /* ---------- Formats ---------- */
   const dateOf = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const longDate = s => dateOf(s).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const shortDate = s => dateOf(s).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  const shortDate = s => dateOf(s).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   const flag = c => `<span class="cal-flag ${c}" role="img" aria-label="${K.COUNTRIES[c]}"></span>`;
+  const code = e => e.code === "?" ? "" : `<span class="cal-code">${enc(e.code)}</span>`;
   const ownedIn = setId => {
     try { return Object.keys(typeof owned === "object" && owned ? owned : {}).filter(k => k.startsWith(setId + "-")).length; }
     catch (e) { return 0; }
@@ -273,7 +275,7 @@
   function render() {
     const main = document.getElementById("main");
     if (!main) return;
-    try { view = "calendar"; current = null; } catch (e) { /* globales absentes (tests) */ }
+    try { view = "calendar"; current = null; } catch (e) { /* globales absentes */ }
     document.body.classList.remove("drawer");
     try { if (typeof renderSide === "function") renderSide(); } catch (e) { /* barre latérale pas prête */ }
     const today = K.isoDay(new Date());
@@ -281,38 +283,29 @@
     const nFr = K.RELEASES.filter(e => e.c === "fr" && !e.rumor).length;
     const avg = K.averageDelay(K.RELEASES);
     main.innerHTML = `<div class="cal" data-show="${show}">
-      <section class="cal-hero">
-        <div class="cal-sky" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="cal-hero-in">
-          <p class="cal-kicker">${flag("jp")} Japon <span aria-hidden="true">→</span> ${flag("fr")} France</p>
-          <h1>Calendrier des sorties</h1>
-          <p class="cal-lead">Chaque extension naît au Japon puis traverse le monde. Suis les sorties des deux côtés,
-            et le chemin de chaque extension jusqu'en France.</p>
-          <div class="cal-ticks">${ticket("jp", today)}${ticket("fr", today)}</div>
-          <dl class="cal-stats">
-            <div><dt>Extensions au Japon</dt><dd>${nJp}</dd></div>
-            <div><dt>Extensions en France</dt><dd>${nFr}</dd></div>
-            <div><dt>Délai moyen Japon → France</dt><dd>${avg == null ? "—" : `${avg}<small> jours</small>`}</dd></div>
-          </dl>
-        </div>
-      </section>
+      <header class="cal-head">
+        <h1>Calendrier des sorties</h1>
+        <p class="cal-lead">Les extensions sortent d'abord au Japon, puis arrivent en France quelques mois plus tard.
+          Retrouve ici les dates des deux pays, et d'où vient chaque extension française.</p>
+      </header>
+      <div class="cal-next">${ticket("fr", today)}${ticket("jp", today)}</div>
+      <p class="cal-facts"><span><b>${nJp}</b> extensions au Japon</span><span><b>${nFr}</b> en France</span>${
+        avg == null ? "" : `<span>En moyenne, <b>${K.humanDelay(avg)}</b> d'écart</span>`}</p>
       <div class="cal-bar">
         <div class="cal-seg" role="group" aria-label="Pays affichés">
-          ${[["both", "Les deux"], ["jp", `${flag("jp")}Japon`], ["fr", `${flag("fr")}France`]].map(([v, l]) =>
+          ${[["both", "Les deux"], ["fr", `${flag("fr")}France`], ["jp", `${flag("jp")}Japon`]].map(([v, l]) =>
             `<button type="button" data-cal-show="${v}" aria-pressed="${show === v}">${l}</button>`).join("")}
         </div>
-        <div class="cal-years">${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}
-          <button type="button" class="cal-now" data-cal-today>Aujourd'hui</button></div>
+        <nav class="cal-years" aria-label="Aller à l'année">${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}<button type="button" class="cal-now" data-cal-today>Aujourd'hui</button></nav>
       </div>
-      <div class="cal-heads" aria-hidden="true"><span>${flag("jp")}Japon</span><span>${flag("fr")}France</span></div>
+      <div class="cal-cols" aria-hidden="true"><span>${flag("jp")}Japon</span><span>${flag("fr")}France</span></div>
       <div class="cal-line">
-        <svg class="cal-bridges" aria-hidden="true"><defs>
-          <linearGradient id="calBridge" x1="0" x2="1"><stop offset="0" stop-color="#ff4d6d"/><stop offset="1" stop-color="#4d8bff"/></linearGradient>
-        </defs></svg>
+        <svg class="cal-bridges" aria-hidden="true"></svg>
         ${K.timeline(K.RELEASES, today, show).map(r => row(r, today)).join("")}
       </div>
-      <p class="cal-note">Dates de sortie officielles en France et au Japon (boosters), d'après TCGdex et les annonces de
-        The Pokémon Company. Les dates marquées « rumeur » ne sont pas confirmées. Données à jour au ${shortDate(K.UPDATED)}.</p>
+      <p class="cal-note">Dates de sortie des boosters en France et au Japon, d'après TCGdex et les annonces de
+        The Pokémon Company. Les noms japonais sont traduits en français. Les dates marquées « rumeur » ne sont pas
+        confirmées. Données à jour au ${shortDate(K.UPDATED)}.</p>
     </div>`;
     bind(main.querySelector(".cal"));
     startTicking();
@@ -325,34 +318,32 @@
 
   function ticket(c, today) {
     const e = K.nextRelease(K.RELEASES, c, today);
-    if (!e) return `<article class="cal-tick ${c}"><header>${flag(c)}Prochaine sortie · ${K.COUNTRIES[c]}</header>
-      <p class="cal-tick-name">Aucune date annoncée</p><p class="cal-tick-date">Reviens bientôt !</p></article>`;
-    const title = e.c === "jp" && e.name !== e.fr ? `<span lang="ja">${enc(e.name)}</span><small>${enc(e.fr)}</small>` : enc(e.name);
-    return `<article class="cal-tick ${c}${e.rumor ? " rumor" : ""}" data-date="${e.date}">
-      <header>${flag(c)}Prochaine sortie · ${K.COUNTRIES[c]}${e.rumor ? `<b class="cal-chip rumor">Rumeur</b>` : ""}</header>
-      <button type="button" class="cal-tick-name" data-cal-goto="${enc(e.id)}">${title}</button>
-      <p class="cal-tick-date">${e.code === "?" ? "" : `<span class="cal-code">${enc(e.code)}</span>`}${longDate(e.date)}</p>
-      <div class="cal-clock" aria-live="off">${clock(e.date)}</div>
+    const label = `<p class="cal-next-lbl">${flag(c)}Prochaine sortie ${c === "fr" ? "en France" : "au Japon"}</p>`;
+    if (!e) return `<article class="cal-next-card">${label}<p class="cal-next-name">Pas encore de date annoncée</p></article>`;
+    return `<article class="cal-next-card${e.rumor ? " rumor" : ""}" data-date="${e.date}">
+      ${label}
+      <div class="cal-count">${count(e.date)}</div>
+      <button type="button" class="cal-next-name" data-cal-goto="${enc(e.id)}">${enc(e.name)}</button>
+      <p class="cal-next-date">${code(e)}${longDate(e.date)}${e.rumor ? ` <span class="cal-tag rumor">Rumeur</span>` : ""}</p>
     </article>`;
   }
-  function clock(date) {
+  function count(date) {
     const t = K.countdown(date, new Date());
-    if (t.done) return `<p class="cal-out">C'est aujourd'hui !</p>`;
-    const cell = (v, l) => `<span><b>${v}</b><small>${l}</small></span>`;
-    return cell(t.days, t.days > 1 ? "jours" : "jour") + cell(String(t.hours).padStart(2, "0"), "h")
-      + cell(String(t.minutes).padStart(2, "0"), "min") + cell(String(t.seconds).padStart(2, "0"), "s");
+    if (t.done) return `<b>Aujourd'hui</b>`;
+    if (t.days === 0) return `<b>Demain</b>`;
+    return `<span class="cal-in">dans</span><b>${t.days + (t.hours || t.minutes || t.seconds ? 1 : 0)}</b><span>jours</span>`;
   }
   function startTicking() {
     clearInterval(timer);
     timer = setInterval(() => {
       const cal = document.querySelector(".cal");
       if (!cal) { clearInterval(timer); timer = null; observer?.disconnect(); return; }
-      cal.querySelectorAll(".cal-tick[data-date]").forEach(t => { t.querySelector(".cal-clock").innerHTML = clock(t.dataset.date); });
-    }, 1000);
+      cal.querySelectorAll(".cal-next-card[data-date]").forEach(t => { t.querySelector(".cal-count").innerHTML = count(t.dataset.date); });
+    }, 60000);
   }
 
   function row(r, today) {
-    if (r.type === "year") return `<h2 class="cal-year" id="cal-y${r.year}"><span>${r.year}</span></h2>`;
+    if (r.type === "year") return `<h2 class="cal-year" id="cal-y${r.year}">${r.year}</h2>`;
     if (r.type === "today") return `<div class="cal-today" id="cal-today"><span>Aujourd'hui · ${shortDate(today)}</span></div>`;
     return `<div class="cal-row">
       <div class="cal-side jp">${r.jp.map(e => card(e, today)).join("")}</div>
@@ -364,36 +355,29 @@
   function card(e, today) {
     const st = K.status(e, today);
     const d = K.daysBetween(today, e.date);
-    const chip = st === "out" ? `<b class="cal-chip out">Sortie</b>`
-      : st === "rumor" ? `<b class="cal-chip rumor">Rumeur</b>`
-      : st === "today" ? `<b class="cal-chip today">Aujourd'hui</b>`
-      : `<b class="cal-chip soon">J-${d}</b>`;
-    const head = e.c === "jp"
-      ? `<p class="cal-ja" lang="ja">${enc(e.name)}</p>${e.fr && e.fr !== e.name ? `<h3>${enc(e.fr)}</h3>` : ""}`
-      : `${logoHTML(e)}<h3>${enc(e.name)}</h3>${e.fr ? `<p class="cal-sub">${enc(e.fr)}</p>` : ""}`;
+    const tag = st === "rumor" ? `<span class="cal-tag rumor">Rumeur</span>`
+      : st === "today" ? `<span class="cal-tag soon">Aujourd'hui</span>`
+      : st === "out" ? "" : `<span class="cal-tag soon">J-${d}</span>`;
+    const kids = K.RELEASES.filter(f => (f.from || []).includes(e.id));
     const meta = [e.cards ? `${e.cards} cartes` : "", K.ERAS[e.era]].filter(Boolean).join(" · ");
     let extra = "";
     if (e.c === "fr" && e.from?.length) {
       const delay = K.delayDays(e, byId);
-      extra += `<p class="cal-from">${flag("jp")}<span>D'après ${e.from.map(id =>
-        `<button type="button" data-cal-goto="${enc(id)}">${enc(byId[id]?.code || id)}</button>`).join(" + ")}${
-        delay === 0 ? " · <b>le même jour</b> qu'au Japon" : delay != null ? ` · <b>${K.humanDelay(delay)}</b> après le Japon` : ""}</span></p>`;
+      extra += `<p class="cal-link">Adaptée de ${e.from.map(id =>
+        `<button type="button" data-cal-goto="${enc(id)}">${enc(byId[id]?.name || id)}</button>`).join(", ")}${
+        delay === 0 ? ", sortie le même jour" : delay != null ? `, ${K.humanDelay(delay)} plus tard` : ""}</p>`;
     }
-    if (e.c === "jp") {
-      const kids = K.RELEASES.filter(f => (f.from || []).includes(e.id));
-      if (kids.length) extra += `<p class="cal-from">${flag("fr")}<span>En France : ${kids.map(f =>
-        `<button type="button" data-cal-goto="${enc(f.id)}">${enc(f.name)}</button>`).join(", ")}</span></p>`;
-    }
+    if (kids.length) extra += `<p class="cal-link">En France : ${kids.map(f =>
+      `<button type="button" data-cal-goto="${enc(f.id)}">${enc(f.name)}</button>`).join(", ")}</p>`;
     if (e.c === "fr" && e.set && st === "out") {
       const n = ownedIn(e.set);
-      extra += `<a class="cal-open" href="#set-${encodeURIComponent(e.set)}">Ouvrir l'extension${n ? ` · <b>${n}</b> carte${n > 1 ? "s" : ""} à moi` : ""} <span aria-hidden="true">→</span></a>`;
+      extra += `<a class="cal-open" href="#set-${encodeURIComponent(e.set)}">Ouvrir l'extension${n ? ` · ${n} carte${n > 1 ? "s" : ""} à moi` : ""}</a>`;
     }
-    return `<article class="cal-set ${e.c} era-${e.era} st-${st}" id="cal-${enc(e.id)}" data-cal="${enc(e.id)}"
-        data-links="${enc([...(e.from || []), ...K.RELEASES.filter(f => (f.from || []).includes(e.id)).map(f => f.id)].join(" "))}">
-      <i class="cal-dot" aria-hidden="true"></i>
-      <div class="cal-top">${flag(e.c)}<span class="cal-code">${enc(e.code)}</span>${chip}</div>
-      ${head}
-      <p class="cal-date"><time datetime="${e.date}">${longDate(e.date)}</time></p>
+    return `<article class="cal-set ${e.c} st-${st}" id="cal-${enc(e.id)}" data-cal="${enc(e.id)}"
+        data-links="${enc([...(e.from || []), ...kids.map(f => f.id)].join(" "))}">
+      <div class="cal-top">${flag(e.c)}${code(e)}<time datetime="${e.date}">${longDate(e.date)}</time>${tag}</div>
+      ${logoHTML(e)}
+      <h3>${enc(e.name)}</h3>${e.note ? `<p class="cal-sub">${enc(e.note)}</p>` : ""}
       <p class="cal-meta">${enc(meta)}</p>
       ${extra}
     </article>`;
@@ -410,22 +394,21 @@
       const g = ev.target.closest("[data-cal-goto]");
       if (g) goTo(g.dataset.calGoto);
     });
-    const hl = (el, on) => {
+    const hl = el => {
       cal.querySelectorAll(".hl").forEach(x => x.classList.remove("hl"));
-      if (!on || !el) { cal.classList.remove("focusing"); return; }
+      cal.classList.toggle("focusing", !!el);
+      if (!el) return;
       const ids = [el.dataset.cal, ...(el.dataset.links ? el.dataset.links.split(" ") : [])];
-      cal.classList.add("focusing");
       ids.forEach(id => document.getElementById("cal-" + id)?.classList.add("hl"));
       cal.querySelectorAll(".cal-bridges path").forEach(p => { if (ids.includes(p.dataset.a) && ids.includes(p.dataset.b)) p.classList.add("hl"); });
     };
-    cal.addEventListener("pointerover", ev => { if (ev.pointerType !== "mouse") return; const c = ev.target.closest(".cal-set"); if (c) hl(c, true); });
-    cal.addEventListener("pointerleave", () => hl(null, false));
-    cal.addEventListener("focusin", ev => { const c = ev.target.closest(".cal-set"); hl(c, !!c); });
+    cal.addEventListener("pointerover", ev => { if (ev.pointerType === "mouse") hl(ev.target.closest(".cal-set")); });
+    cal.addEventListener("pointerleave", () => hl(null));
+    cal.addEventListener("focusin", ev => hl(ev.target.closest(".cal-set")));
     const line = cal.querySelector(".cal-line");
     observer?.disconnect();
     if (typeof ResizeObserver === "function") { observer = new ResizeObserver(() => drawBridges(cal)); observer.observe(line); }
     drawBridges(cal);
-    cal.querySelectorAll(".cal-logo img").forEach(img => img.addEventListener("load", () => drawBridges(cal), { once: true }));
   }
   const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   function goTo(id) {
@@ -436,231 +419,144 @@
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
   }
 
-  // Ponts Japon → France : une courbe relie chaque extension française à ses origines japonaises
+  // Liens Japon → France : un trait discret relie chaque extension française à ses origines japonaises
   function drawBridges(cal) {
     const svg = cal.querySelector(".cal-bridges"), line = cal.querySelector(".cal-line");
     if (!svg || !line) return;
-    svg.querySelectorAll("path").forEach(p => p.remove());
+    svg.replaceChildren();
     if (show !== "both" || getComputedStyle(svg).display === "none") return;
     const box = line.getBoundingClientRect();
     svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
     svg.setAttribute("width", box.width); svg.setAttribute("height", box.height);
-    const ns = "http://www.w3.org/2000/svg";
     for (const e of K.RELEASES) {
-      if (e.c !== "fr") continue;
-      const b = document.getElementById("cal-" + e.id);
+      const b = e.c === "fr" && document.getElementById("cal-" + e.id);
       if (!b) continue;
       for (const id of e.from || []) {
         const a = document.getElementById("cal-" + id);
         if (!a) continue;
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-        const x1 = ra.right - box.left, y1 = ra.top + ra.height / 2 - box.top;
-        const x2 = rb.left - box.left, y2 = rb.top + rb.height / 2 - box.top;
-        const k = Math.max(40, (x2 - x1) * .55);
-        const p = document.createElementNS(ns, "path");
+        const x1 = ra.right - box.left, y1 = ra.top + 22 - box.top;
+        const x2 = rb.left - box.left, y2 = rb.top + 22 - box.top;
+        const k = Math.max(30, (x2 - x1) * .5);
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
         p.setAttribute("d", `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`);
         p.dataset.a = id; p.dataset.b = e.id;
-        if (e.rumor || byId[id]?.rumor || K.status(e, K.isoDay(new Date())) !== "out") p.classList.add("future");
         svg.appendChild(p);
       }
     }
   }
 
-  /* ---------- Styles ---------- */
+  /* ---------- Styles (couleurs du thème de l'app, clair comme sombre) ---------- */
   function injectStyles() {
     if (document.getElementById("cal-css")) return;
     const st = document.createElement("style");
     st.id = "cal-css";
     st.textContent = `
-.cal{--n0:#060a1d;--n1:#0c1233;--n2:#161a4a;--ink:#eef1ff;--dim:#a9b1d6;--jp:#ff4d6d;--fr:#4d8bff;--gold:#ffd36b;
-  --glass:#ffffff0d;--edge:#ffffff1c;color:var(--ink);background:linear-gradient(180deg,var(--n1),var(--n0) 340px);
-  border-radius:28px;padding:0 0 28px;overflow:hidden;box-shadow:0 30px 80px #0a0f2e55;isolation:isolate}
 body:has(.cal) .overview{display:none}
+.cal{max-width:1080px;margin:0 auto;padding-bottom:20px}
 .cal button{font:inherit;color:inherit;cursor:pointer}
-.cal-flag{display:inline-block;width:20px;height:14px;border-radius:3px;flex:none;vertical-align:-2px;margin-right:7px;
-  box-shadow:0 0 0 1px #0003,0 2px 6px #0004}
-.cal-flag.jp{background:radial-gradient(circle at 50% 50%,#d7002c 0 27%,transparent 29%),#fff}
-.cal-flag.fr{background:linear-gradient(90deg,#1450b4 0 33.3%,#fff 33.3% 66.6%,#e8293b 66.6%)}
-/* —— En-tête —— */
-.cal-hero{position:relative;padding:52px 40px 34px;overflow:hidden}
-.cal-sky{position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(60% 70% at 8% 0%,#ff2d5a40,transparent 70%),radial-gradient(60% 70% at 95% 5%,#2f6bff4d,transparent 70%),
-  radial-gradient(70% 60% at 50% 120%,#8a4dff33,transparent 70%)}
-.cal-sky::before,.cal-sky::after{content:"";position:absolute;inset:0;
-  background-image:radial-gradient(1.4px 1.4px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 28% 68%,#fffc,transparent),
-  radial-gradient(1.6px 1.6px at 47% 14%,#fff,transparent),radial-gradient(1px 1px at 63% 48%,#fffa,transparent),
-  radial-gradient(1.3px 1.3px at 81% 26%,#fff,transparent),radial-gradient(1px 1px at 91% 72%,#fffb,transparent),
-  radial-gradient(1.2px 1.2px at 6% 82%,#fff,transparent),radial-gradient(1px 1px at 37% 90%,#fff9,transparent),
-  radial-gradient(1.5px 1.5px at 72% 86%,#fff,transparent),radial-gradient(1px 1px at 55% 62%,#fff8,transparent);
-  background-size:520px 320px;animation:cal-twinkle 5s ease-in-out infinite alternate}
-.cal-sky::after{background-size:330px 230px;background-position:120px 60px;animation-delay:-2.5s;opacity:.7}
-.cal-sky i{position:absolute;width:420px;height:420px;border-radius:50%;filter:blur(70px);opacity:.42;animation:cal-drift 18s ease-in-out infinite alternate}
-.cal-sky i:nth-child(1){background:#ff2d5a;left:-140px;top:-180px}
-.cal-sky i:nth-child(2){background:#2f6bff;right:-160px;top:-120px;animation-duration:22s}
-.cal-sky i:nth-child(3){background:#9b5cff;left:35%;bottom:-300px;animation-duration:26s;opacity:.3}
-@keyframes cal-twinkle{from{opacity:.45}to{opacity:1}}
-@keyframes cal-drift{to{transform:translate(60px,40px) scale(1.15)}}
-.cal-kicker{display:flex;align-items:center;gap:4px;margin:0 0 12px;font:600 13px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-.cal-kicker>span{margin:0 8px}
-.cal-hero h1{margin:0;font:800 clamp(36px,6vw,68px)/.95 var(--f-display);letter-spacing:-.045em;
-  background:linear-gradient(100deg,#fff 20%,#ffc2cf 45%,#c3d4ff 70%,#fff);background-size:200% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:cal-sheen 9s linear infinite}
-@keyframes cal-sheen{to{background-position:-200% 0}}
-.cal-lead{max-width:620px;margin:16px 0 30px;color:var(--dim);font-size:16px;line-height:1.55}
-.cal-ticks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.cal-tick{position:relative;padding:20px 22px 18px;border-radius:22px;background:linear-gradient(160deg,#ffffff14,#ffffff05);
-  border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow:hidden}
-.cal-tick::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--jp)}
-.cal-tick.fr::before{background:linear-gradient(90deg,#1450b4 0 33.3%,#fff 33.3% 66.6%,#e8293b 66.6%)}
-.cal-tick.jp::after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;
-  background:radial-gradient(circle,#ff2d5a55,transparent 70%)}
-.cal-tick.fr::after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;
-  background:radial-gradient(circle,#2f6bff55,transparent 70%)}
-.cal-tick header{display:flex;align-items:center;gap:0;font:600 12px var(--f-body);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-.cal-tick header .cal-chip{margin-left:auto}
-.cal .cal-tick-name{display:block;margin:12px 0 4px;padding:0;border:0;background:none;text-align:left;
-  font:800 clamp(21px,2.4vw,28px)/1.1 var(--f-display);letter-spacing:-.03em}
-.cal .cal-tick-name small{display:block;margin-top:4px;font:500 14px var(--f-body);letter-spacing:0;color:var(--dim)}
-.cal-tick-name:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.cal-tick-date{margin:0 0 16px;color:var(--dim);font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.cal-clock{display:flex;gap:10px;min-height:64px}
-.cal-clock span{flex:1;display:grid;place-items:center;padding:9px 4px 7px;border-radius:14px;background:#0008;border:1px solid #ffffff14}
-.cal-clock b{font:700 clamp(22px,2.6vw,32px)/1 var(--f-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.cal-clock small{margin-top:5px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.12em}
-.cal-tick.rumor .cal-clock span{border-style:dashed}
-.cal-out{margin:0;font:800 24px var(--f-display);color:var(--gold)}
-.cal-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 0}
-.cal-stats div{padding:14px 16px;border-radius:16px;background:var(--glass);border:1px solid var(--edge)}
-.cal-stats dt{font-size:12px;color:var(--dim)}
-.cal-stats dd{margin:4px 0 0;font:800 28px/1 var(--f-display);letter-spacing:-.03em}
-.cal-stats dd small{font:500 14px var(--f-body);color:var(--dim)}
-/* —— Barre —— */
-.cal-bar{position:sticky;top:76px;z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;
-  padding:12px 40px;background:#0b1030e6;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-block:1px solid var(--edge)}
-.cal-seg{display:flex;padding:4px;border-radius:999px;background:#0007;border:1px solid var(--edge)}
-.cal-seg button{display:flex;align-items:center;border:0;background:none;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;color:var(--dim);min-height:40px}
-.cal-seg button[aria-pressed=true]{background:linear-gradient(135deg,#ff4d6d,#8a5cff 55%,#4d8bff);color:#fff;box-shadow:0 6px 20px #6a4dff55}
-.cal-years{display:flex;flex-wrap:wrap;gap:6px}
-.cal-years button{border:1px solid var(--edge);background:var(--glass);border-radius:999px;padding:7px 13px;font:600 13px var(--f-mono,monospace);color:var(--dim);min-height:36px}
-.cal-years button:hover{color:#fff;border-color:#fff5}
-.cal-years .cal-now{color:var(--gold);border-color:#ffd36b66}
-.cal-heads{display:grid;grid-template-columns:1fr 88px 1fr;padding:26px 40px 4px;font:700 13px var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-.cal-heads span:first-child{text-align:right}
-.cal-heads span:last-child{grid-column:3}
-.cal[data-show=jp] .cal-heads,.cal[data-show=fr] .cal-heads{display:none}
-/* —— Frise —— */
-.cal-line{position:relative;padding:8px 40px 10px}
-.cal-line::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;
-  background:linear-gradient(180deg,transparent,#ff4d6d 6%,#9b5cff 50%,#4d8bff 94%,transparent);opacity:.6}
-.cal-bridges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
-.cal-bridges path{fill:none;stroke:url(#calBridge);stroke-width:1.4;opacity:.22;transition:opacity .25s,stroke-width .25s}
-.cal-bridges path.future{stroke-dasharray:5 6}
-.cal-bridges path.hl{opacity:1;stroke-width:2.6;stroke-dasharray:8 7;animation:cal-flow 1s linear infinite;filter:drop-shadow(0 0 6px #9b7bff)}
-@keyframes cal-flow{to{stroke-dashoffset:-15}}
-.cal-year{position:relative;z-index:1;margin:34px 0 14px;text-align:center;font:800 clamp(56px,9vw,110px)/1 var(--f-display);letter-spacing:-.06em;scroll-margin-top:150px}
-.cal-year span{background:linear-gradient(180deg,#ffffff38,#ffffff08);-webkit-background-clip:text;background-clip:text;color:transparent;
-  -webkit-text-stroke:1px #ffffff40;padding:0 22px;background-color:transparent}
-.cal-row{position:relative;z-index:1;display:grid;grid-template-columns:1fr 88px 1fr;align-items:start;margin:10px 0}
-.cal-side{display:grid;gap:12px}
+.cal-flag{display:inline-block;width:16px;height:11px;border-radius:2px;flex:none;margin-right:7px;vertical-align:-1px;box-shadow:0 0 0 1px #0002}
+.cal-flag.jp{background:radial-gradient(circle,#c8102e 0 26%,transparent 29%),#fff}
+.cal-flag.fr{background:linear-gradient(90deg,#1d4fa3 0 33.3%,#fff 33.3% 66.6%,#d6303c 66.6%)}
+.cal-head{padding:12px 0 22px}
+.cal-head h1{margin:0;font:800 34px/1.1 var(--f-display);letter-spacing:-.04em}
+.cal-lead{margin:10px 0 0;max-width:600px;color:var(--muted);font-size:15px;line-height:1.55}
+.cal-next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cal-next-card{padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.cal-next-card.rumor{border-style:dashed}
+.cal-next-lbl{display:flex;align-items:center;margin:0;font-size:13px;font-weight:600;color:var(--muted)}
+.cal-count{display:flex;align-items:baseline;gap:8px;margin:12px 0 2px;color:var(--fg)}
+.cal-count b{font:800 46px/1 var(--f-display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cal-count span{font-size:15px;color:var(--muted)}
+.cal .cal-next-name{display:block;margin:6px 0 2px;padding:0;border:0;background:none;text-align:left;font:700 18px/1.3 var(--f-display);letter-spacing:-.02em}
+.cal .cal-next-name:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-next-date{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;color:var(--muted);font-size:14px}
+.cal-facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 2px 0;color:var(--muted);font-size:14px}
+.cal-facts b{color:var(--fg)}
+.cal-bar{position:sticky;top:76px;z-index:5;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;
+  margin:26px 0 0;padding:10px 0;background:var(--bg);border-bottom:1px solid var(--line)}
+.cal-seg{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.cal-seg button{display:flex;align-items:center;border:0;background:none;padding:7px 14px;border-radius:7px;font-weight:500;color:var(--muted);min-height:36px}
+.cal-seg button[aria-pressed=true]{background:var(--tint);color:var(--ok);font-weight:600}
+.cal-years{display:flex;flex-wrap:wrap;gap:2px}
+.cal-years button{border:0;background:none;border-radius:7px;padding:7px 10px;font-weight:500;color:var(--muted);min-height:36px;font-variant-numeric:tabular-nums}
+.cal-years button:hover{background:var(--surface-2);color:var(--fg)}
+.cal-years .cal-now{color:var(--accent)}
+.cal-cols{display:grid;grid-template-columns:1fr 80px 1fr;padding:22px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
+.cal-cols span{display:flex;align-items:center}
+.cal-cols span:first-child{justify-content:flex-end}
+.cal-cols span:last-child{grid-column:3}
+.cal[data-show=jp] .cal-cols,.cal[data-show=fr] .cal-cols{display:none}
+.cal-line{position:relative;padding:4px 0 8px}
+.cal-line::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+.cal-bridges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.cal-bridges path{fill:none;stroke:var(--line);stroke-width:1.2;transition:stroke .2s}
+.cal-bridges path.hl{stroke:var(--accent);stroke-width:1.6}
+.cal-year{position:relative;margin:30px 0 10px;text-align:center;font:700 22px/1 var(--f-display);letter-spacing:-.02em;color:var(--fg);scroll-margin-top:150px}
+.cal-year{background:linear-gradient(var(--bg),var(--bg)) center/76px 100% no-repeat}
+.cal-row{position:relative;display:grid;grid-template-columns:1fr 80px 1fr;align-items:start;margin:12px 0}
+.cal-side{display:grid;gap:10px;align-content:start}
 .cal-side.jp{grid-column:1}.cal-side.fr{grid-column:3}
-.cal-spine{grid-column:2;display:flex;justify-content:center;padding-top:16px}
-.cal-month{padding:5px 11px;border-radius:999px;background:var(--n1);border:1px solid #ffffff30;font:600 12px var(--f-body);
-  letter-spacing:.06em;text-transform:uppercase;color:#dfe4ff;box-shadow:0 0 0 5px var(--n0)}
-.cal-set{--era:linear-gradient(135deg,#ff4d6d,#9b5cff);position:relative;padding:16px 18px 15px;border-radius:20px;
-  background:linear-gradient(160deg,#ffffff12,#ffffff06);border:1px solid var(--edge);
-  transition:transform .25s,box-shadow .25s,opacity .25s,border-color .25s;scroll-margin:140px}
-.cal-set.era-mega{--era:linear-gradient(135deg,#ffcf5a,#ff7a3d 45%,#c44dff)}
-.cal-set.era-anniv{--era:linear-gradient(135deg,#fff1b8,#ffcf5a 40%,#e3a73a)}
-.cal-set.era-exstar{--era:linear-gradient(135deg,#5ef3ff,#7b6dff 50%,#ff6df0)}
-.cal-set::before{content:"";position:absolute;inset:14px auto 14px -1px;width:3px;border-radius:3px;background:var(--era)}
-.cal-side.jp .cal-set::before{left:auto;right:-1px}
-.cal-dot{position:absolute;top:22px;width:11px;height:11px;border-radius:50%;background:var(--era);box-shadow:0 0 0 3px var(--n0),0 0 14px #b48cff;z-index:1}
-.cal-side.jp .cal-dot{right:-6px}.cal-side.fr .cal-dot{left:-6px}
-.cal-set:hover{transform:translateY(-2px);border-color:#ffffff40;box-shadow:0 18px 40px #0007}
-.cal.focusing .cal-set:not(.hl){opacity:.45}
-.cal-set.hl{border-color:#ffffff66;box-shadow:0 0 0 1px #ffffff2a,0 20px 50px #5a3dff40}
-.cal-set.flash{animation:cal-flash 1.6s ease-out}
-@keyframes cal-flash{0%,30%{box-shadow:0 0 0 3px var(--gold),0 0 40px #ffd36b99}100%{box-shadow:0 0 0 0 transparent}}
-.cal-set.st-soon,.cal-set.st-upcoming,.cal-set.st-today{border-color:transparent;
-  background:linear-gradient(160deg,#1a1f52,#10143a) padding-box,conic-gradient(from var(--cal-a,0deg),#ff4d6d,#ffd36b,#4d8bff,#9b5cff,#ff4d6d) border-box;
-  animation:cal-spin 6s linear infinite}
-@property --cal-a{syntax:"<angle>";inherits:false;initial-value:0deg}
-@keyframes cal-spin{to{--cal-a:360deg}}
-.cal-set.st-rumor{border-style:dashed;border-color:#ffffff40;background:repeating-linear-gradient(135deg,#ffffff07 0 10px,#ffffff02 10px 20px)}
-.cal-top{display:flex;align-items:center;gap:0;margin-bottom:8px}
-.cal-top .cal-chip{margin-left:auto}
-.cal-code{font:700 12px var(--f-mono,monospace);padding:3px 8px;border-radius:7px;background:#ffffff14;color:#fff;letter-spacing:.04em}
-.cal-chip{font:700 11px/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;padding:5px 9px;border-radius:999px;white-space:nowrap}
-.cal-chip.out{background:#ffffff12;color:var(--dim)}
-.cal-chip.soon{background:linear-gradient(135deg,#ffd36b,#ff8a5c);color:#2a1300}
-.cal-chip.today{background:var(--gold);color:#2a1300;animation:cal-pulse 1.4s ease-in-out infinite}
-.cal-chip.rumor{background:#7b6dff2e;color:#cfc8ff;border:1px dashed #a99bff}
-@keyframes cal-pulse{50%{box-shadow:0 0 0 6px #ffd36b33}}
-.cal-ja{margin:2px 0 2px;font:800 21px/1.2 "Hiragino Sans","Yu Gothic","Noto Sans JP",var(--f-display),sans-serif;letter-spacing:.01em}
-.cal-set h3{margin:0;font:700 17px/1.25 var(--f-display);letter-spacing:-.02em}
-.cal-set.jp h3{font:500 14px/1.35 var(--f-body);color:var(--dim)}
-.cal-sub{margin:2px 0 0;font-size:13px;color:var(--dim);font-style:italic}
-.cal-logo{height:54px;margin:2px 0 8px;display:flex;align-items:center}
-.cal-logo img.logo{max-height:54px;max-width:190px;object-fit:contain;filter:drop-shadow(0 4px 12px #0008)}
-.cal-logo .set-code{display:none}
-.cal-logo:not(:has(img)){display:none}
-.cal-date{margin:8px 0 0;font-size:14px;color:#dfe4ff}
-.cal-date time::first-letter{text-transform:uppercase}
-.cal-meta{margin:2px 0 0;font-size:12.5px;color:var(--dim)}
-.cal-from{display:flex;align-items:flex-start;margin:11px 0 0;padding-top:10px;border-top:1px solid #ffffff14;font-size:13px;color:var(--dim);line-height:1.5}
-.cal-from .cal-flag{margin-top:3px}
-.cal-from b{color:#fff}
-.cal-from button{border:0;background:none;padding:0;color:#c8d4ff;font-weight:600;text-decoration:underline;text-decoration-color:#c8d4ff66;text-underline-offset:3px}
-.cal-from button:hover{color:#fff}
-.cal-open{display:inline-flex;gap:6px;margin-top:10px;font-size:13px;font-weight:600;color:var(--gold);text-decoration:none}
+.cal-spine{grid-column:2;display:flex;justify-content:center;padding-top:12px}
+.cal-month{position:relative;padding:2px 8px;background:var(--bg);font-size:12px;font-weight:600;color:var(--muted)}
+.cal-set{position:relative;padding:13px 16px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);
+  box-shadow:var(--shadow);transition:opacity .2s,border-color .2s;scroll-margin:150px}
+.cal-set.st-soon,.cal-set.st-upcoming,.cal-set.st-today{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.cal-set.st-rumor{border-style:dashed;box-shadow:none;background:transparent}
+.cal.focusing .cal-set:not(.hl){opacity:.5}
+.cal-set.hl{border-color:var(--accent)}
+.cal-set.flash{animation:cal-flash 1.4s ease-out}
+@keyframes cal-flash{0%,40%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}100%{box-shadow:var(--shadow)}}
+.cal-top{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.cal-top .cal-flag{margin-right:0}
+.cal-top time{flex:1}
+.cal-top time::first-letter{text-transform:uppercase}
+.cal-code{font:500 12px var(--f-mono);color:var(--muted);padding:1px 6px;border-radius:5px;background:var(--surface-2)}
+.cal-tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.cal-tag.soon{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.cal-tag.rumor{border:1px dashed var(--line);color:var(--muted)}
+.cal-set h3{margin:8px 0 0;font:700 16px/1.3 var(--f-display);letter-spacing:-.02em}
+.cal-sub{margin:1px 0 0;font-size:13px;color:var(--muted);font-style:italic}
+.cal-meta{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.cal-logo{margin:10px 0 0;height:36px;display:flex;align-items:center}
+.cal-logo img.logo{max-height:36px;max-width:150px;object-fit:contain}
+.cal-logo .set-code,.cal-logo:not(:has(img)){display:none}
+.cal-link{margin:9px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.5}
+.cal-link button{border:0;background:none;padding:0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.cal-link button:hover{text-decoration-color:currentColor}
+.cal-open{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
 .cal-open:hover{text-decoration:underline}
-.cal-today{position:relative;z-index:2;display:flex;justify-content:center;margin:26px -40px;scroll-margin:200px}
-.cal-today::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;
-  background:linear-gradient(90deg,transparent,var(--gold) 20%,var(--gold) 80%,transparent);box-shadow:0 0 18px var(--gold)}
-.cal-today span{position:relative;padding:8px 18px;border-radius:999px;background:var(--gold);color:#2a1300;
-  font:800 13px var(--f-body);letter-spacing:.08em;text-transform:uppercase;box-shadow:0 0 0 6px var(--n0),0 0 30px #ffd36b88}
-.cal-note{margin:26px 40px 0;font-size:12.5px;color:var(--dim);line-height:1.6;max-width:760px}
-/* Un seul pays : frise à une voie */
-.cal[data-show=jp] .cal-line::before,.cal[data-show=fr] .cal-line::before{left:84px}
-.cal[data-show=jp] .cal-row,.cal[data-show=fr] .cal-row{grid-template-columns:88px 1fr}
+.cal-today{position:relative;display:flex;justify-content:center;margin:22px 0;scroll-margin:200px}
+.cal-today::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed color-mix(in srgb,var(--accent) 60%,transparent)}
+.cal-today span{position:relative;padding:4px 12px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600}
+.cal-note{margin:26px 0 0;font-size:12.5px;color:var(--muted);line-height:1.6;max-width:720px}
+/* Un seul pays : une seule colonne */
+.cal[data-show=jp] .cal-line::before,.cal[data-show=fr] .cal-line::before{left:40px}
+.cal[data-show=jp] .cal-row,.cal[data-show=fr] .cal-row{grid-template-columns:80px 1fr}
 .cal[data-show=jp] .cal-spine,.cal[data-show=fr] .cal-spine{grid-column:1;grid-row:1}
-.cal[data-show=jp] .cal-side,.cal[data-show=fr] .cal-side{grid-column:2;grid-row:1}
+.cal[data-show=jp] .cal-side,.cal[data-show=fr] .cal-side{grid-column:2;grid-row:1;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .cal[data-show=jp] .cal-side:empty,.cal[data-show=fr] .cal-side:empty{display:none}
-.cal[data-show=jp] .cal-side .cal-dot,.cal[data-show=fr] .cal-side .cal-dot{left:-6px;right:auto}
-.cal[data-show=jp] .cal-side.jp .cal-set::before{left:-1px;right:auto}
-.cal[data-show=jp] .cal-side,.cal[data-show=fr] .cal-side{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
-.cal[data-show=jp] .cal-year,.cal[data-show=fr] .cal-year{text-align:left;padding-left:60px}
+.cal[data-show=jp] .cal-year,.cal[data-show=fr] .cal-year{text-align:left;padding-left:12px;background-position:left center}
 @media(max-width:860px){
-  .cal{border-radius:22px;margin:0 -4px}
-  .cal-hero{padding:34px 20px 24px}
-  .cal-ticks,.cal-stats{grid-template-columns:minmax(0,1fr)}
-  .cal-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  .cal-stats div{padding:10px}
-  .cal-stats dt{font-size:11px}
-  .cal-stats dd{font-size:22px}
-  .cal-bar{top:0;padding:10px 14px}
-  .cal-seg{flex:1}.cal-seg button{flex:1;justify-content:center;padding:8px 8px}
+  .cal-head{padding-top:4px}
+  .cal-head h1{font-size:28px}
+  .cal-next{grid-template-columns:minmax(0,1fr);gap:10px}
+  .cal-count b{font-size:38px}
+  .cal-bar{top:0}
+  .cal-seg{flex:1}.cal-seg button{flex:1;justify-content:center;padding:7px 6px}
   .cal-years{overflow-x:auto;flex-wrap:nowrap;max-width:100%;scrollbar-width:none}
-  .cal-heads{display:none}
-  .cal-line{padding:6px 14px 6px}
-  .cal-line::before,.cal[data-show=jp] .cal-line::before,.cal[data-show=fr] .cal-line::before{left:36px}
-  .cal-bridges{display:none}
-  .cal-row,.cal[data-show=jp] .cal-row,.cal[data-show=fr] .cal-row{grid-template-columns:44px minmax(0,1fr)}
+  .cal-cols,.cal-bridges{display:none}
+  .cal-line::before,.cal[data-show=jp] .cal-line::before,.cal[data-show=fr] .cal-line::before{left:26px}
+  .cal-row,.cal[data-show=jp] .cal-row,.cal[data-show=fr] .cal-row{grid-template-columns:52px minmax(0,1fr)}
   .cal-spine,.cal[data-show] .cal-spine{grid-column:1;grid-row:1 / span 2;padding-top:12px}
-  .cal-month{writing-mode:vertical-rl;transform:rotate(180deg);padding:10px 4px;font-size:11px}
+  .cal-month{padding:4px 0;font-size:11px}
   .cal-side,.cal[data-show] .cal-side{grid-column:2;grid-template-columns:minmax(0,1fr)}
   .cal-side.jp{grid-row:1}.cal-side.fr{grid-row:2}
   .cal-side:empty{display:none}
-  .cal-row:has(.cal-side.jp:not(:empty)):has(.cal-side.fr:not(:empty)) .cal-side.fr{margin-top:12px}
-  .cal-side .cal-dot,.cal[data-show] .cal-side .cal-dot{left:-6px;right:auto;width:10px;height:10px}
-  .cal-side.jp .cal-set::before{left:-1px;right:auto}
-  .cal-year,.cal[data-show] .cal-year{text-align:left;padding-left:30px;margin:24px 0 8px}
-  .cal-today{margin:20px -14px}
-  .cal-note{margin:20px 18px 0}
+  .cal-row:has(.cal-side.jp:not(:empty)):has(.cal-side.fr:not(:empty)) .cal-side.fr{margin-top:10px}
+  .cal-year,.cal[data-show] .cal-year{text-align:left;padding-left:4px;background-position:left center;background-size:64px 100%}
 }
-@media(prefers-reduced-motion:reduce){
-  .cal *,.cal *::before,.cal *::after{animation:none!important;transition:none!important}
-}`;
+@media(prefers-reduced-motion:reduce){.cal *{animation:none!important;transition:none!important}}`;
     document.head.appendChild(st);
   }
 

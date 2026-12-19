@@ -494,13 +494,14 @@ test("calendrier des sorties : France et Japon, filtres et liens vers les extens
   await page.locator('input[data-own="sv01-001"]').check();
   await page.locator("#calBtn").click();
   await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
-  assert.equal(await page.locator(".cal-tick").count(), 2, "un compte à rebours par pays");
+  assert.equal(await page.locator(".cal-next-card").count(), 2, "un compte à rebours par pays");
   assert.ok(await page.locator(".cal-set.jp").count() > 10);
   assert.ok(await page.locator(".cal-set.fr").count() > 10);
   assert.equal(await page.locator(".cal-today").count(), 1);
   // Les extensions françaises rappellent leur origine japonaise et la carte possédée
   const ev = page.locator("#cal-sv01");
-  assert.match(await ev.innerText(), /D'après SV1S \+ SV1V/);
+  assert.match(await ev.innerText(), /Adaptée de Écarlate ex, Violet ex, ≈ 2 mois plus tard/);
+  assert.doesNotMatch(await page.locator(".cal").innerText(), /[\u3040-\u30ff\u4e00-\u9fff]/, "aucun texte en japonais");
   assert.match((await ev.locator(".cal-open").textContent()).replace(/\s+/g, " "), /· 1 carte à moi/);
   // Lien vers l'extension japonaise d'origine
   await ev.locator('[data-cal-goto="SV1S"]').click();
