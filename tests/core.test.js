@@ -403,6 +403,19 @@ test("les noms d'événements de l'app sont ceux acceptés par le serveur", () =
   assert.deepEqual([...list].sort(), [...C.EVENT_NAMES].sort());
 });
 
+test("chaque événement envoyé par l'app est un nom accepté (sinon il est jeté sans bruit)", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const root = path.join(__dirname, "..");
+  const files = ["index.html", ...fs.readdirSync(path.join(root, "js")).map(f => "js/" + f)];
+  const used = new Set();
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(root, f), "utf8");
+    for (const m of src.matchAll(/\btrack\??\.?\(\s*"([a-z_]+)"/g)) used.add(m[1]);
+  }
+  assert.ok(used.has("set_open") && used.has("print_missing"), "la recherche trouve bien les appels");
+  for (const name of used) assert.ok(C.EVENT_NAMES.includes(name), `événement inconnu : ${name}`);
+});
+
 test("newDeviceId : 24 caractères acceptés par le serveur", () => {
   const id = C.newDeviceId();
   assert.match(id, /^[a-z0-9]{24}$/);

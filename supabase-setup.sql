@@ -630,7 +630,7 @@ begin
    where e->>'name' = any (array['app_open', 'set_open', 'card_owned', 'card_unowned', 'scan_success', 'scan_manual',
            'signin', 'signup', 'profile_created', 'share_enabled', 'visibility_changed', 'wants_view', 'partners_view',
            'partner_view', 'shared_view', 'trade_proposed', 'trade_action', 'friend_request', 'export', 'import',
-           'backup_restored', 'install', 'error']);
+           'backup_restored', 'install', 'print_missing', 'error']);
   get diagnostics n = row_count;
   if random() < 0.01 then delete from events where created_at < now() - interval '13 months'; end if;
   return n;
