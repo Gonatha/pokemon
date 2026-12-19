@@ -17,6 +17,7 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - **Comptes et sauvegarde en ligne** : connexion par e-mail et mot de passe, collection sauvegardée automatiquement et en continu entre appareils (fusion carte par carte), copie automatique chaque jour (voir ci-dessous)
 - **Échanges entre collectionneurs** : tes doubles et les cartes qu'il te manque partagés (lien, amis ou public), partenaires trouvés automatiquement, propositions d'échange à valeur équilibrée
 - **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout (voir ci-dessous)
+- **Impression des cartes manquantes** : bouton « Imprimer les manquantes » d'une extension ; chaque carte à taille réelle (63 × 88 mm, 9 par feuille A4), avec un filigrane au choix (« MANQUANTE » par défaut), noir et blanc en option, traits de coupe — PDF à télécharger ou impression directe depuis l'app, pour les ranger dans le classeur en attendant la vraie
 - **Installable** sur téléphone et ordinateur, **fonctionne hors-ligne** (voir ci-dessous)
 
 ## Application installable (PWA)
@@ -213,6 +214,7 @@ js/trade.js             Échanges : cartes manquantes, partenaires, page partag�
 js/track.js             Statistiques d'utilisation anonymes (file locale, envoi par lots)
 js/admin.js             Tableau de bord administrateur (indicateurs, graphiques, modération, journal)
 js/calendar.js          Calendrier des sorties France / Japon (page #calendrier)
+js/print.js             Impression des cartes manquantes : mise en page en mm, PDF écrit à la main, fenêtre d'options
 config.js               Configuration de la synchro cloud (vide = app locale)
 data/image-fallbacks.json  Images de secours (généré par scripts/build-image-fallbacks.py)
 scripts/                Outils (génération des images de secours)

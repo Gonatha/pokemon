@@ -1589,6 +1589,7 @@ function renderSet(){
       </select>
       <button class="btn primary" id="loadPrices">${st.priced >= st.total ? "Actualiser les prix" : "Charger les prix du set"}</button>
       <button class="btn" id="checkAll">Tout cocher</button>
+      <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
       <span class="progress-note" id="pnote">${st.priced}/${st.total} prix chargés</span>
     </div>
@@ -1644,6 +1645,19 @@ async function keepOffline(btn){
   toast(fail ? `${urls.length - fail} images gardées hors ligne, ${fail} indisponibles` : `${urls.length} images disponibles hors ligne`);
 }
 
+// Ordre du classeur : par numéro ; les sous-extensions (reprints) après les cartes principales, chacune dans son ordre
+function sortByNum(list){
+  const numKey = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
+  const subRank = c => c.sub ? 1 + (current.subsets || []).findIndex(x => x.id === c.sub) : 0;
+  return list.sort((a,b) => subRank(a) - subRank(b) || numKey(a) - numKey(b) || String(a.localId).localeCompare(String(b.localId)));
+}
+// Impression des cartes manquantes (js/print.js), dans l'ordre du classeur
+function printMissing(){
+  if(!current || !window.PrintUI) return;
+  const cards = sortByNum(current.cards.filter(c => !owned[c.id]));
+  PrintUI.open({dlg:$("#dlg"), set:{id:current.id, name:current.name}, cards, total:current.cardCount?.official || current.cards.length,
+    setName:current.name, imgOf, fbImg, lang, toast, track:window.track});
+}
 function visibleCards(){
   const q = query.trim().toLowerCase();
   let list = current.cards.filter(c => {
@@ -1653,10 +1667,7 @@ function visibleCards(){
     if(q && !(c.name.toLowerCase().includes(q) || String(c.localId).toLowerCase() === q || String(c.localId).toLowerCase().includes(q))) return false;
     return true;
   });
-  const numKey = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
-  // Les sous-extensions (reprints) viennent après les cartes principales, chacune dans son ordre
-  const subRank = c => c.sub ? 1 + (current.subsets || []).findIndex(x => x.id === c.sub) : 0;
-  if(sortBy === "num") list.sort((a,b) => subRank(a) - subRank(b) || numKey(a) - numKey(b) || String(a.localId).localeCompare(String(b.localId)));
+  if(sortBy === "num") sortByNum(list);
   if(sortBy === "name") list.sort((a,b) => a.name.localeCompare(b.name, "fr"));
   if(sortBy === "price") list.sort((a,b) => (refPrice(b.id) ?? -1) - (refPrice(a.id) ?? -1));
   return list;
@@ -1767,6 +1778,7 @@ function refreshKpis(){
   $("#kMiss").textContent = fmtEur(st.vMissing);
   $("#kBar").style.width = (st.total ? st.n / st.total * 100 : 0) + "%";
   $("#pnote").textContent = `${st.priced}/${st.total} prix chargés`;
+  const pm = $("#printMissing"); if(pm) pm.hidden = st.n >= st.total;
 }
 
 // Redessine une carte de la grille après un changement
@@ -1819,6 +1831,7 @@ $("#main").addEventListener("click", async e => {
   if(op){ openCard(op.dataset.open); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
   if(e.target.id === "keepOffline") keepOffline(e.target);
+  if(e.target.id === "printMissing") printMissing();
   if(e.target.id === "checkAll"){
     const list = visibleCards(); const allOwned = list.every(c => owned[c.id]);
     if(!allOwned && !e.target.dataset.confirm){
@@ -3110,5 +3123,6 @@ if(LS.get("pk.scanUsed")){
 <script src="js/trade.js"></script>
 <script src="js/admin.js"></script>
 <script src="js/calendar.js"></script>
+<script src="js/print.js"></script>
 </body>
 </html>
