@@ -470,3 +470,20 @@ test("Héros Transcendants : logo de secours, révélation, plein écran et reto
   await viewer.locator(".viewer-close").click();
   assert.deepEqual(page.errors,[]);
 });
+
+test("mobile : le panneau des réglages passe au-dessus de la page", async t => {
+  const page = await openApp(env.browser, env.url);
+  t.after(() => page.context().close());
+  await page.setViewportSize({ width:390, height:844 });
+  await page.locator(".albums").waitFor();
+  await page.click("#moreBtn");
+  for(const sel of ["#lang", "#priceMode", "#exportBtn", "#menuLegal"]){
+    const top = await page.locator(sel).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return hit === el || el.contains(hit);
+    });
+    assert.ok(top, sel + " est recouvert par le contenu de la page");
+  }
+  assert.deepEqual(page.errors,[]);
+});
