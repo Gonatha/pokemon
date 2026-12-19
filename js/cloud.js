@@ -69,6 +69,10 @@
   function errText(e){
     const m = String(e?.message || e || "");
     const hit = ERRORS.find(([re]) => re.test(m));
+    // Requête réseau échouée alors que l'appareil est bien en ligne : c'est le serveur
+    // qui est injoignable (projet Supabase en pause, panne…), pas la connexion.
+    if(hit && /internet/.test(hit[1]) && typeof navigator !== "undefined" && navigator.onLine !== false)
+      return "Le serveur de sauvegarde est injoignable pour le moment. Réessaie plus tard (ta collection reste enregistrée sur cet appareil).";
     return hit ? hit[1] : "Erreur : " + m;
   }
 
