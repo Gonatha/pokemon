@@ -19,7 +19,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien pour l'instant — le premier cycle autonome remplira cette section)_
+- [avocat-utilisateur] Saisie des doubles en un geste : après « + », le sélecteur d'état du
+  nouvel exemplaire est prêt (« Comme le 1er » présélectionné) ; liste repliée en résumé
+  quand tous les doubles sont identiques. Prévu juste après la passe du 2026-12-19.
 
 ## Idées
 
@@ -36,6 +38,11 @@ _(rien pour l'instant — le premier cycle autonome remplira cette section)_
 
 ## Fait
 
+- [architecte] Passe du 2026-12-19 : une carte reçue en échange s'ajoute **avant** les
+  exemplaires à l'échange (`keepCopy`) et n'est donc pas reproposée ; test de propriété sur
+  les opérations d'exemplaires ; test de contrat « chaque `CardfolioCore.xxx` utilisé est
+  exporté » ; commentaire de `setCopyCond` corrigé.
+- [humain] PR #15 : état par exemplaire des doubles, celui du 1er par défaut.
 - [humain] Calendrier des sorties France / Japon (`#calendrier`, `js/calendar.js`) : compte à
   rebours, frise à deux voies reliant chaque extension française à ses origines japonaises.
   Les dates sont des données statiques : penser à les mettre à jour à chaque annonce.
@@ -44,4 +51,9 @@ _(rien pour l'instant — le premier cycle autonome remplira cette section)_
 
 ## Écarté / reporté
 
-_(rien pour l'instant)_
+- [avocat-utilisateur] Mettre par défaut à l'échange les exemplaires au-delà du 1er —
+  reporté (2026-12-19) : changerait le sens de données existantes (`t`) et rendrait publics
+  des doubles sans action de l'utilisateur. À rediscuter sous forme de bouton explicite
+  « Proposer tous mes doubles ».
+- [architecte] Choisir explicitement quels exemplaires sont à l'échange (au lieu des « t
+  derniers ») — reporté : `keepCopy` règle le cas réel (carte reçue) sans changer le schéma.
