@@ -38,6 +38,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [humain] Images des cartes : cache du service worker réparé (il restait vide), conservé
+  entre les mises à jour, plafond 3000 ; bouton « Garder hors ligne » par extension ;
+  petites vignettes en mode économie de données ; images de secours vérifiées (déjà à jour).
 - [architecte] Passe du 2026-12-19 : une carte reçue en échange s'ajoute **avant** les
   exemplaires à l'échange (`keepCopy`) et n'est donc pas reproposée ; test de propriété sur
   les opérations d'exemplaires ; test de contrat « chaque `CardfolioCore.xxx` utilisé est

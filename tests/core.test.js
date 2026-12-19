@@ -408,3 +408,15 @@ test("newDeviceId : 24 caractères acceptés par le serveur", () => {
   assert.match(id, /^[a-z0-9]{24}$/);
   assert.notEqual(id, C.newDeviceId());
 });
+
+/* ---------------- Images ---------------- */
+test("pickThumb choisit la vignette comme srcset, la petite en économie de données", () => {
+  const im = { s: "petite", l: "grande", w: [245, 600] };
+  assert.equal(C.pickThumb(im, 200, 1), "petite", "écran standard : 200 px suffisent");
+  assert.equal(C.pickThumb(im, 200, 2), "grande", "écran haute densité : 400 px nécessaires");
+  assert.equal(C.pickThumb(im, 122, 2), "petite", "limite exacte : 244 px tiennent dans 245");
+  assert.equal(C.pickThumb(im, 200, 3, true), "petite", "économie de données");
+  assert.equal(C.pickThumb({ s: "seule", w: [245, 600] }, 500, 2), "seule", "pas de grande image");
+  assert.equal(C.pickThumb(null, 200, 1), null);
+  assert.equal(C.pickThumb(im, 200, undefined), "petite", "densité inconnue = 1");
+});

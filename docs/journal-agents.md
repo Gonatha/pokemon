@@ -31,3 +31,16 @@ invariant de `CLAUDE.md`.
   en priorité absolue s'il casse.
 - Action : invariants ajoutés dans `CLAUDE.md`, étape « santé de `main` » et étape
   « montée en compétence » ajoutées à `docs/amelioration-continue.md`.
+
+### 2026-12-19 — [humain + testeur] Le cache d'images du service worker restait vide
+- Contexte : les cartes se chargeaient lentement et rien ne marchait hors ligne. Les
+  images, demandées par des balises `<img>` (mode « no-cors »), revenaient en réponses
+  opaques que `cacheFirst` refusait (`res.ok` faux) : 0 image en cache, toujours. En plus,
+  le nom du cache changeait à chaque version (tout effacé à chaque mise à jour) et le
+  plafond de 600 images était trop bas. Aucun test ne lançait le service worker.
+- Leçon : un cache se vérifie en le lisant (`caches.open(...).keys()`), pas en supposant
+  qu'il marche ; les tests e2e bloquent le service worker, donc il faut un test dédié qui
+  l'active.
+- Action : `sw.js` redemande les images en CORS (`imageFirst`), cache au nom fixe
+  `images-v2` plafonné à 3000 ; test `tests/e2e/offline.test.js` (vérifié : il échoue
+  avec l'ancien `sw.js`).
