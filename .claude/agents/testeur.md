@@ -54,3 +54,10 @@ npm run test:all    # tout
 Un verdict clair : **VERT** ou **ROUGE**, la liste de ce qui a tourné (et ce qui n'a
 pas pu tourner, avec la raison), les tests ajoutés, les cas limites découverts. Écris
 en français.
+
+## Montée en compétence
+
+Chaque bug qui a échappé aux tests est une leçon : ajoute le test de non-régression,
+consigne la leçon dans `docs/journal-agents.md`, et si un type de piège revient, propose
+une mise à jour de **ce fichier** (`.claude/agents/testeur.md`) pour le chercher
+systématiquement à l'avenir. Jamais au prix d'un invariant de `CLAUDE.md`.

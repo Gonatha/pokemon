@@ -67,15 +67,42 @@ Actions (`.github/workflows/tests.yml`) qui tranche.
 
 ## Flux de livraison
 
-- Développe sur une branche `claude/...`, jamais directement sur `main`.
-- `main` se déploie tout seul sur GitHub Pages (`.github/workflows/deploy-pages.yml`).
-- N'ouvre une Pull Request que si on te le demande (la boucle d'amélioration
-  continue, elle, en ouvre une par cycle — c'est son mandat explicite).
+- `main` se déploie tout seul sur GitHub Pages (`.github/workflows/deploy-pages.yml`) :
+  **toute fusion dans `main` part en production.**
+- La boucle d'amélioration continue autonome travaille sur une branche `claude/...`,
+  ouvre une **Pull Request**, puis **la valide et la fusionne elle-même** (squash),
+  sans attendre d'humain — c'est son mandat explicite. Elle ne fusionne **que** si
+  (a) la suite de tests est verte en local, (b) la CI de la PR est verte, et (c) le
+  relecteur a dit GO. Jamais de fusion au rouge.
+- En session interactive avec un humain, travaille sur une branche `claude/...` sauf
+  demande contraire.
+
+## Invariants — ne jamais les affaiblir, même en autonomie
+
+Ces règles sont **sacrées**. La montée en compétence des agents peut faire évoluer
+leurs instructions, mais **jamais** retirer ou adoucir ces garde-fous :
+
+1. On ne fusionne dans `main` que si **toute la suite de tests est verte** en local
+   **et** en CI sur la PR (preuve à l'appui), et que le relecteur a dit GO.
+2. On ne rend **jamais** les tests verts en les désactivant, les sautant ou en
+   affaiblissant une assertion.
+3. Site 100 % **statique**, **vanilla**, **aucun build/framework/dépendance**
+   d'exécution navigateur ; modules utilisables sous Node.
+4. **Hors-ligne d'abord.** Aucun secret dans le dépôt (seule la clé anon publique).
+5. Si une fusion casse la CI de `main`, la **première** priorité du cycle suivant est
+   de réparer ou revenir en arrière (PR de revert) pour remettre `main` au vert — avant
+   toute nouveauté.
+6. Un agent ne modifie pas ses propres instructions pour se donner le droit de violer
+   1–5.
 
 ## Amélioration continue multi-agents
 
 Le projet est suivi par une équipe de sous-agents qui se challengent :
 l'**architecte**, le **testeur**, l'**avocat de l'utilisateur** et le **relecteur**.
+Ils **montent en compétence** : quand un cycle rate quelque chose ou découvre une
+leçon, on met à jour les instructions des agents (`.claude/agents/`), ce fichier, ou
+le journal `docs/journal-agents.md`, pour que les cycles suivants fassent mieux.
 Le fonctionnement de la boucle est décrit dans
-[`docs/amelioration-continue.md`](docs/amelioration-continue.md) et le backlog
-vivant dans [`BACKLOG.md`](BACKLOG.md). Lis-les avant de lancer un cycle.
+[`docs/amelioration-continue.md`](docs/amelioration-continue.md), le backlog vivant
+dans [`BACKLOG.md`](BACKLOG.md), les leçons apprises dans
+[`docs/journal-agents.md`](docs/journal-agents.md). Lis-les avant de lancer un cycle.
