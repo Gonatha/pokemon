@@ -165,11 +165,43 @@ select.btn{padding-right:8px}
 .copies-head .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .copy{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
 .copy>span{font-size:13px;white-space:nowrap;min-width:4.2em}
-.copy select{width:100%;min-width:0;color:var(--muted)}
-.copy.diff select{color:inherit;font-weight:600}
+.copy .cond-pick{min-width:0}
+.copies .copy{grid-template-columns:minmax(0,1fr);gap:5px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.copies .copy:last-of-type{border-bottom:0}
+/* État : pastilles colorées, du vert (parfaite) au rouge (abîmée) */
+.cond-MT{--cc:#0e8a5f}.cond-NM{--cc:#2f9a4f}.cond-EX{--cc:#6f9a1f}.cond-GD{--cc:#b8860b}
+.cond-LP{--cc:#d0731a}.cond-PL{--cc:#cc4a26}.cond-PO{--cc:#b42318}.cond-none{--cc:var(--muted)}.cond-same{--cc:var(--muted)}
+.tag[class*="cond-"]{background:var(--cc);color:#fff}
+.cond-row{display:grid;gap:8px}
+.cond-head{font-weight:600}
+.cond-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.cond-pick{display:flex;flex-wrap:wrap;gap:6px}
+.cpill{position:relative;display:inline-flex}
+.cpill input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.cpill span{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:34px;padding:0 10px;border-radius:999px;
+  font:700 13px/1 var(--f-mono);letter-spacing:.02em;color:var(--cc);background:color-mix(in srgb,var(--cc) 11%,var(--surface));
+  border:1.5px solid color-mix(in srgb,var(--cc) 35%,transparent);transition:background .15s,color .15s,box-shadow .15s,transform .15s}
+.cpill:hover span{border-color:var(--cc)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cpill span{color:color-mix(in srgb,var(--cc) 55%,#fff)}}
+:root[data-theme="dark"] .cpill span{color:color-mix(in srgb,var(--cc) 55%,#fff)}
+.cpill input:checked+span{background:var(--cc);color:#fff;border-color:var(--cc);box-shadow:0 2px 8px color-mix(in srgb,var(--cc) 40%,transparent)}
+.cpill input:focus-visible+span{outline:2px solid var(--fg);outline-offset:2px}
+.cpill.cond-same span,.cpill.cond-none span{font-family:var(--f-body);font-weight:600}
+.copy .cpill span{min-width:34px;min-height:32px;padding:0 7px;font-size:12px}
+.copy .cond-pick{gap:5px}
+.copy:not(.diff) .cpill.cond-same input:checked+span{background:var(--surface);color:var(--muted);border-color:var(--line);box-shadow:none}
+.cond-desc{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+.cond-desc b{color:var(--fg)}
+.cond-val{color:var(--muted);white-space:nowrap}
+.cond-guide{font-size:13px}
+.cond-guide summary{cursor:pointer;color:var(--ok);font-weight:600;width:max-content}
+.cond-guide dl{display:grid;gap:8px;margin:8px 0 0}
+.cond-guide dt{font-weight:600}
+.cond-guide dt .tag{margin-right:4px}
+.cond-guide dd{margin:2px 0 0;color:var(--muted);line-height:1.45}
 .copy .tag{display:inline-block;font-size:11px;padding:0 5px}
 .copies-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
-.copy.new select{animation:copyNew 1.6s ease-out}
+.copy.new .cond-pick{animation:copyNew 1.6s ease-out;border-radius:999px}
 @keyframes copyNew{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 3px transparent}}
 @media (prefers-reduced-motion:reduce){.copy.new select{animation:none;outline:2px solid var(--gold)}}
 .tradegroup h2{font:800 18px var(--f-display);margin:22px 0 10px}
@@ -1026,6 +1058,37 @@ let wantPrefs = LS.get("pk.wantPrefs", {});   // { excluded: [setId], priority: 
 let view = "set";                             // "set" ou "trades"
 const CONDS = [["","Non précisé"],["MT","Mint · parfait"],["NM","Near Mint · quasi neuf"],["EX","Excellent"],["GD","Good · bon"],["LP","Light Played · peu jouée"],["PL","Played · jouée"],["PO","Poor · abîmée"]];
 const CONDS_SHORT = {MT:"Mint",NM:"Near Mint",EX:"Excellent",GD:"Good",LP:"Light Played",PL:"Played",PO:"Poor"};
+// État d'une carte : pastilles colorées, du vert (parfaite) au rouge (abîmée), avec leur explication.
+const COND_INFO = {
+  "": {fr:"Non précisé", desc:"État pas encore indiqué. La carte compte comme quasi neuve."},
+  MT: {fr:"Parfaite", desc:"Comme sortie du booster : aucun défaut, même vue de près."},
+  NM: {fr:"Quasi neuve", desc:"Un ou deux micro-défauts à peine visibles, comme un minuscule point blanc sur un bord."},
+  EX: {fr:"Très bon état", desc:"Quelques petites marques sur les bords ou les coins, surface propre."},
+  GD: {fr:"Bon état", desc:"Usure visible sur les bords et les coins, petites rayures, aucun pli."},
+  LP: {fr:"Peu jouée", desc:"Bords blanchis et rayures visibles, parfois un très léger pli."},
+  PL: {fr:"Jouée", desc:"Usure marquée : plis, rayures nettes, coins abîmés. La carte reste entière."},
+  PO: {fr:"Abîmée", desc:"Gros pli, déchirure, tache ou écriture sur la carte."},
+};
+const condLabel = c => c ? `${CONDS_SHORT[c]} · ${COND_INFO[c].fr}` : "Non précisé";
+// Explication d'un état, avec sa valeur en échange (décote appliquée au prix du marché)
+function condDescHTML(c){
+  const pct = Math.round(CardfolioCore.conditionFactor(c) * 100);
+  return `<b>${esc(condLabel(c))}</b> — ${esc(COND_INFO[c].desc)}${c ? ` <span class="cond-val">Valeur en échange : ${pct} % du prix du marché.</span>` : ""}`;
+}
+// Petite pastille colorée (grille, échanges)
+const condTag = (c, extra = "") => c ? `<span class="tag cond-${c}" title="${esc(condLabel(c))}">${esc(c)}${extra}</span>` : "";
+// Choix de l'état : un groupe de boutons radio présentés en pastilles.
+//   name : nom du groupe ; value : état coché ; same : libellé de l'option « comme le 1er » (doubles)
+function condPicker(name, value, {label, same, i} = {}){
+  const opts = (same ? [["=", "= 1er", same]] : []).concat(CONDS.map(([v]) => [v, v || "?", condLabel(v)]));
+  return `<div class="cond-pick" role="radiogroup" aria-label="${esc(label || "État")}"${i != null ? ` data-i="${i}"` : ""}>${opts.map(([v, txt, title]) =>
+    `<label class="cpill cond-${v === "=" ? "same" : v || "none"}" title="${esc(title)}" data-c="${esc(v)}"><input type="radio" name="${esc(name)}" value="${esc(v)}"${value === v ? " checked" : ""}><span>${esc(txt)}</span></label>`).join("")}</div>`;
+}
+// Guide des états, dépliable
+function condGuideHTML(){
+  return `<details class="cond-guide"><summary>Comment choisir l'état ?</summary><dl>${CONDS.filter(([v]) => v).map(([v]) =>
+    `<div><dt><span class="tag cond-${v}">${v}</span> ${esc(CONDS_SHORT[v])} · ${esc(COND_INFO[v].fr)}</dt><dd>${esc(COND_INFO[v].desc)} <span class="cond-val">${Math.round(CardfolioCore.conditionFactor(v) * 100)} % du prix</span></dd></div>`).join("")}</dl></details>`;
+}
 const qty = id => owned[id] ? Math.max(1, items[id]?.q || 1) : 0;
 const tradeN = id => owned[id] ? Math.min(items[id]?.t || 0, qty(id)) : 0;
 function setItem(id, patch){
@@ -1609,9 +1672,10 @@ function tagsHTML(id){
   if(kinds.length > 1){
     const n = {}; cs.forEach(c => n[c] = (n[c] || 0) + 1);
     const title = kinds.map(c => `${n[c]} × ${c ? CONDS_SHORT[c] : "état non précisé"}`).join(", ");
+    const best = kinds.filter(Boolean)[0] || "";
     const txt = kinds.slice(0, 3).map(c => c || "?").join("/") + (kinds.length > 3 ? "…" : "");
-    tags.push(`<span class="tag" title="${esc(title)}">${esc(txt)}</span>`);
-  } else if(cs[0]) tags.push(`<span class="tag" title="${esc(CONDS_SHORT[cs[0]])}">${esc(cs[0])}</span>`);
+    tags.push(`<span class="tag cond-${best || "none"}" title="${esc(title)}">${esc(txt)}</span>`);
+  } else if(cs[0]) tags.push(condTag(cs[0]));
   if(t) tags.push(`<span class="tag trade" title="${t} à échanger">⇄ ${t}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";
 }
@@ -2084,8 +2148,10 @@ async function openCard(id){
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
             <span class="stepper"><button type="button" data-step="q" data-d="-1" aria-label="Un de moins">−</button><output id="mQ"></output><button type="button" data-step="q" data-d="1" aria-label="Un de plus">+</button></span></div>
-          <div class="mine-row"><span id="mCLabel">État</span>
-            <select id="mC" aria-label="État de la carte">${CONDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>
+          <div class="cond-row"><span class="cond-head" id="mCLabel">État</span>
+            ${condPicker("mC-" + id, items[id]?.c || "", {label:"État de la carte"}).replace('class="cond-pick"', 'class="cond-pick" id="mC"')}
+            <p class="cond-desc" id="mCDesc" aria-live="polite"></p>
+            ${condGuideHTML()}</div>
           <div class="copies" id="mCopies" hidden></div>
           <div class="mine-row"><span>Prêt à échanger<small>nombre d'exemplaires que tu veux bien échanger</small></span>
             <span class="stepper"><button type="button" data-step="t" data-d="-1" aria-label="Un de moins">−</button><output id="mT"></output><button type="button" data-step="t" data-d="1" aria-label="Un de plus">+</button></span></div>
@@ -2118,7 +2184,9 @@ async function openCard(id){
     const q = qty(id) || 1, t = tradeN(id);
     dlg.querySelector("#mQ").textContent = q;
     dlg.querySelector("#mT").textContent = t;
-    dlg.querySelector("#mC").value = items[id]?.c || "";
+    const c0 = items[id]?.c || "";
+    dlg.querySelectorAll("#mC input").forEach(r => { r.checked = r.value === c0; });
+    dlg.querySelector("#mCDesc").innerHTML = condDescHTML(c0);
     dlg.querySelector("#mCLabel").innerHTML = q > 1 ? `État du 1<sup>er</sup><small>repris par les doubles</small>` : "État";
     dlg.querySelector("#mC").setAttribute("aria-label", q > 1 ? "État du 1er exemplaire" : "État de la carte");
     syncCopies(q, t);
@@ -2136,7 +2204,7 @@ async function openCard(id){
     const list = dlg.querySelector("#mCopies"), it = CardfolioCore.normalizeItem(items[id]);
     list.hidden = !owned[id] || q < 2;
     if(list.hidden){ list.innerHTML = ""; return; }
-    const focus = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.i : null;
+    const focus = document.activeElement && list.contains(document.activeElement) ? document.activeElement.closest(".cond-pick")?.dataset.i : null;
     const first = it.c || "non précisé", n = Math.min(q, MAX_COPIES), added = q > lastQ ? lastQ : q;
     lastQ = q;
     if(!detail && !it.x){
@@ -2149,15 +2217,12 @@ async function openCard(id){
     for(let i = 1; i < n; i++){
       const own = it.x && it.x[i - 1] != null ? it.x[i - 1] : "=", tr = i >= q - t;
       rows += `<div class="copy${own === "=" ? "" : " diff"}${i >= added ? " new" : ""}"><span>${i + 1}<sup>e</sup> ex.${tr ? ` <span class="tag trade" title="Proposé à l'échange">⇄</span>` : ""}</span>
-        <select data-i="${i}" aria-label="État du ${i + 1}e exemplaire">
-          <option value="=">Comme le 1er (${esc(first)})</option>
-          ${CONDS.map(([v, l]) => `<option value="${v}"${own === v ? " selected" : ""}>${l}</option>`).join("")}
-        </select></div>`;
+        ${condPicker(`mCx-${id}-${i}`, own, {label:`État du ${i + 1}e exemplaire`, same:`Comme le 1er (${first})`, i})}</div>`;
     }
     const diff = !!it.x;
     list.innerHTML = `<div class="copies-head"><span>Doubles</span>${diff ? `<button type="button" class="btn" data-same>Tous comme le 1er</button>` : `<button type="button" class="btn" data-fold aria-expanded="true">Replier</button>`}</div>${rows}
       ${q > n ? `<p class="sub">Les exemplaires ${n + 1} à ${q} ont l'état du 1er.</p>` : ""}`;
-    if(focus){ const el = list.querySelector(`select[data-i="${focus}"]`); if(el) el.focus(); }
+    if(focus){ const el = list.querySelector(`.cond-pick[data-i="${focus}"] input:checked`); if(el) el.focus(); }
   }
   syncMine();
   const afterItem = () => { syncMine(); refreshCardEl(id); refreshKpis(); updateGlobal(); };
@@ -2168,20 +2233,20 @@ async function openCard(id){
   });
   dlg.querySelector("#mC").onchange = e => { setCopyCond(id, 0, e.target.value); afterItem(); };
   dlg.querySelector("#mCopies").addEventListener("change", e => {
-    const sel = e.target.closest("select[data-i]"); if(!sel) return;
+    const grp = e.target.closest(".cond-pick[data-i]"); if(!grp) return;
     detail = true;   // la liste reste dépliée sous le curseur, même si tous redeviennent « comme le 1er »
     const it = CardfolioCore.normalizeItem(items[id]);
-    setCopyCond(id, +sel.dataset.i, sel.value === "=" ? it.c : sel.value); afterItem();
+    setCopyCond(id, +grp.dataset.i, e.target.value === "=" ? it.c : e.target.value); afterItem();
   });
   dlg.querySelector("#mCopies").addEventListener("click", e => {
     if(e.target.closest("[data-detail]")){
       detail = true; syncMine();
-      const sel = dlg.querySelector('#mCopies select[data-i="1"]'); if(sel) sel.focus();
+      const sel = dlg.querySelector('#mCopies .cond-pick[data-i="1"] input:checked'); if(sel) sel.focus();
       return;
     }
     if(e.target.closest("[data-fold]")){ detail = false; syncMine(); dlg.querySelector("#mCopies [data-detail]").focus(); return; }
     if(!e.target.closest("[data-same]")) return;
-    detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC").focus();
+    detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC input:checked")?.focus();
   });
   dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
