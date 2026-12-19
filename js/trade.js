@@ -66,7 +66,7 @@
     return `<article class="card${opts.owned ? " owned" : ""}${opts.hl ? " hl" : ""}" data-id="${esc(c.card_id)}">
       <button type="button" class="pic" data-open="${esc(c.card_id)}" aria-label="Voir ${esc(name)}">${placeholderHTML(name, c.num)}${thumbHTML(c.card_id, safeImg(c.img), name)}<span class="glare"></span><span class="sheen"></span>${extra}${c.qty > 1 ? `<span class="tags"><span class="tag trade">⇄ ${c.qty}</span></span>` : ""}</button>
       <div class="cinfo"><span class="cname" title="${esc(name)}">${esc(name)}</span><span class="cnum">n° ${esc(c.num || "")}</span></div>
-      <div class="crow"><span class="cond note" title="${esc(c.set_name || "")}">${esc(c.set_name || "")}</span>${opts.right || (c.cond ? `<span class="cond">${esc(CONDS_SHORT[c.cond] || c.cond)}</span>` : "")}</div>
+      <div class="crow"><span class="cond note" title="${esc(c.set_name || "")}">${esc(c.set_name || "")}</span>${opts.right || (c.cond && CONDS_SHORT[c.cond] ? condTag(c.cond) : "")}</div>
     </article>`;
   }
   const grid = (list, opts) => list.length ? `<div class="grid">${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
