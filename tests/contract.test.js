@@ -40,3 +40,17 @@ test("le faux serveur des tests expose les mêmes méthodes que l'API réelle", 
   const list = JSON.parse(/API_METHODS = (\[[\s\S]*?\]);/.exec(helpers)[1].replace(/'/g, '"'));
   assert.deepEqual([...list, "onAuth"].sort(), real);
 });
+
+test("chaque fonction de js/core.js utilisée par l'interface est bien exportée", () => {
+  const core = require("../js/core.js");
+  const used = new Set();
+  const page = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  for(const m of page.matchAll(/\bCardfolioCore\.(\w+)/g)) used.add(m[1]);
+  for(const f of fs.readdirSync(path.join(root, "js")).filter(f => f.endsWith(".js") && f !== "core.js")){
+    const src = fs.readFileSync(path.join(root, "js", f), "utf8");
+    for(const m of src.matchAll(/\bCardfolioCore\.(\w+)/g)) used.add(m[1]);
+    if(/const C = window\.CardfolioCore\b/.test(src)) for(const m of src.matchAll(/\bC\.(\w+)/g)) used.add(m[1]);
+  }
+  assert.ok(used.size >= 15, `usages trouvés : ${used.size}`);
+  for(const name of used) assert.ok(name in core, `CardfolioCore.${name} est utilisé mais pas exporté par js/core.js`);
+});
