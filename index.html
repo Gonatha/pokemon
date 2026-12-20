@@ -278,6 +278,19 @@ dialog::backdrop{background:rgba(12,21,17,.65)}
 .dlg h2{margin:0;font:800 24px/1.15 var(--f-display)}
 .dlg .sub{color:var(--muted);margin-bottom:12px}
 .ptable{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 14px}
+.price-main{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 0 2px}
+.price-main span{color:var(--muted);font-size:13px}
+.price-main b{font:700 22px var(--f-mono);font-variant-numeric:tabular-nums}
+.price-main small{color:var(--muted);font-size:12px}
+.price-line{font-size:13px;margin:0 0 8px}
+.pmore{border-top:1px solid var(--line)}
+.pmore>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;list-style:none}
+.pmore>summary::-webkit-details-marker{display:none}
+.pmore>summary::before{content:"▸";content:"▸" / "";color:var(--muted);transition:transform .15s}
+.pmore[open]>summary::before{transform:rotate(90deg)}
+.pmore>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.pmore>summary .note{font-weight:400}
+.pmore[open]>summary{margin-bottom:2px}
 .ptable th{text-align:left;font-weight:500;color:var(--muted);padding:5px 0;border-bottom:1px solid var(--line)}
 .ptable td{text-align:right;font:600 13px var(--f-mono);font-variant-numeric:tabular-nums;padding:5px 0;border-bottom:1px solid var(--line)}
 .dlg h3{font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 2px}
@@ -1278,6 +1291,7 @@ function refPrice(id){
   const v = order.find(x => typeof x === "number" && x > 0);
   return v ?? null;
 }
+const priceOpen = new Set();   // blocs de prix dépliés dans la fiche carte (le temps de la session)
 const MODE_LABEL = {avg30:"Moyenne 30 jours Cardmarket", trend:"Tendance Cardmarket", low:"Prix le plus bas Cardmarket"};
 const PV = 2; // version du cache de prix
 function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.now() - c.t < DAY; }
@@ -2496,27 +2510,36 @@ async function openCard(id){
           <div class="mine-row"><span>Prêt à échanger<small>nombre d'exemplaires que tu veux bien échanger</small></span>
             <span class="stepper"><button type="button" data-step="t" data-d="-1" aria-label="Un de moins">−</button><output id="mT"></output><button type="button" data-step="t" data-d="1" aria-label="Un de plus">+</button></span></div>
         </div>
-        <h3>Mon prix</h3>
+        <h3>Prix</h3>
+        <div class="price-main"><span>Prix compté</span><b>${refPrice(id) == null ? "indisponible" : esc(fmtEur(refPrice(id)))}</b><small>${typeof custom[id] === "number" ? "mon prix" : esc(MODE_LABEL[priceMode].toLowerCase())}</small></div>
+        ${cm && typeof cm.trend === "number" ? `<div class="price-line">Cardmarket · tendance <b>${esc(fmtEur(cm.trend))}</b>${cm.u ? ` <span class="note">(${esc(dateF(cm.u))})</span>` : ""}</div>` : ""}
+        <details class="pmore" data-k="own"${typeof custom[id] === "number" ? " open" : ""}><summary>Corriger le prix <span class="note">(mon prix)</span></summary>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">
           <input type="number" id="myPrice" min="0" step="0.01" inputmode="decimal" placeholder="ex. 4,50" value="${typeof custom[id] === "number" ? custom[id] : ""}"
             style="width:110px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2)" aria-label="Mon prix en euros"> €
           <button type="button" class="btn primary" id="myPriceSave">Utiliser ce prix</button>
           ${typeof custom[id] === "number" ? `<button type="button" class="btn" id="myPriceClear">Revenir au prix du marché</button>` : ""}
-        </div>
-        <div class="updated">Prix compté pour cette carte : <b>${esc(fmtEur(refPrice(id)))}</b> (${typeof custom[id] === "number" ? "mon prix" : esc(MODE_LABEL[priceMode].toLowerCase())})</div>
-        <h3>Cardmarket (Europe, toutes langues confondues)</h3>
+        </div></details>
+        <details class="pmore" data-k="cm"${priceOpen.has("cm") ? " open" : ""}><summary>Détail Cardmarket <span class="note">(Europe, toutes langues)</span></summary>
         ${cm ? `<table class="ptable">
           ${row("Tendance", cm.trend)}${row("Prix moyen", cm.avg)}${row("Prix le plus bas", cm.low)}${row("Moyenne 7 jours", cm.avg7)}${row("Moyenne 30 jours", cm.avg30)}
           ${row("Tendance (holo / reverse)", cm.trendH)}${row("Prix bas (holo / reverse)", cm.lowH)}
         </table>${cm.u ? `<div class="updated">Mis à jour le ${esc(dateF(cm.u))}</div>` : ""}` : `<p class="sub">Aucun prix Cardmarket disponible pour cette carte.</p>`}
-        <h3>TCGplayer (États-Unis)</h3>
+        </details>
+        <details class="pmore" data-k="tp"${priceOpen.has("tp") ? " open" : ""}><summary>Prix aux États-Unis <span class="note">(TCGplayer, en dollars)</span></summary>
         ${tp && Object.keys(tp.v).length ? `<table class="ptable">${Object.entries(tp.v).map(([k, v]) =>
           row("Marché · " + esc(tpNames[k] || k), v.m ?? v.mid, fmtUsd)).join("")}</table>${tp.u ? `<div class="updated">Mis à jour le ${esc(dateF(tp.u))}</div>` : ""}`
           : `<p class="sub">Aucun prix TCGplayer disponible pour cette carte.</p>`}
+        </details>
         <div class="links"><a href="${cmUrl}" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a><a href="${tpUrl}" target="_blank" rel="noopener">Voir sur TCGplayer ↗</a></div>
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
+  // Les tableaux de prix dépliés le restent (autre carte, fiche reconstruite après « Utiliser ce prix »).
+  // « Corriger le prix » n'est ouvert que si la carte a un prix perso.
+  dlg.querySelectorAll('details.pmore[data-k="cm"], details.pmore[data-k="tp"]').forEach(d => d.addEventListener("toggle", () => {
+    if(d.open) priceOpen.add(d.dataset.k); else priceOpen.delete(d.dataset.k);
+  }));
   dlg.disposeArtwork = showArtwork(dlg, card.rarity);
   const syncMine = () => {
     const box = dlg.querySelector("#mine"); if(!box) return;
