@@ -630,13 +630,45 @@ test("Héros Transcendants : logo de secours, révélation, plein écran et reto
   assert.deepEqual(page.errors,[]);
 });
 
+test("navigation : Collection, Classeurs, Scanner, Échanges, Plus ; l'accueil liste toutes les extensions", async t => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });
+  t.after(() => page.context().close());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  // Mobile : cinq entrées dans la barre du bas, dans cet ordre (plus de tiroir « Extensions »)
+  const barre = await page.locator(".sections > .btn, #moreBtn").evaluateAll(l => l.filter(e => e.checkVisibility())
+    .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map(e => e.textContent.replace(/\s+/g, " ").trim()));
+  assert.deepEqual(barre.map(x => x.replace(/\d+$/, "").trim()), ["Collection", "Classeurs", "Scanner", "Échanges", "Plus"]);
+  assert.equal(await page.locator("aside.side").isVisible(), false);
+  // Accueil : l'extension commencée, puis toutes les extensions par série (repliées) avec une recherche
+  assert.match(await page.locator("#mineShelf").innerText(), /Mes extensions[\s\S]*Écarlate et Violet[\s\S]*1 \/ 4 cartes/);
+  assert.match(await page.locator("#allSets summary").innerText(), /Écarlate et Violet\s+2 extensions · 1 carte/);
+  await page.locator("#homeQ").fill("paldea");
+  assert.deepEqual(await page.locator("#allSets .setlink").evaluateAll(l => l.map(a => a.getAttribute("href"))), ["#set-sv02"]);
+  await page.locator("#homeQ").fill("zzz");
+  await page.locator("#allSets .empty").waitFor();
+  await page.locator("#homeQ").fill("");
+  await page.locator("#allSets summary").click();
+  await page.locator('#allSets .setlink[href="#set-sv01"]').click();
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator(".overview").isVisible(), false, "le bandeau « Ma collection » reste sur l'accueil");
+  // Ordinateur : la liste des extensions accompagne la page d'une extension, et elle seule
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await page.locator("aside.side").isVisible(), true);
+  await page.locator(".sections .home-link").click();
+  await page.locator("#allSets .hserie").first().waitFor();
+  assert.equal(await page.locator("aside.side").isVisible(), false);
+  assert.equal(await page.locator(".overview").isVisible(), true);
+  assert.deepEqual(page.errors, []);
+});
+
 test("mobile : le panneau des réglages passe au-dessus de la page", async t => {
   const page = await openApp(env.browser, env.url);
   t.after(() => page.context().close());
   await page.setViewportSize({ width:390, height:844 });
-  await page.locator(".albums").waitFor();
+  await page.locator("#allSets .hserie").first().waitFor();
   await page.click("#moreBtn");
-  for(const sel of ["#lang", "#priceMode", "#exportBtn", "#menuLegal"]){
+  for(const sel of ["#exploreBtn", "#calBtn", "#lang", "#priceMode", "#exportBtn", "#menuLegal"]){
     const top = await page.locator(sel).evaluate(el => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -651,7 +683,7 @@ test("calendrier des sorties : France et Japon, filtres et liens vers les extens
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   await page.locator('input[data-own="sv01-001"]').check();
-  await page.locator("#calBtn").click();
+  await page.click("#moreBtn"); await page.locator("#calBtn").click();
   await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
   assert.equal(await page.locator(".cal-next-card").count(), 2, "un compte à rebours par pays");
   assert.ok(await page.locator(".cal-set.jp").count() > 10);
@@ -750,7 +782,7 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   await page.locator("#sort").selectOption("num");
   assert.deepEqual(await page.locator("#grid .card").evaluateAll(l => l.map(e => e.dataset.id)), ["sv01-001", "sv02-001"]);
   // Page Explorer : recherche d'un Pokémon par son nom (sans accent ni majuscule)
-  await page.locator("#exploreBtn").click();
+  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("mew");
   await page.locator("#exPoke button").click();
   await page.locator('.card[data-id="sv02-002"]').waitFor();
@@ -758,7 +790,7 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   assert.equal(await page.locator("#grid .card").count(), 1);
   assert.match(await page.locator(".sethead").innerText(), /Pokémon n° 151[\s\S]*Mew/i);
   // Complétion : « drac » propose Dracaufeu (avec son nom anglais), choisi au clavier
-  await page.locator("#exploreBtn").click();
+  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("drac");
   const opt = page.locator("#exPokeQList li").first();
   await opt.waitFor();
@@ -770,18 +802,18 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   assert.equal(await page.evaluate(() => location.hash), "#pokemon-6");
   assert.match(await page.locator(".sethead h1").innerText(), /Dracaufeu/);
   // Complétion des illustrateurs : on touche une suggestion
-  await page.locator("#exploreBtn").click();
+  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
   await page.locator("#exIllusQ").fill("himeno");
   await page.locator("#exIllusQList li", { hasText: "Kagemaru Himeno" }).click();
   await page.locator('.card[data-id="sv01-002"]').waitFor();
   assert.equal(decodeURIComponent(await page.evaluate(() => location.hash)), "#illustrateur-Kagemaru Himeno");
   // Recherche d'un illustrateur approchant : suggestions
-  await page.locator("#exploreBtn").click();
+  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
   await page.locator("#exIllusQ").fill("planeta");
   await page.locator("#exIllus button").click();
   await page.locator('.card[data-id="sv01-004"]').waitFor();
   // Un nom inconnu : message clair
-  await page.locator("#exploreBtn").click();
+  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("Zzzz");
   await page.locator("#exPoke button").click();
   await page.locator("#exPokeMsg", { hasText: "Aucun Pokémon" }).waitFor();
@@ -835,34 +867,25 @@ test("prix automatiques et évolution de la valeur : ajouts du jour et cartes en
   await page.context().close();
 });
 
-test("navigation mobile : « Mes cartes » → « Classeurs », cinq boutons et lien des cartes à ranger", async () => {
+test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit chaque rangement", async () => {
   const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-004": true },
     "pk.binders": { b1: { id: "b1", name: "Rangement", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1,
       slots: ["sv01-001", "sv01-003"], tray: ["sv01-002"] } } } });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator(".all-sets").waitFor();
-  // Barre du bas : 5 boutons, Scanner au centre ; ni « Extensions » ni « Calendrier »
-  const barre = await page.locator(".sections > *").evaluateAll(els => els.filter(e => e.checkVisibility())
-    .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map(e => e.textContent.replace(/\d+/g, "").trim()));
-  assert.deepEqual(barre, ["Mes cartes", "Classeurs", "Scanner", "Échanges", "Explorer"]);
-  assert.equal(await page.locator("h1").innerText(), "Mes cartes");
+  await page.locator("#allSets .hserie").first().waitFor();
+  assert.equal(await page.locator("h1").innerText(), "Ma collection");
   // Possédées → rangées : sv01-003 (non possédée) ne compte pas, le bac compte comme rangé
   assert.equal(await page.locator("#gShelved").innerText(), "2");
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 1 à ranger");
-  // Toutes les extensions : tiroir, puis le focus revient au bouton qui l'a ouvert
-  await page.locator(".all-sets").click();
-  await page.locator("#hideSide").click();
-  assert.equal(await page.evaluate(() => document.activeElement.className), "btn all-sets");
-  // Le lien mène aux classeurs, où le résumé reste en tête ; il suit les classeurs
+  // Le lien mène aux classeurs, dont le résumé donne les mêmes chiffres
   await page.locator("#gShelf").click();
   await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
-  assert.ok(await page.locator("#gShelf").isVisible(), "le résumé reste en tête des classeurs");
+  assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
   await page.evaluate(() => { binders = {}; updateShelved(); });
-  assert.equal(await page.locator("#gShelved").innerText(), "0");
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
-  // Calendrier : accessible depuis le menu des réglages
+  // Calendrier : dans le menu « Plus », qui se referme en y allant
   await page.locator("#moreBtn").click();
-  await page.locator(".menu-cal").click();
+  await page.locator("#calBtn").click();
   await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
   assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "false");
   assert.deepEqual(page.errors, []);

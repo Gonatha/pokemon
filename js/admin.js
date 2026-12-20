@@ -49,7 +49,6 @@
   async function render(){
     const my = ++seq;
     view = "admin"; current = null;
-    document.body.classList.remove("drawer");
     renderSide();
     const main = $("#main");
     if(!Cloud.ready){ main.innerHTML = `<div class="loader"><span class="spin"></span>Connexion…</div>`; return; }

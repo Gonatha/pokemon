@@ -276,7 +276,6 @@
     const main = document.getElementById("main");
     if (!main) return;
     try { view = "calendar"; current = null; } catch (e) { /* globales absentes */ }
-    document.body.classList.remove("drawer");
     try { if (typeof renderSide === "function") renderSide(); } catch (e) { /* barre latérale pas prête */ }
     const today = K.isoDay(new Date());
     const nJp = K.RELEASES.filter(e => e.c === "jp" && !e.rumor).length;
