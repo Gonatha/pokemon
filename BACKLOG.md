@@ -23,8 +23,6 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [avocat-utilisateur] Bouton explicite « Proposer tous mes doubles à l'échange » (au lieu
-  d'un défaut implicite), et lien « Choisir mes doubles » dans les états vides de `js/trade.js`.
 - [avocat-utilisateur] Fiche carte plus courte sur mobile : replier les prix TCGplayer par
   défaut ; vérifier contraste et cibles tactiles des steppers.
 
@@ -49,6 +47,18 @@ _(rien — passe du 2026-12-19 terminée)_
   `data/pokemon-names.json` (généré par `scripts/build-pokemon-names.py`, à relancer à chaque nouvelle
   génération) ; illustrateurs depuis TCGdex. Logique pure dans `js/core.js` (testée), parcours e2e.
   Piste : regrouper la grille par extension.
+- [humain] Prix automatiques et évolution de la valeur : en entrant dans une extension, les prix de
+  toutes ses cartes se chargent seuls (possédées d'abord) ; à l'ouverture de l'app, à la connexion et après
+  une synchro, la valeur de la collection se recalcule seule. Historique jour par jour (`pk.valueHist`, local)
+  avec le détail de la variation depuis la veille : cartes ajoutées, hausses, baisses (liste cliquable vers la
+  fiche, marque ▼ dans la grille), cartes retirées. Logique pure testée dans `js/core.js`.
+- [avocat-utilisateur] Passe du 2026-12-20 : « Proposer tous mes doubles » sur la page des
+  doubles (`spareDoubles` / `offerAllDoubles`) : encart « N cartes en double ne sont pas encore
+  proposées », confirmation qui annonce les chiffres, rappelle qu'on garde 1 exemplaire et dit
+  **qui verra la liste** (appareil seul, privé, amis, public, lien) ; une seule écriture donc une
+  seule synchro. Liens « Choisir mes doubles » dans les états vides des échanges.
+  Écarté : exclure d'office les cartes chères (règle opaque) et un « Annuler » après coup (fragile
+  sur mobile) — la confirmation suffit.
 - [humain] Impression des cartes manquantes d'une extension (`js/print.js`) : taille réelle 63 × 88 mm,
   9 par A4 / Lettre US, filigrane personnalisable (« MANQUANTE » par défaut, mémorisé), noir et blanc,
   traits de coupe ; PDF écrit sans dépendance (images JPEG) ou impression directe via un cadre invisible.

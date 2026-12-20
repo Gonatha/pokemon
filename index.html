@@ -241,6 +241,8 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .cond-guide dt .tag{margin-right:4px}
 .cond-guide dd{margin:2px 0 0;color:var(--muted);line-height:1.45}
 .copy .tag{display:inline-block;font-size:11px;padding:0 5px}
+.spare-box{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 14px;padding:10px 14px;border:1px dashed var(--gold);border-radius:12px;background:var(--surface-2)}
+.spare-box p{margin:0}
 .copies-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .copy.new .cond-pick{animation:copyNew 1.6s ease-out;border-radius:999px}
 @keyframes copyNew{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 3px transparent}}
@@ -708,6 +710,36 @@ main{min-width:0}
 .gstat b{font:700 16px var(--f-display);font-variant-numeric:tabular-nums}
 .gstat span{color:var(--muted);font-size:13px}
 .gstat .ico{color:var(--ok)}
+/* Évolution de la valeur : bouton sous la valeur, marque « en baisse », panneau détaillé */
+.trend{border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:999px;padding:4px 10px;font:600 12px var(--f-body);min-height:32px;cursor:pointer;font-variant-numeric:tabular-nums}
+.trend.up{color:var(--ok);border-color:currentColor}
+.trend.down{color:var(--accent);border-color:currentColor}
+.trend:hover{text-decoration:underline}
+.desk:has(.welcome) .trend{grid-column:1/-1;justify-self:start;background:#ffffff17;color:white;border-color:#ffffff57}
+.price .drop,.drop{color:var(--accent);font:700 11px var(--f-body);cursor:help}
+.hist .hdelta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:6px 0 10px}
+.hist .hdelta b{font:800 28px var(--f-display);font-variant-numeric:tabular-nums}
+.hist .pos{color:var(--ok)}
+.hist .neg{color:var(--accent)}
+.hist .hdelta span{font-weight:600}
+.hsum{width:100%;border-collapse:collapse;margin:6px 0 12px}
+.hsum th,.hsum td{padding:8px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.hsum th{font-weight:600}
+.hsum th small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.hsum td{text-align:right;font:700 14px var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hlist{margin:8px 0}
+.hlist summary{cursor:pointer;font-weight:700;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.hlist ul{list-style:none;margin:0;padding:0}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;padding:8px 2px;min-height:44px;font:inherit;cursor:pointer}
+.hrow:hover{background:var(--surface-2)}
+.hname{min-width:0;overflow-wrap:anywhere}
+.hname small{display:block;color:var(--muted);font-size:12px}
+.hdet{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hrow b{font:700 13px var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:520px){.hrow{grid-template-columns:minmax(0,1fr) auto}.hdet{grid-column:1}}
+.spark{margin:14px 0 0;color:var(--ok)}
+.spark svg{width:100%;height:70px;display:block}
+.spark figcaption{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px}
 .desk:has(.welcome) .overview{isolation:isolate;position:relative;display:block;overflow:hidden;padding:38px 4%;
   background:#143f35;color:#fff9e8;border-radius:6px 15px 15px 6px;
   box-shadow:inset 0 -3px #0002,0 3px 5px #14271e12;padding-left:clamp(46px,5vw,80px)}
@@ -1012,7 +1044,7 @@ dialog::backdrop{background:#101714b5}
       </div>
       <div class="gstats">
         <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><b id="gOwned">0</b><span>cartes possédées</span></div>
-        <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v13a2 2 0 0 0 2 2h15V7M21 11h-5a2 2 0 0 0 0 4h5Z"/></svg><b id="gValue">—</b><span id="gCover">valeur estimée</span></div>
+        <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v13a2 2 0 0 0 2 2h15V7M21 11h-5a2 2 0 0 0 0 4h5Z"/></svg><b id="gValue">—</b><span id="gCover">valeur estimée</span><button type="button" class="trend" id="gTrend" hidden>Évolution</button></div>
         <button class="btn" id="gCalc" hidden>Calculer la valeur</button>
       </div>
     </section>
@@ -1275,10 +1307,11 @@ async function fetchPrice(id, force){
   return priceFromCard(card, id);
 }
 // File d'attente : charge les prix de plusieurs cartes, 6 à la fois
-async function priceQueue(ids, force, onEach){
+// stop() : renvoie vrai pour abandonner la suite (ex. l'utilisateur a quitté l'extension)
+async function priceQueue(ids, force, onEach, stop){
   let i = 0, done = 0, fail = 0;
   const worker = async () => {
-    while(i < ids.length){
+    while(i < ids.length && !(stop && stop())){
       const id = ids[i++];
       try{ await fetchPrice(id, force); }catch(e){ fail++; }
       done++; onEach && onEach(id, done);
@@ -1577,7 +1610,7 @@ async function openSet(id){
     renderSet();
     renderSide();
     window.scrollTo({top:0});
-    autoPriceOwned(set);
+    autoPriceSet(set);
   }catch(e){
     main.innerHTML = `<div class="error">Impossible de charger cette extension (${esc(e.message)}).</div>`;
   }
@@ -1628,7 +1661,7 @@ async function openExplore(q){
     renderSet();
     renderSide();
     window.scrollTo({top:0});
-    autoPriceOwned(set);
+    autoPriceSet(set);
   }catch(e){
     main.innerHTML = `<div class="error">Impossible de charger ces cartes (${esc(e.message)}). Vérifie ta connexion internet puis réessaie.</div>`;
   }
@@ -1827,7 +1860,7 @@ function renderSet(){
         <option value="price"${sortBy==="price"?" selected":""}>Tri : prix décroissant</option>
         <option value="name"${sortBy==="name"?" selected":""}>Tri : nom</option>
       </select>
-      <button class="btn primary" id="loadPrices">${st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
+      <button class="btn primary" id="loadPrices"${setPricing === s ? " disabled" : ""}>${setPricing === s ? "Prix…" : st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
       <button class="btn" id="checkAll">Tout cocher</button>
       <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
@@ -1916,9 +1949,12 @@ function visibleCards(){
 
 function priceHTML(id){
   const p = refPrice(id);
+  const dr = dropped[id];
+  const drop = dr && p != null && typeof custom[id] !== "number"
+    ? ` <span class="drop" title="En baisse depuis ${esc(dayLabel(valueChange.since))} : ${esc(fmtEur(dr.from))} → ${esc(fmtEur(dr.to))}" aria-label="en baisse">▼</span>` : "";
   if(p != null){
     const mine = typeof custom[id] === "number";
-    return `<span class="price${p >= 20 ? " hot" : ""}" title="${mine ? "Mon prix" : MODE_LABEL[priceMode]}">${fmtEur(p)}${mine ? " ✎" : ""}</span>`;
+    return `<span class="price${p >= 20 ? " hot" : ""}" title="${mine ? "Mon prix" : MODE_LABEL[priceMode]}">${fmtEur(p)}${mine ? " ✎" : ""}</span>${drop}`;
   }
   if(prices[id]) return `<span class="price none">pas de prix</span>`;
   return `<span class="price none"><button type="button" data-price="${esc(id)}">voir le prix</button></span>`;
@@ -2104,6 +2140,15 @@ async function loadAllPrices(btn){
   }
 }
 
+// Qui verra les doubles proposés (pour la confirmation de « Proposer tous mes doubles »)
+function whoSeesOffers(){
+  const C = window.Cloud, p = C && C.user && C.profile;
+  if(!p) return "Ils restent sur cet appareil tant que tu n'as pas de profil d'échange.";
+  const link = p.share_enabled ? ", ainsi que les personnes qui ont ton lien de partage" : "";
+  if(p.visibility === "public") return `Visibles par les autres collectionneurs${link}.`;
+  if(p.visibility === "friends") return `Visibles par tes amis${link}.`;
+  return p.share_enabled ? "Ton profil est privé : seules les personnes qui ont ton lien de partage les verront." : "Ton profil est privé : personne ne les verra pour l'instant.";
+}
 function renderTrades(){
   if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
   view = "trades"; current = null;
@@ -2125,8 +2170,16 @@ function renderTrades(){
       </div>
     </section>
     <div class="filters">${ids.length ? `<button class="btn primary" id="copyTrades">Copier la liste</button><span class="progress-note">à coller dans un message pour proposer un échange</span>` : ""}</div>`;
+  // Doubles possédés mais pas encore proposés : une action groupée, toujours confirmée
+  const spare = CardfolioCore.spareDoubles({ owned, items });
+  if(spare.cards){
+    const plural = spare.cards > 1;
+    html += `<div class="spare-box"><p><b>${spare.cards} carte${plural ? "s" : ""} en double ${plural ? "ne sont" : "n'est"} pas encore proposée${plural ? "s" : ""} à l'échange</b>
+      <span class="note">(${spare.copies} exemplaire${spare.copies > 1 ? "s" : ""} en plus du 1<sup>er</sup>)</span></p>
+      <button type="button" class="btn" id="offerAll">Proposer tous mes doubles</button></div>`;
+  }
   if(!ids.length){
-    html += `<div class="empty">Aucune carte à échanger pour l'instant.<br>Ouvre une extension, touche une carte que tu possèdes, puis règle « Prêt à échanger ».</div>`;
+    html += `<div class="empty">Aucune carte à échanger pour l'instant.<br>${spare.cards ? "Utilise le bouton ci-dessus, ou ouvre" : "Ouvre"} une extension, touche une carte que tu possèdes, puis règle « Prêt à échanger ».</div>`;
   }
   Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).forEach(k => {
     html += `<div class="tradegroup"><h2>${esc(k)}</h2><div class="grid">`;
@@ -2141,6 +2194,18 @@ function renderTrades(){
     html += `</div></div>`;
   });
   $("#main").innerHTML = html;
+  const oa = $("#offerAll");
+  if(oa) oa.onclick = () => {
+    const sp = CardfolioCore.spareDoubles({ owned, items });
+    if(!sp.copies) return;
+    const msg = `Proposer à l'échange ${sp.copies} exemplaire${sp.copies > 1 ? "s" : ""} en double, sur ${sp.cards} carte${sp.cards > 1 ? "s" : ""} ?\n\n`
+      + `Tu gardes toujours 1 exemplaire de chaque carte, et tu pourras changer chaque carte ensuite.\n\n${whoSeesOffers()}`;
+    if(!confirm(msg)) return;
+    items = CardfolioCore.offerAllDoubles({ owned, items });
+    LS.set("pk.items", items);   // une seule écriture : une seule synchro, une seule publication des listes
+    updateGlobal(); renderTrades();
+    toast(`${sp.copies} exemplaire${sp.copies > 1 ? "s" : ""} proposé${sp.copies > 1 ? "s" : ""} à l'échange`);
+  };
   const cp = $("#copyTrades");
   if(cp) cp.onclick = async () => {
     const lines = ["Mes cartes Pokémon à échanger :"];
@@ -2160,15 +2225,28 @@ function renderTrades(){
   };
 }
 
-async function autoPriceOwned(set){
-  const ids = set.cards.map(c => c.id).filter(id => owned[id] && !priceFresh(id));
-  if(!ids.length) return;
-  await priceQueue(ids, false, (id, done) => {
+// À l'ouverture d'une extension : les prix de toutes ses cartes se chargent tout seuls
+// (celles qu'on possède d'abord). Les prix de moins d'un jour sont gardés tels quels.
+let setPricing = null;   // extension dont les prix se chargent en ce moment
+async function autoPriceSet(set){
+  const ids = set.cards.map(c => c.id).filter(id => !priceFresh(id));
+  if(!ids.length || setPricing === set) return;
+  ids.sort((a, b) => (owned[b] ? 1 : 0) - (owned[a] ? 1 : 0));
+  setPricing = set;
+  const btn = () => current === set ? $("#loadPrices") : null;
+  const show = done => { const b = btn(); if(b){ b.disabled = true; b.textContent = `Prix… ${done}/${ids.length}`; } };
+  show(0);
+  const {done, fail} = await priceQueue(ids, false, (id, n) => {
     if(current !== set) return;
-    refreshCardPrice(id);
-    if(done % 5 === 0 || done === ids.length){ refreshKpis(); updateGlobal(); }
-  });
-  if(current === set){ refreshKpis(); if(sortBy === "price") renderGrid(); }
+    refreshCardPrice(id); show(n);
+    if(n % 10 === 0 || n === ids.length){ refreshKpis(); updateGlobal(); }
+  }, () => current !== set);
+  setPricing = null;
+  if(current === set){
+    refreshKpis(); if(sortBy === "price") renderGrid();
+    const b = btn(); if(b){ b.disabled = false; b.textContent = "Actualiser les prix"; }
+    if(fail && done) toast(`${done - fail} prix chargés, ${fail} indisponibles`);
+  }
   updateGlobal();
 }
 
@@ -2567,12 +2645,16 @@ function updateGlobal(){
   const missing = ids.filter(id => !priceFresh(id)).length;
   $("#gCover").textContent = missing ? `valeur · ${ids.length - missing}/${ids.length} prix chargés` : "valeur estimée";
   if(!globalBusy){ $("#gCalc").hidden = !missing; $("#gCalc").textContent = "Calculer la valeur"; }
+  recordHistory();
 }
 let globalBusy = false;
-async function calcGlobal(){
+// Recalcule la valeur de la collection : charge les prix de plus d'un jour des cartes possédées.
+// quiet : lancé tout seul (ouverture de l'app, connexion) → pas de message à la fin.
+async function calcGlobal(quiet){
   const ids = Object.keys(owned).filter(id => !priceFresh(id));
   if(!ids.length || globalBusy) return;
-  globalBusy = true; const b = $("#gCalc"); b.disabled = true;
+  if(quiet === true && navigator.onLine === false) return;
+  globalBusy = true; const b = $("#gCalc"); b.hidden = false; b.disabled = true;
   const {fail} = await priceQueue(ids, false, (id, done) => {
     b.textContent = `Prix… ${done}/${ids.length}`;
     refreshCardPrice(id);
@@ -2580,7 +2662,110 @@ async function calcGlobal(){
   });
   globalBusy = false; b.disabled = false;
   updateGlobal(); refreshKpis();
-  toast(fail ? `Valeur calculée (${fail} prix indisponibles)` : "Valeur de la collection à jour");
+  if(quiet !== true) toast(fail ? `Valeur calculée (${fail} prix indisponibles)` : "Valeur de la collection à jour");
+}
+// Lancé tout seul à l'ouverture de l'app, à la connexion et quand la synchro apporte des cartes
+let _autoCalc;
+function autoCalcSoon(){ clearTimeout(_autoCalc); _autoCalc = setTimeout(() => calcGlobal(true), 800); }
+
+/* ================= Historique de la valeur ================= */
+// Un état par jour (prix et quantités des cartes possédées), gardé sur l'appareil seulement.
+let valueHist = CardfolioCore.normalizeHistory(LS.get("pk.valueHist", null));
+let valueChange = CardfolioCore.valueChange(valueHist);
+let dropped = CardfolioCore.droppedCards(valueHist);
+let _vh;
+function recordHistory(){
+  if(!Object.keys(owned).length && !valueHist.cur) return;   // rien à suivre tant qu'aucune carte n'est cochée
+  const cards = {};
+  for(const id of Object.keys(owned)) cards[id] = [refPrice(id), qty(id)];
+  valueHist = CardfolioCore.recordValue(valueHist, CardfolioCore.localDay(), cards, priceMode);
+  valueChange = CardfolioCore.valueChange(valueHist);
+  const before = dropped;
+  dropped = CardfolioCore.droppedCards(valueHist);
+  clearTimeout(_vh); _vh = setTimeout(() => LS.set("pk.valueHist", valueHist), 600);
+  renderTrend();
+  // Les cartes qui entrent ou sortent des « baisses » changent de marque dans la grille
+  for(const id of new Set(Object.keys(before).concat(Object.keys(dropped))))
+    if(!before[id] !== !dropped[id] || before[id]?.to !== dropped[id]?.to) refreshCardPrice(id);
+}
+const dayLabel = d => {
+  if(!d) return "";
+  const yest = CardfolioCore.localDay(new Date(Date.now() - DAY));
+  if(d === yest) return "hier";
+  return "le " + new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"short"});
+};
+const signedEur = v => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtEur(Math.abs(v));
+function renderTrend(){
+  const b = $("#gTrend"); if(!b) return;
+  const ch = valueChange;
+  if(!ch.since){ b.hidden = !valueHist.days.length; b.className = "trend"; b.textContent = "Évolution"; b.title = "Historique de la valeur de ta collection"; return; }
+  b.hidden = false;
+  b.className = "trend " + (ch.delta > 0 ? "up" : ch.delta < 0 ? "down" : "flat");
+  b.textContent = `${ch.delta > 0 ? "▲" : ch.delta < 0 ? "▼" : "="} ${ch.delta ? signedEur(ch.delta) : "stable"} depuis ${dayLabel(ch.since)}`;
+  const why = [];
+  if(ch.added.cards.length) why.push(`cartes ajoutées ${signedEur(ch.added.value)}`);
+  if(ch.down.cards.length) why.push(`${ch.down.cards.length} en baisse ${signedEur(ch.down.value)}`);
+  if(ch.up.cards.length) why.push(`${ch.up.cards.length} en hausse ${signedEur(ch.up.value)}`);
+  b.title = "Voir le détail" + (why.length ? " : " + why.join(", ") : "");
+}
+// Petite courbe de la valeur jour après jour
+function sparkHTML(days){
+  const dayF = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", {day:"numeric", month:"short"});
+  if(days.length < 2) return "";
+  const W = 320, H = 70, pad = 4, vs = days.map(x => x.v);
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const pts = days.map((x, i) => `${(pad + i * (W - 2 * pad) / (days.length - 1)).toFixed(1)},${(H - pad - (x.v - lo) / span * (H - 2 * pad)).toFixed(1)}`);
+  const first = days[0], last = days[days.length - 1];
+  return `<figure class="spark"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Valeur de la collection du ${esc(dayF(first.d))} (${esc(fmtEur(first.v))}) au ${esc(dayF(last.d))} (${esc(fmtEur(last.v))})">
+      <polyline points="${pts.join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    </svg><figcaption><span>${esc(dayF(first.d))}</span><span>min ${esc(fmtEur(lo))} · max ${esc(fmtEur(hi))}</span><span>${esc(dayF(last.d))}</span></figcaption></figure>`;
+}
+function histCardRow(c, kind){
+  const m = ownedMeta[c.id] || {};
+  const detail = kind === "down" || kind === "up" ? `${fmtEur(c.from)} → ${fmtEur(c.to)}${c.q > 1 ? ` · ×${c.q}` : ""}`
+    : `${c.price != null ? fmtEur(c.price) : "prix inconnu"}${c.q > 1 ? ` · ×${c.q}` : ""}`;
+  return `<li><button type="button" class="hrow" data-hopen="${esc(c.id)}">
+      <span class="hname">${esc(m.name || c.id)}<small>${esc(m.set || idSet(c.id))}${m.n ? ` · n° ${esc(m.n)}` : ""}</small></span>
+      <span class="hdet">${esc(detail)}</span><b class="${c.value < 0 ? "neg" : "pos"}">${esc(signedEur(c.value))}</b></button></li>`;
+}
+function openValueHistory(){
+  const ch = valueChange, dlg = $("#dlg");
+  dlg.disposeArtwork?.();
+  const line = (label, part, help) => part.cards.length
+    ? `<tr><th scope="row">${label}<small>${part.cards.length} carte${part.cards.length > 1 ? "s" : ""} · ${help}</small></th><td class="${part.value < 0 ? "neg" : "pos"}">${esc(signedEur(part.value))}</td></tr>` : "";
+  const section = (title, part, kind, open, limit) => part.cards.length ? `<details class="hlist"${open ? " open" : ""}>
+      <summary>${title} (${part.cards.length})</summary>
+      <ul>${part.cards.slice(0, limit || 200).map(c => histCardRow(c, kind)).join("")}</ul>
+      ${part.cards.length > (limit || 200) ? `<p class="sub">… et ${part.cards.length - (limit || 200)} autres.</p>` : ""}
+    </details>` : "";
+  const body = !ch.since
+    ? `<p>L'historique commence aujourd'hui. Reviens demain : tu verras si la valeur a monté ou baissé, et pourquoi.</p>`
+    : `<p class="hdelta ${ch.delta > 0 ? "pos" : ch.delta < 0 ? "neg" : ""}"><b>${esc(fmtEur(ch.to))}</b>
+         <span>${ch.delta ? `${ch.delta > 0 ? "▲" : "▼"} ${esc(signedEur(ch.delta))}` : "stable"} depuis ${esc(dayLabel(ch.since))} (${esc(fmtEur(ch.from))})</span></p>
+       ${ch.delta || ch.added.cards.length || ch.down.cards.length || ch.up.cards.length ? `<table class="hsum"><tbody>
+         ${line("Cartes ajoutées", ch.added, "nouvelles cartes ou doubles")}
+         ${line("Hausses de prix", ch.up, "prix du marché en hausse")}
+         ${line("Baisses de prix", ch.down, "prix du marché en baisse")}
+         ${line("Cartes retirées", ch.removed, "décochées ou échangées")}
+         ${line("Nouveaux prix connus", ch.priced, "prix chargés pour la première fois")}
+       </tbody></table>` : `<p class="sub">Aucun changement pour l'instant.</p>`}
+       ${section("Cartes en baisse", ch.down, "down", true)}
+       ${section("Cartes ajoutées", ch.added, "added", !ch.down.cards.length)}
+       ${section("Cartes en hausse", ch.up, "up", false)}
+       ${section("Cartes retirées", ch.removed, "added", false)}`;
+  dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+    <div class="dlg hist" style="grid-template-columns:minmax(0,1fr)">
+      <div>
+        <h2>Évolution de ma collection</h2>
+        <p class="sub">Valeur estimée (${esc(MODE_LABEL[priceMode].toLowerCase())}), comparée au dernier jour où tu as ouvert l'app.</p>
+        ${body}
+        ${sparkHTML(valueHist.days.slice(-90))}
+        ${globalBusy ? `<p class="sub">Prix en cours de mise à jour…</p>` : ""}
+      </div>
+    </div>`;
+  dlg.querySelector(".close").onclick = () => dlg.close();
+  dlg.querySelectorAll("[data-hopen]").forEach(b => b.onclick = () => openCard(b.dataset.hopen));
+  if(!dlg.open) dlg.showModal();
 }
 
 /* ================= Sauvegarde ================= */
@@ -2622,7 +2807,8 @@ $("#lang").addEventListener("change", e => {
   loadSeries();
 });
 
-$("#gCalc").addEventListener("click", calcGlobal);
+$("#gCalc").addEventListener("click", () => calcGlobal());
+$("#gTrend").addEventListener("click", openValueHistory);
 $("#priceMode").value = priceMode;
 $("#priceMode").addEventListener("change", e => {
   priceMode = e.target.value; LS.set("pk.priceMode", priceMode);
@@ -2666,6 +2852,12 @@ if(FINE && !REDUCED){
 
 updateGlobal();
 loadSeries();
+// Valeur de la collection réajustée toute seule : à l'ouverture de l'app, à la connexion,
+// et quand la synchro apporte des cartes d'un autre appareil
+autoCalcSoon();
+document.addEventListener("DOMContentLoaded", () => {
+  window.Cloud?.on(t => { if((t === "auth" && Cloud.user) || t === "ready" || t === "local-change") autoCalcSoon(); });
+});
 // Une fois les images de secours chargées, on redessine la vue affichée si elle en a besoin
 fbReady.then(d => {
   if(!d) return;

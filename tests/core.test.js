@@ -381,6 +381,32 @@ test("propriété : toute suite d'opérations garde q états et des entrées nor
   }
 });
 
+test("spareDoubles / offerAllDoubles : propose les doubles en gardant 1 exemplaire", () => {
+  const coll = {
+    owned: { "s-1": true, "s-2": true, "s-3": true, "s-4": true },
+    items: { "s-1": { q: 3, c: "NM", t: 0, x: [null, "PL"] }, "s-2": { q: 1, c: "", t: 0 },
+             "s-3": { q: 2, c: "", t: 1 }, "s-4": { q: 4, c: "", t: 1 }, "s-9": { q: 5, c: "", t: 0 } },
+  };
+  assert.deepEqual(C.spareDoubles(coll), { cards: 2, copies: 4, ids: ["s-1", "s-4"] }, "s-9 n'est pas possédée");
+  const items = C.offerAllDoubles(coll);
+  assert.deepEqual(items["s-1"], { q: 3, c: "NM", t: 2, x: [null, "PL"] }, "les états sont conservés");
+  assert.equal(items["s-4"].t, 3);
+  assert.deepEqual(items["s-2"], coll.items["s-2"]);
+  assert.deepEqual(items["s-3"], coll.items["s-3"]);
+  assert.deepEqual(items["s-9"], coll.items["s-9"]);
+  assert.equal(coll.items["s-1"].t, 0, "l'original n'est pas modifié");
+  assert.deepEqual(C.spareDoubles({ ...coll, items }), { cards: 0, copies: 0, ids: [] });
+  // Un réglage déjà au maximum (t == q) n'est jamais baissé
+  assert.deepEqual(C.spareDoubles({ owned: { a: true }, items: { a: { q: 2, c: "", t: 2 } } }).cards, 0);
+  // Collection vide, carte cochée sans entrée, quantités malformées
+  assert.deepEqual(C.spareDoubles({}), { cards: 0, copies: 0, ids: [] });
+  assert.deepEqual(C.offerAllDoubles({}), {});
+  assert.deepEqual(C.spareDoubles({ owned: { a: true } }).cards, 0);
+  const odd = { owned: { a: true, b: true, d: true }, items: { a: { q: 0 }, b: { q: -3, t: 1 }, d: { q: "4", t: "1" } } };
+  assert.deepEqual(C.spareDoubles(odd), { cards: 1, copies: 2, ids: ["d"] });
+  assert.equal(C.offerAllDoubles(odd).d.t, 3);
+});
+
 test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
@@ -517,4 +543,93 @@ test("suggestPokemon : complétion en français, en anglais ou par numéro", () 
 test("rankByText : exact, début, début d'un mot, contenu", () => {
   const r = C.rankByText(["Les Saito", "Saitoh", "Naoki Saito", "Saito", "Tsaito", "Autre"], "saito", x => x);
   assert.deepEqual(r, ["Saito", "Saitoh", "Les Saito", "Naoki Saito", "Tsaito"]);
+});
+
+/* ---------------- Historique de la valeur ---------------- */
+test("recordValue : un état par jour, la veille devient la référence", () => {
+  let h = C.recordValue(null, "2026-12-19", { "a-1": [2, 1], "a-2": [1.5, 2] }, "avg30");
+  assert.equal(h.ref, null, "premier jour : pas encore de référence");
+  assert.deepEqual(h.days, [{ d: "2026-12-19", v: 5 }]);
+  h = C.recordValue(h, "2026-12-19", { "a-1": [2, 1], "a-2": [1.5, 2], "a-3": [10, 1] }, "avg30");
+  assert.equal(h.ref, null, "même jour : on met à jour l'état du jour, sans référence");
+  assert.deepEqual(h.days, [{ d: "2026-12-19", v: 15 }]);
+  h = C.recordValue(h, "2026-12-20", { "a-1": [2, 1], "a-2": [1.5, 2], "a-3": [10, 1] }, "avg30");
+  assert.equal(h.ref.d, "2026-12-19", "le dernier état de la veille sert de référence");
+  assert.deepEqual(h.days.map(x => x.d), ["2026-12-19", "2026-12-20"]);
+  // Un jour dans le passé (horloge reculée) n'écrase pas la référence par un état « futur »
+  const back = C.recordValue(h, "2026-12-18", { "a-1": [2, 1] }, "avg30");
+  assert.equal(back.ref.d, "2026-12-19");
+});
+
+test("valueChange : ajouts du jour, hausses et baisses séparées", () => {
+  let h = C.recordValue(null, "2026-12-19", { "a-1": [2, 1], "a-2": [5, 2], "a-3": [1, 1] }, "avg30");
+  h = C.recordValue(h, "2026-12-20", {
+    "a-1": [2, 1],        // inchangée
+    "a-2": [4.1, 2],      // baisse : -0,90 × 2
+    "a-3": [1.25, 1],     // hausse : +0,25
+    "a-4": [7, 1],        // ajoutée aujourd'hui
+  }, "avg30");
+  const ch = C.valueChange(h);
+  assert.equal(ch.since, "2026-12-19");
+  assert.equal(ch.from, 13);
+  assert.equal(ch.to, 18.45);
+  assert.equal(ch.delta, 5.45);
+  assert.equal(ch.added.value, 7);
+  assert.deepEqual(ch.added.cards, [{ id: "a-4", q: 1, price: 7, value: 7 }]);
+  assert.equal(ch.up.value, 0.25);
+  assert.equal(ch.down.value, -1.8);
+  assert.deepEqual(ch.down.cards, [{ id: "a-2", q: 2, from: 5, to: 4.1, value: -1.8 }]);
+  assert.equal(Math.round((ch.added.value + ch.removed.value + ch.up.value + ch.down.value + ch.priced.value) * 100) / 100, ch.delta,
+    "les postes expliquent toute la variation");
+  assert.deepEqual(C.droppedCards(h), { "a-2": { from: 5, to: 4.1 } });
+});
+
+test("valueChange : doubles ajoutés, cartes retirées, baisses triées de la plus forte à la plus faible", () => {
+  let h = C.recordValue(null, "2026-12-19", { "a-1": [3, 1], "a-2": [8, 1], "a-3": [10, 1], "a-4": [6, 1] }, "avg30");
+  h = C.recordValue(h, "2026-12-20", { "a-1": [3, 3], "a-3": [9.5, 1], "a-4": [4, 1] }, "avg30");
+  const ch = C.valueChange(h);
+  assert.deepEqual(ch.added.cards, [{ id: "a-1", q: 2, price: 3, value: 6 }], "deux exemplaires de plus");
+  assert.deepEqual(ch.removed.cards, [{ id: "a-2", q: 1, price: 8, value: -8 }]);
+  assert.deepEqual(ch.down.cards.map(c => c.id), ["a-4", "a-3"], "la plus forte baisse d'abord");
+  assert.equal(ch.delta, ch.to - ch.from);
+});
+
+test("recordValue : un prix pas encore chargé reprend le dernier prix connu (pas de fausse baisse)", () => {
+  let h = C.recordValue(null, "2026-12-19", { "a-1": [4, 1], "a-2": [null, 1] }, "avg30");
+  h = C.recordValue(h, "2026-12-20", { "a-1": [null, 1], "a-2": [null, 1] }, "avg30");
+  assert.deepEqual(h.cur.cards["a-1"], [4, 1]);
+  let ch = C.valueChange(h);
+  assert.equal(ch.delta, 0);
+  assert.equal(ch.down.cards.length, 0);
+  // Le prix de a-2 arrive enfin : ni hausse ni ajout, mais « nouveau prix connu »
+  h = C.recordValue(h, "2026-12-20", { "a-1": [4, 1], "a-2": [2, 1] }, "avg30");
+  ch = C.valueChange(h);
+  assert.equal(ch.priced.value, 2);
+  assert.equal(ch.up.cards.length, 0);
+  assert.equal(ch.added.cards.length, 0);
+});
+
+test("recordValue : changer de mode de prix ne crée pas de fausse hausse ni baisse", () => {
+  let h = C.recordValue(null, "2026-12-19", { "a-1": [4, 1], "a-2": [1, 1] }, "avg30");
+  h = C.recordValue(h, "2026-12-20", { "a-1": [2, 1], "a-3": [5, 1] }, "low");
+  const ch = C.valueChange(h);
+  assert.equal(ch.up.cards.length + ch.down.cards.length, 0);
+  assert.deepEqual(ch.added.cards.map(c => c.id), ["a-3"]);
+  assert.deepEqual(ch.removed.cards.map(c => c.id), ["a-2"]);
+});
+
+test("historique : borné, robuste aux données abîmées, jour local", () => {
+  let h = null;
+  for(let i = 1; i <= 5; i++) h = C.recordValue(h, `2026-01-0${i}`, { "a-1": [i, 1] }, "avg30", 3);
+  assert.deepEqual(h.days.map(x => x.v), [3, 4, 5], "on ne garde que les derniers jours");
+  assert.deepEqual(C.normalizeHistory("n'importe quoi"), C.emptyHistory());
+  assert.deepEqual(C.normalizeHistory({ ref: 3, cur: { d: "x" }, days: [null, { d: "2026-01-01", v: 1 }] }),
+    { ref: null, cur: null, days: [{ d: "2026-01-01", v: 1 }] });
+  const ch = C.valueChange(null);
+  assert.equal(ch.since, null);
+  assert.equal(ch.delta, 0);
+  assert.equal(C.localDay(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
+  // Quantités nulles ou négatives ignorées, prix négatif = inconnu
+  const z = C.recordValue(null, "2026-01-01", { "a-1": [2, 0], "a-2": [-3, 1] }, "avg30");
+  assert.deepEqual(z.cur.cards, { "a-2": [null, 1] });
 });
