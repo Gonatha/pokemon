@@ -689,10 +689,74 @@
     return out;
   }
 
+  /* ============ Lecture du scanner (texte lu par l'OCR) ============ */
+  // Déplacé tel quel depuis index.html pour être testé : numéros de carte, noms, chiffres confondus.
+  const normTxt = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normNum = s => String(s ?? "").toUpperCase().replace(/\s/g, "").replace(/^([A-Z]*)0*(\d)/, "$1$2");
+  const PROMO = {SWSH:"swshp", SVP:"svp", SM:"smp", XY:"xyp", BW:"bwp", HGSS:"hgssp", DP:"dpp", MEP:"mep"};
+  // Extrait les numéros de carte lus : « 025/165 », « TG05/TG30 », « SWSH050 »…
+  function parseNums(text){
+    const t = String(text || "").toUpperCase().replace(/[|\\]/g, "/");
+    const out = [], seen = new Set();
+    const fix = d => d.replace(/[OQD]/g, "0").replace(/[IL]/g, "1");
+    const re = /(?:^|[^A-Z0-9])([A-Z]{0,3})\s?([0-9OQIL]{1,3})\s?\/\s?([A-Z]{0,3})\s?([0-9OQIL]{2,3})(?![0-9])/g;
+    let m;
+    while((m = re.exec(t))){
+      const d = fix(m[2]), td = fix(m[4]);
+      if(!/^\d+$/.test(d) || !/^\d+$/.test(td) || +td < 5) continue;
+      const pre = /^(TG|GG|SV|RC|H)$/.test(m[1]) ? m[1] : "";
+      const num = pre + d, k = num + "/" + td;
+      if(seen.has(k)) continue; seen.add(k);
+      out.push({num, total: m[3] ? null : +td, raw: `${num}/${m[3] || ""}${td}`});
+    }
+    const rp = /(SWSH|SVP|HGSS|MEP|SM|XY|BW|DP)\s?([0-9OQIL]{2,3})(?![0-9])/g;
+    while((m = rp.exec(t))){
+      const d = fix(m[2]); if(!/^\d+$/.test(d)) continue;
+      const num = m[1] + d; if(seen.has(num)) continue; seen.add(num);
+      out.push({num, total:null, promo:PROMO[m[1]], raw: m[1] + " " + d});
+    }
+    return out;
+  }
+  function lev(a, b){
+    const v = Array.from({length:b.length + 1}, (_, i) => i);
+    for(let i = 1; i <= a.length; i++){
+      let prev = v[0]; v[0] = i;
+      for(let j = 1; j <= b.length; j++){
+        const tmp = v[j];
+        v[j] = Math.min(v[j] + 1, v[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = tmp;
+      }
+    }
+    return v[b.length];
+  }
+  // Ressemblance (0 à 1) entre le nom d'une carte et le texte lu, tolérante aux fautes d'OCR
+  function nameSim(name, text){
+    const n = normTxt(name), t = normTxt(text);
+    if(n.length < 2 || !t) return 0;
+    if(t.includes(n)) return 1;
+    let best = 0;
+    for(let len = Math.max(2, n.length - 2); len <= n.length + 2; len++)
+      for(let i = 0; i + len <= t.length; i++){
+        const s = 1 - lev(n, t.substr(i, len)) / n.length;
+        if(s > best) best = s;
+      }
+    return Math.max(0, best);
+  }
+
+  // Chiffres que l'OCR confond souvent (petits caractères en italique) : 8↔5↔6↔3↔0, 1↔7…
+  const DIGIT_CONF = {"0":"868", "1":"7", "2":"7", "3":"8", "5":"86", "6":"85", "7":"12", "8":"3560", "9":"8"};
+  function totalVariants(t){
+    const s = String(t), out = new Set();
+    for(let i = 0; i < s.length; i++) for(const d of DIGIT_CONF[s[i]] || "") out.add(+(s.slice(0, i) + d + s.slice(i + 1)));
+    out.delete(+s);
+    return out;
+  }
+
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
+    normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
     computeOffers, startedSets, computeWants, matchLists,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,

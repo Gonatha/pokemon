@@ -42,6 +42,13 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [architecte] Passe du 2026-12-20 (20 h) : extraction de la lecture du scanner (`parseNums`,
+  `nameSim`, `normNum`, `normTxt`, `lev`, `totalVariants`) d'`index.html` vers `js/core.js`, à
+  l'identique, avec tests (comportement figé capturé avant le déplacement + assertions de sens).
+  Le test de contrat des exports couvre aussi la déstructuration `const { … } = CardfolioCore`.
+  Découvert en figeant le comportement : « O25/I65 » perd le total (O et I pris pour des
+  préfixes) → correctif dans une PR séparée, pour garder ce déplacement sans effet.
+
 - [avocat-utilisateur] Passe du 2026-12-20 (18 h) : premier lancement. Mesuré : l'accueil d'un
   débutant (aucune carte) n'invitait à rien. Encart « Commence ta collection » : quoi faire,
   « Ouvrir <dernière extension> », « Scanner une carte », et « sans compte, tes cartes restent

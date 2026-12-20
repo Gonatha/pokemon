@@ -445,6 +445,33 @@ test("spareDoubles / offerAllDoubles : propose les doubles en gardant 1 exemplai
   assert.equal(C.offerAllDoubles(odd).d.t, 3);
 });
 
+/* ---------------- Lecture du scanner (texte lu par l'OCR) ---------------- */
+// Comportement figé lors du déplacement depuis index.html (aucun changement de comportement)
+const LECTURE = {"parseNums": [["025/165", [{"num": "025", "total": 165, "raw": "025/165"}]], ["O25/I65", [{"num": "25", "total": null, "raw": "25/I65"}]], ["TG05/TG30", [{"num": "TG05", "total": null, "raw": "TG05/TG30"}]], ["GG12/GG70", [{"num": "GG12", "total": null, "raw": "GG12/GG70"}]], ["SWSH050", [{"num": "SWSH050", "total": null, "promo": "swshp", "raw": "SWSH 050"}]], ["SVP 085", [{"num": "SVP085", "total": null, "promo": "svp", "raw": "SVP 085"}]], ["Pikachu 058/198 HP", [{"num": "058", "total": 198, "raw": "058/198"}]], ["12/4", []], ["abc", []], ["025 / 165 et 026/165", [{"num": "025", "total": 165, "raw": "025/165"}, {"num": "026", "total": 165, "raw": "026/165"}]], ["H12/H32", [{"num": "H12", "total": null, "raw": "H12/H32"}]], ["SV100/SV122", [{"num": "SV100", "total": null, "raw": "SV100/SV122"}]], ["|25\\102", [{"num": "25", "total": 102, "raw": "25/102"}]], ["MEP 012", [{"num": "MEP012", "total": null, "promo": "mep", "raw": "MEP 012"}]], ["1/102", [{"num": "1", "total": 102, "raw": "1/102"}]]], "nameSim": [["Pikachu", "Pikachu ex 025/165", 1], ["Dracaufeu", "Dracaufe", 0.889], ["Évoli", "evoli", 1], ["Mew", "Mewtwo", 1], ["Ronflex", "zzz", 0], ["A", "A", 0], ["Salamèche", "", 0]], "normNum": [["025", "25"], ["TG05", "TG5"], [" sv 007 ", "SV7"], ["0", "0"], ["SWSH050", "SWSH50"]], "normTxt": [["Évoli-ex", "evoliex"], ["Mr. Mime", "mrmime"], [null, ""]], "lev": [["kitten", "sitting", 3], ["", "abc", 3], ["abc", "abc", 0]], "totalVariants": [[198, [188, 190, 193, 195, 196, 798]], [102, [107, 162, 182, 702]], [30, [36, 38, 80]], [165, [155, 166, 168, 185, 765]]]};
+
+test("parseNums : numéros de carte lus (comportement figé lors de l'extraction)", () => {
+  for (const [texte, attendu] of LECTURE.parseNums) assert.deepEqual(C.parseNums(texte), attendu, texte);
+});
+test("nameSim, normNum, normTxt, lev, totalVariants : comportement figé lors de l'extraction", () => {
+  for (const [nom, texte, s] of LECTURE.nameSim) assert.equal(Math.round(C.nameSim(nom, texte) * 1000) / 1000, s, `${nom} / ${texte}`);
+  for (const [x, y] of LECTURE.normNum) assert.equal(C.normNum(x), y, x);
+  for (const [x, y] of LECTURE.normTxt) assert.equal(C.normTxt(x), y, String(x));
+  for (const [a, b, d] of LECTURE.lev) assert.equal(C.lev(a, b), d, `${a}/${b}`);
+  for (const [t, v] of LECTURE.totalVariants) assert.deepEqual([...C.totalVariants(t)].sort((a, b) => a - b), v, String(t));
+});
+test("lecture du scanner : ce qui compte pour reconnaître une carte", () => {
+  assert.deepEqual(C.parseNums("025/165"), [{ num: "025", total: 165, raw: "025/165" }]);
+  assert.equal(C.parseNums("Pikachu 058/198 HP")[0].total, 198, "numéro trouvé au milieu du texte");
+  assert.deepEqual(C.parseNums("025 / 165 et 026/165").map(n => n.num), ["025", "026"]);
+  assert.equal(C.parseNums("SWSH050")[0].promo, "swshp", "promo reconnue");
+  assert.equal(C.parseNums("TG05/TG30")[0].num, "TG05", "galerie de dresseurs");
+  assert.deepEqual(C.parseNums("12/4"), [], "total trop petit : bruit");
+  assert.equal(C.normNum("025"), C.normNum("25"), "zéros de tête ignorés");
+  assert.equal(C.nameSim("Dracaufeu", "Dracaufe") > 0.8, true, "faute d'OCR tolérée");
+  assert.equal(C.nameSim("Ronflex", "zzz"), 0);
+  assert.ok(C.totalVariants(198).has(188), "8 ↔ 9 confondus");
+});
+
 test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
