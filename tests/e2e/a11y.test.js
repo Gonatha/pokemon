@@ -36,6 +36,7 @@ function defauts(page){
 // La zone réellement cliquable (pseudo-éléments compris) couvre au moins 44 × 44 px autour du centre
 function cibleOk(page, sel){
   return page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibility()).map(el => {
+    el.scrollIntoView({ block: "center", inline: "center" });   // hors de l'écran, elementFromPoint renvoie null
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const pts = [[-21, 0], [21, 0], [0, -21], [0, 21]];
     return pts.every(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)));
@@ -99,6 +100,22 @@ function contrastes(page, sel){
     });
   }, sel);
 }
+
+test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tactile de 44 px (mobile)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("button.star").first().waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "écran « ce qu'il me manque »");
+  const etoiles = await cibleOk(page, "button.star");
+  assert.ok(etoiles.length >= 1);
+  assert.deepEqual(etoiles, etoiles.map(() => true), "zone tactile des étoiles ≥ 44 px");
+  // Toucher juste à côté de l'étoile la coche bien
+  await page.locator("button.star").first().scrollIntoViewIfNeeded();
+  const b = await page.locator("button.star").first().boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 - 12);
+  await page.locator('button.star[aria-pressed="true"]').first().waitFor();
+  await page.close();
+});
 
 test("accessibilité : pastilles d'état lisibles (≥ 4,5:1), cochées ou non, en clair et en sombre", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 1, c: "", t: 0 } } } });
