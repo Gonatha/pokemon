@@ -28,7 +28,7 @@ const API_METHODS = ["session", "signIn", "signUp", "resetPassword", "updatePass
   "getDetails", "saveDetails", "collectionVersion", "loadCollection", "saveCollection", "listBackups", "getBackup",
   "getProfile", "createProfile", "updateProfile", "publishLists", "getShared", "getUserLists", "findMatches",
   "myFriends", "requestFriend", "respondFriend", "removeFriend", "blockUser", "report", "myTrades",
-  "proposeTrade", "respondTrade", "deleteMyData", "logEvents", "isAdmin", "adminDashboard", "adminReports",
+  "proposeTrade", "respondTrade", "deleteMyData", "deleteMyAccount", "logEvents", "isAdmin", "adminDashboard", "adminReports",
   "adminResolveReport", "adminEvents"];
 
 // Ouvre l'app dans un nouveau contexte.

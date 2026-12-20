@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.gonatha.cardfolio",
+  "appName": "Cardfolio",
+  "webDir": "www",
+  "backgroundColor": "#f5f4ef",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

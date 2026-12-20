@@ -170,6 +170,17 @@ class FakeServer {
         t.updated_at = new Date().toISOString();
         return t;
       }
+      case "deleteMyAccount":
+        need();
+        this.handle(me, "deleteMyData", []);
+        this.friendships = this.friendships.filter(f => f.requester !== me && f.addressee !== me);
+        this.blocks = this.blocks.filter(b => b.blocker !== me && b.blocked !== me);
+        this.reports = this.reports.filter(r => r.reporter !== me && r.reported !== me);
+        this.backups = this.backups.filter(b => b.user_id !== me);
+        this.passwords.delete(this.users.get(me)?.email);
+        this.users.delete(me);
+        this.admins.delete(me);
+        return null;
       case "deleteMyData":
         this.collections.delete(me); this.profiles.delete(me); this.details.delete(me); this.offers.delete(me); this.wants.delete(me);
         this.trades = this.trades.filter(t => t.proposer !== me && t.recipient !== me);

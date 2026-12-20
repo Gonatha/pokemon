@@ -45,6 +45,9 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `data/`                  | Données statiques (fallbacks d'images) |
 | `scripts/`               | Outils hors-ligne (ex. génération de fallbacks) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (hors-ligne, installation) |
+| `screenshots/`           | Captures d'écran du manifeste (installation, stores) |
+| `confidentialite.html`   | Politique de confidentialité, suppression du compte, contact (exigée par les stores) |
+| `mobile/`                | Coque native Capacitor (iOS + Android) pour les stores. **Hors du site** : il a son propre `package.json` et copie le site dans `mobile/www`. Guide : `mobile/README.md`, fiche store : `docs/publication-stores.md` |
 | `tests/`                 | Voir ci-dessous |
 
 ## Tests — toujours faire tourner avant de livrer

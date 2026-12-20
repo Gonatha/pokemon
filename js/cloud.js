@@ -36,7 +36,9 @@
     return;
   }
   Cloud.enabled = true;
-  const siteUrl = location.href.split("#")[0];
+  // Application des stores (coque Capacitor) : les liens envoyés pointent vers le site public
+  const native = !!window.Capacitor?.isNativePlatform?.();
+  const siteUrl = C.publicSiteUrl(location.href, cfg.SITE_URL, native);
 
   /* ---------------- Messages d'erreur du serveur ---------------- */
   const ERRORS = [
@@ -133,6 +135,7 @@
       },
       async respondTrade(id, action){ return unwrap(await supa.rpc("respond_trade", { p_id: id, p_action: action })); },
       async deleteMyData(){ unwrap(await supa.rpc("delete_my_data")); },
+      async deleteMyAccount(){ unwrap(await supa.rpc("delete_my_account")); },
       async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: events, p_version: version })); },
       async isAdmin(){ return !!unwrap(await supa.rpc("is_admin")); },
       async adminDashboard(days){ return unwrap(await supa.rpc("admin_dashboard", { p_days: days })); },
@@ -450,6 +453,7 @@
           ${emailField}
           <label>Mot de passe<input class="field" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="8 caractères au moins"></label>
           <label>Confirme le mot de passe<input class="field" type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+          <p class="note">En créant un compte, tu acceptes notre <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
           <button class="btn primary" type="submit">Créer mon compte</button>
         </form>`;
     } else if(mode === "forgot"){
@@ -573,7 +577,10 @@
       <div class="row"><button class="btn" id="acBackups">Voir les sauvegardes</button></div>
       <div id="acBackupList"></div>
       <h3>Compte</h3>
-      <div class="row"><button class="btn" id="acPw">Changer mon mot de passe</button><button class="btn" id="acOut">Se déconnecter</button><button class="btn" id="acDelete">Effacer mes données en ligne</button></div>`);
+      <div class="row"><button class="btn" id="acPw">Changer mon mot de passe</button><button class="btn" id="acOut">Se déconnecter</button><button class="btn" id="acDelete">Effacer mes données en ligne</button></div>
+      <p class="note">Tu peux aussi <b>supprimer définitivement ton compte</b> : ton adresse e-mail, tes informations, ton profil, tes listes et tes échanges sont effacés de nos serveurs. Ta collection reste sur cet appareil.</p>
+      <div class="row"><button class="btn danger" id="acDeleteAccount">Supprimer mon compte</button></div>
+      <p class="note"><a href="confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a></p>`);
     updateAccountUI();
     bindAccount();
   }
@@ -610,6 +617,14 @@
     dlg.querySelector("#acDelete").onclick = () => {
       if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur cet appareil.")) return;
       run(async () => { await Cloud.api.deleteMyData(); Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut(); }, "Données en ligne effacées");
+    };
+    dlg.querySelector("#acDeleteAccount").onclick = () => {
+      if(!confirm("Supprimer définitivement ton compte ? Ton adresse e-mail, tes informations, ton profil, tes listes, tes échanges et tes sauvegardes en ligne seront effacés. C'est irréversible. Ta collection reste sur cet appareil.")) return;
+      run(async () => {
+        await Cloud.api.deleteMyAccount();
+        Cloud.profile = null; Cloud.details = null; emit("profile");
+        await signOut();
+      }, "Compte supprimé");
     };
     dlg.querySelector("#acBackups").onclick = () => run(async () => {
       const list = await Cloud.api.listBackups();

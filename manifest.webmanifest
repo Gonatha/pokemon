@@ -1,23 +1,110 @@
 {
   "name": "Cardfolio",
   "short_name": "Cardfolio",
-  "description": "Recense tes cartes à collectionner : rangement par série et extension, suivi de ta collection et des prix du marché.",
+  "description": "Recense tes cartes à collectionner : rangement par série et extension, suivi de ta collection, prix du marché, scanner, calendrier des sorties et échanges entre collectionneurs. Fonctionne hors ligne.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": ".",
   "scope": ".",
   "id": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui", "browser"],
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
   "orientation": "any",
   "background_color": "#f5f4ef",
   "theme_color": "#143f35",
-  "categories": ["utilities", "lifestyle"],
+  "categories": [
+    "utilities",
+    "lifestyle"
+  ],
   "icons": [
-    { "src": "icons/favicon-16.png", "sizes": "16x16", "type": "image/png" },
-    { "src": "icons/favicon-32.png", "sizes": "32x32", "type": "image/png" },
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/favicon-16.png",
+      "sizes": "16x16",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/favicon-32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Calendrier des sorties",
+      "short_name": "Calendrier",
+      "url": "./#calendrier",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Échanges",
+      "short_name": "Échanges",
+      "url": "./#echanges",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/mobile-accueil.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Ta collection et tes extensions"
+    },
+    {
+      "src": "screenshots/mobile-extension.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Une extension : cartes possédées, valeur et cartes manquantes"
+    },
+    {
+      "src": "screenshots/mobile-calendrier.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Calendrier des sorties France et Japon"
+    },
+    {
+      "src": "screenshots/large-extension.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Vue d'une extension sur grand écran"
+    }
   ]
 }

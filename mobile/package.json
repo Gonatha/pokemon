@@ -1,0 +1,22 @@
+{
+  "name": "cardfolio-mobile",
+  "private": true,
+  "description": "Coque native (iOS et Android) de Cardfolio, faite avec Capacitor. Le site, lui, reste 100 % statique : ce dossier ne sert qu'à produire les applications des stores.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "copier": "node copier-site.js",
+    "icones": "capacitor-assets generate --ios --android --iconBackgroundColor '#e0401f' --splashBackgroundColor '#143f35' --splashBackgroundColorDark '#121715'",
+    "sync": "npm run copier && cap sync",
+    "android": "npm run sync && cap open android",
+    "ios": "npm run sync && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  }
+}
