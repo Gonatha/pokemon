@@ -281,3 +281,27 @@ test("pile d'annulation bornée", () => {
   assert.equal(r.stack.length, 49);
   assert.equal(B.popUndo([]).state, null);
 });
+
+test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur identifiant", () => {
+  const prefs = JSON.parse('{"wantPrefs":{},"binder:a1":{"id":"a1","name":"A"},"binder:__proto__":{"id":"__proto__","polluted":true},' +
+    '"binder:x y":{"id":"x y"},"binder:b2":{"id":"autre"},"binder:c3":null}');
+  const out = B.fromPrefs(prefs);
+  assert.deepEqual(Object.keys(out), ["a1"]);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype, "prototype intact");
+  assert.equal({}.polluted, undefined);
+  assert.deepEqual(B.fromPrefs(null), {});
+});
+
+test("importBinders : classeurs réparés, rangés sous leur identifiant, entrées invalides ignorées", () => {
+  const cur = { a: { id: "a", name: "Local" } };
+  const r = B.importBinders(cur, { mauvaise_cle: { id: "b", name: "Importé", color: 'x" onload="y', slots: ["s-1"] },
+    z: { name: "sans id" }, w: "pas un objet" });
+  assert.equal(r.added, 1);
+  assert.deepEqual(Object.keys(r.binders).sort(), ["a", "b"]);
+  assert.equal(r.binders.b.color, "#ae321f");
+  assert.equal(r.binders.mauvaise_cle, undefined);
+  assert.equal(cur.b, undefined, "l'objet d'origine n'est pas modifié");
+  assert.equal(B.importBinders(cur, null).added, 0);
+  assert.equal(B.normalize({ id: "__proto__" }), null);
+  assert.equal(B.normalize({ id: "constructor" }), null);
+});

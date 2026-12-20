@@ -119,9 +119,12 @@
   // Couleur sûre à placer dans un attribut style : #rrggbb, dégradé simple ou "img" (image locale)
   const SAFE_COLOR = /^(#[0-9a-f]{3,8}|linear-gradient\(\d{1,3}deg(,#[0-9a-f]{3,8}){2,4}\)|img)$/i;
   const safeColor = (v) => (typeof v === "string" && SAFE_COLOR.test(v.replace(/\s+/g, "")) ? v.replace(/\s+/g, "") : null);
+  // Identifiant utilisable comme clé d'objet : lettres, chiffres, - et _, sans nom réservé (« __proto__ »…)
+  const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+  const safeId = (id) => typeof id === "string" && /^[\w-]{1,40}$/.test(id) && !RESERVED.has(id);
   // Répare un classeur lu depuis le stockage (données d'un autre appareil, ancienne version…)
   function normalize(b) {
-    if (!b || typeof b !== "object" || typeof b.id !== "string" || !/^[\w-]{1,40}$/.test(b.id)) return null;
+    if (!b || typeof b !== "object" || !safeId(b.id)) return null;
     const d = dims(b);
     const pageBg = {};
     if (b.pageBg && typeof b.pageBg === "object") for (const k of Object.keys(b.pageBg)) { const c = safeColor(b.pageBg[k]); if (c && /^\d+$/.test(k)) pageBg[k] = c; }
@@ -513,6 +516,33 @@
     return lum > 0.4 ? "#1f2926" : "#ffffff";
   }
 
+  /* ============ Entrées venues d'ailleurs (synchro, import) ============ */
+  // Classeurs lus depuis les préférences synchronisées (« binder:<id> »). Seuls les identifiants sûrs
+  // sont gardés (pas de « __proto__ ») et chaque classeur est rangé sous son propre identifiant.
+  function fromPrefs(prefs) {
+    const out = {};
+    for (const k of Object.keys(prefs || {})) {
+      if (!k.startsWith("binder:")) continue;
+      const id = k.slice(7), b = prefs[k];
+      if (!safeId(id) || !b || typeof b !== "object" || b.id !== id) continue;
+      out[id] = b;
+    }
+    return out;
+  }
+  // Ajoute des classeurs importés (sauvegarde JSON) à ceux de l'appareil : chacun est réparé par
+  // normalize et rangé sous son identifiant (pas de doublon) ; les entrées invalides sont ignorées.
+  function importBinders(current, incoming) {
+    const out = { ...(current || {}) };
+    let added = 0;
+    if (!incoming || typeof incoming !== "object") return { binders: out, added };
+    for (const k of Object.keys(incoming)) {
+      const b = normalize(incoming[k]);
+      if (!b) continue;
+      out[b.id] = b; added++;
+    }
+    return { binders: out, added };
+  }
+
   /* ============ Annuler ============ */
   // Pile d'annulation : on garde au plus `max` états précédents
   function pushUndo(stack, state, max) {
@@ -529,7 +559,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders };
 });
 
 

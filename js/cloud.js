@@ -191,8 +191,8 @@
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
       wantPrefs = (doc.prefs && doc.prefs.wantPrefs) || {};
-      binders = {};
-      for(const k of Object.keys(doc.prefs || {})) if(k.startsWith("binder:") && doc.prefs[k]) binders[k.slice(7)] = doc.prefs[k];
+      // Identifiants filtrés (pas de « __proto__ »), classeur rangé sous son propre identifiant
+      if(window.CardfolioBinder) binders = CardfolioBinder.fromPrefs(doc.prefs);
       LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom);
       LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.wantPrefs", wantPrefs); LS.set("pk.binders", binders);
       stamps = doc.stamps || {}; LS.set(STAMPS, stamps);
