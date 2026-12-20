@@ -39,6 +39,11 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [humain] Prix automatiques et évolution de la valeur : en entrant dans une extension, les prix de
+  toutes ses cartes se chargent seuls (possédées d'abord) ; à l'ouverture de l'app, à la connexion et après
+  une synchro, la valeur de la collection se recalcule seule. Historique jour par jour (`pk.valueHist`, local)
+  avec le détail de la variation depuis la veille : cartes ajoutées, hausses, baisses (liste cliquable vers la
+  fiche, marque ▼ dans la grille), cartes retirées. Logique pure testée dans `js/core.js`.
 - [avocat-utilisateur] Passe du 2026-12-20 : « Proposer tous mes doubles » sur la page des
   doubles (`spareDoubles` / `offerAllDoubles`) : encart « N cartes en double ne sont pas encore
   proposées », confirmation qui annonce les chiffres, rappelle qu'on garde 1 exemplaire et dit

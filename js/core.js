@@ -448,6 +448,100 @@
     return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.l;
   }
 
+  /* ============ Historique de la valeur ============ */
+  // Suivi jour par jour de la valeur de la collection, pour expliquer ce qui a changé.
+  // hist = { ref, cur, days }
+  //   cur  : dernier état connu aujourd'hui  { d: "AAAA-MM-JJ", mode, cards: { id: [prix unitaire | null, quantité] } }
+  //   ref  : dernier état d'un jour précédent (point de comparaison « depuis hier »)
+  //   days : valeur totale de chaque jour [{ d, v }], du plus ancien au plus récent
+  const HISTORY_DAYS = 365;
+  const cents = (p) => (typeof p === "number" && isFinite(p) && p >= 0 ? Math.round(p * 100) : null);
+  function emptyHistory() { return { ref: null, cur: null, days: [] }; }
+  function normalizeHistory(h) {
+    if (!h || typeof h !== "object") return emptyHistory();
+    const snap = (s) => (s && typeof s === "object" && typeof s.d === "string" && s.cards && typeof s.cards === "object" ? s : null);
+    return { ref: snap(h.ref), cur: snap(h.cur), days: Array.isArray(h.days) ? h.days.filter((x) => x && typeof x.d === "string") : [] };
+  }
+  function snapshotValue(s) {
+    if (!s) return 0;
+    let c = 0;
+    for (const id of Object.keys(s.cards)) { const [p, q] = s.cards[id]; const pc = cents(p); if (pc != null) c += pc * (q || 0); }
+    return c / 100;
+  }
+  // Enregistre l'état du jour `day`. cards : { id: [prix | null, quantité] } des cartes possédées.
+  // Un prix inconnu (pas encore chargé) reprend le dernier prix connu, pour ne pas faire croire à une baisse.
+  // Si le mode de prix a changé depuis hier, l'état d'hier est réévalué aux prix d'aujourd'hui :
+  // seul un vrai changement (cartes ajoutées ou retirées) apparaît alors.
+  function recordValue(hist, day, cards, mode, maxDays) {
+    const h = normalizeHistory(hist);
+    let ref = h.ref, cur = h.cur;
+    if (cur && cur.d !== day) { if (cur.d < day) ref = cur; cur = null; }
+    const known = (id) => {
+      for (const s of [cur, ref]) { const e = s && s.cards[id]; if (e && cents(e[0]) != null) return e[0]; }
+      return null;
+    };
+    const next = {};
+    for (const id of Object.keys(cards || {})) {
+      const [p, q] = cards[id] || [];
+      const n = Math.max(0, Math.floor(q || 0));
+      if (!n) continue;
+      const pc = cents(p);
+      next[id] = [pc != null ? pc / 100 : known(id), n];
+    }
+    if (ref && ref.mode !== mode) {
+      const rc = {};
+      for (const id of Object.keys(ref.cards)) rc[id] = [next[id] ? next[id][0] : ref.cards[id][0], ref.cards[id][1]];
+      ref = { d: ref.d, mode, cards: rc };
+    }
+    cur = { d: day, mode, cards: next };
+    const v = snapshotValue(cur);
+    const days = h.days.filter((x) => x.d !== day).concat({ d: day, v }).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+    return { ref, cur, days: days.slice(-(maxDays || HISTORY_DAYS)) };
+  }
+  // Ce qui a changé depuis le jour de référence, poste par poste (montants en euros, arrondis au centime) :
+  //   added   : cartes (ou exemplaires) ajoutées      removed : cartes retirées
+  //   up/down : hausses / baisses de prix des cartes déjà là (down trié de la plus forte baisse à la plus faible)
+  //   priced  : cartes dont le prix est connu pour la première fois
+  function valueChange(hist) {
+    const h = normalizeHistory(hist);
+    const from = snapshotValue(h.ref), to = snapshotValue(h.cur);
+    const out = { since: h.ref ? h.ref.d : null, from, to, delta: Math.round((to - from) * 100) / 100,
+      added: { value: 0, cards: [] }, removed: { value: 0, cards: [] }, up: { value: 0, cards: [] }, down: { value: 0, cards: [] }, priced: { value: 0, cards: [] } };
+    if (!h.ref || !h.cur) return out;
+    const sums = { added: 0, removed: 0, up: 0, down: 0, priced: 0 };
+    const ids = new Set(Object.keys(h.ref.cards).concat(Object.keys(h.cur.cards)));
+    for (const id of ids) {
+      const [p0, q0] = h.ref.cards[id] || [null, 0];
+      const [p1, q1] = h.cur.cards[id] || [null, 0];
+      const c0 = cents(p0), c1 = cents(p1), common = Math.min(q0, q1);
+      if (q1 > q0) { const v = (c1 || 0) * (q1 - q0); sums.added += v; out.added.cards.push({ id, q: q1 - q0, price: c1 != null ? c1 / 100 : null, value: v / 100 }); }
+      if (q0 > q1) { const v = (c0 ?? c1 ?? 0) * (q0 - q1); sums.removed -= v; out.removed.cards.push({ id, q: q0 - q1, price: (c0 ?? c1) != null ? (c0 ?? c1) / 100 : null, value: -v / 100 }); }
+      if (common > 0 && c0 != null && c1 != null && c1 !== c0) {
+        const v = (c1 - c0) * common, k = v > 0 ? "up" : "down";
+        sums[k] += v; out[k].cards.push({ id, q: common, from: c0 / 100, to: c1 / 100, value: v / 100 });
+      } else if (common > 0 && c0 == null && c1 != null) {
+        const v = c1 * common; sums.priced += v; out.priced.cards.push({ id, q: common, price: c1 / 100, value: v / 100 });
+      }
+    }
+    for (const k of Object.keys(sums)) out[k].value = sums[k] / 100;
+    out.up.cards.sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
+    out.down.cards.sort((a, b) => a.value - b.value || (a.id < b.id ? -1 : 1));
+    out.added.cards.sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
+    out.removed.cards.sort((a, b) => a.value - b.value || (a.id < b.id ? -1 : 1));
+    return out;
+  }
+  // Ensemble des cartes en baisse depuis la référence : { id: { from, to } }
+  function droppedCards(hist) {
+    const r = {};
+    for (const c of valueChange(hist).down.cards) r[c.id] = { from: c.from, to: c.to };
+    return r;
+  }
+  // Date locale « AAAA-MM-JJ » (le jour de l'utilisateur, pas celui de Greenwich)
+  function localDay(date) {
+    const d = date || new Date(), z = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+  }
+
   /* ============ Profil ============ */
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
@@ -484,5 +578,6 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
+    HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
