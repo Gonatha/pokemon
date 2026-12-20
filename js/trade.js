@@ -265,7 +265,7 @@
             <small>${m.they_have} carte${m.they_have > 1 ? "s" : ""} qu'il te manque · ${m.i_have} de tes doubles qu'il cherche</small></span>
           ${m.they_have && m.i_have ? `<span class="pill ok">échange possible</span>` : ""}
           <a class="btn primary" href="#p/${esc(m.user_id)}">Voir</a></li>`).join("")}</ul>`
-        : `<p class="note">Personne pour l'instant. Ajoute des amis avec leur code, ou passe ton profil en « Public » pour être trouvé par plus de monde. Pense aussi à indiquer tes doubles (« Prêt à échanger » sur une carte).</p>`}
+        : `<p class="note">Personne pour l'instant. Ajoute des amis avec leur code, ou passe ton profil en « Public » pour être trouvé par plus de monde. Pense aussi à indiquer tes doubles : <a href="#echanges">choisir mes doubles</a>.</p>`}
       </div>
       <div class="panel"><h2>Mes amis</h2>
         <p>Mon code ami : <b style="font:700 15px var(--f-mono);letter-spacing:.08em">${esc(p.friend_code)}</b> <button class="btn" id="copyCode">Copier</button></p>
@@ -345,7 +345,7 @@
     html += `<h2 class="setgroup-head"><span>Ses doubles qui te manquent (${m.iGet.length})</span></h2>`
       + (grid(m.iGet, c => ({ flag: c.priority ? "★ prioritaire" : "" })) || `<div class="empty">Aucun de ses doubles ne te manque${Cloud.user || Object.keys(owned).length ? "" : " (coche d'abord tes cartes)"}.</div>`);
     html += `<h2 class="setgroup-head"><span>Tes doubles qu'il cherche (${m.iGive.length})</span></h2>`
-      + (grid(m.iGive, c => ({ owned: true, flag: c.priority ? "★ il la veut" : "" })) || `<div class="empty">Aucun de tes doubles (cartes « Prêt à échanger ») n'est dans sa liste.</div>`);
+      + (grid(m.iGive, c => ({ owned: true, flag: c.priority ? "★ il la veut" : "" })) || `<div class="empty">Aucun de tes doubles (cartes « Prêt à échanger ») n'est dans sa liste. <a href="#echanges">Choisir mes doubles</a></div>`);
     html += `<details class="panel"><summary><b>Tous ses doubles (${(data.offers || []).length})</b></summary>
         ${grid(data.offers || [], c => ({ owned: !!owned[c.card_id], hl: iGetIds.has(c.card_id), flag: iGetIds.has(c.card_id) ? "il te manque" : owned[c.card_id] ? "tu l'as" : "" })) || `<p class="note">Aucun double.</p>`}</details>
       <details class="panel"><summary><b>Toutes les cartes qu'il lui manque (${(data.wants || []).length})</b></summary>

@@ -465,9 +465,33 @@
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
 
+  /* ============ Proposer tous ses doubles ============ */
+  // Doubles pas encore proposés : pour chaque carte possédée, les exemplaires au-delà du 1er
+  // qui ne sont pas « prêts à échanger ». Renvoie { cards, copies, ids }.
+  function spareDoubles(collection) {
+    const c = normalize(collection), ids = [];
+    let copies = 0;
+    for (const id of Object.keys(c.owned)) {
+      const extra = qtyOf(c, id) - 1 - tradeOf(c, id);
+      if (extra > 0) { ids.push(id); copies += extra; }
+    }
+    return { cards: ids.length, copies, ids: ids.sort() };
+  }
+  // Met « prêt à échanger » à q-1 pour ces cartes : on garde toujours 1 exemplaire, et on ne baisse
+  // jamais un réglage déjà plus haut. Renvoie un nouvel objet `items` (l'original n'est pas modifié).
+  function offerAllDoubles(collection) {
+    const c = normalize(collection), out = { ...c.items };
+    for (const id of spareDoubles(c).ids) {
+      const it = normalizeItem(c.items[id]);
+      out[id] = normalizeItem({ ...it, t: Math.max(it.t, it.q - 1) });
+    }
+    return out;
+  }
+
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
+    spareDoubles, offerAllDoubles,
     computeOffers, startedSets, computeWants, matchLists,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,

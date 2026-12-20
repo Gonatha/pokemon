@@ -69,6 +69,32 @@ test("état de chaque exemplaire : les doubles prennent l'état du 1er par défa
   await page.close();
 });
 
+test("proposer tous mes doubles : confirmation avec les chiffres, 1 exemplaire gardé", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-003": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Évoli"), "sv01-003": meta("sv01-003", "Mew") },
+    "pk.items": { "sv01-001": { q: 3, c: "NM", t: 0, x: [null, "PL"] }, "sv01-002": { q: 2, c: "", t: 1 }, "sv01-003": { q: 2, c: "", t: 0 } } } });
+  await page.locator("#offerAll").waitFor();
+  assert.match(await page.locator(".spare-box").innerText(), /2 cartes en double ne sont pas encore proposées[\s\S]*3 exemplaires/);
+  const messages = [];
+  // Refus : rien ne change
+  page.once("dialog", d => { messages.push(d.message()); d.dismiss(); });
+  await page.locator("#offerAll").click();
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-003"], { q: 2, c: "", t: 0 });
+  assert.match(messages[0], /3 exemplaires en double, sur 2 cartes/);
+  assert.match(messages[0], /1 exemplaire de chaque carte/);
+  assert.match(messages[0], /sur cet appareil/, "dit qui verra la liste");
+  // Acceptation : t = q-1, états conservés, encart disparu, cartes listées
+  page.once("dialog", d => d.accept());
+  await page.locator("#offerAll").click();
+  await page.locator('.tradecard[data-id="sv01-003"]').waitFor();
+  assert.deepEqual(await ls(page, "pk.items"), {
+    "sv01-001": { q: 3, c: "NM", t: 2, x: [null, "PL"] }, "sv01-002": { q: 2, c: "", t: 1 }, "sv01-003": { q: 2, c: "", t: 1 } });
+  assert.equal(await page.locator("#offerAll").count(), 0);
+  assert.equal(await page.locator(".tradecard").count(), 3);
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
