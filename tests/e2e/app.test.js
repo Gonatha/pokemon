@@ -646,6 +646,75 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   await page.context().close();
 });
 
+test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes extensions confondues", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Depuis la fiche d'une carte : lien vers l'illustrateur
+  await page.locator('[data-open="sv01-001"]').first().click();
+  // Petites icônes avec infobulle à côté du nom du Pokémon et de l'illustrateur (pas de gros boutons)
+  await page.locator('#dlg h2 .ex-ico').waitFor();
+  assert.equal(await page.locator('#dlg h2 .ex-ico').getAttribute("href"), "#pokemon-25");
+  assert.equal(await page.locator('#dlg h2 .ex-ico').locator(".tip").textContent(), "Toutes les cartes de Pikachu");
+  const link = page.locator('#dlg .sub .ex-ico');
+  assert.equal(await link.getAttribute("aria-label"), "Toutes les cartes illustrées par Atsuko Nishida");
+  await link.click();
+  assert.equal(await page.locator("#dlg").evaluate(d => d.open), false, "la fiche se ferme");
+  await page.locator('.card[data-id="sv02-001"]').waitFor();
+  assert.equal(decodeURIComponent(await page.evaluate(() => location.hash)), "#illustrateur-Atsuko Nishida");
+  assert.match(await page.locator(".sethead h1").innerText(), /Atsuko Nishida/);
+  assert.deepEqual(await page.locator("#grid .card").evaluateAll(l => l.map(e => e.dataset.id)), ["sv02-001", "sv01-001"],
+    "deux extensions, la plus récente d'abord");
+  assert.match(await page.locator('.card[data-id="sv02-001"] .cset').innerText(), /Évolutions à Paldea/);
+  // Cocher une carte ici l'enregistre avec sa vraie extension
+  await page.locator('input[data-own="sv02-001"]').check();
+  assert.equal((await ls(page, "pk.ownedMeta"))["sv02-001"].setId, "sv02");
+  assert.equal(await page.locator("#kOwned").innerText(), "1/2");
+  // Tri inverse
+  await page.locator("#sort").selectOption("num");
+  assert.deepEqual(await page.locator("#grid .card").evaluateAll(l => l.map(e => e.dataset.id)), ["sv01-001", "sv02-001"]);
+  // Page Explorer : recherche d'un Pokémon par son nom (sans accent ni majuscule)
+  await page.locator("#exploreBtn").click();
+  await page.locator("#exPokeQ").fill("mew");
+  await page.locator("#exPoke button").click();
+  await page.locator('.card[data-id="sv02-002"]').waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#pokemon-151");
+  assert.equal(await page.locator("#grid .card").count(), 1);
+  assert.match(await page.locator(".sethead").innerText(), /Pokémon n° 151[\s\S]*Mew/i);
+  // Complétion : « drac » propose Dracaufeu (avec son nom anglais), choisi au clavier
+  await page.locator("#exploreBtn").click();
+  await page.locator("#exPokeQ").fill("drac");
+  const opt = page.locator("#exPokeQList li").first();
+  await opt.waitFor();
+  assert.match(await opt.innerText(), /Dracaufeu[\s\S]*Charizard · n° 6/);
+  assert.equal(await page.locator("#exPokeQ").getAttribute("aria-expanded"), "true");
+  await page.locator("#exPokeQ").press("ArrowDown");
+  await page.locator("#exPokeQ").press("Enter");
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#pokemon-6");
+  assert.match(await page.locator(".sethead h1").innerText(), /Dracaufeu/);
+  // Complétion des illustrateurs : on touche une suggestion
+  await page.locator("#exploreBtn").click();
+  await page.locator("#exIllusQ").fill("himeno");
+  await page.locator("#exIllusQList li", { hasText: "Kagemaru Himeno" }).click();
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.equal(decodeURIComponent(await page.evaluate(() => location.hash)), "#illustrateur-Kagemaru Himeno");
+  // Recherche d'un illustrateur approchant : suggestions
+  await page.locator("#exploreBtn").click();
+  await page.locator("#exIllusQ").fill("planeta");
+  await page.locator("#exIllus button").click();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  // Un nom inconnu : message clair
+  await page.locator("#exploreBtn").click();
+  await page.locator("#exPokeQ").fill("Zzzz");
+  await page.locator("#exPoke button").click();
+  await page.locator("#exPokeMsg", { hasText: "Aucun Pokémon" }).waitFor();
+  // Retour à une extension normale : tri par numéro
+  await page.evaluate(() => location.hash = "set-sv01");
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#sort").inputValue(), "num");
+  assert.deepEqual(page.errors, []);
+});
+
 test("prix automatiques et évolution de la valeur : ajouts du jour et cartes en baisse retrouvées", async () => {
   const C = require("../../js/core.js");
   const yesterday = C.localDay(new Date(Date.now() - 86400000));
