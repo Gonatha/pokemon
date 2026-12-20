@@ -13,6 +13,8 @@ test.after(async () => { await env.close(); });
 const binders = async page => Object.values(await ls(page, "pk.binders") || {});
 const first = async page => (await binders(page))[0];
 async function dragTo(page, from, to){
+  // Attendre la fin des animations (ouverture de la fenêtre) : sinon les positions mesurées sont décalées
+  await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
   const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
