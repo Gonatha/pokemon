@@ -57,7 +57,6 @@ img{max-width:100%}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn:disabled{opacity:.55;cursor:default}
 select.btn{padding-right:8px}
-.menu-btn{display:none}
 
 /* ---------- Mise en page ---------- */
 .serie{margin-bottom:4px}
@@ -689,22 +688,32 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .brandmark{width:36px;height:36px;border-radius:8px;flex:none}
 .sections,.tools{display:flex;align-items:center;gap:10px}
 .sections{flex:1}
-.sections .btn,.tools .btn,.side-title .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.sections .btn:not(.primary){border:none;background:none;color:var(--muted)}
-.sections .btn.menu-btn,#hideSide{display:none}
-body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)):not(:has(.bl-head)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.bd-head) #binderBtn,body:has(.bl-head) #binderBtn,body:has(.cal) #calBtn,body:has(.explore-ico) #exploreBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
+.sections>.btn,#moreBtn,.tools .btn,.side-title .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.sections>.btn:not(.primary),#moreBtn{border:none;background:none;color:var(--muted)}
+body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)):not(:has(.bl-head)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.bd-head) #binderBtn,body:has(.bl-head) #binderBtn,body:has(.cal) #moreBtn,body:has(.explore-ico) #moreBtn,.sections>.btn:not(.primary):hover,#moreBtn:hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
-#moreBtn,#adminBtn{width:44px;padding:0}
+#adminBtn{width:44px;padding:0}
 .more-tools{position:relative}
-.settings{position:absolute;top:calc(100% + 10px);right:0;width:min(315px,90vw);display:grid;
+.settings{position:absolute;top:calc(100% + 10px);left:0;width:min(315px,90vw);display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:18px;border:1px solid var(--line);
   border-radius:18px;background:var(--surface);box-shadow:0 14px 52px #16281f29;max-height:70vh;overflow:auto}
 .settings label,.settings select,#installBtn,#menuLegal{grid-column:1/-1}
 .settings select{width:100%;font-size:16px}
 .settings label{font-size:13px;font-weight:600;color:var(--muted)}
 #moreBtn[aria-expanded=false]+.settings{display:none}
+.menu-link{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px 8px;margin:0 -8px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600}
+.menu-link:hover{background:var(--surface-2)}
+.menu-link .ico{color:var(--ok)}
+.menu-link small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.menu-sep{grid-column:1/-1;margin:6px 0 -2px;padding-top:12px;border-top:1px solid var(--line);font:700 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+/* Collection = accueil + pages d'extension ; la liste latérale n'accompagne que les pages d'extension.
+   Le bandeau « Ma collection » ne s'affiche que sur l'accueil (les autres pages ont leurs propres chiffres). */
+body:not(.in-set) .app{grid-template-columns:minmax(0,1fr)}
+body:not(.in-set) aside.side{display:none}
+body:not(.in-set) .desk{max-width:1320px}
+.desk:not(:has(.welcome)) .overview{display:none}
 .app{display:grid;grid-template-columns:276px minmax(0,1fr);min-height:calc(100% - 76px)}
 aside.side{border-right:1px solid var(--line);background:var(--surface);position:sticky;top:76px;
   height:calc(100vh - 76px);overflow-y:auto;padding:26px 16px 40px;scrollbar-width:thin}
@@ -782,6 +791,26 @@ main{min-width:0}
 .desk:has(.welcome) #gCalc{background:#ffffff17;color:white;border-color:#ffffff57}
 .desk:has(.welcome) #gCalc:hover{background:#ffffff30}
 .welcome#shelves{padding:0;text-align:left;background:none;border:0;color:var(--fg)}
+.shelf h2 small{font:500 14px var(--f-body);color:var(--muted);letter-spacing:0;margin-left:6px}
+.home-find{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin-bottom:14px}
+.home-find .find-set{flex:1 1 320px;max-width:520px;margin:0}
+.home-find .side-search{font-size:15px;background:var(--surface)}
+.home-explore{font-size:14px;color:var(--muted);text-decoration:none}
+.home-explore b{color:var(--ok);font-weight:600}
+.home-explore:hover b{text-decoration:underline}
+#allSets{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hserie+.hserie{border-top:1px solid var(--line)}
+.hserie summary{display:flex;align-items:center;gap:12px;padding:14px 18px;min-height:52px;cursor:pointer;list-style:none}
+.hserie summary::-webkit-details-marker{display:none}
+.hserie summary b{flex:1;font-weight:600}
+.hserie summary span{color:var(--muted);font-size:13px}
+.hserie summary::after{content:"›";font-size:20px;color:var(--muted);transition:transform .15s}
+.hserie[open] summary::after{transform:rotate(90deg)}
+.hserie summary:hover{background:var(--surface-2)}
+.hsets{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px;padding:4px 10px 12px}
+.hsets .setlink{text-decoration:none;color:inherit;border-radius:10px;padding:10px 8px;min-height:58px}
+.hsets .setlink .nm{display:block}
+.hsets .setlink .meta{margin-top:5px}
 .shelf{margin-top:30px}
 .shelf h2{font-size:22px;letter-spacing:-.025em;margin:0 0 16px}
 .albums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
@@ -859,7 +888,7 @@ dialog::backdrop{background:#101714b5}
   .desk{padding:20px}
   .albums{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sections,.tools{gap:5px}
-  .sections .btn,#scanBtn{padding-inline:10px}
+  .sections>.btn,#moreBtn{padding-inline:10px}
   #accountBtn{max-width:135px}
 }
 @media(max-width:860px){
@@ -869,28 +898,25 @@ dialog::backdrop{background:#101714b5}
   .tools{gap:6px}
   #accountBtn{font-size:13px;padding:6px 9px;max-width:33vw}
   #adminBtn{border:none;background:none}
-  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;
+  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
     background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     box-shadow:0 -4px 20px #15251c0c}
-  .sections .btn,.sections .btn.menu-btn,.sections #scanBtn{display:flex;position:relative;flex-direction:column;gap:4px;
+  .sections>.btn,#moreBtn{display:flex;position:relative;flex-direction:column;gap:4px;
     padding:6px 0;margin:0;font:600 11px/1.3 var(--f-body);min-height:56px}
-  @media(max-width:430px){.sections .btn,.sections .btn.menu-btn,.sections #scanBtn{font-size:9.5px;letter-spacing:-.01em}}
-  .sections .ico{width:22px;height:22px}
-  #tradeBtn{order:1}
+  :is(.sections>.btn,#moreBtn) .ico{width:22px;height:22px}
+  #scanBtn{order:1}
+  #tradeBtn{order:2}
+  .sections .more-tools{display:contents}
+  #moreBtn{order:3}
+  body:has(#moreBtn[aria-expanded=true])::after{content:"";position:fixed;inset:0;background:#0c151180;z-index:27}
+  .settings{position:fixed;top:auto;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;max-height:calc(100vh - 140px);
+    border-radius:18px 18px 0 0;padding:18px max(18px,env(safe-area-inset-right)) 18px max(18px,env(safe-area-inset-left));box-shadow:0 -14px 40px #16281f33}
   #gInbox{position:absolute;right:10%;top:0}
   footer.legal{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
   html{scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
   .app{grid-template-columns:minmax(0,1fr)}
-  aside.side{position:fixed;inset:0 auto 0 0;width:min(320px,88vw);height:auto;z-index:40;transform:translateX(-102%);
-    transition:transform .2s;box-shadow:var(--shadow);padding-top:calc(12px + env(safe-area-inset-top))}
-  body.drawer aside.side{transform:none}
-  body.drawer::after{content:"";position:fixed;inset:0;background:rgba(12,21,17,.5);z-index:35}
-  aside.side{visibility:hidden;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-  body.drawer aside.side{visibility:visible}
-  body.drawer{overflow:hidden}
-  #hideSide{display:block;width:44px;font-size:21px;margin-left:auto}
-  .side-title{margin-bottom:10px}
+  aside.side{display:none}
   .desk{padding:16px max(14px,env(safe-area-inset-right)) 42px max(14px,env(safe-area-inset-left))}
   .albums{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .gstats{gap:8px 16px}
@@ -1014,19 +1040,14 @@ dialog::backdrop{background:#101714b5}
   <a class="brand" href="./"><img class="brandmark" src="icons/icon-192.png" alt="" width="36" height="36">Cardfolio</a>
   <nav class="sections" aria-label="Navigation principale">
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
-    <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
-    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
     <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
-    <a class="btn" id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
-    <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
-    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
-  </nav>
-  <div class="tools">
-    <button class="btn" id="accountBtn" hidden>Se connecter</button>
-    <a class="btn" id="adminBtn" href="#admin" hidden title="Tableau de bord administrateur" aria-label="Tableau de bord"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 20V9M12 20V3M20 20v-6"/></svg></a>
+    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
     <div class="more-tools">
-      <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" aria-label="Plus de réglages" title="Plus de réglages"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M13 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></button>
+      <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Explorer, calendrier, réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
       <div class="settings" id="settings">
+    <a class="menu-link" id="exploreBtn" href="#explorer"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg><span>Explorer<small>Toutes les cartes d'un Pokémon ou d'un illustrateur</small></span></a>
+    <a class="menu-link" id="calBtn" href="#calendrier"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg><span>Calendrier des sorties<small>France et Japon</small></span></a>
+    <p class="menu-sep">Réglages</p>
     <label for="lang">Langue des cartes</label>
     <select class="btn" id="lang" aria-label="Langue des cartes">
       <option value="fr">Français</option><option value="en">English</option>
@@ -1037,6 +1058,7 @@ dialog::backdrop{background:#101714b5}
       <option value="trend">Prix : tendance</option>
       <option value="low">Prix : le plus bas</option>
     </select>
+    <p class="menu-sep">Sauvegarde</p>
     <button class="btn" id="exportBtn">Exporter</button>
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
@@ -1044,12 +1066,17 @@ dialog::backdrop{background:#101714b5}
     <button class="btn" id="menuLegal">Mentions</button>
       </div>
     </div>
+    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
+  </nav>
+  <div class="tools">
+    <button class="btn" id="accountBtn" hidden>Se connecter</button>
+    <a class="btn" id="adminBtn" href="#admin" hidden title="Tableau de bord administrateur" aria-label="Tableau de bord"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 20V9M12 20V3M20 20v-6"/></svg></a>
   </div>
 </header>
 
 <div class="app">
   <aside class="side" id="side">
-    <div class="side-title"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions<button class="btn" id="hideSide" aria-label="Fermer les extensions">×</button></div>
+    <div class="side-title"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</div>
     <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="setSearch" type="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
     <div id="series"><div class="loader"><span class="spin"></span>Chargement des collections…</div></div>
   </aside>
@@ -1103,14 +1130,14 @@ dialog::backdrop{background:#101714b5}
 <script src="js/core.js"></script>
 <script>
 "use strict";
-/* ================= Menu des réglages ================= */
+/* ================= Menu « Plus » : explorer, calendrier, réglages ================= */
 const moreBtn = document.getElementById("moreBtn");
 function toggleTools(open){
   moreBtn.setAttribute("aria-expanded", String(open));
 }
 moreBtn.onclick = () => toggleTools(moreBtn.getAttribute("aria-expanded") !== "true");
 document.addEventListener("click", e => {
-  if(!e.target.closest(".more-tools") || e.target.closest(".settings button")) toggleTools(false);
+  if(!e.target.closest(".more-tools") || e.target.closest(".settings :is(button, a)")) toggleTools(false);
 });
 document.addEventListener("focusin", e => {
   if(!e.target.closest(".more-tools")) toggleTools(false);
@@ -1125,10 +1152,6 @@ document.addEventListener("keydown", e => {
   if(moreBtn.getAttribute("aria-expanded") === "true"){
     toggleTools(false);
     moreBtn.focus();
-  }
-  if(document.body.classList.contains("drawer")){
-    document.body.classList.remove("drawer");
-    document.getElementById("menuBtn").focus();
   }
 });
 
@@ -1477,27 +1500,71 @@ function renderShowcase(){
 }
 
 // Aperçu construit avec les mêmes compteurs et liens que le volet.
+// Accueil « Collection » : les extensions commencées, puis toutes les extensions par série (avec recherche).
+// C'est l'unique porte d'entrée vers les extensions (plus de tiroir « Extensions » séparé).
 function renderShelves(shelves, sets){
   renderShowcase();
-  function shelf(title, entries){
-    if(!entries.length) return "";
-    return `<section class="shelf"><h2>${title}</h2><div class="albums">${entries.map(({set, serie, n, total}) => {
-      const percent = total ? Math.min(100, n / total * 100) : 0;
-      return `<a class="album" href="#set-${encodeURIComponent(set.id)}">
-        <div class="cover">
-          ${setLogo(set, serie)}
+  const mine = sets.filter(x => x.n);
+  if(!$("#allSets")){
+    shelves.innerHTML = `<section class="shelf" id="mineShelf"></section>
+      <section class="shelf all-sets" aria-labelledby="allSetsTitle">
+        <h2 id="allSetsTitle">Toutes les extensions</h2>
+        <div class="home-find">
+          <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
+          <a class="home-explore" href="#explorer">Un Pokémon ou un illustrateur ? <b>Explorer toutes les cartes</b></a>
         </div>
-        <div class="spine">
-          <small>${esc(serie.name)} · ${esc(set.id.toUpperCase())}</small>
-          <h3>${esc(set.name)}${set.en ? '<span class="en-tag">EN</span>' : ""}</h3>
-          <div class="completion"><span>${n} / ${total} cartes</span><b>${Math.floor(percent)} %</b></div>
-          <div class="bar"><i style="width:${percent}%"></i></div>
-        </div>
-      </a>`;
-    }).join("")}</div></section>`;
+        <div id="allSets"></div>
+      </section>`;
+    $("#homeQ").addEventListener("input", renderAllSets);
   }
-  shelves.innerHTML = shelf("Mes extensions", sets.filter(x => x.n).slice(0,6))
-    + shelf("À découvrir", sets.filter(x => !x.n).slice(0,6));
+  const box = $("#mineShelf");
+  box.hidden = !mine.length;
+  box.innerHTML = !mine.length ? "" : `<h2>Mes extensions <small>${mine.length} commencée${mine.length > 1 ? "s" : ""}</small></h2><div class="albums">${mine.map(({set, serie, n, total}) => {
+    const percent = total ? Math.min(100, n / total * 100) : 0;
+    return `<a class="album" href="#set-${encodeURIComponent(set.id)}">
+      <div class="cover">
+        ${setLogo(set, serie)}
+      </div>
+      <div class="spine">
+        <small>${esc(serie.name)} · ${esc(set.id.toUpperCase())}</small>
+        <h3>${esc(set.name)}${set.en ? '<span class="en-tag">EN</span>' : ""}</h3>
+        <div class="completion"><span>${n} / ${total} cartes</span><b>${Math.floor(percent)} %</b></div>
+        <div class="bar"><i style="width:${percent}%"></i></div>
+      </div>
+    </a>`;
+  }).join("")}</div>`;
+  renderAllSets();
+}
+function renderAllSets(){
+  const box = $("#allSets");
+  if(!box) return;
+  const q = ($("#homeQ")?.value || "").trim().toLowerCase();
+  // Garder les séries que l'utilisateur a dépliées pendant un nouveau rendu (prix, synchro…)
+  const opened = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.serie));
+  let html = "";
+  for(const s of seriesData){
+    const matches = st => [st, ...(SET_GROUPS[st.id] || []).map(briefSet).filter(Boolean)]
+      .some(x => x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+    const sets = s.sets.slice().reverse().filter(st => !PARENT_OF[st.id] && (!q || matches(st)));
+    if(!sets.length) continue;
+    let cards = 0;
+    const items = sets.map(st => {
+      const {n, total} = setProgress(st);
+      cards += n;
+      const pct = total ? Math.min(100, n / total * 100) : 0;
+      return `<a class="setlink" href="#set-${encodeURIComponent(st.id)}">
+        ${setLogo(st, s)}
+        <span style="min-width:0"><span class="nm">${esc(st.name)}${st.en ? `<span class="en-tag">EN</span>` : ""}</span>
+        <span class="meta"><span>${n}/${total}</span><span class="bar${total && n >= total ? " done" : ""}"><i style="width:${pct}%"></i></span></span></span>
+      </a>`;
+    }).join("");
+    const open = q || opened.has(s.id);
+    html += `<details class="hserie" data-serie="${esc(s.id)}"${open ? " open" : ""}>
+      <summary><b>${esc(s.name)}</b><span>${sets.length} extension${sets.length > 1 ? "s" : ""} · ${cards} carte${cards > 1 ? "s" : ""}</span></summary>
+      <div class="hsets">${items}</div>
+    </details>`;
+  }
+  box.innerHTML = html || `<div class="empty">Aucune extension trouvée.</div>`;
 }
 
 function renderSide(event){
@@ -1527,7 +1594,7 @@ function renderSide(event){
     for(const st of sets){
       const {n, total} = progress.get(st) || setProgress(st);
       const pct = total ? Math.min(100, n / total * 100) : 0;
-      html += `<button type="button" class="setlink${current && current.id === st.id ? " active" : ""}" data-set="${esc(st.id)}" draggable="true">
+      html += `<button type="button" class="setlink${current && current.id === st.id ? " active" : ""}" data-set="${esc(st.id)}">
         ${setLogo(st, s)}
         <span style="min-width:0"><div class="nm" ${st.en ? `title="Extension absente de la base française : affichée en anglais"` : ""}>${esc(st.name)}${st.en ? `<span class="en-tag">EN</span>` : ""}</div>
         <div class="meta"><span>${n}/${total}</span><span class="bar${total && n >= total ? " done" : ""}"><i style="width:${pct}%"></i></span></div></span>
@@ -1537,6 +1604,7 @@ function renderSide(event){
   });
   if(shelves) renderShelves(shelves, albums);
   box.innerHTML = html || `<div class="empty">Aucune extension trouvée.</div>`;
+  window.BinderUI?.refreshSummary();   // résumé de la collection en tête des classeurs
 }
 
 $("#series").addEventListener("click", e => {
@@ -1548,11 +1616,14 @@ $("#series").addEventListener("click", e => {
     return;
   }
   const sl = e.target.closest(".setlink");
-  if(sl){ location.hash = "set-" + sl.dataset.set; document.body.classList.remove("drawer"); }
+  if(sl) location.hash = "set-" + sl.dataset.set;
 });
 $("#setSearch").addEventListener("input", renderSide);
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
+  // La liste des extensions à gauche n'accompagne que les pages d'extension (sur ordinateur) :
+  // l'accueil « Collection » les présente déjà toutes, les autres pages n'en ont pas besoin.
+  document.body.classList.toggle("in-set", h.startsWith("set-"));
   if(!h && !$("#shelves")){
     current = null;
     view = "set";
@@ -1571,16 +1642,6 @@ window.addEventListener("hashchange", route);
 $("#tradeBtn").addEventListener("click", () => {
   if(window.Trade) Trade.tab = "doubles";
   if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges";
-});
-$("#menuBtn").addEventListener("click", () => {
-  if(document.body.classList.toggle("drawer")) $("#hideSide").focus();
-});
-$("#hideSide").onclick = () => {
-  document.body.classList.remove("drawer");
-  $("#menuBtn").focus();
-};
-document.addEventListener("click", e => {
-  if(document.body.classList.contains("drawer") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) document.body.classList.remove("drawer");
 });
 
 /* ================= Extension ================= */
@@ -1774,7 +1835,6 @@ function autocomplete(input, suggest, pick){
 let illusNames = [];
 function renderExplorer(){
   current = null; view = "explore";
-  document.body.classList.remove("drawer");
   $("#main").innerHTML = `
     <section class="sethead"><span class="explore-ico">${EXPLORE_ICO.pokemon}</span>
       <div style="min-width:0"><h1>Explorer</h1>
@@ -2178,7 +2238,6 @@ function whoSeesOffers(){
 function renderTrades(){
   if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
   view = "trades"; current = null;
-  document.body.classList.remove("drawer");
   renderSide();
   const ids = Object.keys(owned).filter(id => tradeN(id) > 0);
   const groups = {};
@@ -2681,6 +2740,7 @@ function updateGlobal(){
   $("#gCover").textContent = missing ? `valeur · ${ids.length - missing}/${ids.length} prix chargés` : "valeur estimée";
   if(!globalBusy){ $("#gCalc").hidden = !missing; $("#gCalc").textContent = "Calculer la valeur"; }
   recordHistory();
+  window.BinderUI?.refreshSummary();
 }
 let globalBusy = false;
 // Recalcule la valeur de la collection : charge les prix de plus d'un jour des cartes possédées.

@@ -373,3 +373,17 @@ test("bac : plafond sans perte, normalize borne une sauvegarde aberrante", () =>
   const huge = B.normalize({ ...full, tray: Array.from({ length: n + 50 }, (_, i) => "t" + i) });
   assert.equal(huge.tray.length, n);
 });
+
+test("résumé : cartes possédées rangées dans un classeur ou pas encore (le bac ne compte pas)", () => {
+  const binders = [
+    { id: "a", slots: ["s-1", null, "s-2", "x-9"], tray: ["s-3"] },
+    { id: "b", slots: ["s-2", "s-4"], tray: [] },
+  ];
+  // Ordre de la collection conservé ; une carte rangée dans deux classeurs n'est comptée qu'une fois ;
+  // une pochette réservée à une carte non possédée (x-9) n'entre pas dans le compte.
+  assert.deepEqual(B.shelving(["s-4", "s-3", "s-1", "s-2", "s-5"], binders),
+    { shelved: ["s-4", "s-1", "s-2"], loose: ["s-3", "s-5"] });
+  assert.deepEqual(B.shelving(["s-1"], []), { shelved: [], loose: ["s-1"] });
+  assert.deepEqual(B.shelving([], binders), { shelved: [], loose: [] });
+  assert.deepEqual(B.shelving(["s-1"], null), { shelved: [], loose: ["s-1"] });
+});

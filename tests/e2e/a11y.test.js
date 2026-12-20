@@ -58,6 +58,27 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   await page.close();
 });
 
+test("accessibilité : accueil Collection, menu « Plus » et résumé des classeurs sur mobile", async () => {
+  const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-004": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ecrans = [
+    ["accueil Collection, séries dépliées", async () => {
+      await page.locator("#allSets .hserie").first().waitFor();
+      await page.locator("#allSets summary").first().click(); await page.locator("#allSets .setlink").first().waitFor(); }],
+    ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#calBtn").waitFor(); }],
+    ["classeurs avec résumé", async () => {
+      await page.keyboard.press("Escape"); await page.evaluate(() => { location.hash = "classeurs"; });
+      await page.locator(".bs [data-act=shelve]").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+  }
+  assert.deepEqual(await cibleOk(page, "#binderBtn, #moreBtn, .bs [data-act=shelve]"), [true, true, true], "cibles tactiles de 44 px");
+  await page.close();
+});
+
 test("accessibilité : classeurs (liste, création en 3 étapes, lecture, édition) sur mobile", async () => {
   const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true, "sv01-004": true } } });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -223,6 +223,16 @@
   // Toutes les cartes du classeur : pochettes puis bac (pour la valeur et la progression)
   const allCards = (b) => b.slots.concat(b.tray || []);
 
+  // Cartes possédées déjà rangées dans une pochette d'au moins un classeur, et celles qui ne le sont pas
+  // encore (le bac « Mis de côté » ne compte pas comme rangé). L'ordre de ownedIds est conservé.
+  function shelving(ownedIds, binders) {
+    const placed = new Set();
+    for (const b of binders || []) for (const id of (b && b.slots) || []) if (id) placed.add(id);
+    const shelved = [], loose = [];
+    for (const id of ownedIds || []) (placed.has(id) ? shelved : loose).push(id);
+    return { shelved, loose };
+  }
+
   // Ajoute des cartes à la suite du contenu (après la dernière pochette occupée), en ajoutant des feuilles
   // si besoin. Renvoie un aperçu : { slots, sheets, addedSheets, at, need }
   function append(b, ids, opts) {
@@ -601,7 +611,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelving };
 });
 
 
@@ -640,7 +650,31 @@
   const STYLES = `
 /* ---------- Classeurs : liste ---------- */
 .bl{max-width:1180px;margin:0 auto;padding:4px 0 40px}
-.bl-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.bl:has(.bs){display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
+.bs{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.bs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bs-head h2{font:700 17px var(--f-display);margin:0}
+.bs-head a{color:var(--ok);font-weight:600;font-size:13px;text-decoration:none;min-height:24px}
+.bs-head a:hover{text-decoration:underline}
+.bs-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.bs-kpis b{display:block;font:700 19px var(--f-display);overflow-wrap:anywhere}
+.bs-kpis span{color:var(--muted);font-size:12.5px;line-height:1.3;display:block}
+.bs-split{height:10px;border-radius:6px;background:var(--gold);overflow:hidden}
+.bs-split i{display:block;height:100%;background:var(--ok)}
+.bs-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.bs-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--gold);margin-right:6px}
+.bs-legend i.on{background:var(--ok)}
+.bs-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--gold) 16%,var(--surface));font-size:13.5px}
+.bs-cta .btn{flex:none}
+.bs-sets{display:grid;gap:2px;margin-top:12px}
+.bs-set{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:10px;align-items:center;color:inherit;text-decoration:none;font-size:13px;padding:6px 0;min-height:44px}
+.bs-set span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-set .bar{display:block;height:6px;border-radius:4px;background:var(--slot);margin-top:5px;overflow:hidden}
+.bs-set .bar i{display:block;height:100%;background:var(--ok)}
+.bs-set b{font:700 12.5px var(--f-mono);color:var(--ok);text-align:right}
+.bs-set:hover span{color:var(--ok)}
+@media(max-width:900px){.bl:has(.bs){grid-template-columns:minmax(0,1fr);gap:22px}}
+.bl-head{margin-bottom:18px}
 .bl-head h1{font:800 28px var(--f-display);margin:0}
 .bl-lead{margin:4px 0 0;color:var(--muted)}
 .btn .ico{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
@@ -656,21 +690,18 @@
 .bl-art{position:absolute;inset:14px 14px auto 26px;display:flex;justify-content:center}
 .bl-art img{width:56%;border-radius:5px;box-shadow:0 6px 14px #0005;transform:rotate(3deg)}
 .bl-name{position:relative;font:800 18px/1.15 var(--f-display);text-shadow:0 1px 2px #0003;overflow-wrap:anywhere}
-.bl-drop{display:none}
-.bd-setdrag .bl-drop{display:block;position:absolute;inset:0;background:#0007;color:#fff;font-weight:600;display:grid;place-items:center;text-align:center;padding:12px}
-.bl-item.drop .bl-cover{outline:3px solid var(--gold);transform:scale(1.03)}
 .bl-meta{display:grid;gap:2px}
 .bl-meta b{font:700 17px var(--f-mono)}
 .bl-meta>span:not(.bar){color:var(--muted);font-size:12px}
 .bl-new{aspect-ratio:3/3.6;border:2px dashed var(--line);border-radius:6px 14px 14px 6px;background:none;color:var(--muted);display:grid;place-content:center;gap:8px;font-weight:600}
 .bl-new:hover{border-color:var(--accent);color:var(--accent)}
 .bl-new .ico{width:32px;height:32px;margin:auto}
-.bl-tip{color:var(--muted);font-size:12px;margin-top:22px}
 .bl-empty{text-align:center;padding:48px 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
 .bl-empty h2{font:800 22px var(--f-display);margin:18px 0 6px}
 .bl-empty p{color:var(--muted);margin:0 0 20px}
 .bl-demo{display:inline-grid;grid-template-columns:repeat(3,34px);gap:6px;padding:14px;border-radius:6px 14px 14px 6px;background:var(--accent);box-shadow:0 10px 22px #18241d33}
 .bl-demo i{aspect-ratio:63/88;border-radius:3px;background:#fff;opacity:.9;animation:bdpop .5s both}
+@media(max-width:600px){.bl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px}.bl-name{font-size:15px}.bl-meta b{font-size:15px}.bl-head h1{font-size:24px}}
 @keyframes bdpop{from{transform:scale(.4);opacity:0}}
 
 /* ---------- Assistant de création ---------- */
@@ -1079,8 +1110,51 @@
   /* ================= Page « Mes classeurs » ================= */
   function begin(kind) {
     try { view = kind; current = null; } catch (e) { /* globales absentes */ }
-    document.body.classList.remove("drawer");
     try { renderSide(); } catch (e) { /* barre latérale pas prête */ }
+  }
+  // Résumé de la collection en tête de « Mes classeurs » : ce que je possède (Collection) et ce qui en est
+  // rangé (Classeurs). Les chiffres suivent ceux de l'accueil (valeur = prix de référence × exemplaires).
+  function summaryHTML(list) {
+    const ids = Object.keys(owned);
+    if (!ids.length) return "";
+    let value = 0, priced = 0;
+    for (const id of ids) { const p = ctx.price(id); if (p) { value += p * (qty(id) || 1); priced++; } }
+    const started = allSets().map(x => ({ x, p: setProgress(x.set) })).filter(e => e.p.n)
+      .sort((a, b) => b.p.n / (b.p.total || 1) - a.p.n / (a.p.total || 1));
+    const { shelved, loose } = B.shelving(ids, list);
+    const pct = Math.round(shelved.length / ids.length * 100);
+    const top = started.slice(0, 3).map(({ x, p }) => {
+      const v = p.total ? Math.min(100, Math.floor(p.n / p.total * 100)) : 0;
+      return `<a class="bs-set" href="#set-${encodeURIComponent(x.set.id)}"><span>${enc(x.set.name)}<i class="bar"><i style="width:${v}%"></i></i></span><b>${v} %</b></a>`;
+    }).join("");
+    return `<section class="bs" aria-labelledby="bsTitle">
+      <div class="bs-head"><h2 id="bsTitle">Résumé de ma collection</h2><a href="./">Voir ma collection</a></div>
+      <div class="bs-kpis">
+        <div><b>${ids.length.toLocaleString("fr-FR")}</b><span>${ids.length > 1 ? "cartes possédées" : "carte possédée"}</span></div>
+        <div><b>${priced ? eur(value) : "—"}</b><span>valeur estimée</span></div>
+        <div><b>${started.length}</b><span>${started.length > 1 ? "extensions commencées" : "extension commencée"}</span></div>
+      </div>
+      <div class="bs-split" role="img" aria-label="${pct} % de tes cartes sont rangées dans un classeur"><i style="width:${pct}%"></i></div>
+      <div class="bs-legend"><span><i class="on"></i>${plural(shelved.length, "rangée", "rangées")} en classeur</span><span><i></i>${plural(loose.length, "pas encore rangée", "pas encore rangées")}</span></div>
+      ${loose.length ? `<div class="bs-cta"><span>${loose.length > 1 ? `${plural(loose.length, "carte")} de ta collection ne sont dans aucun classeur.` : "1 carte de ta collection n'est dans aucun classeur."}</span><button type="button" class="btn" data-act="shelve">Les ranger</button></div>` : ""}
+      ${top ? `<div class="bs-sets">${top}</div>` : ""}
+    </section>`;
+  }
+  function bindSummary(root) {
+    const shelve = root.querySelector("[data-act=shelve]");
+    if (shelve) shelve.onclick = () => openWizard({ content: { ...newContent("pick"), picks: B.shelving(ownedSorted(), store.all()).loose } });
+  }
+  // Remet le résumé à jour sans redessiner la page (extensions chargées, prix arrivés…) ;
+  // rien ne bouge si les chiffres n'ont pas changé, pour ne pas perdre le focus.
+  function refreshSummary() {
+    const el = document.querySelector(".bl > .bs");
+    if (!el || location.hash !== "#classeurs") return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = summaryHTML(store.all());
+    const next = tmp.firstElementChild;
+    if (!next || next.outerHTML === el.outerHTML) return;
+    el.replaceWith(next);
+    bindSummary(next);
   }
   function renderList() {
     const main = document.getElementById("main"); if (!main) return;
@@ -1094,29 +1168,30 @@
           <span class="bl-spine"></span>
           ${cv ? `<span class="bl-art">${thumbHTML(b.cover, cv.img, cv.name)}</span>` : ""}
           <span class="bl-name">${enc(b.name)}</span>
-          <span class="bl-drop">Déposer ici pour ajouter l'extension</span>
         </span>
         <span class="bl-meta"><b>${s.owned && s.priced ? eur(s.value) : "—"}</b><span>${s.owned}/${s.total} cartes · ${b.cols} × ${b.rows} · ${plural(B.faces(b), "face")}</span>
         <span class="bar${s.total && !s.missing ? " done" : ""}"><i style="width:${Math.round(s.progress * 100)}%"></i></span></span>
       </a>`;
     }).join("");
     main.innerHTML = `<div class="bl">
+      ${summaryHTML(list)}
+      <div class="bl-books">
       <header class="bl-head">
-        <div><h1>Mes classeurs</h1>
-        <p class="bl-lead">Range tes cartes page par page, comme dans un vrai classeur, et suis la valeur de chacun.</p></div>
-        <button type="button" class="btn primary" data-act="new">${ICO.add}Nouveau classeur</button>
+        <h1>Mes classeurs</h1>
+        <p class="bl-lead">Où sont rangées tes cartes, page par page. Un classeur ne change pas ce que tu possèdes.</p>
       </header>
       ${list.length ? `<div class="bl-grid">${tiles}
-        <button type="button" class="bl-new" data-act="new">${ICO.add}<span>Nouveau classeur</span></button></div>
-        <p class="bl-tip">Astuce : glisse une extension depuis la liste de gauche sur un classeur pour l'y ajouter.</p>`
+        <button type="button" class="bl-new" data-act="new">${ICO.add}<span>Nouveau classeur</span></button></div>`
       : `<div class="bl-empty">
           <div class="bl-demo" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="animation-delay:${i * 60}ms"></i>`).join("")}</div>
           <h2>Ton premier classeur en trois étapes</h2>
           <p>Choisis un format, ajoute une extension ou ta collection, et c'est rangé.</p>
           <button type="button" class="btn primary big" data-act="new">${ICO.add}Créer mon classeur</button>
         </div>`}
+      </div>
     </div>`;
     main.querySelectorAll("[data-act=new]").forEach(btn => btn.onclick = () => openWizard());
+    bindSummary(main);
     window.scrollTo({ top: 0 });
   }
 
@@ -2325,30 +2400,6 @@
     });
   }
 
-  /* ---------- Glisser une extension (barre latérale) sur un classeur ---------- */
-  const SET_MIME = "application/x-cardfolio-set";
-  const hasSetDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes(SET_MIME);
-  const setFromDrag = e => (e.dataTransfer ? e.dataTransfer.getData(SET_MIME) : "");
-  document.addEventListener("dragstart", e => {
-    const sl = e.target.closest && e.target.closest(".setlink[data-set]");
-    if (!sl) return;
-    e.dataTransfer.setData(SET_MIME, sl.dataset.set);
-    e.dataTransfer.setData("text/plain", sl.textContent.trim());
-    e.dataTransfer.effectAllowed = "copy";
-    document.body.classList.add("bd-setdrag");
-  });
-  document.addEventListener("dragend", () => document.body.classList.remove("bd-setdrag"));
-  document.addEventListener("dragover", e => {
-    const it = e.target.closest && e.target.closest(".bl-item");
-    if (it && hasSetDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; $$(".bl-item.drop").forEach(x => x !== it && x.classList.remove("drop")); it.classList.add("drop"); }
-  });
-  document.addEventListener("drop", e => {
-    const it = e.target.closest && e.target.closest(".bl-item");
-    $$(".bl-item.drop").forEach(x => x.classList.remove("drop"));
-    if (!it || !hasSetDrag(e)) return;
-    e.preventDefault();
-    addSetDialog(setFromDrag(e), it.dataset.binder);
-  });
   // Bouton « Ajouter au classeur » de la page d'une extension
   document.addEventListener("click", e => {
     if (e.target.closest && e.target.closest("#addToBinder") && current && !current.virtual) addSetDialog(current.id);
@@ -2382,7 +2433,7 @@
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
   }
 
-  window.BinderUI = { route, refresh, addSet: addSetDialog, openWizard };
+  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard };
   const CSS = STYLES;
   injectStyles();
 

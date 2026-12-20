@@ -31,7 +31,6 @@
   }
   function begin(){
     view = "trades"; current = null;
-    document.body.classList.remove("drawer");
     renderSide();
     window.scrollTo({ top: 0 });
     return ++renderSeq;
