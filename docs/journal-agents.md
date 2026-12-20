@@ -23,6 +23,25 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [équipe] Ne pas modifier les fichiers pendant que le testeur tourne
+- Contexte : le testeur stressait `binder.test.js` pendant que je corrigeais le NO-GO du relecteur
+  dans ce même fichier. Sa série 1 a tourné sur une version intermédiaire (6/6 rouges), d'où un
+  verdict ROUGE trompeur ; il a fallu tout refaire sur la version finale (0/18, 34/34 ×2).
+- Leçon : un verdict ne vaut que pour l'état exact qu'il a vu. Quand le testeur ou le relecteur
+  travaille, ne rien modifier ; sinon relancer la vérification sur la version finale.
+- Action : consigné ici.
+
+### 2026-12-20 — [testeur] Un redessin en arrière-plan rend les mesures e2e fragiles
+- Contexte : en ajoutant le déplacement au toucher, la suite complète a échoué 1 fois sur 7 sur
+  un test de glisser-déposer existant. Stress (6 exécutions en parallèle) : le défaut existait
+  aussi sur `main` (2/6). Cause : le classeur se redessine pendant le chargement des prix en
+  arrière-plan (`autoPrice` → `render`, toutes les 500 ms) ; une mesure `boundingBox()` qui tombe
+  pendant un redessin renvoie `null`. Attendre la visibilité ne suffisait pas.
+- Leçon : un test qui mesure des positions doit remesurer tant que l'élément est remplacé ; et
+  pour juger un échec intermittent, le reproduire sous charge (exécutions parallèles), sur la
+  branche **et** sur `main`, avant et après correctif (ici 4–5/18 → 0/18).
+- Action : `boite()` dans `tests/e2e/binder.test.js` ; règle ajoutée à `.claude/agents/testeur.md`.
+
 ### 2026-12-20 — [testeur] Mesurer chaque état, pas seulement l'état affiché
 - Contexte : l'audit de contraste n'avait vu qu'une pastille d'état **cochée** (celle par défaut).
   En cochant chaque pastille tour à tour, le test a révélé que, en thème sombre, une pastille

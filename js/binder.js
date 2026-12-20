@@ -854,6 +854,7 @@
 .bd-tcard.lifted{opacity:.35}
 .bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
 .bd-selbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;background:var(--tint);width:fit-content;max-width:100%}
+.bd-selbar.placing{outline:2px dashed var(--ok);outline-offset:2px}
 .bd-hint{color:var(--muted);font-size:12px}
 /* Mode édition */
 .editing .bd-pocket{touch-action:none;cursor:grab}
@@ -1459,7 +1460,8 @@
   }
 
   /* ================= Classeur ouvert ================= */
-  const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null, trayPick: null };
+  // place : la sélection attend qu'on touche sa pochette d'arrivée (déplacement sans glisser, au doigt)
+  const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null, trayPick: null, place: false };
   function snapshot(b) { ui.undo = B.pushUndo(ui.undo, b, 60); }
   function commit(b, msg) { store.save(b); render(); if (msg) toast(msg); }
 
@@ -1491,7 +1493,7 @@
     const b = store.get(id);
     const main = document.getElementById("main"); if (!main) return;
     if (!b) { main.innerHTML = `<div class="error">Ce classeur n'existe plus. <a href="#classeurs">Voir mes classeurs</a></div>`; return; }
-    if (ui.id !== id) { ui.id = id; ui.face = 0; ui.edit = false; ui.sel = new Set(); ui.undo = []; }
+    if (ui.id !== id) { ui.id = id; ui.face = 0; ui.edit = false; ui.sel = new Set(); ui.undo = []; ui.place = false; }
     begin("binder");
     render();
     window.scrollTo({ top: 0 });
@@ -1500,6 +1502,9 @@
   }
 
   function render(soft) {
+    // Le mode « Déplacer » vit avec la sélection : vidée par n'importe quel chemin (bac, glisser,
+    // retrait…), il s'arrête aussi — sinon la sélection suivante repartirait en déplacement.
+    if (!ui.sel.size) ui.place = false;
     const b = store.get(ui.id);
     const main = document.getElementById("main");
     if (!b || !main) return;
@@ -1549,9 +1554,14 @@
         ${trayHTML(b, trayStates)}
       </div>
       <p class="bd-where">${spread.length > 1 ? `Pages ${spread[0] + 1}–${spread[1] + 1}` : `Page ${spread[0] + 1}`} sur ${f}</p>
-      ${ui.edit && ui.sel.size ? `<div class="bd-selbar" role="toolbar" aria-label="Cartes sélectionnées">
+      ${ui.edit && ui.sel.size && ui.place ? `<div class="bd-selbar placing" role="toolbar" aria-label="Déplacement en cours">
+        <b>${plural(ui.sel.size, "carte à déplacer", "cartes à déplacer")}</b>
+        <span class="bd-hint" role="status">Touche la pochette d'arrivée${ui.sel.size > 1 ? " (la première carte s'y place, les suivantes à la suite)" : " : si elle est occupée, les deux cartes s'échangent"}.</span>
+        <button type="button" class="btn" data-act="sel-place-cancel">Annuler le déplacement</button>
+      </div>` : ui.edit && ui.sel.size ? `<div class="bd-selbar" role="toolbar" aria-label="Cartes sélectionnées">
         <b>${plural(ui.sel.size, "carte sélectionnée", "cartes sélectionnées")}</b>
-        <span class="bd-hint">Glisse-les où tu veux</span>
+        <span class="bd-hint">Glisse-les où tu veux, ou touche « Déplacer »</span>
+        <button type="button" class="btn primary" data-act="sel-place">Déplacer</button>
         <button type="button" class="btn" data-act="sel-tray">Mettre de côté</button>
         <button type="button" class="btn" data-act="sel-move">Vers un autre classeur</button>
         <button type="button" class="btn" data-act="sel-remove">Retirer du classeur</button>
@@ -1568,7 +1578,7 @@
         : `<button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
         <button type="button" class="btn primary" data-act="edit">${ICO.edit}<span>Modifier le classeur</span></button>`}
       </nav>
-      ${ui.edit ? `<p class="bd-tip">Fais glisser une carte pour la déplacer ou l'échanger avec une autre. Touche des cartes pour en sélectionner plusieurs. Tire les poignées de la grille pour changer le format.</p>` : ""}
+      ${ui.edit ? `<p class="bd-tip">Fais glisser une carte pour la déplacer ou l'échanger avec une autre — ou touche-la, puis « Déplacer » et la pochette d'arrivée. Touche des cartes pour en sélectionner plusieurs. Tire les poignées de la grille pour changer le format.</p>` : ""}
     </div>`;
     bind(main.querySelector(".bd"), b);
     if (soft) { window.scrollTo({ top: sx }); if (prevFocus) { const el = main.querySelector(`[data-slot="${prevFocus}"]`); if (el) el.focus({ preventScroll: true }); } }
@@ -1608,7 +1618,7 @@
       const t = e.target.closest(".bd-tcard");
       if (t && ui.edit) { e.preventDefault(); pickTray(+t.dataset.t); return; }
       const p = e.target.closest(".bd-pocket[data-slot]");
-      if (!p || (!p.dataset.id && ui.trayPick == null)) return;
+      if (!p || (!p.dataset.id && ui.trayPick == null && !(ui.place && ui.sel.size))) return;
       e.preventDefault();
       if (ui.edit) tapPocket(+p.dataset.slot); else openFiche(p.dataset.id);
     });
@@ -1625,11 +1635,25 @@
   // Toucher une pochette en mode édition : si une carte du bac est choisie, elle s'y place ; sinon sélection
   function tapPocket(k) {
     if (ui.trayPick != null) { placeFromTray(ui.trayPick, k); return; }
+    if (ui.place && ui.sel.size) { placeSelection(k); return; }
     toggleSel(k);
+  }
+  // Déplacement au toucher (sans glisser) : même règle que le glisser-déposer — une carte s'échange
+  // avec celle de la pochette visée ; plusieurs cartes se placent à la suite (B.moveMany). Annulable.
+  function placeSelection(k) {
+    const b = store.get(ui.id), sel = [...ui.sel].sort((x, y) => x - y);
+    ui.place = false;
+    if (!b || !sel.length || (sel.length === 1 && sel[0] === k)) { render(true); return; }
+    snapshot(b);
+    const next = sel.length > 1 ? B.moveMany(b.slots, sel, k) : B.swap(b.slots, sel[0], k);
+    if (next.every((x, i) => x === b.slots[i])) { ui.undo.pop(); toast("Pas assez de place à partir d'ici"); render(true); return; }
+    b.slots = next; ui.sel = new Set();
+    store.save(b); render(true);
+    toast(`${plural(sel.length, "carte déplacée", "cartes déplacées")} page ${Math.floor(k / B.perFace(b)) + 1}`);
   }
   function pickTray(t) {
     ui.trayPick = ui.trayPick === t ? null : t;
-    ui.sel = new Set();
+    ui.sel = new Set(); ui.place = false;
     render(true);
   }
   function placeFromTray(t, slot) {
@@ -1865,7 +1889,7 @@
     edit() { ui.edit = true; render(true); },
     done(b) {
       if (b.tray && b.tray.length) { trayDoneDialog(b); return; }
-      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; render(true);
+      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; ui.place = false; render(true);
     },
     "sel-tray"() { putInTray([...ui.sel]); },
     "tray-all"(b) {
@@ -1885,7 +1909,9 @@
     pages(b) { pagesDialog(b); },
     add(b) { addDialog(b); },
     share(b) { share(b); },
-    "sel-clear"() { ui.sel = new Set(); ui.trayPick = null; render(true); },
+    "sel-clear"() { ui.sel = new Set(); ui.trayPick = null; ui.place = false; render(true); },
+    "sel-place"() { ui.place = true; ui.trayPick = null; render(true); },
+    "sel-place-cancel"() { ui.place = false; render(true); },
     "sel-remove"(b) {
       snapshot(b);
       const n = ui.sel.size;
@@ -1955,7 +1981,7 @@
       d.close();
       if (m === "back") return;
       if (m === "place") { const cur = store.get(b.id); snapshot(cur); store.save(B.emptyTray(cur)); }
-      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; render(true);
+      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; ui.place = false; render(true);
     });
   }
 

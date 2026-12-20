@@ -55,6 +55,9 @@ npm run test:all    # tout
   une course (tâche asynchrone qui écrase un affichage, réponse lente). Rends-la déterministe
   (délai simulé, `page.evaluate` pour remplacer une API lente), corrige la cause, et seulement
   ensuite conclus. Une relance n'est pas une preuve.
+- **Échec intermittent : reproduis-le sous charge** (plusieurs exécutions en parallèle), sur la
+  branche et sur `main`, avant et après correctif. Méfie-toi des redessins en arrière-plan
+  (chargement des prix…) qui remplacent un élément entre deux mesures.
 - **Composant à états** (coché, ouvert, survolé, thème clair/sombre) : teste chaque état dans
   chaque thème. Un défaut qui ne touche qu'un état reste invisible si tu ne mesures que l'état
   affiché par défaut.
