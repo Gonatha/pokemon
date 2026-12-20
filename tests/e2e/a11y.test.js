@@ -43,6 +43,14 @@ function cibleOk(page, sel){
   }), sel);
 }
 
+test("accessibilité : accueil du premier lancement (aucune carte)", async () => {
+  const page = await openApp(env.browser, env.url, {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".start").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] });
+  await page.close();
+});
+
 test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un alt", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.setViewportSize({ width: 390, height: 844 });

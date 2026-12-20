@@ -150,6 +150,27 @@ test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trou
   await page.close();
 });
 
+test("premier lancement : l'accueil dit quoi faire, puis s'efface dès la première carte", async () => {
+  const page = await openApp(env.browser, env.url, {});
+  const start = page.locator(".start");
+  await start.waitFor();
+  assert.match(await start.innerText(), /Commence ta collection[\s\S]*« Je l'ai »[\s\S]*restent sur cet appareil/);
+  // « Scanner une carte » ouvre le scanner
+  await page.locator("#startScan").click();
+  await page.locator("#scanQ").waitFor();
+  await page.keyboard.press("Escape");
+  // « Ouvrir <extension> » mène à l'extension, où l'on coche une carte
+  await page.locator(".start a.btn").click();
+  await page.locator('input[data-own]').first().waitFor();
+  await page.locator('input[data-own]').first().check();
+  // Retour à l'accueil : plus d'encart de démarrage
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator(".shelf").first().waitFor();
+  assert.equal(await page.locator(".start").count(), 0);
+  assert.deepEqual(page.errors || [], []);
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
