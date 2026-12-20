@@ -33,14 +33,16 @@ _(rien — passe du 2026-12-19 terminée)_
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [avocat-utilisateur] États vides des échanges (mesurés le 2026-12-20) : « Mes doubles » et
-  « Ce qu'il me manque » guident mais sans bouton, avec du jargon (« Prêt à échanger ») ; proposer
-  « Voir mes extensions » et un vocabulaire de débutant.
 - [avocat-utilisateur] Accessibilité, suite : barre du bas avant le contenu dans l'ordre de
   tabulation. (Alt des images de cartes : vérifié le 2026-12-20, tous présents ; plein écran
   rempli à l'ouverture.)
 
 ## Fait
+
+- [avocat-utilisateur] Passe du 2026-12-20 (22 h) : échanges vides (« Mes doubles », « Ce qu'il me
+  manque ») : texte de débutant qui dit quoi faire et bouton « Ouvrir ma collection » (l'accueil
+  est la seule entrée vers les extensions depuis #43). « Prêt à échanger » gardé entre guillemets :
+  c'est le nom exact du réglage que l'utilisateur verra, mais il est expliqué.
 
 - [testeur] 2026-12-20 : scanner, « O25/I65 » (O et I lus à la place de 0 et 1 en tête de nombre)
   perdait le total : O et I étaient pris pour des préfixes d'extension. Relus comme des chiffres

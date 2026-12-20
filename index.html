@@ -666,6 +666,7 @@ footer.legal a{color:var(--muted)}
 .syncstate{opacity:1}
 .pill:is(.warn,.bad,.ok){color:var(--fg)}
 .empty{padding:36px 20px;line-height:1.65}
+.empty p{margin:0 0 10px}.empty b{color:var(--fg)}.empty a.btn{display:inline-flex;align-items:center;text-decoration:none;margin-top:6px}
 .tabs a{display:flex;align-items:center;justify-content:center;min-height:46px}
 .tabs a[aria-current=page]{background:var(--surface);border-radius:10px 10px 0 0}
 .people li,.trade,.balance{padding:16px;border-radius:15px;overflow-wrap:anywhere}
@@ -2291,7 +2292,9 @@ function renderTrades(){
       <button type="button" class="btn" id="offerAll">Proposer tous mes doubles</button></div>`;
   }
   if(!ids.length){
-    html += `<div class="empty">Aucune carte à échanger pour l'instant.<br>${spare.cards ? "Utilise le bouton ci-dessus, ou ouvre" : "Ouvre"} une extension, touche une carte que tu possèdes, puis règle « Prêt à échanger ».</div>`;
+    html += `<div class="empty"><p><b>Tu ne proposes encore aucune carte à l'échange.</b></p>
+      <p>${spare.cards ? "Utilise le bouton ci-dessus, ou touche une carte dans ta collection" : "Quand tu as une carte en plusieurs exemplaires, touche-la dans ta collection"} et indique combien tu veux en échanger (réglage «&nbsp;Prêt à échanger&nbsp;»).</p>
+      <a class="btn primary" href="./">Ouvrir ma collection</a></div>`;
   }
   Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).forEach(k => {
     html += `<div class="tradegroup"><h2>${esc(k)}</h2><div class="grid">`;
