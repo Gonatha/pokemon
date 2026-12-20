@@ -701,13 +701,23 @@
     const fix = d => d.replace(/[OQD]/g, "0").replace(/[IL]/g, "1");
     const re = /(?:^|[^A-Z0-9])([A-Z]{0,3})\s?([0-9OQIL]{1,3})\s?\/\s?([A-Z]{0,3})\s?([0-9OQIL]{2,3})(?![0-9])/g;
     let m;
-    while((m = re.exec(t))){
-      const d = fix(m[2]), td = fix(m[4]);
-      if(!/^\d+$/.test(d) || !/^\d+$/.test(td) || +td < 5) continue;
-      const pre = /^(TG|GG|SV|RC|H)$/.test(m[1]) ? m[1] : "";
+    // Un « préfixe » fait seulement de lettres prises pour des chiffres (O, Q, D, I, L) et qui n'est pas
+    // un vrai préfixe d'extension est relu comme des chiffres : « O25/I65 » = 025/165 (et non 25/?).
+    const confus = (p, digits, known) => (!known.test(p) && /^[OQDIL]+$/.test(p) && (p + digits).length <= 3 ? p + digits : null);
+    // Les deux lectures sont gardées (corrigée d'abord) : si la lettre était une trace et non un chiffre,
+    // l'ancienne lecture reste cherchée ; le score (total, nom) départage ensuite.
+    const lire = (p1, d2, p3, d4) => {
+      const d = fix(d2), td = fix(d4);
+      if(!/^\d+$/.test(d) || !/^\d+$/.test(td) || +td < 5) return;
+      const pre = /^(TG|GG|SV|RC|H)$/.test(p1) ? p1 : "";
       const num = pre + d, k = num + "/" + td;
-      if(seen.has(k)) continue; seen.add(k);
-      out.push({num, total: m[3] ? null : +td, raw: `${num}/${m[3] || ""}${td}`});
+      if(seen.has(k)) return; seen.add(k);
+      out.push({num, total: p3 ? null : +td, raw: `${num}/${p3 || ""}${td}`});
+    };
+    while((m = re.exec(t))){
+      const n2 = confus(m[1], m[2], /^(TG|GG|SV|RC|H)$/), t4 = confus(m[3], m[4], /^$/);
+      if (n2 || t4) lire(n2 ? "" : m[1], n2 || m[2], t4 ? "" : m[3], t4 || m[4]);
+      lire(m[1], m[2], m[3], m[4]);
     }
     const rp = /(SWSH|SVP|HGSS|MEP|SM|XY|BW|DP)\s?([0-9OQIL]{2,3})(?![0-9])/g;
     while((m = rp.exec(t))){
