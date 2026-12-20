@@ -23,6 +23,18 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [testeur] Mesurer chaque état, pas seulement l'état affiché
+- Contexte : l'audit de contraste n'avait vu qu'une pastille d'état **cochée** (celle par défaut).
+  En cochant chaque pastille tour à tour, le test a révélé que, en thème sombre, une pastille
+  cochée gardait le texte clair des non cochées : la règle du thème (`:root:not(...) .cpill span`,
+  0,3,1) battait `.cpill input:checked+span` (0,2,2). Bug ancien, invisible tant qu'on ne mesurait
+  qu'un état.
+- Leçon : pour un composant à états (coché, ouvert, survolé…), mesurer chaque état dans chaque
+  thème ; une surcharge de thème doit être plus faible que les règles d'état, ou celles-ci
+  renforcées (`:root …`).
+- Action : test `a11y.test.js` qui coche chaque pastille en clair et en sombre ; règle ajoutée
+  à `.claude/agents/testeur.md`.
+
 ### 2026-12-20 — [relecteur] Un garde-fou par liste d'écrans oublie les écrans nouveaux
 - Contexte : `a11y.test.js` (#30) parcourait 4 écrans. Les classeurs (#31, autre session) sont
   arrivés juste après, hors de sa liste, avec 7 boutons sans nom sur mobile (#33).
