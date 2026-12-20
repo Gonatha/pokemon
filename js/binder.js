@@ -106,7 +106,7 @@
     const b = { id: o.id || newId(o.now), name: String(o.name || "Mon classeur").slice(0, 60), cols: d.cols, rows: d.rows,
       sheets, duplex: d.duplex, autoFit: !!o.autoFit, color: o.color || "#ae321f", bg: o.bg || null, pattern: o.pattern || null,
       cover: o.cover || null, pageBg: {}, source: o.source || { kind: "empty" }, invested: null,
-      created: o.now || Date.now(), updated: o.now || Date.now(), slots: [] };
+      created: o.now || Date.now(), updated: o.now || Date.now(), slots: [], tray: [] };
     b.slots = fit(content, capacity(b));
     return b;
   }
@@ -119,9 +119,12 @@
   // Couleur sûre à placer dans un attribut style : #rrggbb, dégradé simple ou "img" (image locale)
   const SAFE_COLOR = /^(#[0-9a-f]{3,8}|linear-gradient\(\d{1,3}deg(,#[0-9a-f]{3,8}){2,4}\)|img)$/i;
   const safeColor = (v) => (typeof v === "string" && SAFE_COLOR.test(v.replace(/\s+/g, "")) ? v.replace(/\s+/g, "") : null);
+  // Identifiant utilisable comme clé d'objet : lettres, chiffres, - et _, sans nom réservé (« __proto__ »…)
+  const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+  const safeId = (id) => typeof id === "string" && /^[\w-]{1,40}$/.test(id) && !RESERVED.has(id);
   // Répare un classeur lu depuis le stockage (données d'un autre appareil, ancienne version…)
   function normalize(b) {
-    if (!b || typeof b !== "object" || typeof b.id !== "string" || !/^[\w-]{1,40}$/.test(b.id)) return null;
+    if (!b || typeof b !== "object" || !safeId(b.id)) return null;
     const d = dims(b);
     const pageBg = {};
     if (b.pageBg && typeof b.pageBg === "object") for (const k of Object.keys(b.pageBg)) { const c = safeColor(b.pageBg[k]); if (c && /^\d+$/.test(k)) pageBg[k] = c; }
@@ -130,7 +133,8 @@
       cover: typeof b.cover === "string" && b.cover ? b.cover : null,
       invested: typeof b.invested === "number" && isFinite(b.invested) && b.invested > 0 ? b.invested : null,
       created: typeof b.created === "number" ? b.created : 0, updated: typeof b.updated === "number" ? b.updated : 0,
-      slots: Array.isArray(b.slots) ? b.slots.map((s) => (typeof s === "string" && s ? s : null)) : [] };
+      slots: Array.isArray(b.slots) ? b.slots.map((s) => (typeof s === "string" && s ? s : null)) : [],
+      tray: Array.isArray(b.tray) ? b.tray.filter((s) => typeof s === "string" && s) : [] };
     const cap = capacity(out);
     // Pochettes en trop (format réduit sur un autre appareil) : on ajoute des feuilles plutôt que de perdre des cartes
     let last = out.slots.length - 1;
@@ -181,6 +185,41 @@
     freed.forEach((i, k) => { s[i] = k < displaced.length ? displaced[k] : null; });
     return s;
   }
+  /* ============ Bac « Mis de côté » ============ */
+  // Pour déplacer une carte loin (autre page) : on la pose de côté, on tourne les pages, on la replace.
+  // Le bac fait partie du classeur (sauvegardé avec lui) : une carte mise de côté n'est jamais perdue.
+  // Met de côté les pochettes `idx` (dans leur ordre) : elles deviennent vides, les cartes vont au bac.
+  function toTray(b, idx) {
+    const slots = b.slots.slice(), tray = (b.tray || []).slice();
+    for (const i of [...new Set(idx)].filter((i) => i >= 0 && i < slots.length).sort((x, y) => x - y)) {
+      if (slots[i]) { tray.push(slots[i]); slots[i] = null; }
+    }
+    return { ...b, slots, tray };
+  }
+  // Replace la carte n° `t` du bac dans la pochette `slot`. Si la pochette est occupée, sa carte prend
+  // la place libérée dans le bac (on échange) : rien n'est perdu.
+  function fromTray(b, t, slot) {
+    const slots = b.slots.slice(), tray = (b.tray || []).slice();
+    if (t < 0 || t >= tray.length || slot < 0 || slot >= slots.length) return { ...b, slots, tray };
+    const card = tray[t];
+    if (slots[slot]) tray[t] = slots[slot]; else tray.splice(t, 1);
+    slots[slot] = card;
+    return { ...b, slots, tray };
+  }
+  // Remet tout le bac dans les premières pochettes vides (ajoute des feuilles si besoin)
+  function emptyTray(b) {
+    const tray = (b.tray || []).slice();
+    if (!tray.length) return { ...b, tray: [] };
+    const slots = b.slots.slice();
+    for (let i = 0; i < slots.length && tray.length; i++) if (!slots[i]) slots[i] = tray.shift();
+    const d = dims(b);
+    const list = slots.concat(tray);
+    const sheets = Math.max(d.sheets, sheetsFor(list.length, d.cols, d.rows, d.duplex));
+    return { ...b, sheets, slots: fit(list, perFace(b) * sheets * (d.duplex ? 2 : 1)), tray: [] };
+  }
+  // Toutes les cartes du classeur : pochettes puis bac (pour la valeur et la progression)
+  const allCards = (b) => b.slots.concat(b.tray || []);
+
   // Ajoute des cartes à la suite du contenu (après la dernière pochette occupée), en ajoutant des feuilles
   // si besoin. Renvoie un aperçu : { slots, sheets, addedSheets, at, need }
   function append(b, ids, opts) {
@@ -513,6 +552,33 @@
     return lum > 0.4 ? "#1f2926" : "#ffffff";
   }
 
+  /* ============ Entrées venues d'ailleurs (synchro, import) ============ */
+  // Classeurs lus depuis les préférences synchronisées (« binder:<id> »). Seuls les identifiants sûrs
+  // sont gardés (pas de « __proto__ ») et chaque classeur est rangé sous son propre identifiant.
+  function fromPrefs(prefs) {
+    const out = {};
+    for (const k of Object.keys(prefs || {})) {
+      if (!k.startsWith("binder:")) continue;
+      const id = k.slice(7), b = prefs[k];
+      if (!safeId(id) || !b || typeof b !== "object" || b.id !== id) continue;
+      out[id] = b;
+    }
+    return out;
+  }
+  // Ajoute des classeurs importés (sauvegarde JSON) à ceux de l'appareil : chacun est réparé par
+  // normalize et rangé sous son identifiant (pas de doublon) ; les entrées invalides sont ignorées.
+  function importBinders(current, incoming) {
+    const out = { ...(current || {}) };
+    let added = 0;
+    if (!incoming || typeof incoming !== "object") return { binders: out, added };
+    for (const k of Object.keys(incoming)) {
+      const b = normalize(incoming[k]);
+      if (!b) continue;
+      out[b.id] = b; added++;
+    }
+    return { binders: out, added };
+  }
+
   /* ============ Annuler ============ */
   // Pile d'annulation : on garde au plus `max` états précédents
   function pushUndo(stack, state, max) {
@@ -529,7 +595,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards };
 });
 
 
@@ -768,6 +834,19 @@
   background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #18241d26}
 .bd-bar .btn{display:flex;align-items:center;gap:0;min-height:40px}
 .bd-tip{text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0}
+.bd-stage{flex-wrap:wrap}
+.bd-tray{flex:1 0 100%;order:5;margin-top:12px;padding:10px 12px;border-radius:12px;border:2px dashed var(--line);background:color-mix(in srgb,var(--surface) 80%,transparent);transition:border-color .15s,background .15s}
+.bd-tray.target{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--surface))}
+.bd-tray-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-size:12px;color:var(--muted)}
+.bd-tray-head b{color:var(--fg);font:700 13px var(--f-display)}
+.bd-tray-cards{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 2px;min-height:0}
+.bd-tray.empty .bd-tray-cards{display:none}
+.bd-tcard{position:relative;flex:none;width:64px;aspect-ratio:63/88;border-radius:5px;overflow:hidden;background:var(--surface-2);box-shadow:0 3px 8px #18241d30;touch-action:none;cursor:grab}
+.bd-tcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bd-tcard.miss img{filter:grayscale(1);opacity:.4}
+.bd-tcard.pick{outline:3px solid var(--accent);outline-offset:1px;transform:translateY(-3px)}
+.bd-tcard.lifted{opacity:.35}
+.bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
 .bd-selbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;background:var(--tint);width:fit-content;max-width:100%}
 .bd-hint{color:var(--muted);font-size:12px}
 /* Mode édition */
@@ -1374,12 +1453,12 @@
   }
 
   /* ================= Classeur ouvert ================= */
-  const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null };
+  const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null, trayPick: null };
   function snapshot(b) { ui.undo = B.pushUndo(ui.undo, b, 60); }
   function commit(b, msg) { store.save(b); render(); if (msg) toast(msg); }
 
   function recordHist(b) {
-    const st = B.slotStates(b.slots, ctx);
+    const st = B.slotStates(B.allCards(b), ctx);
     const cards = {};
     for (const s of st) if (s && s.own) { const e = cards[s.id] || (cards[s.id] = [ctx.price(s.id), 0]); e[1]++; }
     if (!Object.keys(cards).length && !hists[b.id]) return;
@@ -1422,8 +1501,10 @@
     const f = B.faces(b);
     ui.face = Math.max(0, Math.min(f - 1, ui.face));
     const spread = B.spreadOf(ui.face, two).filter(x => x < f);
-    const st = B.slotStates(b.slots, ctx);
-    const all = B.stats(b.slots, ctx, st);
+    // Le bac compte dans la valeur et la progression : une carte mise de côté reste dans le classeur
+    const stAll = B.slotStates(B.allCards(b), ctx);
+    const st = stAll.slice(0, b.slots.length), trayStates = stAll.slice(b.slots.length);
+    const all = B.stats(B.allCards(b), ctx, stAll);
     const others = store.all().filter(x => x.id !== b.id);
     const hints = B.hints(b, ctx, { elsewhere: B.elsewhere(b, others), max: 2 });
     recordHist(b);
@@ -1459,11 +1540,13 @@
           ${spread.map((face, i) => pageHTML(b, face, st, { sel: ui.sel, handles: ui.edit && i === 0 })).join(`<span class="bd-ring" aria-hidden="true"></span>`)}
         </div>
         <button type="button" class="bd-nav next" data-nav="1" aria-label="Pages suivantes"${spread[spread.length - 1] >= f - 1 ? " disabled" : ""}>›</button>
+        ${trayHTML(b, trayStates)}
       </div>
       <p class="bd-where">${spread.length > 1 ? `Pages ${spread[0] + 1}–${spread[1] + 1}` : `Page ${spread[0] + 1}`} sur ${f}</p>
       ${ui.edit && ui.sel.size ? `<div class="bd-selbar" role="toolbar" aria-label="Cartes sélectionnées">
         <b>${plural(ui.sel.size, "carte sélectionnée", "cartes sélectionnées")}</b>
         <span class="bd-hint">Glisse-les où tu veux</span>
+        <button type="button" class="btn" data-act="sel-tray">Mettre de côté</button>
         <button type="button" class="btn" data-act="sel-move">Vers un autre classeur</button>
         <button type="button" class="btn" data-act="sel-remove">Retirer du classeur</button>
         <button type="button" class="btn" data-act="sel-clear">Désélectionner</button>
@@ -1512,14 +1595,16 @@
       if (pop) pop.hidden = true;
       actions[act] && actions[act](store.get(ui.id), a);
     });
-    const spread = root.querySelector("#bdSpread");
-    bindSpread(spread);
+    bindSpread(root.querySelector(".bd-stage"));
     // Ouvrir la fiche d'une carte (consultation), au clavier aussi
-    spread.addEventListener("keydown", e => {
-      const p = e.target.closest(".bd-pocket[data-id]");
-      if (!p || (e.key !== "Enter" && e.key !== " ")) return;
+    root.querySelector(".bd-stage").addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const t = e.target.closest(".bd-tcard");
+      if (t && ui.edit) { e.preventDefault(); pickTray(+t.dataset.t); return; }
+      const p = e.target.closest(".bd-pocket[data-slot]");
+      if (!p || (!p.dataset.id && ui.trayPick == null)) return;
       e.preventDefault();
-      if (ui.edit) toggleSel(+p.dataset.slot); else openFiche(p.dataset.id);
+      if (ui.edit) tapPocket(+p.dataset.slot); else openFiche(p.dataset.id);
     });
     // Déposer une extension sur le classeur ouvert
     const stage = root.querySelector(".bd-stage");
@@ -1530,6 +1615,54 @@
   function toggleSel(k) {
     if (ui.sel.has(k)) ui.sel.delete(k); else ui.sel.add(k);
     render(true);
+  }
+  // Toucher une pochette en mode édition : si une carte du bac est choisie, elle s'y place ; sinon sélection
+  function tapPocket(k) {
+    if (ui.trayPick != null) { placeFromTray(ui.trayPick, k); return; }
+    toggleSel(k);
+  }
+  function pickTray(t) {
+    ui.trayPick = ui.trayPick === t ? null : t;
+    ui.sel = new Set();
+    render(true);
+  }
+  function placeFromTray(t, slot) {
+    const b = store.get(ui.id);
+    if (!b || t < 0 || t >= b.tray.length) return;
+    snapshot(b);
+    ui.trayPick = null; ui.sel = new Set();
+    const name = cardMeta(b.tray[t]).name;
+    store.save(B.fromTray(b, t, slot));
+    render(true);
+    toast(`${name} rangée page ${Math.floor(slot / B.perFace(b)) + 1}`);
+  }
+  function putInTray(idx) {
+    const b = store.get(ui.id);
+    const keep = idx.filter(i => b.slots[i]);
+    if (!keep.length) return;
+    snapshot(b);
+    ui.sel = new Set(); ui.trayPick = null;
+    store.save(B.toTray(b, keep));
+    render(true);
+    toast(`${plural(keep.length, "carte mise", "cartes mises")} de côté : tourne les pages, puis glisse-${keep.length > 1 ? "les" : "la"} à sa place`);
+  }
+  // Bac « Mis de côté » : sous le classeur, toujours visible pendant qu'on tourne les pages
+  function trayHTML(b, states) {
+    const tray = b.tray || [];
+    if (!ui.edit && !tray.length) return "";
+    const cards = tray.map((id, t) => {
+      const m = cardMeta(id), own = states[t] && states[t].own;
+      return `<div class="bd-tcard${own ? "" : " miss"}${ui.trayPick === t ? " pick" : ""}" data-t="${t}" data-id="${enc(id)}"${ui.edit ? ` role="button" tabindex="0" aria-pressed="${ui.trayPick === t}"` : ""}
+        aria-label="${enc(m.name)} (mise de côté)" title="${enc(m.name)}"><span class="bd-ph">${enc(m.name)}</span>${thumbHTML(id, m.img, m.name) || ""}</div>`;
+    }).join("");
+    const help = !ui.edit ? "Passe en mode « Modifier » pour les ranger."
+      : ui.trayPick != null ? "Touche une pochette pour y placer la carte choisie."
+      : tray.length ? "Glisse une carte d'ici vers sa pochette, ou touche-la puis touche la pochette."
+      : "Pour emmener une carte loin : glisse-la ici, tourne les pages, puis glisse-la à sa place.";
+    return `<div class="bd-tray${tray.length ? "" : " empty"}" data-tray aria-label="Cartes mises de côté">
+      <div class="bd-tray-head"><b>Mis de côté${tray.length ? ` (${tray.length})` : ""}</b><span>${help}</span>${ui.edit && tray.length ? `<button type="button" class="linkbtn" data-act="tray-all">Tout ranger dans les pochettes libres</button>` : ""}</div>
+      <div class="bd-tray-cards">${cards}</div>
+    </div>`;
   }
   // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page
   function openFiche(id) {
@@ -1554,16 +1687,18 @@
 
   /* ---------- Glisser-déposer, balayage, poignées de redimensionnement ---------- */
   let drag = null;
-  function bindSpread(spread) {
+  function bindSpread(stage) {
     let swipe = null;
-    spread.addEventListener("pointerdown", e => {
+    stage.addEventListener("pointerdown", e => {
       if (e.button > 0) return;
       const h = e.target.closest(".bd-h");
-      if (h && ui.edit) { startResize(e, h.dataset.h, spread); return; }
-      const p = e.target.closest(".bd-pocket");
-      if (ui.edit && p) {
+      if (h && ui.edit) { startResize(e, h.dataset.h, stage.querySelector("#bdSpread")); return; }
+      const tc = e.target.closest(".bd-tcard");
+      const p = tc ? null : e.target.closest(".bd-pocket");
+      if (ui.edit && (p || tc)) {
         if (e.pointerType !== "mouse") e.preventDefault();
-        drag = { x: e.clientX, y: e.clientY, from: +p.dataset.slot, id: p.dataset.id || null, el: p, on: false, pointer: e.pointerId, over: null, turnT: 0 };
+        drag = { x: e.clientX, y: e.clientY, from: p ? +p.dataset.slot : -1, fromTray: tc ? +tc.dataset.t : null,
+          id: (p || tc).dataset.id || null, el: p || tc, on: false, pointer: e.pointerId, over: null, overTray: false, turnT: 0 };
         // Écoute sur le document : le glisser continue même quand la page tourne (le classeur est redessiné)
         document.addEventListener("pointermove", dragMove);
         document.addEventListener("pointerup", dragEnd);
@@ -1573,11 +1708,12 @@
       swipe = { x: e.clientX, y: e.clientY, p };
     });
     // Consultation : balayage pour tourner les pages, toucher pour ouvrir la fiche
-    spread.addEventListener("pointerup", e => {
+    stage.addEventListener("pointerup", e => {
       if (ui.edit || !swipe) return;
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, s = swipe; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { turn(dx < 0 ? 1 : -1); return; }
       if (Math.hypot(dx, dy) < 8 && s.p && s.p.dataset.id) openFiche(s.p.dataset.id);
+      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id); }
     });
   }
   function dragMove(e) {
@@ -1586,8 +1722,10 @@
     if (!drag.on) {
       if (!drag.id || Math.hypot(dx, dy) < 7) return;
       drag.on = true;
-      if (!ui.sel.has(drag.from)) ui.sel = new Set([drag.from]);
-      const n = ui.sel.size;
+      if (drag.fromTray != null) ui.sel = new Set();
+      else if (!ui.sel.has(drag.from)) ui.sel = new Set([drag.from]);
+      ui.trayPick = null;
+      const n = Math.max(1, ui.sel.size);
       const g = document.createElement("div");
       g.className = "bd-ghost";
       g.innerHTML = drag.el.innerHTML + (n > 1 ? `<b class="bd-count">${n}</b>` : "");
@@ -1599,14 +1737,32 @@
     }
     e.preventDefault();
     drag.ghost.style.transform = `translate(${e.clientX - drag.ghost.offsetWidth / 2}px,${e.clientY - drag.ghost.offsetHeight * 0.6}px) rotate(-3deg)`;
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    const pocket = under && under.closest && under.closest(".bd-pocket");
+    drag.cx = e.clientX; drag.cy = e.clientY;
+    // Près du bord de l'écran, la page défile toute seule : le bac reste atteignable pendant le glisser
+    const edge = 80, h = window.innerHeight;
+    drag.vy = e.clientY > h - edge ? Math.ceil((e.clientY - h + edge) / 5) : e.clientY < edge ? -Math.ceil((edge - e.clientY) / 5) : 0;
+    if (drag.vy && !drag.raf) drag.raf = requestAnimationFrame(autoScroll);
+    aim(e.clientX, e.clientY);
+  }
+  function autoScroll() {
+    if (!drag || !drag.vy) { if (drag) drag.raf = 0; return; }
+    window.scrollBy(0, drag.vy);
+    aim(drag.cx, drag.cy);
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+  // Repère la cible sous le doigt : pochette, bac ou flèche de page
+  function aim(x, y) {
+    const under = document.elementFromPoint(x, y);
+    const tray = under && under.closest && under.closest(".bd-tray");
+    const pocket = !tray && under && under.closest && under.closest(".bd-pocket[data-slot]");
     const nav = under && under.closest && under.closest(".bd-nav:not([disabled])");
-    $$(".bd-pocket.target").forEach(x => x.classList.remove("target"));
+    $$(".bd-pocket.target,.bd-tray.target").forEach(x => x.classList.remove("target"));
     if (pocket) pocket.classList.add("target");
+    if (tray && drag.fromTray == null) tray.classList.add("target");
     drag.over = pocket ? +pocket.dataset.slot : null;
+    drag.overTray = !!tray;
     // Survoler une flèche tourne la page : on peut emmener une carte d'une page à l'autre
-    if (nav && !drag.turnT) drag.turnT = setTimeout(() => { if (!drag) return; drag.turnT = 0; turn(+nav.dataset.nav); const s = $$(".bd-pocket[data-slot]").find(x => +x.dataset.slot === drag.from); if (s) s.classList.add("lifted"); }, 550);
+    if (nav && !drag.turnT) drag.turnT = setTimeout(() => { if (!drag) return; drag.turnT = 0; turn(+nav.dataset.nav); const s = drag.fromTray != null ? $m(`.bd-tcard[data-t="${drag.fromTray}"]`) : $$(".bd-pocket[data-slot]").find(x => +x.dataset.slot === drag.from); if (s) s.classList.add("lifted"); }, 550);
     if (!nav && drag.turnT) { clearTimeout(drag.turnT); drag.turnT = 0; }
   }
   function dragEnd(e) {
@@ -1616,10 +1772,16 @@
     document.removeEventListener("pointerup", dragEnd);
     document.removeEventListener("pointercancel", dragEnd);
     clearTimeout(d.turnT);
+    if (d.raf) cancelAnimationFrame(d.raf);
     if (d.ghost) d.ghost.remove();
     document.body.classList.remove("bd-dragging");
-    if (!d.on) { if (e.type === "pointerup") toggleSel(d.from); return; }
-    if (d.over == null || e.type === "pointercancel" || d.over === d.from) { render(true); return; }
+    if (!d.on) { if (e.type === "pointerup") { if (d.fromTray != null) pickTray(d.fromTray); else tapPocket(d.from); } return; }
+    if (e.type === "pointercancel") { render(true); return; }
+    // Vers le bac : mettre de côté (la sélection entière si la carte en fait partie)
+    if (d.overTray && d.fromTray == null) { putInTray(ui.sel.size ? [...ui.sel] : [d.from]); return; }
+    // Depuis le bac : placer dans la pochette visée
+    if (d.fromTray != null) { if (d.over != null) placeFromTray(d.fromTray, d.over); else render(true); return; }
+    if (d.over == null || d.over === d.from) { render(true); return; }
     const b = store.get(ui.id);
     const sel = [...ui.sel].sort((x, y) => x - y);
     snapshot(b);
@@ -1694,7 +1856,17 @@
   /* ---------- Actions ---------- */
   const actions = {
     edit() { ui.edit = true; render(true); },
-    done() { ui.edit = false; ui.sel = new Set(); render(true); },
+    done(b) {
+      if (b.tray && b.tray.length) { trayDoneDialog(b); return; }
+      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; render(true);
+    },
+    "sel-tray"() { putInTray([...ui.sel]); },
+    "tray-all"(b) {
+      snapshot(b);
+      const n = b.tray.length;
+      ui.trayPick = null;
+      commit(B.emptyTray(b), `${plural(n, "carte rangée", "cartes rangées")} dans les pochettes libres`);
+    },
     undo() {
       const r = B.popUndo(ui.undo);
       if (!r.state) return;
@@ -1706,7 +1878,7 @@
     pages(b) { pagesDialog(b); },
     add(b) { addDialog(b); },
     share(b) { share(b); },
-    "sel-clear"() { ui.sel = new Set(); render(true); },
+    "sel-clear"() { ui.sel = new Set(); ui.trayPick = null; render(true); },
     "sel-remove"(b) {
       snapshot(b);
       const n = ui.sel.size;
@@ -1718,7 +1890,7 @@
     fill(b) {
       // Range les cartes possédées des extensions déjà présentes qui n'y sont pas encore, dans l'ordre officiel
       const sets = new Set(b.slots.filter(Boolean).map(idSet));
-      const have = new Set(b.slots.filter(Boolean));
+      const have = new Set(B.allCards(b).filter(Boolean));
       const add = ownedSorted().filter(id => !have.has(id) && (sets.size ? sets.has(idSet(id)) : true));
       if (!add.length) { toast(sets.size ? "Rien à ajouter : toutes tes cartes de ces extensions sont déjà rangées" : "Aucune carte à ranger"); return; }
       snapshot(b);
@@ -1760,6 +1932,25 @@
       toast("Classeur supprimé"); location.hash = "classeurs";
     },
   };
+
+  // « Terminé » alors que des cartes attendent dans le bac : on propose de les ranger, sans rien imposer
+  function trayDoneDialog(b) {
+    const n = b.tray.length;
+    const d = showDlg("bd-small", `<h2 id="bdDlgTitle">${plural(n, "carte est", "cartes sont")} encore de côté</h2>
+      <p>Elles font toujours partie du classeur et ne seront pas perdues.</p>
+      <div class="bd-choices">
+        <button type="button" class="bd-choice" data-td="place"><b>Les ranger dans les pochettes libres</b><span>À la première place vide, page après page.</span></button>
+        <button type="button" class="bd-choice" data-td="keep"><b>Les garder de côté</b><span>Tu pourras les ranger plus tard en mode « Modifier ».</span></button>
+        <button type="button" class="bd-choice" data-td="back"><b>Continuer à modifier</b><span>Pour les placer toi-même.</span></button>
+      </div>`);
+    d.querySelectorAll("[data-td]").forEach(x => x.onclick = () => {
+      const m = x.dataset.td;
+      d.close();
+      if (m === "back") return;
+      if (m === "place") { const cur = store.get(b.id); snapshot(cur); store.save(B.emptyTray(cur)); }
+      ui.edit = false; ui.sel = new Set(); ui.trayPick = null; render(true);
+    });
+  }
 
   function share(b) {
     const s = B.stats(b.slots, ctx);

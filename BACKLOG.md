@@ -76,6 +76,11 @@ _(rien — passe du 2026-12-19 terminée)_
   image perso locale, « Assortir à mes cartes » par quantification des pixels). Synchro : un classeur = une
   préférence `binder:<id>` du document de collection (fusion classeur par classeur, aucun changement SQL).
   Historique de valeur et images perso : sur l'appareil seulement.
+- [humain] Classeurs : bac « Mis de côté » sous le classeur en édition. On y glisse une carte (ou la sélection,
+  bouton « Mettre de côté »), on tourne les pages, puis on la glisse — ou on la touche puis on touche la pochette —
+  à sa place (échange si la pochette est occupée). Défilement automatique près du bord de l'écran pendant un
+  glisser ; « Terminé » avec un bac non vide propose de ranger dans les pochettes libres. Les cartes du bac restent
+  comptées dans le classeur (valeur, progression) et sont synchronisées.
 - [avocat-utilisateur/architecte] Passe du 2026-12-20 (8 h) : audit d'accessibilité **mesuré**
   dans Chromium (5 pages, 390 px) : 0 élément sans nom, 0 image sans alt, focus visible. Seul
   vrai défaut : icônes « toutes les cartes de… » de la fiche à 25–29 px → zone tactile 44 px

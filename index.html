@@ -2825,7 +2825,7 @@ $("#importFile").addEventListener("change", async e => {
     Object.assign(ownedMeta, d.details || {});
     if(d.customPrices){ Object.assign(custom, d.customPrices); LS.set("pk.custom", custom); }
     if(d.items){ Object.assign(items, d.items); LS.set("pk.items", items); }
-    if(d.binders && typeof d.binders === "object"){ binders = {...binders, ...d.binders}; LS.set("pk.binders", binders); }
+    if(d.binders && window.CardfolioBinder){ binders = CardfolioBinder.importBinders(binders, d.binders).binders; LS.set("pk.binders", binders); }
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
     toast(`${d.owned.length} cartes importées`);

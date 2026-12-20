@@ -203,3 +203,56 @@ test("glisser une carte sur la flèche tourne la page : on la range sur une autr
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("mettre une carte de côté le temps de tourner les pages, puis la ranger (glisser et toucher)", async () => {
+  const slots = ["sv01-001", "sv01-002", "sv01-003", null, null, null, null, null, null, null, null, null, null, null, null, null];
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b6",
+    storage: { "pk.binders": { b6: { id: "b6", name: "Bac", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1, slots } } } });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("[data-act=edit]").click();
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  // Glisser vers le bas de l'écran : la page défile seule jusqu'au bac, même s'il était hors de vue
+  const a = await page.locator('.bd-pocket[data-slot="0"]').boundingBox();
+  await page.mouse.move(a.x + 20, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(640, 795, { steps: 8 });
+  await page.waitForFunction(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
+  const tr = await page.locator(".bd-tray").boundingBox();
+  await page.mouse.move(tr.x + 40, tr.y + tr.height / 2, { steps: 4 });
+  await page.mouse.up();
+  let b = await first(page);
+  assert.deepEqual(b.tray, ["sv01-001"]);
+  assert.equal(b.slots[0], null);
+  // La carte mise de côté compte toujours dans le classeur
+  assert.match(await page.textContent(".bd-prog"), /\/ 3 cartes/);
+  // Tourner la page, puis glisser la carte du bac vers une pochette de la page 3
+  await page.locator(".bd-nav.next").click();
+  await page.waitForFunction(() => /Pages 3–4/.test(document.querySelector(".bd-where").textContent));
+  await dragTo(page, '.bd-tcard[data-t="0"]', '.bd-pocket[data-slot="11"]');
+  b = await first(page);
+  assert.deepEqual(b.tray, []);
+  assert.equal(b.slots[11], "sv01-001");
+  // Au toucher : sélectionner, « Mettre de côté », puis toucher le bac et une pochette
+  await page.locator(".bd-nav.prev").click();
+  await page.locator('.bd-pocket[data-slot="1"]').click();
+  await page.locator("[data-act=sel-tray]").click();
+  await page.locator('.bd-tcard[data-t="0"]').click();
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  b = await first(page);
+  assert.deepEqual(b.tray, []);
+  assert.equal(b.slots[0], "sv01-002");
+  assert.equal(b.slots[1], null);
+  // Annuler ramène la carte au bac
+  await page.locator("[data-act=undo]").click();
+  b = await first(page);
+  assert.deepEqual(b.tray, ["sv01-002"]);
+  // « Terminé » avec un bac non vide : on propose de ranger les cartes dans les pochettes libres
+  await page.locator("[data-act=done]").click();
+  await page.locator("[data-td=place]").click();
+  b = await first(page);
+  assert.deepEqual(b.tray, []);
+  assert.equal(b.slots.filter(Boolean).length, 3);
+  assert.equal(await page.locator("[data-act=edit]").count(), 1);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

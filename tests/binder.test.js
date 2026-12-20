@@ -281,3 +281,73 @@ test("pile d'annulation bornée", () => {
   assert.equal(r.stack.length, 49);
   assert.equal(B.popUndo([]).state, null);
 });
+
+test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur identifiant", () => {
+  const prefs = JSON.parse('{"wantPrefs":{},"binder:a1":{"id":"a1","name":"A"},"binder:__proto__":{"id":"__proto__","polluted":true},' +
+    '"binder:x y":{"id":"x y"},"binder:b2":{"id":"autre"},"binder:c3":null}');
+  const out = B.fromPrefs(prefs);
+  assert.deepEqual(Object.keys(out), ["a1"]);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype, "prototype intact");
+  assert.equal({}.polluted, undefined);
+  assert.deepEqual(B.fromPrefs(null), {});
+});
+
+test("importBinders : classeurs réparés, rangés sous leur identifiant, entrées invalides ignorées", () => {
+  const cur = { a: { id: "a", name: "Local" } };
+  const r = B.importBinders(cur, { mauvaise_cle: { id: "b", name: "Importé", color: 'x" onload="y', slots: ["s-1"] },
+    z: { name: "sans id" }, w: "pas un objet" });
+  assert.equal(r.added, 1);
+  assert.deepEqual(Object.keys(r.binders).sort(), ["a", "b"]);
+  assert.equal(r.binders.b.color, "#ae321f");
+  assert.equal(r.binders.mauvaise_cle, undefined);
+  assert.equal(cur.b, undefined, "l'objet d'origine n'est pas modifié");
+  assert.equal(B.importBinders(cur, null).added, 0);
+  assert.equal(B.normalize({ id: "__proto__" }), null);
+  assert.equal(B.normalize({ id: "constructor" }), null);
+});
+
+test("bac « Mis de côté » : poser, replacer, échanger — aucune carte perdue", () => {
+  const b = B.create({ cols: 2, rows: 2, sheets: 2, duplex: false, content: ["a", "b", "c", null, "d"] });
+  const t = B.toTray(b, [2, 0, 3]);
+  assert.deepEqual(t.tray, ["a", "c"], "dans l'ordre des pochettes, les vides ignorées");
+  assert.deepEqual(t.slots.slice(0, 5), [null, "b", null, null, "d"]);
+  // Replacer dans une pochette vide d'une autre page
+  const p = B.fromTray(t, 1, 6);
+  assert.equal(p.slots[6], "c");
+  assert.deepEqual(p.tray, ["a"]);
+  // Replacer sur une carte : elle part au bac à sa place
+  const q = B.fromTray(p, 0, 1);
+  assert.equal(q.slots[1], "a");
+  assert.deepEqual(q.tray, ["b"]);
+  assert.deepEqual(B.allCards(q).filter(Boolean).sort(), ["a", "b", "c", "d"]);
+  // Indices invalides : rien ne bouge
+  assert.deepEqual(B.fromTray(q, 5, 0).tray, ["b"]);
+  assert.deepEqual(B.fromTray(q, 0, 99).slots, q.slots);
+});
+
+test("emptyTray remet le bac dans les pochettes vides, en ajoutant des feuilles si besoin", () => {
+  const b = { ...B.create({ cols: 1, rows: 2, sheets: 1, duplex: false, content: ["a"] }), tray: ["x", "y", "z"] };
+  const e = B.emptyTray(b);
+  assert.deepEqual(e.tray, []);
+  assert.deepEqual(e.slots.filter(Boolean), ["a", "x", "y", "z"]);
+  assert.equal(e.sheets, 2);
+});
+
+test("normalize garde le bac (et seulement des identifiants)", () => {
+  const b = B.normalize({ id: "t", slots: ["a"], tray: ["b", null, 3, ""] });
+  assert.deepEqual(b.tray, ["b"]);
+  assert.deepEqual(B.normalize({ id: "u" }).tray, []);
+});
+
+test("propriété : mettre de côté puis replacer conserve toujours les cartes", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 200; k++) {
+    let b = { cols: 2, rows: 2, sheets: 2, duplex: false, slots: Array.from({ length: 8 }, (_, i) => (rnd() < 0.4 ? null : "c" + i)), tray: [] };
+    const before = B.allCards(b).filter(Boolean).sort();
+    for (let step = 0; step < 6; step++) {
+      b = rnd() < 0.5 ? B.toTray(b, [Math.floor(rnd() * 8)]) : B.fromTray(b, Math.floor(rnd() * 3), Math.floor(rnd() * 8));
+      assert.deepEqual(B.allCards(b).filter(Boolean).sort(), before);
+    }
+  }
+});

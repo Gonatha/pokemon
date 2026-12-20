@@ -70,6 +70,9 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
     ["étape 3 : couverture", async () => { await page.locator('#bwFoot [data-go="3"]').click(); await page.locator("#bwName").waitFor(); }],
     ["classeur", async () => { await page.locator("#bwFoot [data-act=create]").click(); await page.locator('.bd-bar [data-act="pages"]').waitFor(); }],
     ["classeur en édition", async () => { await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor(); }],
+    ["bac « Mis de côté » garni", async () => {
+      await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-tray]").click(); await page.locator(".bd-tcard").waitFor(); }],
+    ["« Terminé » avec des cartes de côté", async () => { await page.locator('.bd-bar [data-act="done"]').click(); await page.locator("[data-td=place]").waitFor(); }],
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
