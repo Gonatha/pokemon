@@ -24,11 +24,10 @@ _(rien — passe du 2026-12-19 terminée)_
 ## Idées
 
 - [avocat-utilisateur] Classeurs sur mobile : la barre d'actions n'affiche que des icônes ;
-  trois sont ambiguës (baguette = remplir, flèches = réorganiser, grille = pages). Ajouter un
-  libellé court visible sous l'icône (« Remplir », « Ranger », « Pages »). Reporté (2026-12-20) :
-  retouche de la barre fixe mobile et du template, touché par la PR ouverte #32. Vérifier aussi
-  une alternative au glisser-déposer au doigt pour déplacer une carte.
-
+  trois sont ambiguës (baguette = remplir, flèches = réorganiser, grille = pages). Libellé court
+  visible sous l'icône (« Remplir », « Ranger », « Pages » ; mesuré : ~55 px par bouton, les
+  libellés longs ne tiennent pas). Piste de l'architecte : `data-short` + `::after` avec
+  `content: attr(data-short) / ""` (hors du nom accessible), vérifier le bac et la barre sticky.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -46,6 +45,13 @@ _(rien — passe du 2026-12-19 terminée)_
   voler les clics du prix voisin).
 
 ## Fait
+
+- [avocat-utilisateur] Passe du 2026-12-20 (14 h) : **déplacer une carte au doigt** dans un
+  classeur. Mesuré : sans glisser-déposer, seul le bac permettait de déplacer (4 touches), et
+  l'aide « Glisse-les où tu veux » ne marchait pas au toucher (toucher deux pochettes = sélection).
+  Bouton « Déplacer » dans la barre de sélection, puis toucher la pochette d'arrivée : échange
+  (1 carte) ou à la suite (plusieurs, `B.moveMany`), annulable, même entre pages. Préféré aux
+  libellés de la barre (architecte), cosmétiques à côté d'un geste bloquant ; ils restent en idée.
 
 - [avocat-utilisateur/architecte] Passe du 2026-12-20 (12 h) : contraste **mesuré** (WCAG), clair
   et sombre. Variables du thème : toutes conformes → verrouillées par `tests/contrast.test.js`

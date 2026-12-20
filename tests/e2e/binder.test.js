@@ -12,10 +12,16 @@ test.after(async () => { await env.close(); });
 
 const binders = async page => Object.values(await ls(page, "pk.binders") || {});
 const first = async page => (await binders(page))[0];
+// Le classeur se redessine pendant le chargement des prix en arrière-plan (autoPrice → render) :
+// une mesure qui tombe pendant un redessin renvoie null. On remesure jusqu'à obtenir la position.
+async function boite(page, sel){
+  for(let i = 0; i < 60; i++){ const r = await page.locator(sel).boundingBox().catch(() => null); if(r) return r; await page.waitForTimeout(50); }
+  throw new Error(`élément introuvable : ${sel}`);
+}
 async function dragTo(page, from, to){
   // Attendre la fin des animations (ouverture de la fenêtre) : sinon les positions mesurées sont décalées
   await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
-  const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
+  const a = await boite(page, from), b = await boite(page, to);
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
@@ -64,6 +70,59 @@ test("créer un classeur en trois étapes : format à la souris, extension compl
   assert.match(await page.locator(".bd-prog").innerText(), /2\s*\/ 4 cartes/);
   assert.match(await page.locator('.bd-page[data-face="0"] .bd-foot').innerText(), /Page 1 · 2\/4 cartes · 35,00\s€/);
   assert.equal(await page.locator(".bd-pocket.miss").count(), 2, "les manquantes ont leur place réservée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("déplacer au doigt, sans glisser : toucher la carte, « Déplacer », toucher la pochette d'arrivée", async () => {
+  const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", "sv01-002", "sv01-003", "sv01-004", null, null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-act=edit]").click();
+  // Toucher deux pochettes sélectionne les deux (la sélection multiple reste intacte)…
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  await page.locator("[data-act=sel-place]").click();
+  assert.match(await page.locator(".bd-selbar.placing").innerText(), /1 carte à déplacer[\s\S]*Touche la pochette d'arrivée/);
+  // … mais en mode « Déplacer », le toucher suivant échange avec la carte de la pochette visée
+  await page.locator('.bd-pocket[data-slot="3"]').click();
+  assert.deepEqual((await first(page)).slots.slice(0, 4), ["sv01-004", "sv01-002", "sv01-003", "sv01-001"]);
+  assert.equal(await page.locator(".bd-selbar").count(), 0, "sélection terminée");
+  // Vers une pochette vide d'une autre page
+  await page.locator('.bd-pocket[data-slot="1"]').click();
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator('[data-nav="1"]').click();
+  await page.locator('.bd-pocket[data-slot="5"]').click();
+  let slots = (await first(page)).slots;
+  assert.equal(slots[1], null); assert.equal(slots[5], "sv01-002");
+  // Plusieurs cartes : à la suite à partir de la pochette visée ; « Annuler le déplacement » ne bouge rien
+  await page.locator('[data-nav="-1"]').click();
+  await page.locator('.bd-pocket[data-slot="2"]').click();
+  await page.locator('.bd-pocket[data-slot="3"]').click();
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator("[data-act=sel-place-cancel]").click();
+  assert.match(await page.locator(".bd-selbar").innerText(), /2 cartes sélectionnées/, "la sélection reste");
+  assert.deepEqual((await first(page)).slots, slots);
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator('[data-nav="1"]').click();
+  await page.locator('.bd-pocket[data-slot="6"]').click();
+  slots = (await first(page)).slots;
+  assert.deepEqual(slots.slice(4, 8), [null, "sv01-002", "sv01-003", "sv01-001"]);
+  assert.equal(slots.filter(Boolean).length, 4, "aucune carte perdue");
+  // Annuler revient en arrière, comme pour le glisser-déposer
+  await page.locator("[data-act=undo]").click();
+  assert.deepEqual((await first(page)).slots.slice(2, 4), ["sv01-003", "sv01-001"]);
+  // Le mode « Déplacer » s'arrête avec la sélection, même vidée autrement (ici : choisir une carte du bac)
+  await page.locator('[data-nav="-1"]').click();
+  await page.locator('.bd-pocket[data-slot="2"]').click();
+  await page.locator("[data-act=sel-tray]").click();
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator(".bd-tcard").first().click();   // vide la sélection (choix d'une carte du bac)
+  await page.locator(".bd-tcard").first().click();   // … puis on se ravise
+  await page.locator('.bd-pocket[data-slot="3"]').click();
+  assert.equal(await page.locator(".bd-selbar.placing").count(), 0, "pas de déplacement fantôme");
+  assert.match(await page.locator(".bd-selbar").innerText(), /1 carte sélectionnée/);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
@@ -122,7 +181,7 @@ test("poignée de la grille : changer le format sans perdre de carte, pages cré
   const page = await openApp(env.browser, env.url, { hash: "classeur-b3", storage: { "pk.binders": { b3: b } } });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator("[data-act=edit]").click();
-  const h = await page.locator(".h-r").boundingBox(), p = await page.locator(".bd-pocket").first().boundingBox();
+  const h = await boite(page, ".h-r"), p = await boite(page, ".bd-pocket[data-slot=\"0\"]");
   await page.mouse.move(h.x + 3, h.y + 10);
   await page.mouse.down();
   await page.mouse.move(h.x + 3 - p.width - 6, h.y + 10, { steps: 6 });
@@ -189,12 +248,12 @@ test("glisser une carte sur la flèche tourne la page : on la range sur une autr
     storage: { "pk.binders": { b5: { id: "b5", name: "Pages", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1, slots } } } });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator("[data-act=edit]").click();
-  const a = await page.locator('.bd-pocket[data-slot="0"]').boundingBox(), n = await page.locator(".bd-nav.next").boundingBox();
+  const a = await boite(page, '.bd-pocket[data-slot="0"]'), n = await boite(page, ".bd-nav.next");
   await page.mouse.move(a.x + 20, a.y + 20);
   await page.mouse.down();
   await page.mouse.move(n.x + 20, n.y + 20, { steps: 8 });
   await page.waitForFunction(() => /Pages 3–4/.test(document.querySelector(".bd-where").textContent));
-  const t = await page.locator('.bd-pocket[data-slot="13"]').boundingBox();
+  const t = await boite(page, '.bd-pocket[data-slot="13"]');
   await page.mouse.move(t.x + 20, t.y + 20, { steps: 8 });
   await page.mouse.up();
   const b = await first(page);
@@ -212,12 +271,12 @@ test("mettre une carte de côté le temps de tourner les pages, puis la ranger (
   await page.locator("[data-act=edit]").click();
   await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
   // Glisser vers le bas de l'écran : la page défile seule jusqu'au bac, même s'il était hors de vue
-  const a = await page.locator('.bd-pocket[data-slot="0"]').boundingBox();
+  const a = await boite(page, '.bd-pocket[data-slot="0"]');
   await page.mouse.move(a.x + 20, a.y + 20);
   await page.mouse.down();
   await page.mouse.move(640, 795, { steps: 8 });
   await page.waitForFunction(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
-  const tr = await page.locator(".bd-tray").boundingBox();
+  const tr = await boite(page, ".bd-tray");
   await page.mouse.move(tr.x + 40, tr.y + tr.height / 2, { steps: 4 });
   await page.mouse.up();
   let b = await first(page);
