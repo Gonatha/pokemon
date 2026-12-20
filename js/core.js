@@ -29,8 +29,12 @@
   //  - stamps[cardId]      : date de la dernière modification de la carte (possédée, quantité, état, échange)
   //  - stamps["$"+cardId]  : date de la dernière modification du prix perso
   //  - stamps["#"+pref]    : date de la dernière modification d'une préférence synchronisée
+  //  - stamps["@"+cardId]  : date de la dernière modification des infos d'affichage (nom, image, extension).
+  //    Tampon séparé : rafraîchir ces infos (à l'ouverture d'une extension) ne doit pas faire gagner la
+  //    carte entière (quantité, état) sur une vraie modification faite sur un autre appareil.
   // Une suppression laisse son tampon : elle l'emporte sur une version plus ancienne de l'autre appareil.
-  const PRICE = "$", PREF = "#";
+  const PRICE = "$", PREF = "#", META = "@";
+  const isCardKey = k => k[0] !== PRICE && k[0] !== PREF && k[0] !== META;
 
   function emptyCollection() {
     return { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 0 };
@@ -61,6 +65,9 @@
     for (const k of new Set([...Object.keys(p.prefs), ...Object.keys(n.prefs)])) {
       if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = now; count++; }
     }
+    for (const id of new Set([...Object.keys(p.ownedMeta), ...Object.keys(n.ownedMeta)])) {
+      if (!same(p.ownedMeta[id], n.ownedMeta[id])) { stamps[META + id] = now; count++; }
+    }
     return count;
   }
 
@@ -70,20 +77,26 @@
     const out = emptyCollection();
     const cards = new Set([
       ...Object.keys(L.owned), ...Object.keys(R.owned), ...Object.keys(L.items), ...Object.keys(R.items),
-      ...Object.keys(L.stamps).filter(k => k[0] !== PRICE && k[0] !== PREF),
-      ...Object.keys(R.stamps).filter(k => k[0] !== PRICE && k[0] !== PREF),
+      ...Object.keys(L.stamps).filter(isCardKey),
+      ...Object.keys(R.stamps).filter(isCardKey),
     ]);
     for (const id of cards) {
       const lt = stampOf(L, id), rt = stampOf(R, id);
-      const win = rt > lt ? R : L, lose = win === R ? L : R;
+      const win = rt > lt ? R : L;
       if (win.owned[id]) {
         out.owned[id] = true;
         if (win.items[id]) out.items[id] = win.items[id];
-        const meta = win.ownedMeta[id] || lose.ownedMeta[id];
+        // Infos d'affichage : la version la plus récente selon leur propre tampon ; à défaut de tampon
+        // (anciennes données), celles du gagnant de la carte. L'autre version sert de secours si elle manque.
+        const mk = META + id, mlt = stampOf(L, mk), mrt = stampOf(R, mk);
+        const mwin = own(L.stamps, mk) || own(R.stamps, mk) ? (mrt > mlt ? R : L) : win;
+        const meta = mwin.ownedMeta[id] || (mwin === L ? R : L).ownedMeta[id];
         if (meta) out.ownedMeta[id] = meta;
       }
       const t = Math.max(lt, rt);
       if (own(L.stamps, id) || own(R.stamps, id)) out.stamps[id] = t;
+      const mk = META + id;
+      if (own(L.stamps, mk) || own(R.stamps, mk)) out.stamps[mk] = Math.max(stampOf(L, mk), stampOf(R, mk));
     }
     for (const id of new Set([...Object.keys(L.custom), ...Object.keys(R.custom),
       ...Object.keys(L.stamps).filter(k => k[0] === PRICE).map(k => k.slice(1)),
@@ -116,7 +129,7 @@
   // Les deux collections ont-elles le même contenu (hors date globale) ?
   function sameContent(a, b) {
     const A = normalize(a), B = normalize(b);
-    return ["owned", "items", "custom", "prefs", "stamps"].every(k => same(sortKeys(A[k]), sortKeys(B[k])));
+    return ["owned", "items", "custom", "ownedMeta", "prefs", "stamps"].every(k => same(sortKeys(A[k]), sortKeys(B[k])));
   }
   function sortKeys(o) { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; }
 

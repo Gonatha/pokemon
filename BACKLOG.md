@@ -34,9 +34,6 @@ _(rien — passe du 2026-12-19 terminée)_
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [architecte] `ownedMeta` (nom, image, extension d'une carte) est hors du cycle de tampons :
-  `stampChanges` et `sameContent` l'ignorent, et la fusion peut garder la méta du perdant.
-  Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
 - [avocat-utilisateur] Accessibilité, suite : alt des vraies images de cartes (coupées dans
@@ -45,6 +42,11 @@ _(rien — passe du 2026-12-19 terminée)_
   voler les clics du prix voisin).
 
 ## Fait
+
+- [architecte] 2026-12-20 : infos d'affichage d'une carte (`ownedMeta`) dans la synchro, avec
+  **leur propre tampon** `@id`. Le correctif naïf (dater la carte) aurait causé une perte de
+  données : rafraîchir ces infos à l'ouverture d'une extension aurait fait gagner la carte entière
+  sur une vraie modification de l'autre appareil. Anciennes données : comportement inchangé.
 
 - [avocat-utilisateur] Passe du 2026-12-20 (14 h) : **déplacer une carte au doigt** dans un
   classeur. Mesuré : sans glisser-déposer, seul le bac permettait de déplacer (4 touches), et
