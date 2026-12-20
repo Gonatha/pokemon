@@ -25,8 +25,9 @@ _(rien — passe du 2026-12-19 terminée)_
 
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [testeur] Renforcer la couverture des cas limites de fusion/synchro concurrente
-  (horodatages égaux, suppression vs ajout sur deux appareils).
+- [architecte] `ownedMeta` (nom, image, extension d'une carte) est hors du cycle de tampons :
+  `stampChanges` et `sameContent` l'ignorent, et la fusion peut garder la méta du perdant.
+  Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
 - [avocat-utilisateur] Audit d'accessibilité (contraste, cibles tactiles, textes
@@ -34,6 +35,14 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (6 h) : hors ligne, la recherche
+  manuelle et le scanner disaient « Aucune carte trouvée » (le collectionneur croit que sa
+  carte n'existe pas) : `searchCardsNet` avalait les erreurs réseau, le message « vérifie ta
+  connexion » ne s'affichait jamais. Désormais une panne réseau (TypeError / `Response.error()`
+  du service worker) est distinguée d'une erreur HTTP ; message clair hors ligne, exemples
+  (numéro, nom) quand rien n'est trouvé. Synchro auditée par l'architecte (suppression vs
+  modification, tampons égaux, legacy, prix perso, préférences) : saine, choix de conception
+  « dernier tampon gagne, le local l'emporte à égalité » confirmés.
 - [avocat-utilisateur] Passe du 2026-12-20 (4 h) : fiche carte plus courte. « Prix compté » en
   grand avec sa source, tendance Cardmarket visible, puis trois `<details>` natifs repliés
   (« Corriger le prix » — ouvert d'office s'il y a un prix perso —, « Détail Cardmarket »,

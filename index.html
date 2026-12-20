@@ -3102,10 +3102,17 @@ function setForScan(sid){
   if(!setMemo.has(k)) setMemo.set(k, fetchSet(sid).catch(e => { setMemo.delete(k); throw e; }));
   return setMemo.get(k);
 }
+// Pas de réseau (fetch rejeté, ou Response.error() du service worker hors ligne) — à distinguer
+// d'une réponse HTTP en erreur, traitée comme « aucun résultat ».
+const isNetError = e => e instanceof TypeError || e?.offline === true;
+const offlineError = () => Object.assign(new Error("pas de connexion internet"), {offline: true});
 async function searchCardsNet(param, value){
   const langs = lang === "en" ? ["en"] : [lang, "en"];
+  let down = 0;
   const res = await Promise.all(langs.map(l =>
-    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(() => [])));
+    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(e => { if(isNetError(e)) down++; return []; })));
+  // Toutes les langues injoignables : on le dit, au lieu de faire croire que la carte n'existe pas
+  if(down === langs.length) throw offlineError();
   // image anglaise si la française manque
   return CardfolioCore.mergeLangCards(res).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
 }
@@ -3172,7 +3179,9 @@ async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
   if(!cand.size && normTxt(nameText).length >= 3){
     const words = String(nameText).split(/[^\p{L}\p{N}'-]+/u).filter(w => normTxt(w).length >= 3)
       .sort((a, b) => b.length - a.length).slice(0, 2);
-    const res = await Promise.all(words.map(w => searchCards("name", w).catch(() => [])));
+    let down = 0;
+    const res = await Promise.all(words.map(w => searchCards("name", w).catch(e => { if(isNetError(e)) down++; return []; })));
+    if(words.length && down === words.length) throw offlineError();
     for(const list of res){
       for(const c of list){
         const sim = nameSim(c.name, nameText);
@@ -3516,7 +3525,9 @@ async function onScanPhoto(e){
     const cands = await findCards(r);
     if(cands.length) showCands(cands, r.nums[0]?.raw);
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
-  }catch(err){ out.innerHTML = `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
+  }catch(err){ out.innerHTML = isNetError(err)
+    ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
+    : `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
   finally{ URL.revokeObjectURL(url); }
 }
 async function onScanManual(e){
@@ -3532,8 +3543,12 @@ async function onScanManual(e){
   try{
     const cands = await findCards({nums, nameText});
     if(cands.length) showCands(cands, nums[0]?.raw);
-    else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ».</p>`;
-  }catch(err){ out.innerHTML = `<p class="sub">Recherche impossible : vérifie ta connexion internet.</p>`; }
+    else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
+  }catch(err){
+    out.innerHTML = isNetError(err)
+      ? `<p class="sub">Pas de connexion : impossible de chercher cette carte pour l'instant. Réessaie quand tu as du réseau (les extensions déjà ouvertes restent consultables).</p>`
+      : `<p class="sub">Recherche impossible pour le moment (${esc(err.message || err)}). Réessaie dans un instant.</p>`;
+  }
 }
 function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
 function showCands(cands, readNum){

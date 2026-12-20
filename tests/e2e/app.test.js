@@ -121,6 +121,29 @@ test("fiche carte : prix compté en tête, détails repliés et mémorisés", as
   await page.close();
 });
 
+test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trouvée »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Plus de réseau vers l'API des cartes (comme le service worker hors ligne : Response.error())
+  await page.route("https://api.tcgdex.net/**/cards?**", route => route.abort());
+  await page.locator("#scanBtn").click();
+  const out = page.locator("#scanDlg .scan-out");
+  for(const q of ["Dracaufeu", "025/165"]){
+    await page.locator("#scanQ").fill(q);
+    await page.locator("#scanQ").press("Enter");
+    await out.getByText("Pas de connexion").waitFor({ timeout: 5000 });
+    assert.doesNotMatch(await out.innerText(), /Aucune carte trouvée/, q);
+  }
+  // Réseau revenu : une recherche sans résultat le dit, avec des exemples
+  await page.unroute("https://api.tcgdex.net/**/cards?**");
+  await page.locator("#scanQ").fill("Zzzxqw");
+  await page.locator("#scanQ").press("Enter");
+  await out.getByText("Aucune carte trouvée").waitFor({ timeout: 5000 });
+  assert.match(await out.innerText(), /025\/165[\s\S]*Dracaufeu/);
+  assert.equal(await out.getAttribute("aria-live"), "polite", "message annoncé aux lecteurs d'écran");
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
