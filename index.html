@@ -790,6 +790,12 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .desk:has(.welcome) #gCalc:hover{background:#ffffff30}
 .welcome#shelves{padding:0;text-align:left;background:none;border:0;color:var(--fg)}
 .shelf{margin-top:30px}
+.start{margin:8px 0 6px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--tint)}
+.start h2{font-size:20px;margin:0 0 6px}
+.start p{margin:0 0 12px;line-height:1.5}
+.start .note{display:block;margin-top:4px}
+.start-actions{display:flex;gap:8px;flex-wrap:wrap}
+.start-actions a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .shelf h2{font-size:22px;letter-spacing:-.025em;margin:0 0 16px}
 .albums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .album{border-radius:12px;overflow:hidden;display:flex;flex-direction:column;text-decoration:none;color:inherit;
@@ -1507,9 +1513,22 @@ function renderShelves(shelves, sets){
       </a>`;
     }).join("")}</div></section>`;
   }
-  shelves.innerHTML = shelf("Mes extensions", sets.filter(x => x.n).slice(0,6))
+  // Premier lancement (aucune carte) : dire quoi faire, avec deux actions directes
+  const firstSet = sets.find(x => !x.n)?.set;
+  const start = Object.keys(owned).length ? "" : `<section class="start" aria-labelledby="startTitle">
+      <h2 id="startTitle">Commence ta collection</h2>
+      <p>Ouvre une extension et touche « Je l'ai » sur chaque carte que tu possèdes — ou scanne une carte avec l'appareil photo.
+        ${window.Cloud?.user ? "" : `<span class="note">Sans compte, tes cartes restent sur cet appareil.</span>`}</p>
+      <div class="start-actions">
+        ${firstSet ? `<a class="btn primary" href="#set-${encodeURIComponent(firstSet.id)}">Ouvrir ${esc(firstSet.name)}</a>` : ""}
+        <button type="button" class="btn" id="startScan">Scanner une carte</button>
+      </div>
+    </section>`;
+  shelves.innerHTML = start + shelf("Mes extensions", sets.filter(x => x.n).slice(0,6))
     + shelf("À découvrir", sets.filter(x => !x.n).slice(0,6))
     + `<button type="button" class="btn all-sets" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Toutes les extensions</button>`;
+  const sc = shelves.querySelector("#startScan");
+  if(sc) sc.onclick = () => $("#scanBtn").click();
 }
 
 function renderSide(event){

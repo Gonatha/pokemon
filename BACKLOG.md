@@ -33,12 +33,22 @@ _(rien — passe du 2026-12-19 terminée)_
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
-  parcours mobile : sont-ils clairs pour un débutant ?
-- [avocat-utilisateur] Accessibilité, suite : alt des vraies images de cartes (coupées dans
-  les tests), barre du bas avant le contenu dans l'ordre de tabulation.
+- [avocat-utilisateur] États vides des échanges (mesurés le 2026-12-20) : « Mes doubles » et
+  « Ce qu'il me manque » guident mais sans bouton, avec du jargon (« Prêt à échanger ») ; proposer
+  « Voir mes extensions » et un vocabulaire de débutant.
+- [avocat-utilisateur] Accessibilité, suite : barre du bas avant le contenu dans l'ordre de
+  tabulation. (Alt des images de cartes : vérifié le 2026-12-20, tous présents ; plein écran
+  rempli à l'ouverture.)
 
 ## Fait
+
+- [avocat-utilisateur] Passe du 2026-12-20 (18 h) : premier lancement. Mesuré : l'accueil d'un
+  débutant (aucune carte) n'invitait à rien. Encart « Commence ta collection » : quoi faire,
+  « Ouvrir <dernière extension> », « Scanner une carte », et « sans compte, tes cartes restent
+  sur cet appareil » ; disparaît dès la première carte. L'architecte proposait d'extraire le bloc
+  OCR du scanner vers `core.js` (pur, non testé) : retenu pour la suite, l'accueil passant
+  d'abord (première minute d'usage). « Voir le README » des échanges : artefact des tests sans
+  Supabase, pas un problème en production.
 
 - [humain/avocat-utilisateur/architecte] Passe du 2026-12-20 (soir) : **clarté du modèle « on possède des
   cartes, rangées dans des classeurs »**. Onglet « Collection » renommé « Mes cartes » (l'inventaire, par
