@@ -70,7 +70,19 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
       await page.locator('.bw-set[data-set="sv01"]').click(); await page.locator('.bw-mode[data-mode="complete"]').waitFor(); }],
     ["étape 3 : couverture", async () => { await page.locator('#bwFoot [data-go="3"]').click(); await page.locator("#bwName").waitFor(); }],
     ["classeur", async () => { await page.locator("#bwFoot [data-act=create]").click(); await page.locator('.bd-bar [data-act="pages"]').waitFor(); }],
-    ["classeur en édition", async () => { await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor(); }],
+    ["classeur en édition", async () => {
+      await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor();
+      // Libellé court visible sous chaque icône (« Trier »…), sans changer le nom lu ni déborder de l'écran
+      const courts = await page.locator(".bd-bar button[data-short]").evaluateAll(l => l.map(b =>
+        [b.dataset.short, getComputedStyle(b, "::after").content, b.textContent.replace(/\s+/g, " ").trim()]));
+      assert.deepEqual(courts.map(c => c[0]), ["Ajouter", "Remplir", "Trier", "Pages", "Annuler"]);
+      for(const [court, contenu, nom] of courts){
+        assert.ok(contenu.includes(court), `libellé « ${court} » affiché (${contenu})`);
+        assert.ok(nom.length > court.length || nom === court, `nom complet conservé : ${nom}`);
+      }
+      assert.equal(await page.locator('.bd-bar [data-act="fill"]').ariaSnapshot(), '- button "Remplir automatiquement"', "le libellé court n'entre pas dans le nom");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "pas de défilement horizontal");
+    }],
     ["déplacement au toucher en cours", async () => {
       await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-place]").click();
       await page.locator(".bd-selbar.placing").waitFor(); }],

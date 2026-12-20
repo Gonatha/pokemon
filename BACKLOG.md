@@ -23,11 +23,6 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [avocat-utilisateur] Classeurs sur mobile : la barre d'actions n'affiche que des icônes ;
-  trois sont ambiguës (baguette = remplir, flèches = réorganiser, grille = pages). Libellé court
-  visible sous l'icône (« Remplir », « Ranger », « Pages » ; mesuré : ~55 px par bouton, les
-  libellés longs ne tiennent pas). Piste de l'architecte : `data-short` + `::after` avec
-  `content: attr(data-short) / ""` (hors du nom accessible), vérifier le bac et la barre sticky.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -40,6 +35,12 @@ _(rien — passe du 2026-12-19 terminée)_
   les tests), barre du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
+
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (16 h) : barre d'un classeur sur mobile,
+  libellé court visible sous chaque icône (« Ajouter », « Remplir », « Trier », « Pages »,
+  « Annuler »). `data-short` + `::after` avec `content: attr(data-short) / ""` : vérifié que sans
+  `/ ""` le nom lu deviendrait « Remplir automatiquement Remplir ». « Ranger » écarté par l'avocat
+  après lecture du code : « Réorganiser » trie, « Ranger » se confondait avec « Remplir ».
 
 - [avocat-utilisateur] 2026-12-20 : étoile « prioritaire » (21 × 16 px) → zone tactile de 44 px
   (`::after`, aspect inchangé) ; bouton Échanges lu « Échanges, 2 propositions en attente » au
