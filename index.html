@@ -207,6 +207,8 @@ select.btn{padding-right:8px}
 .cond-guide dt .tag{margin-right:4px}
 .cond-guide dd{margin:2px 0 0;color:var(--muted);line-height:1.45}
 .copy .tag{display:inline-block;font-size:11px;padding:0 5px}
+.spare-box{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 14px;padding:10px 14px;border:1px dashed var(--gold);border-radius:12px;background:var(--surface-2)}
+.spare-box p{margin:0}
 .copies-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .copy.new .cond-pick{animation:copyNew 1.6s ease-out;border-radius:999px}
 @keyframes copyNew{from{box-shadow:0 0 0 3px var(--gold)}to{box-shadow:0 0 0 3px transparent}}
@@ -1897,6 +1899,15 @@ async function loadAllPrices(btn){
   }
 }
 
+// Qui verra les doubles proposés (pour la confirmation de « Proposer tous mes doubles »)
+function whoSeesOffers(){
+  const C = window.Cloud, p = C && C.user && C.profile;
+  if(!p) return "Ils restent sur cet appareil tant que tu n'as pas de profil d'échange.";
+  const link = p.share_enabled ? ", ainsi que les personnes qui ont ton lien de partage" : "";
+  if(p.visibility === "public") return `Visibles par les autres collectionneurs${link}.`;
+  if(p.visibility === "friends") return `Visibles par tes amis${link}.`;
+  return p.share_enabled ? "Ton profil est privé : seules les personnes qui ont ton lien de partage les verront." : "Ton profil est privé : personne ne les verra pour l'instant.";
+}
 function renderTrades(){
   if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
   view = "trades"; current = null;
@@ -1918,8 +1929,16 @@ function renderTrades(){
       </div>
     </section>
     <div class="filters">${ids.length ? `<button class="btn primary" id="copyTrades">Copier la liste</button><span class="progress-note">à coller dans un message pour proposer un échange</span>` : ""}</div>`;
+  // Doubles possédés mais pas encore proposés : une action groupée, toujours confirmée
+  const spare = CardfolioCore.spareDoubles({ owned, items });
+  if(spare.cards){
+    const plural = spare.cards > 1;
+    html += `<div class="spare-box"><p><b>${spare.cards} carte${plural ? "s" : ""} en double ${plural ? "ne sont" : "n'est"} pas encore proposée${plural ? "s" : ""} à l'échange</b>
+      <span class="note">(${spare.copies} exemplaire${spare.copies > 1 ? "s" : ""} en plus du 1<sup>er</sup>)</span></p>
+      <button type="button" class="btn" id="offerAll">Proposer tous mes doubles</button></div>`;
+  }
   if(!ids.length){
-    html += `<div class="empty">Aucune carte à échanger pour l'instant.<br>Ouvre une extension, touche une carte que tu possèdes, puis règle « Prêt à échanger ».</div>`;
+    html += `<div class="empty">Aucune carte à échanger pour l'instant.<br>${spare.cards ? "Utilise le bouton ci-dessus, ou ouvre" : "Ouvre"} une extension, touche une carte que tu possèdes, puis règle « Prêt à échanger ».</div>`;
   }
   Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).forEach(k => {
     html += `<div class="tradegroup"><h2>${esc(k)}</h2><div class="grid">`;
@@ -1934,6 +1953,18 @@ function renderTrades(){
     html += `</div></div>`;
   });
   $("#main").innerHTML = html;
+  const oa = $("#offerAll");
+  if(oa) oa.onclick = () => {
+    const sp = CardfolioCore.spareDoubles({ owned, items });
+    if(!sp.copies) return;
+    const msg = `Proposer à l'échange ${sp.copies} exemplaire${sp.copies > 1 ? "s" : ""} en double, sur ${sp.cards} carte${sp.cards > 1 ? "s" : ""} ?\n\n`
+      + `Tu gardes toujours 1 exemplaire de chaque carte, et tu pourras changer chaque carte ensuite.\n\n${whoSeesOffers()}`;
+    if(!confirm(msg)) return;
+    items = CardfolioCore.offerAllDoubles({ owned, items });
+    LS.set("pk.items", items);   // une seule écriture : une seule synchro, une seule publication des listes
+    updateGlobal(); renderTrades();
+    toast(`${sp.copies} exemplaire${sp.copies > 1 ? "s" : ""} proposé${sp.copies > 1 ? "s" : ""} à l'échange`);
+  };
   const cp = $("#copyTrades");
   if(cp) cp.onclick = async () => {
     const lines = ["Mes cartes Pokémon à échanger :"];
