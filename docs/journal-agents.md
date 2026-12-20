@@ -23,6 +23,18 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [équipe] Un doublon de navigation est un défaut de modèle mental
+- Contexte : l'humain trouvait l'onglet « Collection » de trop et « collection / classeurs » ambigus.
+  Mesuré : 7 boutons en bas sur mobile, l'accueil « Collection » répétait le tiroir « Extensions ».
+  L'avocat a contesté l'idée « l'accueil = Classeurs » (la plupart cochent sans jamais créer de classeur).
+  Deux pièges en route : une classe CSS (`.cal-link`) déjà prise par le calendrier, attrapée par l'e2e ;
+  un total calculé avant le chargement de `js/binder.js` (toujours 0), attrapé par le nouveau test.
+- Leçon : avant d'ajouter un onglet, nommer l'objet qu'il montre (cartes possédées ≠ rangement) ; un
+  nouveau nom de classe se cherche (`grep`) dans tous les modules ; tout total qui dépend d'un module chargé
+  plus tard se recalcule au chargement de ce module.
+- Action : « Mes cartes » → « Classeurs » ; barre mobile à 5 boutons ; `CardfolioBinder.shelved` testé ;
+  e2e « navigation mobile » et passage a11y « Mes cartes ».
+
 ### 2026-12-20 — [testeur] Mesurer une cible tactile à l'écran, un nom avec le vrai calcul
 - Contexte : le contrôle de zone tactile de l'étoile échouait alors que le correctif était bon :
   l'étoile était sous le bas de l'écran et `elementFromPoint` renvoie `null` hors de la vue. Et

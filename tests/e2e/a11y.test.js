@@ -165,3 +165,19 @@ test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", a
   assert.ok(h >= 44, `« Je possède cette carte » : ${h} px`);
   await page.close();
 });
+
+test("accessibilité : « Mes cartes » sur mobile (accueil, tiroir des extensions, réglages)", async () => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true },
+    "pk.binders": { b1: { id: "b1", name: "Rangement", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001"] } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".all-sets").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "accueil");
+  await page.locator(".all-sets").click();
+  await page.locator("#hideSide").waitFor({ state: "visible" });
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "tiroir des extensions");
+  await page.keyboard.press("Escape");
+  await page.locator("#moreBtn").click();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "réglages");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

@@ -223,6 +223,16 @@
   // Toutes les cartes du classeur : pochettes puis bac (pour la valeur et la progression)
   const allCards = (b) => b.slots.concat(b.tray || []);
 
+  // Lien « cartes possédées → classeurs » : parmi les cartes possédées, combien sont rangées dans au moins
+  // un classeur (pochette ou bac « mis de côté ») et combien restent à ranger. Une carte rangée dans deux
+  // classeurs compte une fois ; une carte d'un classeur qui n'est pas possédée (emplacement prévu) ne compte pas.
+  function shelved(owned, list) {
+    const own = new Set(Array.isArray(owned) ? owned : Object.keys(owned || {}));
+    const placed = new Set();
+    for (const b of list || []) for (const id of b ? allCards(b) : []) if (id && own.has(id)) placed.add(id);
+    return { owned: own.size, shelved: placed.size, loose: own.size - placed.size };
+  }
+
   // Ajoute des cartes à la suite du contenu (après la dernière pochette occupée), en ajoutant des feuilles
   // si besoin. Renvoie un aperçu : { slots, sheets, addedSheets, at, need }
   function append(b, ids, opts) {
@@ -504,7 +514,7 @@
   function autoName(source) {
     const s = source || {};
     if (s.kind === "set" && s.name) return (s.mode === "master" ? "Master Set " : "") + s.name;
-    if (s.kind === "collection") return "Ma collection";
+    if (s.kind === "collection") return "Toutes mes cartes";
     if (s.kind === "pick") return "Mes cartes préférées";
     return "Mon classeur";
   }
@@ -601,7 +611,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelved };
 });
 
 
@@ -646,6 +656,8 @@
 .btn .ico{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
 .btn.big{padding:12px 20px;font-size:16px;border-radius:12px}
 .bl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:22px}
+@media (max-width:600px){.bl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.bl-tip{display:none}
+  .bl:has(.bl-grid) .bl-head .btn.primary{display:none}}
 .bl-item{display:flex;flex-direction:column;gap:10px;color:inherit;text-decoration:none;border-radius:14px;outline-offset:4px}
 .bl-cover{position:relative;aspect-ratio:3/3.6;border-radius:6px 14px 14px 6px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
   padding:14px 14px 14px 26px;box-shadow:0 10px 22px #18241d33,inset -3px 0 0 #0002;transition:transform .2s cubic-bezier(.2,.75,.25,1),box-shadow .2s}
@@ -964,9 +976,11 @@
   const store = {
     all() { return Object.values(binders || {}).map(B.normalize).filter(Boolean).sort((a, b) => a.created - b.created); },
     get(id) { const b = binders && binders[id]; return b ? B.normalize(b) : null; },
-    save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); },
-    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); },
+    save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); shelvedChanged(); },
+    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); shelvedChanged(); },
   };
+  // Le résumé « N rangées en classeur · M à ranger » (index.html) suit chaque rangement
+  function shelvedChanged() { if (typeof updateShelved === "function") updateShelved(); }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
@@ -1107,7 +1121,7 @@
     main.innerHTML = `<div class="bl">
       <header class="bl-head">
         <div><h1>Mes classeurs</h1>
-        <p class="bl-lead">Range tes cartes page par page, comme dans un vrai classeur, et suis la valeur de chacun.</p></div>
+        <p class="bl-lead">Les cartes que tu possèdes se rangent ici, page par page, comme dans un vrai classeur. Suis la valeur de chacun.</p></div>
         <button type="button" class="btn primary" data-act="new">${ICO.add}Nouveau classeur</button>
       </header>
       ${list.length ? `<div class="bl-grid">${tiles}
@@ -1170,7 +1184,7 @@
   const KINDS = {
     empty: ["Commencer avec un classeur vide", "Tu le rempliras plus tard, carte par carte.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="6" width="32" height="36" rx="3"/><path d="M14 6v36"/></svg>`],
     set: ["Ajouter une extension complète", "Dans l'ordre officiel, avec la place des manquantes.", `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 16 24 7l18 9-18 9z"/><path d="m6 24 18 9 18-9M6 32l18 9 18-9"/></svg>`],
-    collection: ["Ajouter ma collection", "Toutes les cartes que tu possèdes, rangées par extension.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="12" width="18" height="26" rx="2" transform="rotate(-8 17 25)"/><rect x="22" y="10" width="18" height="26" rx="2" transform="rotate(8 31 23)"/></svg>`],
+    collection: ["Toutes mes cartes", "Toutes les cartes que tu possèdes, rangées par extension.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="12" width="18" height="26" rx="2" transform="rotate(-8 17 25)"/><rect x="22" y="10" width="18" height="26" rx="2" transform="rotate(8 31 23)"/></svg>`],
     pick: ["Choisir mes cartes", "Tu touches les cartes à ranger, une par une.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="8" width="22" height="32" rx="2"/><path d="m24 30 5 5 10-12"/></svg>`],
   };
   function pickerHTML(c, kinds) {
@@ -1213,7 +1227,7 @@
       const q = (c.q || "").trim().toLowerCase();
       const sel = new Set(c.picks);
       const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return (m.name || "").toLowerCase().includes(q) || (m.set || "").toLowerCase().includes(q) || String(m.n) === q; }).slice(0, 240);
-      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans ma collection"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
+      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
         <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
     }
     if (c.kind === "empty") return `<p class="bw-info">Un classeur tout neuf, prêt à accueillir tes cartes.</p>`;
@@ -1353,7 +1367,7 @@
           </div>
         </div>
         <label class="bw-switch"><input type="checkbox" id="bwDuplex" role="switch"${w.duplex ? " checked" : ""}><span></span>Recto-verso</label>
-        <label class="bw-switch"><input type="checkbox" id="bwAuto" role="switch"${w.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages à ma collection</label>
+        <label class="bw-switch"><input type="checkbox" id="bwAuto" role="switch"${w.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages à mes cartes</label>
         <p class="bw-total" id="bwTotal" aria-live="polite"></p>
       </div>
     </div>`;
@@ -2387,6 +2401,7 @@
   }
 
   window.BinderUI = { route, refresh, addSet: addSetDialog, openWizard };
+  shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();
 

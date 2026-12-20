@@ -733,6 +733,11 @@ main{min-width:0}
 .gstat b{font:700 16px var(--f-display);font-variant-numeric:tabular-nums}
 .gstat span{color:var(--muted);font-size:13px}
 .gstat .ico{color:var(--ok)}
+.gstat[hidden]{display:none}
+a.gshelf{color:inherit;text-decoration:none;border-radius:8px}
+a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
+.menu-cal{text-decoration:none;display:none}
+.all-sets{display:none}
 /* Évolution de la valeur : bouton sous la valeur, marque « en baisse », panneau détaillé */
 .trend{border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:999px;padding:4px 10px;font:600 12px var(--f-body);min-height:32px;cursor:pointer;font-variant-numeric:tabular-nums}
 .trend.up{color:var(--ok);border-color:currentColor}
@@ -871,14 +876,19 @@ dialog::backdrop{background:#101714b5}
   .tools{gap:6px}
   #accountBtn{font-size:13px;padding:6px 9px;max-width:33vw}
   #adminBtn{border:none;background:none}
-  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;
+  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
     background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     box-shadow:0 -4px 20px #15251c0c}
   .sections .btn,.sections .btn.menu-btn,.sections #scanBtn{display:flex;position:relative;flex-direction:column;gap:4px;
     padding:6px 0;margin:0;font:600 11px/1.3 var(--f-body);min-height:56px}
   @media(max-width:430px){.sections .btn,.sections .btn.menu-btn,.sections #scanBtn{font-size:9.5px;letter-spacing:-.01em}}
   .sections .ico{width:22px;height:22px}
-  #tradeBtn{order:1}
+  /* Cinq boutons : Mes cartes · Classeurs · Scanner (au centre) · Échanges · Explorer.
+     Les extensions s'ouvrent depuis « Mes cartes », le calendrier depuis le menu des réglages. */
+  .sections .btn.menu-btn,.sections #calBtn{display:none}
+  #binderBtn{order:1}#scanBtn{order:2}#tradeBtn{order:3}#exploreBtn{order:4}
+  .menu-cal{display:flex}
+  .all-sets{display:flex;width:100%;margin-top:18px;justify-content:center;gap:8px}
   #gInbox{position:absolute;right:10%;top:0}
   footer.legal{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -1015,10 +1025,10 @@ dialog::backdrop{background:#101714b5}
 <header class="top">
   <a class="brand" href="./"><img class="brandmark" src="icons/icon-192.png" alt="" width="36" height="36">Cardfolio</a>
   <nav class="sections" aria-label="Navigation principale">
-    <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
+    <a class="btn home-link" href="./" title="Mes cartes : tout ce que je possède, extension par extension"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Mes cartes</a>
     <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
+    <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis la valeur de chacun"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
-    <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
     <a class="btn" id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
     <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
@@ -1039,6 +1049,7 @@ dialog::backdrop{background:#101714b5}
       <option value="trend">Prix : tendance</option>
       <option value="low">Prix : le plus bas</option>
     </select>
+    <a class="btn menu-cal" href="#calendrier">Calendrier des sorties</a>
     <button class="btn" id="exportBtn">Exporter</button>
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
@@ -1065,10 +1076,11 @@ dialog::backdrop{background:#101714b5}
         </g>
       </svg>
       <div class="intro">
-        <h1>Ma collection</h1>
+        <h1>Mes cartes</h1>
       </div>
       <div class="gstats">
         <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><b id="gOwned">0</b><span>cartes possédées</span></div>
+        <a class="gstat gshelf" id="gShelf" href="#classeurs" hidden><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg><b id="gShelved">0</b><span id="gShelvedTxt">en classeur</span></a>
         <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v13a2 2 0 0 0 2 2h15V7M21 11h-5a2 2 0 0 0 0 4h5Z"/></svg><b id="gValue">—</b><span id="gCover">valeur estimée</span><button type="button" class="trend" id="gTrend" hidden>Évolution</button></div>
         <button class="btn" id="gCalc" hidden>Calculer la valeur</button>
       </div>
@@ -1112,7 +1124,7 @@ function toggleTools(open){
 }
 moreBtn.onclick = () => toggleTools(moreBtn.getAttribute("aria-expanded") !== "true");
 document.addEventListener("click", e => {
-  if(!e.target.closest(".more-tools") || e.target.closest(".settings button")) toggleTools(false);
+  if(!e.target.closest(".more-tools") || e.target.closest(".settings button, .settings a")) toggleTools(false);
 });
 document.addEventListener("focusin", e => {
   if(!e.target.closest(".more-tools")) toggleTools(false);
@@ -1128,10 +1140,7 @@ document.addEventListener("keydown", e => {
     toggleTools(false);
     moreBtn.focus();
   }
-  if(document.body.classList.contains("drawer")){
-    document.body.classList.remove("drawer");
-    document.getElementById("menuBtn").focus();
-  }
+  if(document.body.classList.contains("drawer")) closeDrawer();
 });
 
 /* ================= Données & stockage ================= */
@@ -1499,7 +1508,8 @@ function renderShelves(shelves, sets){
     }).join("")}</div></section>`;
   }
   shelves.innerHTML = shelf("Mes extensions", sets.filter(x => x.n).slice(0,6))
-    + shelf("À découvrir", sets.filter(x => !x.n).slice(0,6));
+    + shelf("À découvrir", sets.filter(x => !x.n).slice(0,6))
+    + `<button type="button" class="btn all-sets" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Toutes les extensions</button>`;
 }
 
 function renderSide(event){
@@ -1574,15 +1584,21 @@ $("#tradeBtn").addEventListener("click", () => {
   if(window.Trade) Trade.tab = "doubles";
   if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges";
 });
-$("#menuBtn").addEventListener("click", () => {
+let drawerOpener = null;
+function openDrawer(from){
+  drawerOpener = from;
   if(document.body.classList.toggle("drawer")) $("#hideSide").focus();
-});
-$("#hideSide").onclick = () => {
+}
+function closeDrawer(){
   document.body.classList.remove("drawer");
-  $("#menuBtn").focus();
-};
+  const back = drawerOpener && drawerOpener.isConnected && drawerOpener.offsetParent ? drawerOpener : $("#menuBtn");
+  back.focus();
+}
+$("#menuBtn").addEventListener("click", e => openDrawer(e.currentTarget));
+$("#main").addEventListener("click", e => { const b = e.target.closest(".all-sets"); if(b) openDrawer(b); });
+$("#hideSide").onclick = closeDrawer;
 document.addEventListener("click", e => {
-  if(document.body.classList.contains("drawer") && !e.target.closest("#side") && !e.target.closest("#menuBtn")) document.body.classList.remove("drawer");
+  if(document.body.classList.contains("drawer") && !e.target.closest("#side") && !e.target.closest("#menuBtn") && !e.target.closest(".all-sets")) document.body.classList.remove("drawer");
 });
 
 /* ================= Extension ================= */
@@ -2682,7 +2698,19 @@ function updateGlobal(){
   const missing = ids.filter(id => !priceFresh(id)).length;
   $("#gCover").textContent = missing ? `valeur · ${ids.length - missing}/${ids.length} prix chargés` : "valeur estimée";
   if(!globalBusy){ $("#gCalc").hidden = !missing; $("#gCalc").textContent = "Calculer la valeur"; }
+  updateShelved();
   recordHistory();
+}
+// Lien entre les deux notions : on possède des cartes (« Mes cartes ») qu'on range dans des classeurs.
+function updateShelved(){
+  const box = $("#gShelf"); if(!box || !window.CardfolioBinder) return;
+  const list = Object.values(binders || {}).map(CardfolioBinder.normalize).filter(Boolean);
+  const {owned:n, shelved, loose} = CardfolioBinder.shelved(owned, list);
+  box.hidden = !n;
+  $("#gShelved").textContent = shelved.toLocaleString("fr-FR");
+  $("#gShelvedTxt").textContent = "en classeur" + (loose ? ` · ${loose.toLocaleString("fr-FR")} à ranger` : "");
+  box.title = !list.length ? "Crée un classeur pour ranger tes cartes page par page"
+    : loose ? `${loose} carte${loose > 1 ? "s" : ""} possédée${loose > 1 ? "s" : ""} dans aucun classeur` : "Toutes tes cartes sont rangées";
 }
 let globalBusy = false;
 // Recalcule la valeur de la collection : charge les prix de plus d'un jour des cartes possédées.

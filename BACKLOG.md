@@ -23,6 +23,10 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
+- [relecteur] Barre du bas mobile : l'ordre visuel (CSS `order`, Scanner au centre) diffère de l'ordre de
+  tabulation (Scanner en dernier). Réordonner le DOM sans déplacer Scanner à droite sur ordinateur.
+- [avocat-utilisateur] « M à ranger » ouvre aujourd'hui la liste des classeurs : ouvrir plutôt la liste de ces
+  cartes, avec « Les ranger dans un classeur ». Accueil sans classeur : une ligne d'invitation visible.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -35,6 +39,15 @@ _(rien — passe du 2026-12-19 terminée)_
   les tests), barre du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
+
+- [humain/avocat-utilisateur/architecte] Passe du 2026-12-20 (soir) : **clarté du modèle « on possède des
+  cartes, rangées dans des classeurs »**. Onglet « Collection » renommé « Mes cartes » (l'inventaire, par
+  extension) ; barre mobile de 7 à 5 boutons (Mes cartes · Classeurs · Scanner au centre · Échanges ·
+  Explorer) : « Extensions » faisait doublon avec l'accueil (bouton « Toutes les extensions » en bas),
+  « Calendrier » passe dans le menu des réglages. Résumé partagé (accueil et en tête des classeurs) :
+  « N en classeur · M à ranger », lien vers les classeurs (`CardfolioBinder.shelved`, testé). Classeurs en
+  2 colonnes sur mobile, bouton « Nouveau classeur » en doublon retiré. Contesté et écarté : « l'accueil =
+  Classeurs » (écran vide pour qui coche sans classeur — cas majoritaire selon l'avocat).
 
 - [avocat-utilisateur/architecte] Passe du 2026-12-20 (16 h) : barre d'un classeur sur mobile,
   libellé court visible sous chaque icône (« Ajouter », « Remplir », « Trier », « Pages »,
