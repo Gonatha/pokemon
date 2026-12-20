@@ -19,6 +19,8 @@
   "use strict";
 
   const MAX_COLS = 12, MAX_ROWS = 12, MAX_SHEETS = 200;
+  // Bac « Mis de côté » : plafond large, qui protège seulement d'une sauvegarde ou d'une synchro aberrante
+  const MAX_TRAY = 1000;
   const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   const cents = (p) => (typeof p === "number" && isFinite(p) && p > 0 ? Math.round(p * 100) : null);
   const eur = (c) => Math.round(c) / 100;
@@ -134,7 +136,7 @@
       invested: typeof b.invested === "number" && isFinite(b.invested) && b.invested > 0 ? b.invested : null,
       created: typeof b.created === "number" ? b.created : 0, updated: typeof b.updated === "number" ? b.updated : 0,
       slots: Array.isArray(b.slots) ? b.slots.map((s) => (typeof s === "string" && s ? s : null)) : [],
-      tray: Array.isArray(b.tray) ? b.tray.filter((s) => typeof s === "string" && s) : [] };
+      tray: Array.isArray(b.tray) ? b.tray.filter((s) => typeof s === "string" && s).slice(0, MAX_TRAY) : [] };
     const cap = capacity(out);
     // Pochettes en trop (format réduit sur un autre appareil) : on ajoute des feuilles plutôt que de perdre des cartes
     let last = out.slots.length - 1;
@@ -189,10 +191,11 @@
   // Pour déplacer une carte loin (autre page) : on la pose de côté, on tourne les pages, on la replace.
   // Le bac fait partie du classeur (sauvegardé avec lui) : une carte mise de côté n'est jamais perdue.
   // Met de côté les pochettes `idx` (dans leur ordre) : elles deviennent vides, les cartes vont au bac.
+  // Bac plein (MAX_TRAY) : les cartes en trop restent dans leur pochette.
   function toTray(b, idx) {
     const slots = b.slots.slice(), tray = (b.tray || []).slice();
     for (const i of [...new Set(idx)].filter((i) => i >= 0 && i < slots.length).sort((x, y) => x - y)) {
-      if (slots[i]) { tray.push(slots[i]); slots[i] = null; }
+      if (slots[i] && tray.length < MAX_TRAY) { tray.push(slots[i]); slots[i] = null; }
     }
     return { ...b, slots, tray };
   }
@@ -332,12 +335,15 @@
   }
   // Valorisation détaillée d'un classeur
   function valuation(b, ctx) {
-    const st = slotStates(b.slots, ctx);
-    const base = stats(b.slots, ctx, st);
+    // Les cartes mises de côté comptent dans la valeur ; les pages ne regardent que les pochettes
+    const cards = allCards(b);
+    const stAll = slotStates(cards, ctx);
+    const base = stats(cards, ctx, stAll);
+    const st = stAll.slice(0, b.slots.length);
     const n = perFace(b), f = faces(b);
     let top = null, topPage = null;
     const rarity = {};
-    for (const s of st) {
+    for (const s of stAll) {
       if (!s || !s.own) continue;
       const v = copyValue(s.id, s.copy, ctx);
       if (v != null && (!top || v > top.cents)) top = { id: s.id, cents: v };
@@ -352,7 +358,7 @@
     }
     // Doubles : exemplaires possédés au-delà de ceux rangés dans ce classeur, pour les cartes qu'il contient
     const ranged = {};
-    for (const s of st) if (s && s.own) ranged[s.id] = (ranged[s.id] || 0) + 1;
+    for (const s of stAll) if (s && s.own) ranged[s.id] = (ranged[s.id] || 0) + 1;
     let dupValue = 0, dupCount = 0, dupUnknown = 0;
     for (const id of Object.keys(ranged)) {
       const q = ctx.qty(id) || 0;
@@ -481,12 +487,12 @@
   }
   // Cartes d'un classeur rangées aussi dans d'autres classeurs : [{ id, name }]
   function elsewhere(b, others) {
-    const mine = new Set(b.slots.filter(Boolean));
+    const mine = new Set(allCards(b).filter(Boolean));
     const out = [];
     const seen = new Set();
     for (const o of others || []) {
       if (!o || o.id === b.id) continue;
-      for (const id of o.slots || []) if (id && mine.has(id) && !seen.has(id)) { seen.add(id); out.push({ id, name: o.name }); }
+      for (const id of (o.slots || []).concat(o.tray || [])) if (id && mine.has(id) && !seen.has(id)) { seen.add(id); out.push({ id, name: o.name }); }
     }
     return out;
   }
@@ -591,7 +597,7 @@
     return { stack: s, state: top ? JSON.parse(top) : null };
   }
 
-  return { MAX_COLS, MAX_ROWS, MAX_SHEETS, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
+  return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
@@ -984,7 +990,7 @@
   // Charge en arrière-plan les extensions dont on ne connaît pas encore les cartes
   const fetching = new Set();
   function ensureMeta(b, onDone) {
-    const lacking = b.slots.filter(id => id && !(ownedMeta[id] && ownedMeta[id].img) && !meta.has(id));
+    const lacking = B.allCards(b).filter(id => id && !(ownedMeta[id] && ownedMeta[id].img) && !meta.has(id));
     const need = [...new Set(lacking.map(idSet))].filter(sid => !learnFromCache(sid) && !fetching.has(sid));
     if (!need.length || navigator.onLine === false) return;
     need.forEach(sid => fetching.add(sid));
@@ -1024,7 +1030,7 @@
   const pricedLine = s => s.unknownOwned ? `${plural(s.owned - s.unknownOwned, "carte estimée", "cartes estimées")} sur ${s.owned}` : "";
   function lastUpdate(b) {
     let t = 0;
-    for (const id of new Set(b.slots.filter(Boolean))) { const p = prices[id]; if (p && p.t > t) t = p.t; }
+    for (const id of new Set(B.allCards(b).filter(Boolean))) { const p = prices[id]; if (p && p.t > t) t = p.t; }
     return t ? new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : null;
   }
 
@@ -1080,7 +1086,7 @@
     begin("binders");
     const list = store.all();
     const tiles = list.map(b => {
-      const s = B.stats(b.slots, ctx);
+      const s = B.stats(B.allCards(b), ctx);
       const cv = b.cover ? cardMeta(b.cover) : null;
       return `<a class="bl-item" href="#classeur-${enc(b.id)}" data-binder="${enc(b.id)}" aria-label="Ouvrir le classeur ${enc(b.name)}">
         <span class="bl-cover${patternClass(b)}" style="${coverStyle(b)}">
@@ -1472,7 +1478,7 @@
   // Prix des cartes du classeur : chargés en arrière-plan (possédées d'abord), une fois par jour
   function autoPrice(b) {
     if (ui.pricing === b.id || navigator.onLine === false) return;
-    const uniq = [...new Set(b.slots.filter(Boolean))].filter(id => !priceFresh(id));
+    const uniq = [...new Set(B.allCards(b).filter(Boolean))].filter(id => !priceFresh(id));
     if (!uniq.length) return;
     uniq.sort((x, y) => (owned[y] ? 1 : 0) - (owned[x] ? 1 : 0));
     ui.pricing = b.id;
@@ -1640,6 +1646,7 @@
     const b = store.get(ui.id);
     const keep = idx.filter(i => b.slots[i]);
     if (!keep.length) return;
+    if (b.tray.length + keep.length > B.MAX_TRAY) { toast(`Le bac est plein (${B.MAX_TRAY} cartes au plus) : range d'abord des cartes dans les pochettes`); render(true); return; }
     snapshot(b);
     ui.sel = new Set(); ui.trayPick = null;
     store.save(B.toTray(b, keep));
@@ -1889,7 +1896,7 @@
     "sel-move"(b) { moveToOther(b); },
     fill(b) {
       // Range les cartes possédées des extensions déjà présentes qui n'y sont pas encore, dans l'ordre officiel
-      const sets = new Set(b.slots.filter(Boolean).map(idSet));
+      const sets = new Set(B.allCards(b).filter(Boolean).map(idSet));
       const have = new Set(B.allCards(b).filter(Boolean));
       const add = ownedSorted().filter(id => !have.has(id) && (sets.size ? sets.has(idSet(id)) : true));
       if (!add.length) { toast(sets.size ? "Rien à ajouter : toutes tes cartes de ces extensions sont déjà rangées" : "Aucune carte à ranger"); return; }
@@ -1916,7 +1923,7 @@
     invested(b) { financeDialog(b, true); },
     print(b) {
       if (!window.PrintUI) return;
-      const ids = [...new Set(b.slots.filter(id => id && !owned[id]))];
+      const ids = [...new Set(B.allCards(b).filter(id => id && !owned[id]))];
       if (!ids.length) { toast("Aucune carte manquante dans ce classeur"); return; }
       const cards = ids.map(id => { const m = cardMeta(id); return { id, name: m.name, localId: m.n, image: m.img }; });
       PrintUI.open({ dlg: document.getElementById("dlg"), set: { id: b.id, name: b.name }, cards, total: "", setName: b.name, imgOf, fbImg, lang, toast, track: window.track });
@@ -1953,7 +1960,7 @@
   }
 
   function share(b) {
-    const s = B.stats(b.slots, ctx);
+    const s = B.stats(B.allCards(b), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
     if (navigator.share) navigator.share({ title: b.name, text }).catch(() => {});
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Résumé copié : colle-le où tu veux"), () => toast(text));
@@ -2173,7 +2180,7 @@
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
     d.querySelector("#bfRefresh").onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;
-      const ids = [...new Set(b.slots.filter(Boolean))];
+      const ids = [...new Set(B.allCards(b).filter(Boolean))];
       await priceQueue(ids, true, (id, n) => { btn.textContent = `Prix… ${n}/${ids.length}`; });
       if (d.open) financeDialog(store.get(b.id));
       render(true);

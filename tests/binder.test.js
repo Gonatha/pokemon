@@ -351,3 +351,25 @@ test("propriété : mettre de côté puis replacer conserve toujours les cartes"
     }
   }
 });
+
+test("bac : les cartes mises de côté comptent dans la valeur, et ailleurs", () => {
+  const b = { ...B.create({ cols: 2, rows: 1, sheets: 1, duplex: false }), slots: ["a", null], tray: ["c"] };
+  const v = B.valuation(b, ctx({ prices: { a: 5, c: 30 }, qty: { a: 1, c: 1 }, rarity: { a: "Rare", c: "Rare" } }));
+  assert.equal(v.owned, 2);
+  assert.equal(v.value, 35);
+  assert.equal(v.top.id, "c");
+  // La page la plus chère ne regarde que les pochettes
+  assert.equal(v.topPage.value, 5);
+  // Une carte au bac d'un autre classeur est signalée, et inversement
+  assert.deepEqual(B.elsewhere({ id: "m", slots: [null], tray: ["a"] }, [{ id: "o", name: "Autre", slots: [], tray: ["a"] }]), [{ id: "a", name: "Autre" }]);
+});
+
+test("bac : plafond sans perte, normalize borne une sauvegarde aberrante", () => {
+  const n = B.MAX_TRAY;
+  const full = { ...B.create({ cols: 1, rows: 1, sheets: 1, duplex: false }), slots: ["x"], tray: Array.from({ length: n }, (_, i) => "t" + i) };
+  const r = B.toTray(full, [0]);
+  assert.equal(r.slots[0], "x");
+  assert.equal(r.tray.length, n);
+  const huge = B.normalize({ ...full, tray: Array.from({ length: n + 50 }, (_, i) => "t" + i) });
+  assert.equal(huge.tray.length, n);
+});
