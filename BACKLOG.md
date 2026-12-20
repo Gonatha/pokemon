@@ -23,11 +23,6 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [avocat-utilisateur] Fiche carte plus courte sur mobile (élargi, 2026-12-20) : une ligne
-  « Prix compté : X € » en haut, détail Cardmarket replié (Tendance visible), TCGplayer replié
-  sous « Prix aux États-Unis » (cible ≥ 44 px, aria-expanded). Reporté d'un cycle : la PR #22
-  ouverte touche aussi `index.html`.
-
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 - [testeur] Renforcer la couverture des cas limites de fusion/synchro concurrente
@@ -39,6 +34,13 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-20 (4 h) : fiche carte plus courte. « Prix compté » en
+  grand avec sa source, tendance Cardmarket visible, puis trois `<details>` natifs repliés
+  (« Corriger le prix » — ouvert d'office s'il y a un prix perso —, « Détail Cardmarket »,
+  « Prix aux États-Unis »). Les tableaux dépliés restent dépliés d'une carte à l'autre.
+  Contradiction tranchée : l'architecte voulait zéro JS, l'avocat ne voulait pas perdre l'état ;
+  4 lignes d'écouteur `toggle`, et « Corriger le prix » exclu de la mémoire (s'ouvrait sur
+  toutes les cartes, vu par le test e2e).
 - [relecteur/architecte] Passe du 2026-12-20 : garde-fou `tests/sql/security.test.sql` sur le
   catalogue PostgreSQL (RLS sur toute table, tables sans politique en liste blanche, aucune vue,
   `search_path` des fonctions `security definer`, fonctions ouvertes à `anon` limitées à
