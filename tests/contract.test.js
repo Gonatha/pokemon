@@ -46,6 +46,9 @@ test("chaque fonction de js/core.js utilisée par l'interface est bien exportée
   const used = new Set();
   const page = fs.readFileSync(path.join(root, "index.html"), "utf8");
   for(const m of page.matchAll(/\bCardfolioCore\.(\w+)/g)) used.add(m[1]);
+  // Déstructuration : const { a, b } = CardfolioCore;
+  for(const m of page.matchAll(/const\s*\{([^}]+)\}\s*=\s*CardfolioCore\b/g))
+    m[1].split(",").map(x => x.trim().split(":")[0].trim()).filter(Boolean).forEach(n => used.add(n));
   for(const f of fs.readdirSync(path.join(root, "js")).filter(f => f.endsWith(".js") && f !== "core.js")){
     const src = fs.readFileSync(path.join(root, "js", f), "utf8");
     for(const m of src.matchAll(/\bCardfolioCore\.(\w+)/g)) used.add(m[1]);
