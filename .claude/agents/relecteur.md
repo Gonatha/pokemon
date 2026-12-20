@@ -41,6 +41,9 @@ parte en Pull Request. Tu es sceptique par métier.
   preuve (un test, une exécution).
 - **Nouvel écran ou dialogue ?** Vérifie qu'il est ajouté au parcours de
   `tests/e2e/a11y.test.js` (390 px). Sinon : NO-GO, car il échappe au garde-fou.
+- **Nouvel endroit où vivent des données** (ex. le bac `tray` d'un classeur à côté de
+  `slots`) ? `grep` toutes les lectures de l'ancien et vérifie que chacune tient compte du
+  nouveau, ou qu'elle a une raison de l'ignorer. Un oubli fausse la valeur ou les images.
 
 ## Ce que tu produis
 

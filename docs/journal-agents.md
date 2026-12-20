@@ -128,3 +128,13 @@ invariant de `CLAUDE.md`.
 - Action : `sw.js` redemande les images en CORS (`imageFirst`), cache au nom fixe
   `images-v2` plafonné à 3000 ; test `tests/e2e/offline.test.js` (vérifié : il échoue
   avec l'ancien `sw.js`).
+
+### 2026-12-20 — [humain + relecteur] Le bac « Mis de côté » oublié par une partie du code
+- Contexte : la PR #32 a ajouté un second endroit où ranger les cartes d'un classeur
+  (`tray`, à côté de `slots`). L'écran ouvert le comptait, mais pas le préchargement des
+  images et des prix, la liste des classeurs, le partage, l'impression des manquantes, la
+  valorisation détaillée ni la détection « déjà dans un autre classeur ».
+- Leçon : quand une PR ajoute un nouveau conteneur de cartes, lister toutes les lectures de
+  l'ancien (`grep -n "b\.slots"`) et décider pour chacune s'il faut aussi lire le nouveau.
+- Action : passage par `allCards(b)` partout où l'on parle des cartes du classeur (les pages
+  restent sur `slots`) ; tests unitaires ; règle ajoutée à `.claude/agents/relecteur.md`.
