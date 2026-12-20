@@ -57,3 +57,16 @@ test("politique de confidentialité : en cache hors ligne, liée depuis l'app, a
   assert.match(read("index.html"), /href="confidentialite\.html"/);
   assert.match(read("js/cloud.js"), /href="confidentialite\.html"/);
 });
+
+test("adresse publique : la même partout (config.js, fiche des stores, guide mobile)", () => {
+  const site = /SITE_URL:\s*"([^"]+)"/.exec(read("config.js"))[1];
+  assert.match(site, /^https:\/\/[a-z0-9.-]+\/$/, "adresse en https, en minuscules ASCII, terminée par /");
+  for(const f of ["docs/publication-stores.md", "mobile/README.md"]){
+    const doc = read(f);
+    assert.ok(doc.includes(site), `${f} cite l'adresse du site`);
+    assert.doesNotMatch(doc, /github\.io/, `${f} : plus d'ancienne adresse github.io`);
+  }
+  for(const u of read("docs/publication-stores.md").matchAll(/`(https:\/\/[^`]*confidentialite\.html[^`]*)`/g)){
+    assert.ok(u[1].startsWith(site), `fiche store : ${u[1]} doit commencer par ${site}`);
+  }
+});

@@ -46,7 +46,7 @@ npm run ios         # copie le site, synchronise, ouvre Xcode (sur Mac)
 
 Lance ensuite l'application sur un émulateur ou un téléphone branché (bouton ▶).
 Vérifie au minimum : ouverture hors ligne, scanner (autorisation caméra), connexion,
-lien de partage (il doit pointer vers `https://gonatha.github.io/pokemon/`).
+lien de partage (il doit pointer vers `https://pokeclat.fr/`).
 
 Les icônes et écrans de démarrage sont déjà générés. Pour les refaire après avoir changé
 `assets/icon-only.png` : `npm run icones`.
@@ -91,6 +91,6 @@ Les icônes et écrans de démarrage sont déjà générés. Pour les refaire ap
 ## Réglages Supabase à vérifier
 
 Supabase → **Authentication → URL Configuration** : la *Site URL* et les *Redirect URLs*
-doivent contenir `https://gonatha.github.io/pokemon/` (déjà le cas pour le site). Dans
+doivent contenir `https://pokeclat.fr/` (voir « Nom de domaine » dans le README principal). Dans
 l'application, les e-mails de confirmation et de mot de passe renvoient vers le site : c'est
 `SITE_URL` dans `config.js` qui le décide.

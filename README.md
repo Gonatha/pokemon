@@ -51,6 +51,42 @@ Un workflow `.github/workflows/deploy-pages.yml` publie le site à chaque mise �
 3. L'URL publique s'affiche dans l'onglet **Actions** et dans **Settings → Pages**
    (de la forme `https://<utilisateur>.github.io/pokemon/`).
 
+#### Nom de domaine : pokeclat.fr
+
+Le site est déployé par GitHub Actions : le domaine se règle dans les paramètres GitHub, **pas**
+avec un fichier `CNAME` dans le dépôt.
+
+1. **Acheter `pokeclat.fr`** chez un registraire (OVH, Gandi, Infomaniak…).
+2. **Avant de basculer, prévenir les utilisateurs sans compte.** Les collections non connectées
+   sont rangées dans le navigateur, **liées à l'adresse du site** : sur `pokeclat.fr`, elles
+   n'apparaîtront pas. Chacun doit soit se connecter (la collection suit le compte), soit
+   exporter sa collection puis l'importer sur la nouvelle adresse.
+3. **DNS chez le registraire** (supprimer les anciennes entrées A/AAAA du domaine nu) :
+
+   | Type | Nom | Valeur |
+   |------|-----|--------|
+   | A | `@` | `185.199.108.153` |
+   | A | `@` | `185.199.109.153` |
+   | A | `@` | `185.199.110.153` |
+   | A | `@` | `185.199.111.153` |
+   | AAAA | `@` | `2606:50c0:8000::153` |
+   | AAAA | `@` | `2606:50c0:8001::153` |
+   | AAAA | `@` | `2606:50c0:8002::153` |
+   | AAAA | `@` | `2606:50c0:8003::153` |
+   | CNAME | `www` | `gonatha.github.io.` |
+
+4. **GitHub → Settings (du compte) → Pages → Add a domain** : vérifier `pokeclat.fr` (entrée TXT
+   à ajouter au DNS). Cela empêche quelqu'un d'autre de l'utiliser sur GitHub.
+5. **Dépôt → Settings → Pages → Custom domain** : `pokeclat.fr`, puis cocher **Enforce HTTPS**
+   dès que le certificat est prêt (quelques minutes à 24 h).
+6. **Supabase → Authentication → URL Configuration** : *Site URL* = `https://pokeclat.fr/`, et
+   ajouter `https://pokeclat.fr/` dans *Redirect URLs* (garder l'ancienne adresse quelques semaines
+   pour les e-mails déjà envoyés).
+
+Les anciennes adresses `gonatha.github.io/pokemon/…` (liens de partage compris) redirigent
+ensuite automatiquement vers `pokeclat.fr`. `SITE_URL` dans `config.js` vaut déjà
+`https://pokeclat.fr/` : il ne sert qu'aux applications des stores.
+
 ### Option B — Cloudflare Pages ou Netlify
 
 1. Créer un projet et le connecter à ce dépôt GitHub.
@@ -113,7 +149,7 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
 1. Crée un projet gratuit sur [supabase.com](https://supabase.com).
 2. **Settings → API** : copie « Project URL » et la clé « anon public » dans `config.js`.
 3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée les tables et leur sécurité). Le script peut être relancé sans risque à chaque mise à jour de l'app : **relance-le après cette mise à jour** pour ajouter les sauvegardes, profils et échanges.
-4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs** (utilisée par les liens de confirmation d'adresse et de mot de passe oublié).
+4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://pokeclat.fr/`) en **Site URL** et ajoute-la dans **Redirect URLs** (utilisée par les liens de confirmation d'adresse et de mot de passe oublié).
 5. **Authentication → Providers → Email** : laisse **Email** activé. « Confirm email » activé (conseillé) = un e-mail de confirmation est envoyé à l'inscription ; désactivé = connexion immédiate. Mets la longueur minimale du mot de passe à **8** (l'app l'exige déjà).
 6. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
 

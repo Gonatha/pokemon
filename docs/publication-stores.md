@@ -7,9 +7,11 @@ Le pas à pas technique (build, signature, envoi) est dans [`mobile/README.md`](
 
 - [ ] **Relancer `supabase-setup.sql`** dans Supabase (SQL Editor → coller → Run) : il crée
       la fonction `delete_my_account`, sans laquelle « Supprimer mon compte » échoue.
-- [ ] Vérifier que `https://gonatha.github.io/pokemon/confidentialite.html` est en ligne.
-- [ ] Remplacer le contact (ticket GitHub) par une **adresse e-mail d'assistance** dédiée si
-      possible : les deux stores demandent un e-mail de contact, affiché publiquement.
+- [ ] Brancher le domaine **pokeclat.fr** (voir « Nom de domaine » dans le README) et vérifier
+      que `https://pokeclat.fr/confidentialite.html` est en ligne, en HTTPS.
+- [ ] Remplacer le contact (ticket GitHub) par une **adresse e-mail d'assistance** dédiée, par
+      exemple `contact@pokeclat.fr` (redirection e-mail souvent offerte par le registraire) :
+      les deux stores demandent un e-mail de contact, affiché publiquement.
 - [ ] Créer un **compte de démonstration** (e-mail + mot de passe, profil public, quelques
       cartes en double) pour la relecture d'Apple et de Google.
 - [ ] Captures d'écran (voir plus bas) **sans visuels officiels mis en avant**.
@@ -21,6 +23,9 @@ Les stores refusent souvent les applications qui utilisent une marque sans licen
 (Apple, règle 5.2 ; Google, règles sur la propriété intellectuelle). Pour limiter le risque :
 
 - **Nom, sous-titre, icône** : aucune marque (« Cardfolio », icône générique ✓).
+- **Nom de domaine** : `pokeclat.fr` commence par « Poké » et apparaît dans la fiche (URL de
+  confidentialité et d'assistance). C'est un choix assumé, mais il peut attirer l'attention
+  des relecteurs ou du détenteur de la marque.
 - **Description** : rester sur « cartes à collectionner », citer la marque au plus une fois,
   seulement pour dire avec quoi l'app est compatible, avec la mention de non-affiliation.
 - **Captures d'écran** : privilégier les écrans sans illustrations de cartes (calendrier,
@@ -65,12 +70,12 @@ collection,cartes,classeur,TCG,échange,doubles,cote,prix,scanner,extension
 
 **Catégorie** : Divertissement (secondaire : Utilitaires)
 
-**URL de confidentialité** : `https://gonatha.github.io/pokemon/confidentialite.html`
+**URL de confidentialité** : `https://pokeclat.fr/confidentialite.html`
 
-**URL d'assistance** : `https://gonatha.github.io/pokemon/confidentialite.html#contact`
+**URL d'assistance** : `https://pokeclat.fr/confidentialite.html#contact`
 
 **URL de suppression du compte (Google Play)** :
-`https://gonatha.github.io/pokemon/confidentialite.html#suppression`
+`https://pokeclat.fr/confidentialite.html#suppression`
 
 ## Google Play — Sécurité des données
 
