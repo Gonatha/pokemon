@@ -305,3 +305,49 @@ test("importBinders : classeurs réparés, rangés sous leur identifiant, entré
   assert.equal(B.normalize({ id: "__proto__" }), null);
   assert.equal(B.normalize({ id: "constructor" }), null);
 });
+
+test("bac « Mis de côté » : poser, replacer, échanger — aucune carte perdue", () => {
+  const b = B.create({ cols: 2, rows: 2, sheets: 2, duplex: false, content: ["a", "b", "c", null, "d"] });
+  const t = B.toTray(b, [2, 0, 3]);
+  assert.deepEqual(t.tray, ["a", "c"], "dans l'ordre des pochettes, les vides ignorées");
+  assert.deepEqual(t.slots.slice(0, 5), [null, "b", null, null, "d"]);
+  // Replacer dans une pochette vide d'une autre page
+  const p = B.fromTray(t, 1, 6);
+  assert.equal(p.slots[6], "c");
+  assert.deepEqual(p.tray, ["a"]);
+  // Replacer sur une carte : elle part au bac à sa place
+  const q = B.fromTray(p, 0, 1);
+  assert.equal(q.slots[1], "a");
+  assert.deepEqual(q.tray, ["b"]);
+  assert.deepEqual(B.allCards(q).filter(Boolean).sort(), ["a", "b", "c", "d"]);
+  // Indices invalides : rien ne bouge
+  assert.deepEqual(B.fromTray(q, 5, 0).tray, ["b"]);
+  assert.deepEqual(B.fromTray(q, 0, 99).slots, q.slots);
+});
+
+test("emptyTray remet le bac dans les pochettes vides, en ajoutant des feuilles si besoin", () => {
+  const b = { ...B.create({ cols: 1, rows: 2, sheets: 1, duplex: false, content: ["a"] }), tray: ["x", "y", "z"] };
+  const e = B.emptyTray(b);
+  assert.deepEqual(e.tray, []);
+  assert.deepEqual(e.slots.filter(Boolean), ["a", "x", "y", "z"]);
+  assert.equal(e.sheets, 2);
+});
+
+test("normalize garde le bac (et seulement des identifiants)", () => {
+  const b = B.normalize({ id: "t", slots: ["a"], tray: ["b", null, 3, ""] });
+  assert.deepEqual(b.tray, ["b"]);
+  assert.deepEqual(B.normalize({ id: "u" }).tray, []);
+});
+
+test("propriété : mettre de côté puis replacer conserve toujours les cartes", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 200; k++) {
+    let b = { cols: 2, rows: 2, sheets: 2, duplex: false, slots: Array.from({ length: 8 }, (_, i) => (rnd() < 0.4 ? null : "c" + i)), tray: [] };
+    const before = B.allCards(b).filter(Boolean).sort();
+    for (let step = 0; step < 6; step++) {
+      b = rnd() < 0.5 ? B.toTray(b, [Math.floor(rnd() * 8)]) : B.fromTray(b, Math.floor(rnd() * 3), Math.floor(rnd() * 8));
+      assert.deepEqual(B.allCards(b).filter(Boolean).sort(), before);
+    }
+  }
+});
