@@ -5,6 +5,7 @@
  *  - Correspondances entre deux utilisateurs
  *  - Valeur d'une carte selon son état, proposition d'échange équilibrée
  *  - Cycle de vie d'une proposition d'échange et mise à jour de la collection
+ *  - Exploration : toutes les cartes d'un Pokémon ou d'un illustrateur
  *
  * Fonctionne dans le navigateur (window.CardfolioCore) et sous Node (module.exports).
  */
@@ -448,6 +449,85 @@
     return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.l;
   }
 
+  /* ============ Exploration : un Pokémon ou un illustrateur, toutes extensions confondues ============ */
+  // Adresse d'une page d'exploration : « pokemon-25 » (n° du Pokédex national) ou « illustrateur-<nom> ».
+  // Renvoie { kind: "pokemon", dexId } ou { kind: "illustrator", name }, sinon null.
+  function parseExploreHash(h) {
+    const s = String(h ?? "");
+    let m = /^pokemon-(\d{1,4})$/.exec(s);
+    if (m && +m[1] > 0) return { kind: "pokemon", dexId: +m[1] };
+    m = /^illustrateur-(.+)$/.exec(s);
+    if (m && m[1].trim()) return { kind: "illustrator", name: m[1].trim() };
+    return null;
+  }
+  function exploreHash(q) {
+    return q.kind === "pokemon" ? "pokemon-" + q.dexId : "illustrateur-" + encodeURIComponent(q.name);
+  }
+  // Texte comparable : sans accents, sans casse, espaces réduits
+  const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  // Fusionne des listes de cartes (une par langue, la langue choisie d'abord) : une carte par id,
+  // marquée en: true si elle ne vient que d'une liste de secours ; l'image de secours comble un manque.
+  function mergeLangCards(lists) {
+    const out = new Map();
+    (lists || []).forEach((list, i) => (Array.isArray(list) ? list : []).forEach(c => {
+      if (!c || !c.id) return;
+      const had = out.get(c.id);
+      if (!had) out.set(c.id, { ...c, en: i > 0 });
+      else if (!had.image && c.image) had.image = c.image;
+    }));
+    return [...out.values()];
+  }
+  // Nom d'un Pokémon d'après ses cartes : le nom de carte le plus fréquent (« Pikachu » plutôt que
+  // « Pikachu V »), le plus court en cas d'égalité.
+  function pokemonName(cards) {
+    const n = new Map();
+    for (const c of cards || []) if (c && c.name) n.set(c.name, (n.get(c.name) || 0) + 1);
+    let best = null;
+    for (const [name, k] of n) {
+      const b = best && n.get(best);
+      if (!best || k > b || (k === b && (name.length < best.length || (name.length === best.length && name < best)))) best = name;
+    }
+    return best;
+  }
+  // Retrouve un illustrateur dans la liste connue à partir d'un texte tapé (accents et casse ignorés) :
+  // nom exact d'abord, puis ceux qui commencent par le texte, puis ceux qui le contiennent.
+  function findIllustrators(list, text, max) {
+    const q = fold(text);
+    if (!q) return [];
+    const seen = new Set(), exact = [], starts = [], has = [];
+    for (const name of list || []) {
+      const f = fold(name);
+      if (!f || seen.has(f)) continue;
+      seen.add(f);
+      if (f === q) exact.push(name);
+      else if (f.startsWith(q) || f.split(" ").some(w => w.startsWith(q))) starts.push(name);
+      else if (f.includes(q)) has.push(name);
+    }
+    const byName = (a, b) => a.localeCompare(b, "fr");
+    return exact.concat(starts.sort(byName), has.sort(byName)).slice(0, max || 20);
+  }
+  // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
+  // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).
+  function bestNameMatch(cards, text) {
+    const q = fold(text);
+    if (!q) return null;
+    let best = null, bestRank = 9;
+    for (const c of cards || []) {
+      const f = fold(c && c.name);
+      const r = f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9;
+      if (r < bestRank || (r === bestRank && r < 9 && f.length < fold(best.name).length)) { best = c; bestRank = r; }
+    }
+    return bestRank < 9 ? best : null;
+  }
+  // Ordre « classeur » pour des cartes de plusieurs extensions : extension (selon setRank, la plus
+  // ancienne d'abord), puis numéro dans l'extension. Les extensions inconnues vont à la fin.
+  function sortBySetThenNum(cards, setRank) {
+    const rank = c => { const r = setRank(idSet(c.id)); return r == null || r < 0 ? 1e9 : r; };
+    const num = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
+    return cards.sort((a, b) => rank(a) - rank(b) || idSet(a.id).localeCompare(idSet(b.id))
+      || num(a) - num(b) || String(a.localId).localeCompare(String(b.localId)));
+  }
+
   /* ============ Profil ============ */
   const PSEUDO_RE = /^[A-Za-z0-9_-]{3,20}$/;
   function validPseudo(p) { return typeof p === "string" && PSEUDO_RE.test(p); }
@@ -460,5 +540,6 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, findIllustrators, bestNameMatch, sortBySetThenNum,
   };
 });

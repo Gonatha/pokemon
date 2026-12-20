@@ -433,3 +433,63 @@ test("pickThumb choisit la vignette comme srcset, la petite en économie de donn
   assert.equal(C.pickThumb(null, 200, 1), null);
   assert.equal(C.pickThumb(im, 200, undefined), "petite", "densité inconnue = 1");
 });
+
+/* ---------------- Exploration : un Pokémon, un illustrateur ---------------- */
+test("parseExploreHash / exploreHash : aller-retour et adresses invalides", () => {
+  assert.deepEqual(C.parseExploreHash("pokemon-25"), { kind: "pokemon", dexId: 25 });
+  assert.deepEqual(C.parseExploreHash("illustrateur-Atsuko Nishida"), { kind: "illustrator", name: "Atsuko Nishida" });
+  for (const bad of ["", null, "pokemon-", "pokemon-0", "pokemon-abc", "pokemon-12345", "illustrateur-", "illustrateur-  ", "set-sv01"])
+    assert.equal(C.parseExploreHash(bad), null, String(bad));
+  const q = { kind: "illustrator", name: "\"Big Mama\" Tagawa & co/1" };
+  assert.deepEqual(C.parseExploreHash(decodeURIComponent(C.exploreHash(q))), q);
+  assert.equal(C.exploreHash({ kind: "pokemon", dexId: 151 }), "pokemon-151");
+});
+
+test("mergeLangCards : une carte par id, la langue choisie d'abord, l'image de secours comble un manque", () => {
+  const fr = [{ id: "a-1", name: "Pikachu" }, { id: "a-2", name: "Raichu", image: "fr2" }];
+  const en = [{ id: "a-1", name: "Pikachu", image: "en1" }, { id: "a-2", name: "Raichu", image: "en2" }, { id: "b-3", name: "Pichu" }];
+  const out = C.mergeLangCards([fr, en, "pas une liste", null]);
+  assert.deepEqual(out, [
+    { id: "a-1", name: "Pikachu", en: false, image: "en1" },
+    { id: "a-2", name: "Raichu", image: "fr2", en: false },
+    { id: "b-3", name: "Pichu", en: true },
+  ]);
+  assert.equal(fr[0].image, undefined, "les listes d'origine ne sont pas modifiées");
+  assert.deepEqual(C.mergeLangCards([]), []);
+});
+
+test("pokemonName : le nom le plus fréquent, le plus court à égalité", () => {
+  const cards = n => n.map((name, i) => ({ id: "x-" + i, name }));
+  assert.equal(C.pokemonName(cards(["Pikachu V", "Pikachu", "Pikachu", "Pikachu VMAX"])), "Pikachu");
+  assert.equal(C.pokemonName(cards(["Mew ex", "Mew"])), "Mew");
+  assert.equal(C.pokemonName(cards(["Bb", "Aa"])), "Aa");
+  assert.equal(C.pokemonName([]), null);
+});
+
+test("findIllustrators : accents et casse ignorés, exact puis début puis contenu, sans doublon", () => {
+  const list = ["Atsuko Nishida", "atsuko nishida", "Kagemaru Himeno", "Naoki Saito", "Yoshinobu Saito", "Ryota Saito", "Saitô Taro", "Mitsuhiro Arima"];
+  assert.deepEqual(C.findIllustrators(list, "ATSUKO NISHIDA"), ["Atsuko Nishida"]);
+  assert.deepEqual(C.findIllustrators(list, "saito"), ["Naoki Saito", "Ryota Saito", "Saitô Taro", "Yoshinobu Saito"]);
+  assert.deepEqual(C.findIllustrators(list, "rima"), ["Mitsuhiro Arima"]);
+  assert.deepEqual(C.findIllustrators(list, "saito", 2), ["Naoki Saito", "Ryota Saito"]);
+  assert.deepEqual(C.findIllustrators(list, "  "), []);
+  assert.deepEqual(C.findIllustrators(null, "x"), []);
+});
+
+test("bestNameMatch : « Mew » ne donne pas Mewtwo, sinon début puis contenu", () => {
+  const cards = [{ id: "a", name: "Mewtwo" }, { id: "b", name: "Mew ex" }, { id: "c", name: "Mew" }, { id: "d", name: "Lien Spirituel Mewtwo" }];
+  assert.equal(C.bestNameMatch(cards, "mew").id, "c");
+  assert.equal(C.bestNameMatch(cards, "mewt").id, "a");
+  assert.equal(C.bestNameMatch(cards, "spirituel").id, "d");
+  assert.equal(C.bestNameMatch([{ id: "e", name: "Évoli" }], "evoli").id, "e");
+  assert.equal(C.bestNameMatch(cards, "pikachu"), null);
+  assert.equal(C.bestNameMatch(cards, ""), null);
+});
+
+test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inconnues à la fin", () => {
+  const rank = { base1: 0, sv01: 5 };
+  const cards = [{ id: "sv01-10", localId: "10" }, { id: "zz-1", localId: "1" }, { id: "base1-58", localId: "58" },
+    { id: "sv01-2", localId: "2" }, { id: "sv01-TG01", localId: "TG01" }, { id: "base1-6", localId: "6" }];
+  assert.deepEqual(C.sortBySetThenNum(cards, s => rank[s]).map(c => c.id),
+    ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
+});

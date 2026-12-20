@@ -85,6 +85,24 @@ select.btn{padding-right:8px}
 .sethead img.logo{height:64px;max-width:180px;object-fit:contain}
 .sethead h1{margin:0;font:800 26px/1.1 var(--f-display);letter-spacing:-.01em;text-wrap:balance}
 .sethead .sub{color:var(--muted);font-size:13px}
+.explore-ico{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:var(--accent-soft, rgba(0,0,0,.06));flex:none}
+.explore-ico .ico{width:34px;height:34px}
+.sethead .kind{font:600 12px var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.cset{display:block;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-2px}
+.explore{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));text-align:left}
+.explore form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.explore h2{margin:0;font:800 20px var(--f-display)}
+.explore p{margin:0;color:var(--muted);font-size:13px}
+.explore .row{display:flex;gap:8px}
+.explore input{flex:1;min-width:0}
+.explore .msg{min-height:1.2em;font-size:13px;color:var(--muted)}
+.explore .sugg{display:flex;flex-wrap:wrap;gap:6px}
+.explore .sugg a{font-size:12px}
+.explore-links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.explore-links a{font-size:12px;text-decoration:none;color:var(--fg)}
+.card-sheet .sub a,.sethead .sub a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+a.cset{text-decoration:none}
+a.cset:hover{text-decoration:underline;color:var(--fg)}
 .kpis{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap}
 .kpi b{display:block;font:700 22px/1.1 var(--f-mono);font-variant-numeric:tabular-nums}
 .kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
@@ -635,7 +653,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .sections .btn,.tools .btn,.side-title .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .sections .btn:not(.primary){border:none;background:none;color:var(--muted)}
 .sections .btn.menu-btn,#hideSide{display:none}
-body:not(:has(.tabs)):not(:has(.cal)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.cal) #calBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
+body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.cal) #calBtn,body:has(.explore-ico) #exploreBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
@@ -782,7 +800,7 @@ dialog::backdrop{background:#101714b5}
   .tools{gap:6px}
   #accountBtn{font-size:13px;padding:6px 9px;max-width:33vw}
   #adminBtn{border:none;background:none}
-  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;
+  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
     background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     box-shadow:0 -4px 20px #15251c0c}
   .sections .btn,.sections .btn.menu-btn,.sections #scanBtn{display:flex;position:relative;flex-direction:column;gap:4px;
@@ -928,6 +946,7 @@ dialog::backdrop{background:#101714b5}
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
+    <a class="btn" id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
     <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
   </nav>
@@ -1293,6 +1312,7 @@ async function loadSeries(){
     merged = mergeOrdered(merged, en, s => ({...s, sets:s.sets.filter(x => !known.has(x.id)).map(markSet)}));
     seriesData = merged.filter(s => s.sets.length).reverse();
     renderSide();
+    if(current?.virtual) openExplore(current.q);   // des cartes d'extensions anglaises peuvent s'ajouter
   }catch(e){
     box.innerHTML = `<div class="error">Impossible de charger les collections (${esc(e.message)}).<br>Vérifie ta connexion internet puis recharge la page.</div>`;
     if($("#shelves")) $("#shelves").innerHTML = box.innerHTML;
@@ -1469,7 +1489,9 @@ function route(){
   }
   if(window.Trade && Trade.route(h)) return;     // échanges, partenaires, page partagée (js/trade.js)
   if(h === "echanges") renderTrades();
+  else if(h === "explorer") renderExplorer();
   else if(h.startsWith("set-")) openSet(h.slice(4));
+  else { const q = CardfolioCore.parseExploreHash(h); if(q) openExplore(q); }
 }
 window.addEventListener("hashchange", route);
 $("#tradeBtn").addEventListener("click", () => {
@@ -1545,6 +1567,128 @@ async function openSet(id){
   }
 }
 
+/* ================= Explorer : un Pokémon ou un illustrateur, toutes extensions confondues ================= */
+// Les cartes trouvées forment une « extension virtuelle » (current.virtual) affichée avec la même grille,
+// les mêmes filtres et les mêmes cases « Je l'ai ». Chaque carte garde son extension d'origine (c.set).
+const EXPLORE_ICO = {
+  pokemon:`<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M3 12h6m6 0h6M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>`,
+  illustrator:`<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`,
+};
+async function exploreCards(q){
+  const param = q.kind === "pokemon" ? "dexId=eq:" + q.dexId : "illustrator=eq:" + encodeURIComponent(q.name);
+  const langs = lang === "en" ? ["en"] : [lang, "en"];
+  let ok = 0;
+  const lists = await Promise.all(langs.map(l => getJSON(`/${l}/cards?${param}`).then(d => { ok++; return d; }).catch(() => [])));
+  if(!ok) throw new Error("connexion impossible");
+  return CardfolioCore.mergeLangCards(lists).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
+}
+// Rang chronologique de chaque extension (la plus ancienne d'abord) ; seriesData va de la plus récente à la plus ancienne
+let setRankMap = null, setRankOf = null;
+function setRank(id){
+  if(setRankOf !== seriesData){
+    setRankMap = new Map(); setRankOf = seriesData;
+    seriesData.slice().reverse().forEach(s => s.sets.forEach(st => setRankMap.set(st.id, setRankMap.size)));
+  }
+  return setRankMap.get(id);
+}
+async function openExplore(q){
+  const main = $("#main");
+  main.innerHTML = `<div class="loader"><span class="spin"></span>Recherche des cartes…</div>`;
+  const hash = CardfolioCore.exploreHash(q);
+  try{
+    const found = await exploreCards(q);
+    if(decodeURIComponent(location.hash.slice(1)) !== decodeURIComponent(hash)) return;   // l'utilisateur est parti ailleurs
+    const cards = found.map(c => { const st = briefSet(idSet(c.id)); return {...c, set:{id:st.id, name:st.name}}; });
+    const name = q.kind === "pokemon" ? (CardfolioCore.pokemonName(cards.filter(c => !c.en)) || CardfolioCore.pokemonName(cards) || "Pokémon n° " + q.dexId) : q.name;
+    const set = {id:hash, name, virtual:true, q, cards, subsets:[], cardCount:{official:cards.length, total:cards.length}};
+    current = set; view = "set"; query = "";
+    if(sortBy === "num") sortBy = "recent";
+    let metaChanged = false;
+    cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.set); metaChanged = true; } });
+    if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
+    await fbReady;
+    if(current !== set) return;
+    renderSet();
+    renderSide();
+    window.scrollTo({top:0});
+    autoPriceOwned(set);
+  }catch(e){
+    main.innerHTML = `<div class="error">Impossible de charger ces cartes (${esc(e.message)}). Vérifie ta connexion internet puis réessaie.</div>`;
+  }
+}
+// Liste des illustrateurs connus (pour les suggestions), gardée une semaine
+async function illustratorList(){
+  const l = await getJSON(`/${lang}/illustrators`, `pk.illus.${lang}`, 7*DAY).catch(() => getJSON(`/en/illustrators`, `pk.illus.en`, 7*DAY));
+  return Array.isArray(l) ? l.filter(x => typeof x === "string") : [];
+}
+// Devine le n° du Pokédex d'un nom tapé (« pikachu », « Évoli »…) : nom exact, sinon approchant
+async function findPokemon(text){
+  let cards = await searchCards("name", "eq:" + text).catch(() => []);
+  if(!cards.length) cards = await searchCards("name", text).catch(() => []);
+  const best = CardfolioCore.bestNameMatch(cards, text);
+  if(!best) return null;
+  const card = await getCard(best.id);
+  return card?.dexId?.[0] || null;
+}
+function renderExplorer(){
+  current = null; view = "explore";
+  document.body.classList.remove("drawer");
+  $("#main").innerHTML = `
+    <section class="sethead"><span class="explore-ico">${EXPLORE_ICO.pokemon}</span>
+      <div style="min-width:0"><h1>Explorer</h1>
+      <div class="sub">Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues.</div></div></section>
+    <div class="explore" style="margin-top:16px">
+      <form id="exPoke" autocomplete="off">
+        <h2>Un Pokémon</h2>
+        <p>Toutes ses cartes : Pikachu, Pikachu V, Pikachu VMAX, promos…</p>
+        <div class="row"><input type="search" class="btn" id="exPokeQ" placeholder="Ex. Pikachu, Dracaufeu, Évoli…" aria-label="Nom du Pokémon" required>
+        <button class="btn primary">Voir ses cartes</button></div>
+        <div class="msg" id="exPokeMsg" role="status"></div>
+      </form>
+      <form id="exIllus" autocomplete="off">
+        <h2>Un illustrateur</h2>
+        <p>Toutes les cartes dessinées par un artiste.</p>
+        <div class="row"><input type="search" class="btn" id="exIllusQ" placeholder="Ex. Atsuko Nishida, Mitsuhiro Arima…" aria-label="Nom de l'illustrateur" list="exIllusList" required>
+        <button class="btn primary">Voir ses cartes</button></div>
+        <datalist id="exIllusList"></datalist>
+        <div class="msg" id="exIllusMsg" role="status"></div>
+        <div class="sugg" id="exIllusSugg"></div>
+      </form>
+    </div>`;
+  illustratorList().then(list => {
+    const dl = $("#exIllusList");
+    if(dl) dl.innerHTML = list.map(n => `<option value="${esc(n)}">`).join("");
+  }).catch(() => {});
+  window.scrollTo({top:0});
+}
+$("#main").addEventListener("submit", async e => {
+  const f = e.target;
+  if(f.id !== "exPoke" && f.id !== "exIllus") return;
+  e.preventDefault();
+  const poke = f.id === "exPoke";
+  const text = f.querySelector("input").value.trim();
+  const msg = f.querySelector(".msg"), btn = f.querySelector("button");
+  if(!text) return;
+  msg.textContent = "Recherche…"; btn.disabled = true;
+  try{
+    if(poke){
+      const dexId = await findPokemon(text);
+      if(dexId){ location.hash = CardfolioCore.exploreHash({kind:"pokemon", dexId}); return; }
+      msg.textContent = `Aucun Pokémon trouvé pour « ${text} ». Vérifie l'orthographe (nom ${lang === "fr" ? "français" : "anglais"}).`;
+    } else {
+      const found = CardfolioCore.findIllustrators(await illustratorList(), text, 12);
+      const exact = found.length === 1 || (found[0] && found[0].toLowerCase() === text.toLowerCase());
+      if(exact){ location.hash = CardfolioCore.exploreHash({kind:"illustrator", name:found[0]}); return; }
+      if(!found.length){ msg.textContent = `Aucun illustrateur trouvé pour « ${text} ».`; $("#exIllusSugg").innerHTML = ""; }
+      else {
+        msg.textContent = "Plusieurs illustrateurs correspondent :";
+        $("#exIllusSugg").innerHTML = found.map(n => `<a class="btn" href="#${esc(CardfolioCore.exploreHash({kind:"illustrator", name:n}))}">${esc(n)}</a>`).join("");
+      }
+    }
+  }catch(err){ msg.textContent = "Recherche impossible pour le moment. Vérifie ta connexion."; }
+  finally{ if(btn.isConnected) btn.disabled = false; }
+});
+
 function setStats(){
   const cards = current.cards;
   let n = 0, vOwned = 0, vMissing = 0, priced = 0;
@@ -1557,16 +1701,24 @@ function setStats(){
 }
 
 function renderSet(){
-  const s = current, st = setStats();
+  const s = current, st = setStats(), v = !!s.virtual;
+  if(!v && sortBy === "recent") sortBy = "num";
+  const nSets = v ? new Set(s.cards.map(c => c.set.id)).size : 0;
+  const head = v ? `<span class="explore-ico">${EXPLORE_ICO[s.q.kind]}</span>
+      <div style="min-width:0">
+        <div class="kind">${s.q.kind === "pokemon" ? "Pokémon n° " + esc(s.q.dexId) : "Illustrateur"}</div>
+        <h1>${esc(s.name)}</h1>
+        <div class="sub">${st.total} carte${st.total > 1 ? "s" : ""}${s.q.kind === "illustrator" ? " illustrée" + (st.total > 1 ? "s" : "") : ""} dans ${nSets} extension${nSets > 1 ? "s" : ""}, toutes collections confondues · <a href="#explorer">Explorer un autre ${s.q.kind === "pokemon" ? "Pokémon" : "illustrateur"}</a></div>
+      </div>` : "";
   const pct = st.total ? st.n / st.total * 100 : 0;
   const date = s.releaseDate ? new Date(s.releaseDate).toLocaleDateString("fr-FR",{year:"numeric",month:"long",day:"numeric"}) : "";
   $("#main").innerHTML = `
     <section class="sethead expansion">
-      ${setLogo(s, s.serie, true)}
+      ${v ? head : `${setLogo(s, s.serie, true)}
       <div style="min-width:0">
         <h1>${esc(s.name)}</h1>
         <div class="sub">${esc(s.serie?.name || "")}${date ? " · sortie le " + esc(date) : ""} · ${esc(s.cardCount?.official ?? st.total)} cartes officielles${s.cardCount?.total > s.cardCount?.official ? " + " + (s.cardCount.total - s.cardCount.official) + (s.cardCount.total - s.cardCount.official > 1 ? " secrètes" : " secrète") : ""}${(s.subsets || []).map(x => ` · + ${x.count} cartes de la ${esc(x.name)} (reprints)`).join("")}</div>
-      </div>
+      </div>`}
       <div class="kpis">
         <div class="kpi"><b id="kOwned">${st.n}/${st.total}</b><span>possédées</span></div>
         <div class="kpi"><b id="kVal">${fmtEur(st.vOwned)}</b><span>valeur de mes cartes</span></div>
@@ -1581,13 +1733,14 @@ function renderSet(){
         <button type="button" data-f="missing" aria-pressed="${filter==="missing"}">Il me manque</button>
         <button type="button" data-f="trade" aria-pressed="${filter==="trade"}">À échanger</button>
       </div>
-      <input type="search" id="q" placeholder="Nom ou numéro…" value="${esc(query)}" aria-label="Chercher une carte">
+      <input type="search" id="q" placeholder="${v ? "Nom, numéro ou extension…" : "Nom ou numéro…"}" value="${esc(query)}" aria-label="Chercher une carte">
       <select class="btn" id="sort" aria-label="Trier">
-        <option value="num"${sortBy==="num"?" selected":""}>Tri : numéro</option>
+        ${v ? `<option value="recent"${sortBy==="recent"?" selected":""}>Tri : récentes</option>
+        <option value="num"${sortBy==="num"?" selected":""}>Tri : anciennes</option>` : `<option value="num"${sortBy==="num"?" selected":""}>Tri : numéro</option>`}
         <option value="price"${sortBy==="price"?" selected":""}>Tri : prix décroissant</option>
         <option value="name"${sortBy==="name"?" selected":""}>Tri : nom</option>
       </select>
-      <button class="btn primary" id="loadPrices">${st.priced >= st.total ? "Actualiser les prix" : "Charger les prix du set"}</button>
+      <button class="btn primary" id="loadPrices">${st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
       <button class="btn" id="checkAll">Tout cocher</button>
       <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
@@ -1595,7 +1748,7 @@ function renderSet(){
     </div>
     <div class="grid" id="grid"></div>`;
   renderGrid();
-  offlineButton(s);
+  if(!v) offlineButton(s);
 }
 
 /* ================= Hors ligne : images d'une extension ================= */
@@ -1647,6 +1800,7 @@ async function keepOffline(btn){
 
 // Ordre du classeur : par numéro ; les sous-extensions (reprints) après les cartes principales, chacune dans son ordre
 function sortByNum(list){
+  if(current.virtual){ CardfolioCore.sortBySetThenNum(list, setRank); return sortBy === "recent" ? list.reverse() : list; }
   const numKey = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
   const subRank = c => c.sub ? 1 + (current.subsets || []).findIndex(x => x.id === c.sub) : 0;
   return list.sort((a,b) => subRank(a) - subRank(b) || numKey(a) - numKey(b) || String(a.localId).localeCompare(String(b.localId)));
@@ -1664,10 +1818,10 @@ function visibleCards(){
     if(filter === "owned" && !owned[c.id]) return false;
     if(filter === "missing" && owned[c.id]) return false;
     if(filter === "trade" && !tradeN(c.id)) return false;
-    if(q && !(c.name.toLowerCase().includes(q) || String(c.localId).toLowerCase() === q || String(c.localId).toLowerCase().includes(q))) return false;
+    if(q && !(c.name.toLowerCase().includes(q) || String(c.localId).toLowerCase().includes(q) || (c.set && c.set.name.toLowerCase().includes(q)))) return false;
     return true;
   });
-  if(sortBy === "num") sortByNum(list);
+  if(sortBy === "num" || sortBy === "recent") sortByNum(list);
   if(sortBy === "name") list.sort((a,b) => a.name.localeCompare(b.name, "fr"));
   if(sortBy === "price") list.sort((a,b) => (refPrice(b.id) ?? -1) - (refPrice(a.id) ?? -1));
   return list;
@@ -1739,12 +1893,12 @@ function placeholderHTML(name, num){
   return `<span class="noimg" aria-hidden="true"><svg class="ph-ball" aria-hidden="true"><use href="#stack"/></svg><span class="ph-name">${esc(name)}</span>${num ? `<span class="ph-num">n° ${esc(num)}</span>` : ""}<span class="ph-note">Image indisponible</span></span>`;
 }
 function cardHTML(c){
-  const total = c.sub ? c.subTotal : (current.cardCount?.official || current.cards.length);
+  const total = c.set ? (briefSet(c.set.id)?.cardCount?.official || "") : c.sub ? c.subTotal : (current.cardCount?.official || current.cards.length);
   return `<article class="card${owned[c.id] ? " owned" : ""}" data-id="${esc(c.id)}">
     <button type="button" class="pic" data-open="${esc(c.id)}" aria-label="Voir ${esc(c.name)} en grand">
       ${placeholderHTML(c.name, c.localId)}${thumbHTML(c.id, c.image, c.name)}<span class="glare"></span><span class="sheen"></span>${c.en ? `<span class="lang-badge" title="Carte absente de la base française : nom et image en anglais">EN</span>` : ""}${c.sub ? `<span class="sub-badge" title="${esc(c.subInfo.name)} — reprint">★ ${esc(c.subInfo.short)}</span>` : ""}<span class="badge-owned">✓</span>${tagsHTML(c.id)}
     </button>
-    <div class="cinfo"><span class="cname" title="${esc(c.name)}">${esc(c.name)}</span><span class="cnum">${esc(c.localId)}/${esc(total)}</span></div>
+    <div class="cinfo"><span class="cname" title="${esc(c.name)}">${esc(c.name)}</span><span class="cnum">${esc(c.localId)}${total ? "/" + esc(total) : ""}</span></div>${c.set ? `<a class="cset" href="#set-${esc(c.set.id)}" title="Ouvrir l'extension ${esc(c.set.name)}">${esc(c.set.name)}</a>` : ""}
     <div class="crow">
       <span class="pslot">${priceHTML(c.id)}</span>
       <label class="own"><input type="checkbox" data-own="${esc(c.id)}"${owned[c.id] ? " checked" : ""}>Je l'ai</label>
@@ -1767,7 +1921,7 @@ function renderGrid(){
     return sep + cardHTML(c);
   }).join("");
   g.innerHTML = list.length ? html :
-    `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? "Tu n'as encore coché aucune carte de cette extension." : filter === "missing" ? "Bravo, l'extension est complète !" : filter === "trade" ? "Aucune carte de cette extension n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
+    `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? (current.virtual ? "Tu n'as encore aucune de ces cartes." : "Tu n'as encore coché aucune carte de cette extension.") : filter === "missing" ? (current.virtual ? "Bravo, tu les as toutes !" : "Bravo, l'extension est complète !") : filter === "trade" ? (current.virtual ? "Aucune de ces cartes" : "Aucune carte de cette extension") + " n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
 }
 
 function refreshKpis(){
@@ -1799,7 +1953,7 @@ function refreshCardPrice(id){
 
 function setOwned(id, val){
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
-  if(val){ owned[id] = true; const c = current?.cards.find(x => x.id === id); if(c) ownedMeta[id] = metaFrom(c, current); }
+  if(val){ owned[id] = true; const c = current?.cards.find(x => x.id === id); if(c) ownedMeta[id] = metaFrom(c, c.set || current); }
   else { delete owned[id]; delete ownedMeta[id]; delete items[id]; LS.set("pk.items", items); }
   LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   refreshCardEl(id);
@@ -1839,7 +1993,7 @@ $("#main").addEventListener("click", async e => {
       setTimeout(() => { if(e.target.isConnected){ delete e.target.dataset.confirm; e.target.textContent = "Tout cocher"; } }, 3500);
       return;
     }
-    list.forEach(c => { if(allOwned){ delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; } else if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, current); } });
+    list.forEach(c => { if(allOwned){ delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; } else if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); } });
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
     renderSet(); updateGlobal(); renderSide();
   }
@@ -2122,7 +2276,7 @@ async function openCard(id){
   const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
   const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
-  const setName = inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || idSet(id));
+  const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
   dlg.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
   if(!dlg.open) dlg.showModal();
   let card = null;
@@ -2165,7 +2319,8 @@ async function openCard(id){
       </div>
       <div style="min-width:0">
         <h2>${esc(card.name || c.name)}</h2>
-        <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? " · illustration " + esc(card.illustrator) : ""}</div>
+        <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? ` · illustration <a href="#${esc(CardfolioCore.exploreHash({kind:"illustrator", name:card.illustrator}))}" data-explore title="Toutes les cartes de ${esc(card.illustrator)}">${esc(card.illustrator)}</a>` : ""}</div>
+        ${exploreLinksHTML(card)}
         <label class="own" style="font-size:14px;padding:6px 14px 6px 10px"><input type="checkbox" id="dlgOwn"${owned[id] ? " checked" : ""}>Je possède cette carte</label>
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
@@ -2279,7 +2434,25 @@ async function openCard(id){
   const clr = dlg.querySelector("#myPriceClear");
   if(clr) clr.onclick = () => { delete custom[id]; afterCustom(); };
 }
-$("#dlg").addEventListener("click", e => { if(e.target === e.currentTarget && !e.currentTarget.dataset.locked) e.currentTarget.close(); });
+$("#dlg").addEventListener("click", e => {
+  if(e.target.closest("a[data-explore]")){ e.currentTarget.close(); return; }   // le lien change d'adresse, la page suit
+  if(e.target === e.currentTarget && !e.currentTarget.dataset.locked) e.currentTarget.close();
+});
+// Liens « Toutes les cartes de ce Pokémon / de cet illustrateur » de la fiche
+function exploreLinksHTML(card){
+  const links = [];
+  const dex = card.category === "Pokémon" || card.category === "Pokemon" ? (card.dexId || []).filter(n => n > 0) : [];
+  const here = current?.virtual ? current.id : "";
+  dex.forEach(n => {
+    const h = CardfolioCore.exploreHash({kind:"pokemon", dexId:n});
+    if(h !== here) links.push(`<a class="btn" data-explore href="#${h}">${EXPLORE_ICO.pokemon}Toutes les cartes ${dex.length > 1 ? "du n° " + n : "de ce Pokémon"}</a>`);
+  });
+  if(card.illustrator){
+    const h = CardfolioCore.exploreHash({kind:"illustrator", name:card.illustrator});
+    if(decodeURIComponent(h) !== decodeURIComponent(here)) links.push(`<a class="btn" data-explore href="#${esc(h)}">${EXPLORE_ICO.illustrator}Toutes les cartes de ${esc(card.illustrator)}</a>`);
+  }
+  return links.length ? `<div class="explore-links">${links.join("")}</div>` : "";
+}
 
 /* ================= Totaux globaux ================= */
 function updateGlobal(){
@@ -2619,13 +2792,8 @@ async function searchCardsNet(param, value){
   const langs = lang === "en" ? ["en"] : [lang, "en"];
   const res = await Promise.all(langs.map(l =>
     getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(() => [])));
-  const out = new Map();
-  res.forEach((list, i) => (Array.isArray(list) ? list : []).forEach(c => {
-    const had = out.get(c.id);
-    if(!had) out.set(c.id, {...c, en: i > 0});
-    else if(!had.image && c.image) had.image = c.image;   // image anglaise si la française manque
-  }));
-  return [...out.values()].filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
+  // image anglaise si la française manque
+  return CardfolioCore.mergeLangCards(res).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
 }
 // Renvoie les cartes candidates, la plus probable en premier : {id, name, localId, image, setId, score}
 // Lance (sans attendre) les recherches par numéro que findCards fera ; elles sont mémorisées
