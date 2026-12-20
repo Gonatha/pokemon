@@ -619,3 +619,46 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("prix automatiques et évolution de la valeur : ajouts du jour et cartes en baisse retrouvées", async () => {
+  const C = require("../../js/core.js");
+  const yesterday = C.localDay(new Date(Date.now() - 86400000));
+  // Hier : Pikachu valait 6 €, Mew 12 €. Aujourd'hui Pikachu est à 5 € et Salamèche (2 €) a été ajouté.
+  const hist = C.recordValue(null, yesterday, { "sv01-001": [6, 1], "sv02-002": [12, 1] }, "avg30");
+  const page = await openApp(env.browser, env.url, { storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true, "sv02-002": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche"),
+      "sv02-002": { ...meta("sv02-002", "Mew"), set: "Évolutions à Paldea" } },
+    "pk.valueHist": hist,
+  } });
+  // À l'ouverture, la valeur se recalcule toute seule (aucun clic sur « Calculer la valeur »)
+  await page.waitForFunction(() => document.querySelector("#gValue").textContent.includes("19,00"));
+  const trend = page.locator("#gTrend");
+  await trend.waitFor();
+  assert.match(await trend.textContent(), /▲ \+1,00\s€ depuis hier/);
+  await trend.click();
+  const dlg = page.locator("#dlg");
+  await dlg.locator("h2", { hasText: "Évolution de ma collection" }).waitFor();
+  assert.match(await dlg.locator(".hsum").textContent(), /Cartes ajoutées.*\+2,00/s);
+  assert.match(await dlg.locator(".hsum").textContent(), /Baisses de prix.*−1,00/s);
+  const down = dlg.locator("details.hlist", { hasText: "Cartes en baisse (1)" });
+  assert.equal(await down.getAttribute("open"), "", "la liste des baisses est ouverte d'emblée");
+  assert.match(await down.locator(".hrow").textContent(), /Pikachu.*6,00\s€ → 5,00\s€/s);
+  // Toucher la carte en baisse ouvre sa fiche
+  await down.locator('[data-hopen="sv01-001"]').click();
+  await dlg.locator("h2", { hasText: "Pikachu" }).waitFor();
+  await dlg.locator(".close").click();
+  assert.equal((await ls(page, "pk.valueHist")).ref.d, yesterday, "historique gardé sur l'appareil");
+
+  // En entrant dans une extension, tous les prix se chargent seuls, y compris des cartes non possédées
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  await page.waitForFunction(() => document.querySelector("#pnote")?.textContent === "4/4 prix chargés");
+  assert.equal(await page.locator("[data-price]").count(), 0, "plus aucun bouton « voir le prix »");
+  assert.match(await page.locator('.card[data-id="sv01-004"] .price').textContent(), /30,00/);
+  assert.equal(await page.locator('.card[data-id="sv01-001"] .drop').count(), 1, "Pikachu marqué en baisse dans la grille");
+  assert.equal(await page.locator('.card[data-id="sv01-002"] .drop').count(), 0);
+  assert.equal(await page.locator("#loadPrices").textContent(), "Actualiser les prix");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

@@ -41,6 +41,11 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [humain] Prix automatiques et évolution de la valeur : en entrant dans une extension, les prix de
+  toutes ses cartes se chargent seuls (possédées d'abord) ; à l'ouverture de l'app, à la connexion et après
+  une synchro, la valeur de la collection se recalcule seule. Historique jour par jour (`pk.valueHist`, local)
+  avec le détail de la variation depuis la veille : cartes ajoutées, hausses, baisses (liste cliquable vers la
+  fiche, marque ▼ dans la grille), cartes retirées. Logique pure testée dans `js/core.js`.
 - [humain] Impression des cartes manquantes d'une extension (`js/print.js`) : taille réelle 63 × 88 mm,
   9 par A4 / Lettre US, filigrane personnalisable (« MANQUANTE » par défaut, mémorisé), noir et blanc,
   traits de coupe ; PDF écrit sans dépendance (images JPEG) ou impression directe via un cadre invisible.
