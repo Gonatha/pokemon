@@ -23,6 +23,14 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [relecteur] Un garde-fou par liste d'écrans oublie les écrans nouveaux
+- Contexte : `a11y.test.js` (#30) parcourait 4 écrans. Les classeurs (#31, autre session) sont
+  arrivés juste après, hors de sa liste, avec 7 boutons sans nom sur mobile (#33).
+- Leçon : un garde-fou qui énumère des écrans doit être étendu à chaque nouvel écran ; le dire
+  là où toutes les sessions le lisent, pas seulement dans les consignes de la boucle.
+- Action : règle ajoutée à la section Tests de `CLAUDE.md` ; à vérifier par le relecteur sur
+  toute PR qui ajoute un écran ou un dialogue.
+
 ### 2026-12-20 — [avocat-utilisateur] Mesurer la vraie cible, pas l'élément visible
 - Contexte : l'audit d'accessibilité a signalé les cases « Je l'ai » à 19 × 19 px. Faux : elles
   sont dans un `<label>` de 162 × 44 px, qui est la vraie zone tactile. La case de la fiche
