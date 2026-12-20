@@ -3465,6 +3465,9 @@ async function startCamera(){
     scheduleScan(250);
   }catch(e){
     sdlg.querySelector(".scan-view").hidden = true;
+    // La caméra peut échouer tard (autorisation demandée, appareil lent) : si une recherche ou une
+    // photo a déjà affiché quelque chose, on ne l'efface pas.
+    if(sdlg.querySelector(".scan-out").childElementCount) return;
     sdlg.querySelector(".scan-out").innerHTML = `<p class="sub">${e && e.name === "NotAllowedError"
       ? "Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, ou utilise « Choisir une photo »."
       : "Caméra introuvable. Utilise « Choisir une photo » ou la recherche par numéro."}</p>`;

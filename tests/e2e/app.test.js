@@ -124,6 +124,10 @@ test("fiche carte : prix compté en tête, détails repliés et mémorisés", as
 test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trouvée »", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Caméra qui échoue tard (comme sur un téléphone qui demande l'autorisation, ou une CI lente) :
+  // son message ne doit pas effacer le résultat de la recherche
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () =>
+    new Promise((_, ko) => setTimeout(() => ko(Object.assign(new Error("lent"), { name: "NotFoundError" })), 1500)); });
   // Plus de réseau vers l'API des cartes (comme le service worker hors ligne : Response.error())
   await page.route("https://api.tcgdex.net/**/cards?**", route => route.abort());
   await page.locator("#scanBtn").click();
@@ -134,6 +138,8 @@ test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trou
     await out.getByText("Pas de connexion").waitFor({ timeout: 5000 });
     assert.doesNotMatch(await out.innerText(), /Aucune carte trouvée/, q);
   }
+  await page.waitForTimeout(1800);   // la caméra a échoué entre-temps
+  assert.match(await out.innerText(), /Pas de connexion/, "le message de la caméra n'a pas effacé la recherche");
   // Réseau revenu : une recherche sans résultat le dit, avec des exemples
   await page.unroute("https://api.tcgdex.net/**/cards?**");
   await page.locator("#scanQ").fill("Zzzxqw");

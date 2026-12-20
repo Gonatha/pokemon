@@ -23,6 +23,16 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [testeur] Un test rouge « une fois sur deux » cachait un vrai bug
+- Contexte : PR #29, le nouveau test e2e de recherche hors ligne passait en local et dans un
+  run de CI, échouait dans l'autre. Tentation : « instable », relancer. Cause réelle : le
+  démarrage de la caméra (asynchrone) écrivait son message d'échec dans `.scan-out` **sans
+  condition**, effaçant le résultat d'une recherche faite entre-temps — ce qui arrive aussi
+  sur un vrai téléphone qui demande l'autorisation de la caméra.
+- Leçon : « instable » n'est pas une cause. Chercher la course, la rendre déterministe dans le
+  test (ici une fausse caméra qui échoue après 1,5 s), corriger l'app, contrôle négatif.
+- Action : correctif dans `startCamera` ; règle ajoutée à `.claude/agents/testeur.md`.
+
 ### 2026-12-20 — [architecte] Un report pour « conflit probable » se vérifie dans les hunks
 - Contexte : à la passe de 2 h, la fiche carte plus courte a été reportée car la PR ouverte #22
   « touche aussi `index.html` ». À la passe de 4 h, la lecture de son `patch` a montré 3 lignes

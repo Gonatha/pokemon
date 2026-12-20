@@ -51,6 +51,10 @@ npm run test:all    # tout
 - **Contrôle négatif obligatoire** pour un test de non-régression : retire (temporairement)
   le correctif et montre que le test passe au ROUGE, puis remets-le. Un test qui reste vert
   sans le correctif ne reproduit pas le bug.
+- **Un test qui échoue « parfois » n'est jamais « instable » par défaut** : c'est le plus souvent
+  une course (tâche asynchrone qui écrase un affichage, réponse lente). Rends-la déterministe
+  (délai simulé, `page.evaluate` pour remplacer une API lente), corrige la cause, et seulement
+  ensuite conclus. Une relance n'est pas une preuve.
 - En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
   asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
 
