@@ -812,3 +812,37 @@ test("prix automatiques et évolution de la valeur : ajouts du jour et cartes en
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("navigation mobile : « Mes cartes » → « Classeurs », cinq boutons et lien des cartes à ranger", async () => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-004": true },
+    "pk.binders": { b1: { id: "b1", name: "Rangement", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1,
+      slots: ["sv01-001", "sv01-003"], tray: ["sv01-002"] } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".all-sets").waitFor();
+  // Barre du bas : 5 boutons, Scanner au centre ; ni « Extensions » ni « Calendrier »
+  const barre = await page.locator(".sections > *").evaluateAll(els => els.filter(e => e.checkVisibility())
+    .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map(e => e.textContent.replace(/\d+/g, "").trim()));
+  assert.deepEqual(barre, ["Mes cartes", "Classeurs", "Scanner", "Échanges", "Explorer"]);
+  assert.equal(await page.locator("h1").innerText(), "Mes cartes");
+  // Possédées → rangées : sv01-003 (non possédée) ne compte pas, le bac compte comme rangé
+  assert.equal(await page.locator("#gShelved").innerText(), "2");
+  assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 1 à ranger");
+  // Toutes les extensions : tiroir, puis le focus revient au bouton qui l'a ouvert
+  await page.locator(".all-sets").click();
+  await page.locator("#hideSide").click();
+  assert.equal(await page.evaluate(() => document.activeElement.className), "btn all-sets");
+  // Le lien mène aux classeurs, où le résumé reste en tête ; il suit les classeurs
+  await page.locator("#gShelf").click();
+  await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
+  assert.ok(await page.locator("#gShelf").isVisible(), "le résumé reste en tête des classeurs");
+  await page.evaluate(() => { binders = {}; updateShelved(); });
+  assert.equal(await page.locator("#gShelved").innerText(), "0");
+  assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
+  // Calendrier : accessible depuis le menu des réglages
+  await page.locator("#moreBtn").click();
+  await page.locator(".menu-cal").click();
+  await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
+  assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "false");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
