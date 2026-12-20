@@ -27,27 +27,16 @@ _(rien — passe du 2026-12-19 terminée)_
   tabulation (Scanner en dernier). Réordonner le DOM sans déplacer Scanner à droite sur ordinateur.
 - [avocat-utilisateur] « M à ranger » ouvre aujourd'hui la liste des classeurs : ouvrir plutôt la liste de ces
   cartes, avec « Les ranger dans un classeur ». Accueil sans classeur : une ligne d'invitation visible.
-
-- [avocat-utilisateur] Classeurs sur mobile : la barre d'actions n'affiche que des icônes ;
-  trois sont ambiguës (baguette = remplir, flèches = réorganiser, grille = pages). Libellé court
-  visible sous l'icône (« Remplir », « Ranger », « Pages » ; mesuré : ~55 px par bouton, les
-  libellés longs ne tiennent pas). Piste de l'architecte : `data-short` + `::after` avec
-  `content: attr(data-short) / ""` (hors du nom accessible), vérifier le bac et la barre sticky.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [architecte] `ownedMeta` (nom, image, extension d'une carte) est hors du cycle de tampons :
-  `stampChanges` et `sameContent` l'ignorent, et la fusion peut garder la méta du perdant.
-  Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
 - [avocat-utilisateur] Accessibilité, suite : alt des vraies images de cartes (coupées dans
-  les tests), noms bavards (« Échanges00 » avec le badge compteur), barre du bas avant le contenu
-  dans l'ordre de tabulation, zone tactile de l'étoile « prioritaire » (~20 px ; l'agrandir sans
-  voler les clics du prix voisin).
+  les tests), barre du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
 
@@ -59,6 +48,22 @@ _(rien — passe du 2026-12-19 terminée)_
   « N en classeur · M à ranger », lien vers les classeurs (`CardfolioBinder.shelved`, testé). Classeurs en
   2 colonnes sur mobile, bouton « Nouveau classeur » en doublon retiré. Contesté et écarté : « l'accueil =
   Classeurs » (écran vide pour qui coche sans classeur — cas majoritaire selon l'avocat).
+
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (16 h) : barre d'un classeur sur mobile,
+  libellé court visible sous chaque icône (« Ajouter », « Remplir », « Trier », « Pages »,
+  « Annuler »). `data-short` + `::after` avec `content: attr(data-short) / ""` : vérifié que sans
+  `/ ""` le nom lu deviendrait « Remplir automatiquement Remplir ». « Ranger » écarté par l'avocat
+  après lecture du code : « Réorganiser » trie, « Ranger » se confondait avec « Remplir ».
+
+- [avocat-utilisateur] 2026-12-20 : étoile « prioritaire » (21 × 16 px) → zone tactile de 44 px
+  (`::after`, aspect inchangé) ; bouton Échanges lu « Échanges, 2 propositions en attente » au
+  lieu de « Échanges2 ». « Échanges00 » était un faux positif de l'audit (`textContent` compte
+  le compteur masqué, le nom accessible non).
+
+- [architecte] 2026-12-20 : infos d'affichage d'une carte (`ownedMeta`) dans la synchro, avec
+  **leur propre tampon** `@id`. Le correctif naïf (dater la carte) aurait causé une perte de
+  données : rafraîchir ces infos à l'ouverture d'une extension aurait fait gagner la carte entière
+  sur une vraie modification de l'autre appareil. Anciennes données : comportement inchangé.
 
 - [avocat-utilisateur] Passe du 2026-12-20 (14 h) : **déplacer une carte au doigt** dans un
   classeur. Mesuré : sans glisser-déposer, seul le bac permettait de déplacer (4 touches), et

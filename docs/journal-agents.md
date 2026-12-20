@@ -35,6 +35,15 @@ invariant de `CLAUDE.md`.
 - Action : « Mes cartes » → « Classeurs » ; barre mobile à 5 boutons ; `CardfolioBinder.shelved` testé ;
   e2e « navigation mobile » et passage a11y « Mes cartes ».
 
+### 2026-12-20 — [testeur] Mesurer une cible tactile à l'écran, un nom avec le vrai calcul
+- Contexte : le contrôle de zone tactile de l'étoile échouait alors que le correctif était bon :
+  l'étoile était sous le bas de l'écran et `elementFromPoint` renvoie `null` hors de la vue. Et
+  « Échanges00 », relevé par un audit précédent, venait de `textContent`, qui compte un compteur
+  masqué que le nom accessible ignore.
+- Leçon : faire défiler la cible au centre avant de viser des points ; juger un nom accessible par
+  `ariaSnapshot()` ou `getByRole`, pas par `textContent`.
+- Action : `cibleOk()` fait défiler chaque cible (`tests/e2e/a11y.test.js`).
+
 ### 2026-12-20 — [équipe] Ne pas modifier les fichiers pendant que le testeur tourne
 - Contexte : le testeur stressait `binder.test.js` pendant que je corrigeais le NO-GO du relecteur
   dans ce même fichier. Sa série 1 a tourné sur une version intermédiaire (6/6 rouges), d'où un

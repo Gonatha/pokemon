@@ -509,7 +509,9 @@ footer.legal a{color:var(--muted)}
 .syncline{font-size:13px;font-weight:600} .syncline.s-ok{color:var(--ok)} .syncline.s-error{color:var(--accent)} .syncline.s-offline{color:var(--muted)}
 .card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
 .card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
-.star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+.star{position:relative;border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+/* Zone tactile d'environ 44 px autour de l'étoile (21 × 16 px), sans changer son aspect */
+.star::after{content:"";position:absolute;inset:-14px -12px}
 .star[aria-pressed="true"]{color:color-mix(in srgb,var(--gold) 70%,#000)}   /* or pur : 2:1 sur fond clair */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .star[aria-pressed="true"]{color:var(--gold)}}
 :root[data-theme="dark"] .star[aria-pressed="true"]{color:var(--gold)}
@@ -1026,7 +1028,7 @@ dialog::backdrop{background:#101714b5}
     <a class="btn home-link" href="./" title="Mes cartes : tout ce que je possède, extension par extension"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Mes cartes</a>
     <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
     <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis la valeur de chacun"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
-    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
+    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
     <a class="btn" id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
     <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>

@@ -961,6 +961,10 @@
   /* Texte masqué à l'œil mais lu par les lecteurs d'écran (display:none retirait le nom du bouton) */
   .bd-bar .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .bd-bar .btn .ico{margin:0}
+  /* Libellé court visible sous l'icône (le libellé complet, masqué, reste le nom lu) ;
+     « / "" » : texte décoratif, hors du nom accessible */
+  .bd-bar .btn[data-short]{flex-direction:column;justify-content:center;gap:2px;min-width:52px;padding:4px 6px}
+  .bd-bar .btn[data-short]::after{content:attr(data-short);content:attr(data-short) / "";font-size:10.5px;font-weight:600;line-height:1.1;white-space:nowrap}
   .bd-bar .btn.primary span{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none;margin-left:6px}
   .bd-miss{font-size:8px;padding:0 4px}
   #bdDlg.bd-style{height:auto;max-height:75vh;margin:auto 0 0;border-radius:16px 16px 0 0;max-width:100vw}
@@ -1583,13 +1587,13 @@
       </div>` : ""}
       <nav class="bd-bar" aria-label="Actions du classeur">
         ${ui.edit ? `
-        <button type="button" class="btn" data-act="add">${ICO.add}<span>Ajouter des cartes</span></button>
-        <button type="button" class="btn" data-act="fill">${ICO.magic}<span>Remplir automatiquement</span></button>
-        <button type="button" class="btn" data-act="reorg">${ICO.sort}<span>Réorganiser</span></button>
-        <button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
-        <button type="button" class="btn" data-act="undo"${ui.undo.length ? "" : " disabled"}>${ICO.undo}<span>Annuler</span></button>
+        <button type="button" class="btn" data-act="add" data-short="Ajouter">${ICO.add}<span>Ajouter des cartes</span></button>
+        <button type="button" class="btn" data-act="fill" data-short="Remplir">${ICO.magic}<span>Remplir automatiquement</span></button>
+        <button type="button" class="btn" data-act="reorg" data-short="Trier">${ICO.sort}<span>Réorganiser</span></button>
+        <button type="button" class="btn" data-act="pages" data-short="Pages">${ICO.pages}<span>Voir les pages</span></button>
+        <button type="button" class="btn" data-act="undo" data-short="Annuler"${ui.undo.length ? "" : " disabled"}>${ICO.undo}<span>Annuler</span></button>
         <button type="button" class="btn primary" data-act="done">${ICO.check}<span>Terminé</span></button>`
-        : `<button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
+        : `<button type="button" class="btn" data-act="pages" data-short="Pages">${ICO.pages}<span>Voir les pages</span></button>
         <button type="button" class="btn primary" data-act="edit">${ICO.edit}<span>Modifier le classeur</span></button>`}
       </nav>
       ${ui.edit ? `<p class="bd-tip">Fais glisser une carte pour la déplacer ou l'échanger avec une autre — ou touche-la, puis « Déplacer » et la pochette d'arrivée. Touche des cartes pour en sélectionner plusieurs. Tire les poignées de la grille pour changer le format.</p>` : ""}

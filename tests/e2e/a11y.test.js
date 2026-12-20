@@ -36,6 +36,7 @@ function defauts(page){
 // La zone réellement cliquable (pseudo-éléments compris) couvre au moins 44 × 44 px autour du centre
 function cibleOk(page, sel){
   return page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibility()).map(el => {
+    el.scrollIntoView({ block: "center", inline: "center" });   // hors de l'écran, elementFromPoint renvoie null
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const pts = [[-21, 0], [21, 0], [0, -21], [0, 21]];
     return pts.every(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)));
@@ -69,7 +70,19 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
       await page.locator('.bw-set[data-set="sv01"]').click(); await page.locator('.bw-mode[data-mode="complete"]').waitFor(); }],
     ["étape 3 : couverture", async () => { await page.locator('#bwFoot [data-go="3"]').click(); await page.locator("#bwName").waitFor(); }],
     ["classeur", async () => { await page.locator("#bwFoot [data-act=create]").click(); await page.locator('.bd-bar [data-act="pages"]').waitFor(); }],
-    ["classeur en édition", async () => { await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor(); }],
+    ["classeur en édition", async () => {
+      await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor();
+      // Libellé court visible sous chaque icône (« Trier »…), sans changer le nom lu ni déborder de l'écran
+      const courts = await page.locator(".bd-bar button[data-short]").evaluateAll(l => l.map(b =>
+        [b.dataset.short, getComputedStyle(b, "::after").content, b.textContent.replace(/\s+/g, " ").trim()]));
+      assert.deepEqual(courts.map(c => c[0]), ["Ajouter", "Remplir", "Trier", "Pages", "Annuler"]);
+      for(const [court, contenu, nom] of courts){
+        assert.ok(contenu.includes(court), `libellé « ${court} » affiché (${contenu})`);
+        assert.ok(nom.length > court.length || nom === court, `nom complet conservé : ${nom}`);
+      }
+      assert.equal(await page.locator('.bd-bar [data-act="fill"]').ariaSnapshot(), '- button "Remplir automatiquement"', "le libellé court n'entre pas dans le nom");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "pas de défilement horizontal");
+    }],
     ["déplacement au toucher en cours", async () => {
       await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-place]").click();
       await page.locator(".bd-selbar.placing").waitFor(); }],
@@ -99,6 +112,22 @@ function contrastes(page, sel){
     });
   }, sel);
 }
+
+test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tactile de 44 px (mobile)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("button.star").first().waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "écran « ce qu'il me manque »");
+  const etoiles = await cibleOk(page, "button.star");
+  assert.ok(etoiles.length >= 1);
+  assert.deepEqual(etoiles, etoiles.map(() => true), "zone tactile des étoiles ≥ 44 px");
+  // Toucher juste à côté de l'étoile la coche bien
+  await page.locator("button.star").first().scrollIntoViewIfNeeded();
+  const b = await page.locator("button.star").first().boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 - 12);
+  await page.locator('button.star[aria-pressed="true"]').first().waitFor();
+  await page.close();
+});
 
 test("accessibilité : pastilles d'état lisibles (≥ 4,5:1), cochées ou non, en clair et en sombre", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 1, c: "", t: 0 } } } });

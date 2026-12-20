@@ -362,6 +362,7 @@ test("échange complet entre deux utilisateurs : profil, partenaires, propositio
   await bob.reload();
   await bob.locator("#gInbox:not([hidden])").waitFor();
   assert.equal(await bob.locator("#gInbox").innerText(), "1");
+  assert.equal(await bob.locator("#tradeBtn").getAttribute("aria-label"), "Échanges, 1 proposition en attente", "nom lu sans « Échanges1 »");
   await bob.evaluate(() => { location.hash = "echanges/propositions"; });
   const card = bob.locator(".trade", { hasText: "Nouvelle proposition" });
   await card.waitFor();
