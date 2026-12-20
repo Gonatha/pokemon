@@ -27,5 +27,6 @@ PSQL=(psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$HERE/supabase-stub.sql"
 "${PSQL[@]}" -f "$ROOT/supabase-setup.sql"
 "${PSQL[@]}" -f "$ROOT/supabase-setup.sql"      # le script doit pouvoir être relancé
+"${PSQL[@]}" -o /dev/null -f "$HERE/security.test.sql"    # garde-fous : RLS, search_path, droits anon
 "${PSQL[@]}" -o /dev/null -f "$HERE/schema.test.sql"
 echo "Tests SQL : OK"

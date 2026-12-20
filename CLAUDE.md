@@ -62,6 +62,10 @@ npm run test:all    # les trois
   les fonctions/tables/paramètres du schéma SQL. Si tu changes un appel RPC ou le SQL,
   ce test doit rester vert.
 - `tests/sql/` — teste le schéma sur un vrai PostgreSQL (RLS comprise).
+  `tests/sql/security.test.sql` lit le catalogue : RLS sur toute table, `search_path` figé
+  pour toute fonction `security definer`, aucune vue, et **aucune fonction ouverte à `anon`**
+  hors liste blanche. Toute nouvelle table ou fonction SQL doit y passer sans retoucher la
+  liste blanche ; l'élargir est une décision de sécurité à justifier dans la PR.
 - `tests/e2e/` — parcours utilisateur réels avec un faux serveur Supabase.
 
 Règle : **toute nouvelle logique dans `js/core.js` vient avec un test**. Si

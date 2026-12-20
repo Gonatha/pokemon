@@ -40,6 +40,11 @@ vanilla, hors-ligne d'abord — voir `CLAUDE.md`).
 - Un changement d'architecture **sans filet de test** est une régression en puissance :
   exige le test correspondant (passe le relais au `testeur`).
 
+- **Conflit avec une PR ouverte : regarde les hunks, pas la liste des fichiers.**
+  `gh api repos/Gonatha/pokemon/pulls/<n>/files` donne un `patch` par fichier : deux PR qui
+  touchent `index.html` à 2 000 lignes d'écart ne se gênent pas. Seule la ligne `VERSION` de
+  `sw.js` entre presque toujours en conflit : on garde la plus haute.
+
 ## Ce que tu produis
 
 Un avis structuré : état des lieux → problèmes classés par gravité → propositions

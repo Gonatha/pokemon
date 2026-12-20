@@ -1,0 +1,74 @@
+// Garde-fous d'accessibilité (sans dépendance) : noms accessibles, textes alternatifs, cibles tactiles.
+// Lancer avec : npm run test:e2e
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { setup, openApp } = require("./helpers");
+
+let env;
+test.before(async () => { env = await setup(); });
+test.after(async () => { await env.close(); });
+
+// Éléments interactifs visibles sans nom accessible (ce qu'un lecteur d'écran annoncerait « bouton »
+// sans plus), et images sans attribut alt. Heuristique DOM : aria-label, aria-labelledby, label,
+// title, texte visible, alt d'une image enfant.
+function defauts(page){
+  return page.evaluate(() => {
+    const t = s => (s || "").replace(/\s+/g, " ").trim();
+    // Texte annoncé : on ignore ce qui est aria-hidden ou invisible (ex. une infobulle décorative)
+    const texte = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent
+      : n.nodeType !== 1 || n.getAttribute("aria-hidden") === "true" || !n.checkVisibility() ? ""
+      : n.tagName === "IMG" ? (n.getAttribute("alt") || "") : (n.getAttribute("aria-label") || texte(n))).join(" ");
+    const nom = el => t(el.getAttribute("aria-label"))
+      || t((el.getAttribute("aria-labelledby") || "").split(/\s+/).map(i => document.getElementById(i)?.textContent).join(" "))
+      || t(el.labels && [...el.labels].map(l => l.textContent).join(" "))
+      || t(el.getAttribute("title")) || t(texte(el))
+      || (el.type === "submit" || el.type === "button" ? t(el.value) : "");
+    // checkVisibility : faux aussi pour le contenu d'un <details> replié
+    const vu = el => el.checkVisibility({ visibilityProperty: true });
+    const court = el => el.outerHTML.slice(0, 90);
+    const sansNom = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button]')]
+      .filter(el => vu(el) && !nom(el)).map(court);
+    const sansAlt = [...document.querySelectorAll("img")].filter(el => vu(el) && !el.hasAttribute("alt")).map(court);
+    return { sansNom, sansAlt };
+  });
+}
+// La zone réellement cliquable (pseudo-éléments compris) couvre au moins 44 × 44 px autour du centre
+function cibleOk(page, sel){
+  return page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibility()).map(el => {
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const pts = [[-21, 0], [21, 0], [0, -21], [0, 21]];
+    return pts.every(([dx, dy]) => el.contains(document.elementFromPoint(cx + dx, cy + dy)));
+  }), sel);
+}
+
+test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un alt", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pages = [
+    ["extension", async () => page.locator('.card[data-id="sv01-001"]').waitFor()],
+    ["fiche carte", async () => { await page.locator('[data-open="sv01-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); }],
+    ["échanges", async () => { await page.locator("#dlg .close").click(); await page.evaluate(() => { location.hash = "echanges"; }); await page.locator("h1", { hasText: "Mes cartes à échanger" }).waitFor(); }],
+    ["scanner", async () => { await page.locator("#scanBtn").click(); await page.locator("#scanQ").waitFor(); }],
+  ];
+  for(const [nomPage, aller] of pages){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomPage);
+  }
+  await page.close();
+});
+
+test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlg .price-main").waitFor();
+  // Attendre la fin de l'animation d'ouverture (mise à l'échelle) avant de viser des points
+  await page.waitForFunction(() => document.querySelector("#dlg").getAnimations().every(a => a.playState !== "running"));
+  const icones = await cibleOk(page, "#dlg a.ex-ico");
+  assert.ok(icones.length >= 1, "icônes « toutes les cartes de… » présentes");
+  assert.deepEqual(icones, icones.map(() => true), "zone tactile des icônes ≥ 44 px");
+  const h = await page.locator("#dlg label.own").evaluate(e => e.offsetHeight);   // hors transformations
+  assert.ok(h >= 44, `« Je possède cette carte » : ${h} px`);
+  await page.close();
+});

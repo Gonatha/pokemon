@@ -23,6 +23,37 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [avocat-utilisateur] Mesurer la vraie cible, pas l'élément visible
+- Contexte : l'audit d'accessibilité a signalé les cases « Je l'ai » à 19 × 19 px. Faux : elles
+  sont dans un `<label>` de 162 × 44 px, qui est la vraie zone tactile. La case de la fiche
+  semblait à 43 px : c'était l'animation d'ouverture (mise à l'échelle) qui faussait
+  `getBoundingClientRect`. Et le premier garde-fou des noms laissait passer une icône sans
+  `aria-label` en comptant le texte d'une infobulle `aria-hidden`.
+- Leçon : mesurer la zone réellement cliquable (`label` parent, `elementFromPoint`, pseudo-
+  éléments), hors transformations (`offsetHeight`, attendre la fin des animations) ; un nom
+  accessible ignore ce qui est `aria-hidden`. Et contrôle négatif sur chaque garde-fou.
+- Action : règle ajoutée à `.claude/agents/avocat-utilisateur.md` ; garde-fou `a11y.test.js`.
+
+### 2026-12-20 — [testeur] Un test rouge « une fois sur deux » cachait un vrai bug
+- Contexte : PR #29, le nouveau test e2e de recherche hors ligne passait en local et dans un
+  run de CI, échouait dans l'autre. Tentation : « instable », relancer. Cause réelle : le
+  démarrage de la caméra (asynchrone) écrivait son message d'échec dans `.scan-out` **sans
+  condition**, effaçant le résultat d'une recherche faite entre-temps — ce qui arrive aussi
+  sur un vrai téléphone qui demande l'autorisation de la caméra.
+- Leçon : « instable » n'est pas une cause. Chercher la course, la rendre déterministe dans le
+  test (ici une fausse caméra qui échoue après 1,5 s), corriger l'app, contrôle négatif.
+- Action : correctif dans `startCamera` ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-20 — [architecte] Un report pour « conflit probable » se vérifie dans les hunks
+- Contexte : à la passe de 2 h, la fiche carte plus courte a été reportée car la PR ouverte #22
+  « touche aussi `index.html` ». À la passe de 4 h, la lecture de son `patch` a montré 3 lignes
+  (un style `.btn.danger`, les mentions légales), à 2 000 lignes de la fiche : la PR #27 est
+  passée sans conflit. Un cycle perdu pour rien.
+- Leçon : avant d'écarter une évolution pour cause de conflit, lire les hunks de la PR ouverte
+  (`pulls/<n>/files` → `patch`). Seule la ligne `VERSION` de `sw.js` est un conflit quasi certain,
+  et trivial (garder la plus haute).
+- Action : règle ajoutée à `.claude/agents/architecte.md`.
+
 ### 2026-12-19 — [relecteur] Un nom d'événement inconnu est jeté sans bruit
 - Contexte : l'impression des cartes manquantes (PR #20) appelait `track("print_missing")`, mais ce
   nom n'était ni dans `EVENT_NAMES` (`js/core.js`) ni dans `log_events` (`supabase-setup.sql`) :

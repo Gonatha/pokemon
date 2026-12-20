@@ -27,19 +27,16 @@ _(rien — passe du 2026-12-19 terminée)_
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
-- [avocat-utilisateur] Fiche carte plus courte sur mobile : replier les prix TCGplayer par
-  défaut ; vérifier contraste et cibles tactiles des steppers.
-
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [testeur] Renforcer la couverture des cas limites de fusion/synchro concurrente
-  (horodatages égaux, suppression vs ajout sur deux appareils).
+- [architecte] `ownedMeta` (nom, image, extension d'une carte) est hors du cycle de tampons :
+  `stampChanges` et `sameContent` l'ignorent, et la fusion peut garder la méta du perdant.
+  Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
-- [avocat-utilisateur] Audit d'accessibilité (contraste, cibles tactiles, textes
-  alternatifs des cartes, navigation clavier).
-- [relecteur] Vérifier que chaque fonction RPC/table utilisée par `cloud.js` est bien
-  bornée par une politique RLS côté `supabase-setup.sql`.
+- [avocat-utilisateur] Accessibilité, suite : contraste (non mesuré), alt des vraies images de
+  cartes (coupées dans les tests), noms bavards (« Échanges00 » avec le badge compteur), barre
+  du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
 
@@ -56,7 +53,35 @@ _(rien — passe du 2026-12-19 terminée)_
   image perso locale, « Assortir à mes cartes » par quantification des pixels). Synchro : un classeur = une
   préférence `binder:<id>` du document de collection (fusion classeur par classeur, aucun changement SQL).
   Historique de valeur et images perso : sur l'appareil seulement.
-
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (8 h) : audit d'accessibilité **mesuré**
+  dans Chromium (5 pages, 390 px) : 0 élément sans nom, 0 image sans alt, focus visible. Seul
+  vrai défaut : icônes « toutes les cartes de… » de la fiche à 25–29 px → zone tactile 44 px
+  par `::after` (aspect inchangé). Garde-fou `tests/e2e/a11y.test.js` (sans dépendance) : noms
+  accessibles (texte `aria-hidden` exclu) et `alt` sur 4 écrans, cibles de 44 px de la fiche.
+  Écartés : seuil 44 px généralisé (liens dans le texte exemptés par WCAG → faux positifs) ;
+  axe-core (dépendance).
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (6 h) : hors ligne, la recherche
+  manuelle et le scanner disaient « Aucune carte trouvée » (le collectionneur croit que sa
+  carte n'existe pas) : `searchCardsNet` avalait les erreurs réseau, le message « vérifie ta
+  connexion » ne s'affichait jamais. Désormais une panne réseau (TypeError / `Response.error()`
+  du service worker) est distinguée d'une erreur HTTP ; message clair hors ligne, exemples
+  (numéro, nom) quand rien n'est trouvé. Synchro auditée par l'architecte (suppression vs
+  modification, tampons égaux, legacy, prix perso, préférences) : saine, choix de conception
+  « dernier tampon gagne, le local l'emporte à égalité » confirmés.
+- [avocat-utilisateur] Passe du 2026-12-20 (4 h) : fiche carte plus courte. « Prix compté » en
+  grand avec sa source, tendance Cardmarket visible, puis trois `<details>` natifs repliés
+  (« Corriger le prix » — ouvert d'office s'il y a un prix perso —, « Détail Cardmarket »,
+  « Prix aux États-Unis »). Les tableaux dépliés restent dépliés d'une carte à l'autre.
+  Contradiction tranchée : l'architecte voulait zéro JS, l'avocat ne voulait pas perdre l'état ;
+  4 lignes d'écouteur `toggle`, et « Corriger le prix » exclu de la mémoire (s'ouvrait sur
+  toutes les cartes, vu par le test e2e).
+- [relecteur/architecte] Passe du 2026-12-20 : garde-fou `tests/sql/security.test.sql` sur le
+  catalogue PostgreSQL (RLS sur toute table, tables sans politique en liste blanche, aucune vue,
+  `search_path` des fonctions `security definer`, fonctions ouvertes à `anon` limitées à
+  `get_shared`, `can_see`, `log_events`). Aucun trou trouvé aujourd'hui ; chaque contrôle
+  vérifié rouge sur un oubli simulé. Préféré à la fiche carte (avocat) : sans risque pour la
+  prod et sans conflit avec la PR #22. Écarté : chercher `auth.uid()` par regex dans le corps
+  des fonctions (faux positifs ; mieux couvert par les tests de comportement).
 - [humain] Page « Explorer » (`#explorer`) : toutes les cartes d'un Pokémon (`#pokemon-<n° Pokédex>`,
   filtre TCGdex `dexId=eq:`) ou d'un illustrateur (`#illustrateur-<nom>`, filtre `illustrator=eq:`), toutes
   extensions confondues, dans la grille habituelle (Je l'ai, prix, filtres, tri récentes/anciennes, impression).

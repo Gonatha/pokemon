@@ -103,6 +103,9 @@ select.btn{padding-right:8px}
 h2 .ex-ico{width:30px;height:30px;margin-left:8px;vertical-align:.1em}
 h2 .ex-ico .ico{width:18px;height:18px}
 .ex-ico:hover,.ex-ico:focus-visible{color:var(--ok);background:var(--line)}
+/* Zone tactile de 44 px autour de l'icône, sans changer son aspect (26 + 2×9, 30 + 2×7) */
+.ex-ico::after{content:"";position:absolute;inset:-9px}
+h2 .ex-ico::after{inset:-7px}
 .ex-ico .tip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translate(calc(-50% + var(--dx,0px)),4px);
   background:var(--fg);color:var(--surface);font:500 12px/1.3 var(--f-body);letter-spacing:0;padding:6px 9px;border-radius:8px;
   white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s,transform .15s;z-index:5;box-shadow:var(--shadow)}
@@ -278,6 +281,19 @@ dialog::backdrop{background:rgba(12,21,17,.65)}
 .dlg h2{margin:0;font:800 24px/1.15 var(--f-display)}
 .dlg .sub{color:var(--muted);margin-bottom:12px}
 .ptable{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 14px}
+.price-main{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 0 2px}
+.price-main span{color:var(--muted);font-size:13px}
+.price-main b{font:700 22px var(--f-mono);font-variant-numeric:tabular-nums}
+.price-main small{color:var(--muted);font-size:12px}
+.price-line{font-size:13px;margin:0 0 8px}
+.pmore{border-top:1px solid var(--line)}
+.pmore>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;list-style:none}
+.pmore>summary::-webkit-details-marker{display:none}
+.pmore>summary::before{content:"▸";content:"▸" / "";color:var(--muted);transition:transform .15s}
+.pmore[open]>summary::before{transform:rotate(90deg)}
+.pmore>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.pmore>summary .note{font-weight:400}
+.pmore[open]>summary{margin-bottom:2px}
 .ptable th{text-align:left;font-weight:500;color:var(--muted);padding:5px 0;border-bottom:1px solid var(--line)}
 .ptable td{text-align:right;font:600 13px var(--f-mono);font-variant-numeric:tabular-nums;padding:5px 0;border-bottom:1px solid var(--line)}
 .dlg h3{font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 2px}
@@ -1281,6 +1297,7 @@ function refPrice(id){
   const v = order.find(x => typeof x === "number" && x > 0);
   return v ?? null;
 }
+const priceOpen = new Set();   // blocs de prix dépliés dans la fiche carte (le temps de la session)
 const MODE_LABEL = {avg30:"Moyenne 30 jours Cardmarket", trend:"Tendance Cardmarket", low:"Prix le plus bas Cardmarket"};
 const PV = 2; // version du cache de prix
 function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.now() - c.t < DAY; }
@@ -2500,27 +2517,36 @@ async function openCard(id){
           <div class="mine-row"><span>Prêt à échanger<small>nombre d'exemplaires que tu veux bien échanger</small></span>
             <span class="stepper"><button type="button" data-step="t" data-d="-1" aria-label="Un de moins">−</button><output id="mT"></output><button type="button" data-step="t" data-d="1" aria-label="Un de plus">+</button></span></div>
         </div>
-        <h3>Mon prix</h3>
+        <h3>Prix</h3>
+        <div class="price-main"><span>Prix compté</span><b>${refPrice(id) == null ? "indisponible" : esc(fmtEur(refPrice(id)))}</b><small>${typeof custom[id] === "number" ? "mon prix" : esc(MODE_LABEL[priceMode].toLowerCase())}</small></div>
+        ${cm && typeof cm.trend === "number" ? `<div class="price-line">Cardmarket · tendance <b>${esc(fmtEur(cm.trend))}</b>${cm.u ? ` <span class="note">(${esc(dateF(cm.u))})</span>` : ""}</div>` : ""}
+        <details class="pmore" data-k="own"${typeof custom[id] === "number" ? " open" : ""}><summary>Corriger le prix <span class="note">(mon prix)</span></summary>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">
           <input type="number" id="myPrice" min="0" step="0.01" inputmode="decimal" placeholder="ex. 4,50" value="${typeof custom[id] === "number" ? custom[id] : ""}"
             style="width:110px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2)" aria-label="Mon prix en euros"> €
           <button type="button" class="btn primary" id="myPriceSave">Utiliser ce prix</button>
           ${typeof custom[id] === "number" ? `<button type="button" class="btn" id="myPriceClear">Revenir au prix du marché</button>` : ""}
-        </div>
-        <div class="updated">Prix compté pour cette carte : <b>${esc(fmtEur(refPrice(id)))}</b> (${typeof custom[id] === "number" ? "mon prix" : esc(MODE_LABEL[priceMode].toLowerCase())})</div>
-        <h3>Cardmarket (Europe, toutes langues confondues)</h3>
+        </div></details>
+        <details class="pmore" data-k="cm"${priceOpen.has("cm") ? " open" : ""}><summary>Détail Cardmarket <span class="note">(Europe, toutes langues)</span></summary>
         ${cm ? `<table class="ptable">
           ${row("Tendance", cm.trend)}${row("Prix moyen", cm.avg)}${row("Prix le plus bas", cm.low)}${row("Moyenne 7 jours", cm.avg7)}${row("Moyenne 30 jours", cm.avg30)}
           ${row("Tendance (holo / reverse)", cm.trendH)}${row("Prix bas (holo / reverse)", cm.lowH)}
         </table>${cm.u ? `<div class="updated">Mis à jour le ${esc(dateF(cm.u))}</div>` : ""}` : `<p class="sub">Aucun prix Cardmarket disponible pour cette carte.</p>`}
-        <h3>TCGplayer (États-Unis)</h3>
+        </details>
+        <details class="pmore" data-k="tp"${priceOpen.has("tp") ? " open" : ""}><summary>Prix aux États-Unis <span class="note">(TCGplayer, en dollars)</span></summary>
         ${tp && Object.keys(tp.v).length ? `<table class="ptable">${Object.entries(tp.v).map(([k, v]) =>
           row("Marché · " + esc(tpNames[k] || k), v.m ?? v.mid, fmtUsd)).join("")}</table>${tp.u ? `<div class="updated">Mis à jour le ${esc(dateF(tp.u))}</div>` : ""}`
           : `<p class="sub">Aucun prix TCGplayer disponible pour cette carte.</p>`}
+        </details>
         <div class="links"><a href="${cmUrl}" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a><a href="${tpUrl}" target="_blank" rel="noopener">Voir sur TCGplayer ↗</a></div>
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
+  // Les tableaux de prix dépliés le restent (autre carte, fiche reconstruite après « Utiliser ce prix »).
+  // « Corriger le prix » n'est ouvert que si la carte a un prix perso.
+  dlg.querySelectorAll('details.pmore[data-k="cm"], details.pmore[data-k="tp"]').forEach(d => d.addEventListener("toggle", () => {
+    if(d.open) priceOpen.add(d.dataset.k); else priceOpen.delete(d.dataset.k);
+  }));
   dlg.disposeArtwork = showArtwork(dlg, card.rarity);
   const syncMine = () => {
     const box = dlg.querySelector("#mine"); if(!box) return;
@@ -3084,10 +3110,17 @@ function setForScan(sid){
   if(!setMemo.has(k)) setMemo.set(k, fetchSet(sid).catch(e => { setMemo.delete(k); throw e; }));
   return setMemo.get(k);
 }
+// Pas de réseau (fetch rejeté, ou Response.error() du service worker hors ligne) — à distinguer
+// d'une réponse HTTP en erreur, traitée comme « aucun résultat ».
+const isNetError = e => e instanceof TypeError || e?.offline === true;
+const offlineError = () => Object.assign(new Error("pas de connexion internet"), {offline: true});
 async function searchCardsNet(param, value){
   const langs = lang === "en" ? ["en"] : [lang, "en"];
+  let down = 0;
   const res = await Promise.all(langs.map(l =>
-    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(() => [])));
+    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(e => { if(isNetError(e)) down++; return []; })));
+  // Toutes les langues injoignables : on le dit, au lieu de faire croire que la carte n'existe pas
+  if(down === langs.length) throw offlineError();
   // image anglaise si la française manque
   return CardfolioCore.mergeLangCards(res).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
 }
@@ -3154,7 +3187,9 @@ async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
   if(!cand.size && normTxt(nameText).length >= 3){
     const words = String(nameText).split(/[^\p{L}\p{N}'-]+/u).filter(w => normTxt(w).length >= 3)
       .sort((a, b) => b.length - a.length).slice(0, 2);
-    const res = await Promise.all(words.map(w => searchCards("name", w).catch(() => [])));
+    let down = 0;
+    const res = await Promise.all(words.map(w => searchCards("name", w).catch(e => { if(isNetError(e)) down++; return []; })));
+    if(words.length && down === words.length) throw offlineError();
     for(const list of res){
       for(const c of list){
         const sim = nameSim(c.name, nameText);
@@ -3438,6 +3473,9 @@ async function startCamera(){
     scheduleScan(250);
   }catch(e){
     sdlg.querySelector(".scan-view").hidden = true;
+    // La caméra peut échouer tard (autorisation demandée, appareil lent) : si une recherche ou une
+    // photo a déjà affiché quelque chose, on ne l'efface pas.
+    if(sdlg.querySelector(".scan-out").childElementCount) return;
     sdlg.querySelector(".scan-out").innerHTML = `<p class="sub">${e && e.name === "NotAllowedError"
       ? "Accès à la caméra refusé. Autorise-le dans les réglages du navigateur, ou utilise « Choisir une photo »."
       : "Caméra introuvable. Utilise « Choisir une photo » ou la recherche par numéro."}</p>`;
@@ -3498,7 +3536,9 @@ async function onScanPhoto(e){
     const cands = await findCards(r);
     if(cands.length) showCands(cands, r.nums[0]?.raw);
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
-  }catch(err){ out.innerHTML = `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
+  }catch(err){ out.innerHTML = isNetError(err)
+    ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
+    : `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
   finally{ URL.revokeObjectURL(url); }
 }
 async function onScanManual(e){
@@ -3514,8 +3554,12 @@ async function onScanManual(e){
   try{
     const cands = await findCards({nums, nameText});
     if(cands.length) showCands(cands, nums[0]?.raw);
-    else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ».</p>`;
-  }catch(err){ out.innerHTML = `<p class="sub">Recherche impossible : vérifie ta connexion internet.</p>`; }
+    else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
+  }catch(err){
+    out.innerHTML = isNetError(err)
+      ? `<p class="sub">Pas de connexion : impossible de chercher cette carte pour l'instant. Réessaie quand tu as du réseau (les extensions déjà ouvertes restent consultables).</p>`
+      : `<p class="sub">Recherche impossible pour le moment (${esc(err.message || err)}). Réessaie dans un instant.</p>`;
+  }
 }
 function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
 function showCands(cands, readNum){

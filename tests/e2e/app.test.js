@@ -95,6 +95,61 @@ test("proposer tous mes doubles : confirmation avec les chiffres, 1 exemplaire g
   await page.close();
 });
 
+test("fiche carte : prix compté en tête, détails repliés et mémorisés", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlg .price-main").waitFor();
+  assert.match(await page.locator("#dlg .price-main").innerText(), /Prix compté\s*[\d,]+\s*€/);
+  assert.match(await page.locator("#dlg .price-line").innerText(), /Cardmarket · tendance [\d,]+\s*€/);
+  // Replié par défaut : tableaux et saisie cachés
+  for(const k of ["own", "cm", "tp"]) assert.equal(await page.locator(`#dlg details[data-k="${k}"]`).getAttribute("open"), null, k);
+  assert.equal(await page.locator("#dlg .ptable").first().isVisible(), false);
+  // Corriger le prix : le bloc reste ouvert après l'enregistrement, et le prix compté suit
+  await page.locator('#dlg details[data-k="own"] > summary').click();
+  await page.locator("#myPrice").fill("7.5");
+  await page.locator("#myPriceSave").click();
+  await page.locator("#myPriceClear").waitFor();
+  assert.notEqual(await page.locator('#dlg details[data-k="own"]').getAttribute("open"), null);
+  assert.match(await page.locator("#dlg .price-main").innerText(), /7,50\s*€[\s\S]*mon prix/);
+  // Un détail déplié le reste d'une carte à l'autre
+  await page.locator('#dlg details[data-k="cm"] > summary').click();
+  assert.equal(await page.locator("#dlg .ptable").first().isVisible(), true);
+  await page.locator("#dlg .close").click();
+  await page.locator('[data-open="sv01-002"]').first().click();
+  await page.locator('#dlg details[data-k="cm"][open]').waitFor();
+  assert.equal(await page.locator('#dlg details[data-k="own"]').getAttribute("open"), null, "pas de prix perso ici");
+  await page.close();
+});
+
+test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trouvée »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Caméra qui échoue tard (comme sur un téléphone qui demande l'autorisation, ou une CI lente) :
+  // son message ne doit pas effacer le résultat de la recherche
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () =>
+    new Promise((_, ko) => setTimeout(() => ko(Object.assign(new Error("lent"), { name: "NotFoundError" })), 1500)); });
+  // Plus de réseau vers l'API des cartes (comme le service worker hors ligne : Response.error())
+  await page.route("https://api.tcgdex.net/**/cards?**", route => route.abort());
+  await page.locator("#scanBtn").click();
+  const out = page.locator("#scanDlg .scan-out");
+  for(const q of ["Dracaufeu", "025/165"]){
+    await page.locator("#scanQ").fill(q);
+    await page.locator("#scanQ").press("Enter");
+    await out.getByText("Pas de connexion").waitFor({ timeout: 5000 });
+    assert.doesNotMatch(await out.innerText(), /Aucune carte trouvée/, q);
+  }
+  await page.waitForTimeout(1800);   // la caméra a échoué entre-temps
+  assert.match(await out.innerText(), /Pas de connexion/, "le message de la caméra n'a pas effacé la recherche");
+  // Réseau revenu : une recherche sans résultat le dit, avec des exemples
+  await page.unroute("https://api.tcgdex.net/**/cards?**");
+  await page.locator("#scanQ").fill("Zzzxqw");
+  await page.locator("#scanQ").press("Enter");
+  await out.getByText("Aucune carte trouvée").waitFor({ timeout: 5000 });
+  assert.match(await out.innerText(), /025\/165[\s\S]*Dracaufeu/);
+  assert.equal(await out.getAttribute("aria-live"), "polite", "message annoncé aux lecteurs d'écran");
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
