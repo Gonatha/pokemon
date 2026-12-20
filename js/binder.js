@@ -860,9 +860,10 @@
   .bd-page{width:100%;padding:8px 8px 4px}
   .bd-grid{gap:4px}
   .bd-bar{bottom:calc(78px + env(safe-area-inset-bottom))}
-  .bd-bar .btn span{display:none}
+  /* Texte masqué à l'œil mais lu par les lecteurs d'écran (display:none retirait le nom du bouton) */
+  .bd-bar .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .bd-bar .btn .ico{margin:0}
-  .bd-bar .btn.primary span{display:inline;margin-left:6px}
+  .bd-bar .btn.primary span{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none;margin-left:6px}
   .bd-miss{font-size:8px;padding:0 4px}
   #bdDlg.bd-style{height:auto;max-height:75vh;margin:auto 0 0;border-radius:16px 16px 0 0;max-width:100vw}
 }
