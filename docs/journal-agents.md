@@ -23,6 +23,27 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [équipe] Un doublon de navigation est un défaut de modèle mental
+- Contexte : l'humain trouvait l'onglet « Collection » de trop et « collection / classeurs » ambigus.
+  Mesuré : 7 boutons en bas sur mobile, l'accueil « Collection » répétait le tiroir « Extensions ».
+  L'avocat a contesté l'idée « l'accueil = Classeurs » (la plupart cochent sans jamais créer de classeur).
+  Deux pièges en route : une classe CSS (`.cal-link`) déjà prise par le calendrier, attrapée par l'e2e ;
+  un total calculé avant le chargement de `js/binder.js` (toujours 0), attrapé par le nouveau test.
+- Leçon : avant d'ajouter un onglet, nommer l'objet qu'il montre (cartes possédées ≠ rangement) ; un
+  nouveau nom de classe se cherche (`grep`) dans tous les modules ; tout total qui dépend d'un module chargé
+  plus tard se recalcule au chargement de ce module.
+- Action : « Mes cartes » → « Classeurs » ; barre mobile à 5 boutons ; `CardfolioBinder.shelved` testé ;
+  e2e « navigation mobile » et passage a11y « Mes cartes ».
+
+### 2026-12-20 — [testeur] Mesurer une cible tactile à l'écran, un nom avec le vrai calcul
+- Contexte : le contrôle de zone tactile de l'étoile échouait alors que le correctif était bon :
+  l'étoile était sous le bas de l'écran et `elementFromPoint` renvoie `null` hors de la vue. Et
+  « Échanges00 », relevé par un audit précédent, venait de `textContent`, qui compte un compteur
+  masqué que le nom accessible ignore.
+- Leçon : faire défiler la cible au centre avant de viser des points ; juger un nom accessible par
+  `ariaSnapshot()` ou `getByRole`, pas par `textContent`.
+- Action : `cibleOk()` fait défiler chaque cible (`tests/e2e/a11y.test.js`).
+
 ### 2026-12-20 — [équipe] Ne pas modifier les fichiers pendant que le testeur tourne
 - Contexte : le testeur stressait `binder.test.js` pendant que je corrigeais le NO-GO du relecteur
   dans ce même fichier. Sa série 1 a tourné sur une version intermédiaire (6/6 rouges), d'où un

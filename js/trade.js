@@ -188,6 +188,9 @@
     const b = $("#gInbox"); if(!b) return;
     const n = inboxCount();
     b.hidden = !n; b.textContent = n;
+    // Nom lu par les lecteurs d'écran : « Échanges, 2 propositions en attente » (et non « Échanges2 »)
+    const btn = $("#tradeBtn");
+    if(btn){ if(n) btn.setAttribute("aria-label", `Échanges, ${n} proposition${n > 1 ? "s" : ""} en attente`); else btn.removeAttribute("aria-label"); }
   }
   async function loadTrades(){
     if(!Cloud.user){ trades = []; tradesLoaded = false; updateInbox(); return; }

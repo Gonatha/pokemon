@@ -317,7 +317,7 @@ test("mettre une carte de côté le temps de tourner les pages, puis la ranger (
 });
 
 test("résumé de la collection en tête des classeurs : rangées, pas encore rangées, « Les ranger »", async () => {
-  // sv01-001 est dans une pochette ; sv02-002 n'est qu'au bac (pas encore rangée) ; sv01-004 n'est nulle part
+  // sv01-001 est dans une pochette ; sv02-002 est au bac (rangée aussi) ; sv01-004 n'est nulle part
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
     slots: ["sv01-001", "sv01-003", null, null], tray: ["sv02-002"] };
   const page = await openApp(env.browser, env.url, { hash: "classeurs",
@@ -326,8 +326,8 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   const bs = page.locator(".bs");
   await bs.waitFor();
   assert.match(await bs.locator(".bs-kpis").innerText(), /3\s+cartes possédées[\s\S]*2\s+extensions commencées/);
-  assert.match(await bs.locator(".bs-legend").innerText(), /1 rangée en classeur[\s\S]*2 pas encore rangées/);
-  assert.equal(await bs.locator(".bs-split").getAttribute("aria-label"), "33 % de tes cartes sont rangées dans un classeur");
+  assert.match(await bs.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
+  assert.equal(await bs.locator(".bs-split").getAttribute("aria-label"), "67 % de tes cartes sont rangées dans un classeur");
   assert.equal(await bs.locator(".bs-set").count(), 2, "les extensions commencées, avec leur progression");
   // Un seul bouton « Nouveau classeur » quand on a déjà des classeurs ; le bandeau global n'est plus répété
   assert.equal(await page.locator("[data-act=new]").count(), 1);
@@ -337,7 +337,7 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   await bs.locator("[data-act=shelve]").click();
   await page.locator('#bwFoot [data-go="2"]').click();
   assert.equal(await page.locator('.bw-kind[data-kind="pick"]').getAttribute("aria-pressed"), "true");
-  assert.deepEqual((await page.locator('.bw-pick[aria-pressed="true"]').evaluateAll(l => l.map(e => e.dataset.pick))).sort(), ["sv01-004", "sv02-002"]);
+  assert.deepEqual((await page.locator('.bw-pick[aria-pressed="true"]').evaluateAll(l => l.map(e => e.dataset.pick))).sort(), ["sv01-004"]);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

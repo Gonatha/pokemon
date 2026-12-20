@@ -89,6 +89,44 @@ test("sameContent ignore la date globale", () => {
   assert.ok(!C.sameContent({ owned: { a: true } }, { owned: { b: true } }));
 });
 
+/* ---------------- Synchro : infos d'affichage d'une carte (ownedMeta) ---------------- */
+const M1 = { name: "Pikachu", set: "EV", setId: "sv01", n: "1", img: "a" }, M2 = { ...M1, img: "b" };
+
+test("stampChanges : un changement des infos d'affichage a son propre tampon, pas celui de la carte", () => {
+  const prev = { owned: { x: true }, items: { x: { q: 2, c: "NM", t: 0 } }, ownedMeta: { x: M1 } };
+  const next = { ...prev, ownedMeta: { x: M2 } };
+  const stamps = {};
+  assert.equal(C.stampChanges(prev, next, stamps, 50), 1);
+  assert.deepEqual(stamps, { "@x": 50 }, "la carte elle-même n'est pas re-datée");
+});
+
+test("sameContent voit une différence des infos d'affichage (sinon elle ne serait jamais envoyée)", () => {
+  const a = { owned: { x: true }, ownedMeta: { x: M1 }, stamps: { x: 1 } };
+  assert.equal(C.sameContent(a, { ...a, ownedMeta: { x: M2 } }), false);
+  assert.equal(C.sameContent(a, { ...a }), true);
+});
+
+test("fusion : rafraîchir les infos d'affichage ne fait pas perdre une vraie modification de l'autre appareil", () => {
+  // A a changé la quantité (t=20) ; B a seulement rafraîchi l'image plus tard (t=30)
+  const A = { owned: { x: true }, items: { x: { q: 3, c: "NM", t: 0 } }, ownedMeta: { x: M1 }, stamps: { x: 20 } };
+  const B = { owned: { x: true }, items: { x: { q: 1, c: "", t: 0 } }, ownedMeta: { x: M2 }, stamps: { x: 10, "@x": 30 } };
+  for (const out of [C.mergeCollections(A, B), C.mergeCollections(B, A)]) {
+    assert.deepEqual(out.items.x, { q: 3, c: "NM", t: 0 }, "la quantité de A gagne");
+    assert.deepEqual(out.ownedMeta.x, M2, "l'image la plus récente gagne");
+    assert.deepEqual(out.stamps, { x: 20, "@x": 30 });
+  }
+});
+
+test("fusion : sans tampon d'infos (anciennes données), comportement inchangé ; carte retirée → pas d'infos", () => {
+  const A = { owned: { x: true }, ownedMeta: { x: M1 }, stamps: { x: 20 } };
+  const B = { owned: { x: true }, ownedMeta: { x: M2 }, stamps: { x: 10 } };
+  assert.deepEqual(C.mergeCollections(A, B).ownedMeta.x, M1, "celles du gagnant de la carte");
+  assert.deepEqual(C.mergeCollections({ ...A, ownedMeta: {} }, B).ownedMeta.x, M2, "secours si le gagnant n'en a pas");
+  const retire = { owned: {}, ownedMeta: {}, stamps: { x: 40 } };
+  const out = C.mergeCollections(retire, { ...B, stamps: { x: 10, "@x": 50 } });
+  assert.equal(out.owned.x, undefined); assert.equal(out.ownedMeta.x, undefined);
+});
+
 /* ---------------- Listes d'échange ---------------- */
 const coll = {
   owned: { "s1-1": true, "s1-2": true, "s2-7": true },

@@ -223,14 +223,22 @@
   // Toutes les cartes du classeur : pochettes puis bac (pour la valeur et la progression)
   const allCards = (b) => b.slots.concat(b.tray || []);
 
-  // Cartes possédées déjà rangées dans une pochette d'au moins un classeur, et celles qui ne le sont pas
-  // encore (le bac « Mis de côté » ne compte pas comme rangé). L'ordre de ownedIds est conservé.
-  function shelving(ownedIds, binders) {
+  // Lien « cartes possédées → classeurs » : parmi les cartes possédées (liste ou objet { id: true }), celles
+  // rangées dans au moins un classeur (pochette ou bac « mis de côté ») et celles qui restent à ranger.
+  // Une carte rangée dans deux classeurs compte une fois ; une carte d'un classeur qui n'est pas possédée
+  // (emplacement prévu) ne compte pas. L'ordre des cartes possédées est conservé.
+  function shelving(owned, list) {
+    const ids = [...new Set(Array.isArray(owned) ? owned : Object.keys(owned || {}))];
     const placed = new Set();
-    for (const b of binders || []) for (const id of (b && b.slots) || []) if (id) placed.add(id);
+    for (const b of list || []) for (const id of b ? allCards(b) : []) if (id) placed.add(id);
     const shelved = [], loose = [];
-    for (const id of ownedIds || []) (placed.has(id) ? shelved : loose).push(id);
+    for (const id of ids) (placed.has(id) ? shelved : loose).push(id);
     return { shelved, loose };
+  }
+  // Les mêmes, en nombres : { owned, shelved, loose }
+  function shelved(owned, list) {
+    const r = shelving(owned, list);
+    return { owned: r.shelved.length + r.loose.length, shelved: r.shelved.length, loose: r.loose.length };
   }
 
   // Ajoute des cartes à la suite du contenu (après la dernière pochette occupée), en ajoutant des feuilles
@@ -514,7 +522,7 @@
   function autoName(source) {
     const s = source || {};
     if (s.kind === "set" && s.name) return (s.mode === "master" ? "Master Set " : "") + s.name;
-    if (s.kind === "collection") return "Ma collection";
+    if (s.kind === "collection") return "Toutes mes cartes";
     if (s.kind === "pick") return "Mes cartes préférées";
     return "Mon classeur";
   }
@@ -611,7 +619,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelving };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -980,6 +988,10 @@
   /* Texte masqué à l'œil mais lu par les lecteurs d'écran (display:none retirait le nom du bouton) */
   .bd-bar .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .bd-bar .btn .ico{margin:0}
+  /* Libellé court visible sous l'icône (le libellé complet, masqué, reste le nom lu) ;
+     « / "" » : texte décoratif, hors du nom accessible */
+  .bd-bar .btn[data-short]{flex-direction:column;justify-content:center;gap:2px;min-width:52px;padding:4px 6px}
+  .bd-bar .btn[data-short]::after{content:attr(data-short);content:attr(data-short) / "";font-size:10.5px;font-weight:600;line-height:1.1;white-space:nowrap}
   .bd-bar .btn.primary span{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none;margin-left:6px}
   .bd-miss{font-size:8px;padding:0 4px}
   #bdDlg.bd-style{height:auto;max-height:75vh;margin:auto 0 0;border-radius:16px 16px 0 0;max-width:100vw}
@@ -991,9 +1003,11 @@
   const store = {
     all() { return Object.values(binders || {}).map(B.normalize).filter(Boolean).sort((a, b) => a.created - b.created); },
     get(id) { const b = binders && binders[id]; return b ? B.normalize(b) : null; },
-    save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); },
-    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); },
+    save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); shelvedChanged(); },
+    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); shelvedChanged(); },
   };
+  // Le résumé « N rangées en classeur · M à ranger » (index.html) suit chaque rangement
+  function shelvedChanged() { if (typeof updateShelved === "function") updateShelved(); }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
@@ -1241,7 +1255,7 @@
   const KINDS = {
     empty: ["Commencer avec un classeur vide", "Tu le rempliras plus tard, carte par carte.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="6" width="32" height="36" rx="3"/><path d="M14 6v36"/></svg>`],
     set: ["Ajouter une extension complète", "Dans l'ordre officiel, avec la place des manquantes.", `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 16 24 7l18 9-18 9z"/><path d="m6 24 18 9 18-9M6 32l18 9 18-9"/></svg>`],
-    collection: ["Ajouter ma collection", "Toutes les cartes que tu possèdes, rangées par extension.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="12" width="18" height="26" rx="2" transform="rotate(-8 17 25)"/><rect x="22" y="10" width="18" height="26" rx="2" transform="rotate(8 31 23)"/></svg>`],
+    collection: ["Toutes mes cartes", "Toutes les cartes que tu possèdes, rangées par extension.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="12" width="18" height="26" rx="2" transform="rotate(-8 17 25)"/><rect x="22" y="10" width="18" height="26" rx="2" transform="rotate(8 31 23)"/></svg>`],
     pick: ["Choisir mes cartes", "Tu touches les cartes à ranger, une par une.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="8" width="22" height="32" rx="2"/><path d="m24 30 5 5 10-12"/></svg>`],
   };
   function pickerHTML(c, kinds) {
@@ -1284,7 +1298,7 @@
       const q = (c.q || "").trim().toLowerCase();
       const sel = new Set(c.picks);
       const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return (m.name || "").toLowerCase().includes(q) || (m.set || "").toLowerCase().includes(q) || String(m.n) === q; }).slice(0, 240);
-      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans ma collection"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
+      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
         <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
     }
     if (c.kind === "empty") return `<p class="bw-info">Un classeur tout neuf, prêt à accueillir tes cartes.</p>`;
@@ -1424,7 +1438,7 @@
           </div>
         </div>
         <label class="bw-switch"><input type="checkbox" id="bwDuplex" role="switch"${w.duplex ? " checked" : ""}><span></span>Recto-verso</label>
-        <label class="bw-switch"><input type="checkbox" id="bwAuto" role="switch"${w.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages à ma collection</label>
+        <label class="bw-switch"><input type="checkbox" id="bwAuto" role="switch"${w.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages à mes cartes</label>
         <p class="bw-total" id="bwTotal" aria-live="polite"></p>
       </div>
     </div>`;
@@ -1644,13 +1658,13 @@
       </div>` : ""}
       <nav class="bd-bar" aria-label="Actions du classeur">
         ${ui.edit ? `
-        <button type="button" class="btn" data-act="add">${ICO.add}<span>Ajouter des cartes</span></button>
-        <button type="button" class="btn" data-act="fill">${ICO.magic}<span>Remplir automatiquement</span></button>
-        <button type="button" class="btn" data-act="reorg">${ICO.sort}<span>Réorganiser</span></button>
-        <button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
-        <button type="button" class="btn" data-act="undo"${ui.undo.length ? "" : " disabled"}>${ICO.undo}<span>Annuler</span></button>
+        <button type="button" class="btn" data-act="add" data-short="Ajouter">${ICO.add}<span>Ajouter des cartes</span></button>
+        <button type="button" class="btn" data-act="fill" data-short="Remplir">${ICO.magic}<span>Remplir automatiquement</span></button>
+        <button type="button" class="btn" data-act="reorg" data-short="Trier">${ICO.sort}<span>Réorganiser</span></button>
+        <button type="button" class="btn" data-act="pages" data-short="Pages">${ICO.pages}<span>Voir les pages</span></button>
+        <button type="button" class="btn" data-act="undo" data-short="Annuler"${ui.undo.length ? "" : " disabled"}>${ICO.undo}<span>Annuler</span></button>
         <button type="button" class="btn primary" data-act="done">${ICO.check}<span>Terminé</span></button>`
-        : `<button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
+        : `<button type="button" class="btn" data-act="pages" data-short="Pages">${ICO.pages}<span>Voir les pages</span></button>
         <button type="button" class="btn primary" data-act="edit">${ICO.edit}<span>Modifier le classeur</span></button>`}
       </nav>
       ${ui.edit ? `<p class="bd-tip">Fais glisser une carte pour la déplacer ou l'échanger avec une autre — ou touche-la, puis « Déplacer » et la pochette d'arrivée. Touche des cartes pour en sélectionner plusieurs. Tire les poignées de la grille pour changer le format.</p>` : ""}
@@ -2434,6 +2448,7 @@
   }
 
   window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard };
+  shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();
 

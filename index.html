@@ -508,7 +508,9 @@ footer.legal a{color:var(--muted)}
 .syncline{font-size:13px;font-weight:600} .syncline.s-ok{color:var(--ok)} .syncline.s-error{color:var(--accent)} .syncline.s-offline{color:var(--muted)}
 .card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
 .card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
-.star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+.star{position:relative;border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
+/* Zone tactile d'environ 44 px autour de l'étoile (21 × 16 px), sans changer son aspect */
+.star::after{content:"";position:absolute;inset:-14px -12px}
 .star[aria-pressed="true"]{color:color-mix(in srgb,var(--gold) 70%,#000)}   /* or pur : 2:1 sur fond clair */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .star[aria-pressed="true"]{color:var(--gold)}}
 :root[data-theme="dark"] .star[aria-pressed="true"]{color:var(--gold)}
@@ -740,6 +742,9 @@ main{min-width:0}
 .gstat b{font:700 16px var(--f-display);font-variant-numeric:tabular-nums}
 .gstat span{color:var(--muted);font-size:13px}
 .gstat .ico{color:var(--ok)}
+.gstat[hidden]{display:none}
+a.gshelf{color:inherit;text-decoration:none;border-radius:8px}
+a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 /* Évolution de la valeur : bouton sous la valeur, marque « en baisse », panneau détaillé */
 .trend{border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:999px;padding:4px 10px;font:600 12px var(--f-body);min-height:32px;cursor:pointer;font-variant-numeric:tabular-nums}
 .trend.up{color:var(--ok);border-color:currentColor}
@@ -812,6 +817,12 @@ main{min-width:0}
 .hsets .setlink .nm{display:block}
 .hsets .setlink .meta{margin-top:5px}
 .shelf{margin-top:30px}
+.start{margin:8px 0 6px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--tint)}
+.start h2{font-size:20px;margin:0 0 6px}
+.start p{margin:0 0 12px;line-height:1.5}
+.start .note{display:block;margin-top:4px}
+.start-actions{display:flex;gap:8px;flex-wrap:wrap}
+.start-actions a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .shelf h2{font-size:22px;letter-spacing:-.025em;margin:0 0 16px}
 .albums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .album{border-radius:12px;overflow:hidden;display:flex;flex-direction:column;text-decoration:none;color:inherit;
@@ -1041,7 +1052,7 @@ dialog::backdrop{background:#101714b5}
   <nav class="sections" aria-label="Navigation principale">
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
-    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
+    <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
     <div class="more-tools">
       <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Explorer, calendrier, réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
       <div class="settings" id="settings">
@@ -1094,6 +1105,7 @@ dialog::backdrop{background:#101714b5}
       </div>
       <div class="gstats">
         <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><b id="gOwned">0</b><span>cartes possédées</span></div>
+        <a class="gstat gshelf" id="gShelf" href="#classeurs" hidden><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg><b id="gShelved">0</b><span id="gShelvedTxt">en classeur</span></a>
         <div class="gstat"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M3 5v13a2 2 0 0 0 2 2h15V7M21 11h-5a2 2 0 0 0 0 4h5Z"/></svg><b id="gValue">—</b><span id="gCover">valeur estimée</span><button type="button" class="trend" id="gTrend" hidden>Évolution</button></div>
         <button class="btn" id="gCalc" hidden>Calculer la valeur</button>
       </div>
@@ -1506,7 +1518,8 @@ function renderShelves(shelves, sets){
   renderShowcase();
   const mine = sets.filter(x => x.n);
   if(!$("#allSets")){
-    shelves.innerHTML = `<section class="shelf" id="mineShelf"></section>
+    shelves.innerHTML = `<div id="startSlot"></div>
+      <section class="shelf" id="mineShelf"></section>
       <section class="shelf all-sets" aria-labelledby="allSetsTitle">
         <h2 id="allSetsTitle">Toutes les extensions</h2>
         <div class="home-find">
@@ -1517,6 +1530,20 @@ function renderShelves(shelves, sets){
       </section>`;
     $("#homeQ").addEventListener("input", renderAllSets);
   }
+  // Premier lancement (aucune carte) : dire quoi faire, avec deux actions directes
+  const firstSet = sets.find(x => !x.n)?.set;
+  const slot = $("#startSlot");
+  slot.innerHTML = Object.keys(owned).length ? "" : `<section class="start" aria-labelledby="startTitle">
+      <h2 id="startTitle">Commence ta collection</h2>
+      <p>Ouvre une extension et touche « Je l'ai » sur chaque carte que tu possèdes — ou scanne une carte avec l'appareil photo.
+        ${window.Cloud?.user ? "" : `<span class="note">Sans compte, tes cartes restent sur cet appareil.</span>`}</p>
+      <div class="start-actions">
+        ${firstSet ? `<a class="btn primary" href="#set-${encodeURIComponent(firstSet.id)}">Ouvrir ${esc(firstSet.name)}</a>` : ""}
+        <button type="button" class="btn" id="startScan">Scanner une carte</button>
+      </div>
+    </section>`;
+  const sc = slot.querySelector("#startScan");
+  if(sc) sc.onclick = () => $("#scanBtn").click();
   const box = $("#mineShelf");
   box.hidden = !mine.length;
   box.innerHTML = !mine.length ? "" : `<h2>Mes extensions <small>${mine.length} commencée${mine.length > 1 ? "s" : ""}</small></h2><div class="albums">${mine.map(({set, serie, n, total}) => {
@@ -2739,8 +2766,20 @@ function updateGlobal(){
   const missing = ids.filter(id => !priceFresh(id)).length;
   $("#gCover").textContent = missing ? `valeur · ${ids.length - missing}/${ids.length} prix chargés` : "valeur estimée";
   if(!globalBusy){ $("#gCalc").hidden = !missing; $("#gCalc").textContent = "Calculer la valeur"; }
+  updateShelved();
   recordHistory();
   window.BinderUI?.refreshSummary();
+}
+// Lien entre les deux notions : on possède des cartes (« Mes cartes ») qu'on range dans des classeurs.
+function updateShelved(){
+  const box = $("#gShelf"); if(!box || !window.CardfolioBinder) return;
+  const list = Object.values(binders || {}).map(CardfolioBinder.normalize).filter(Boolean);
+  const {owned:n, shelved, loose} = CardfolioBinder.shelved(owned, list);
+  box.hidden = !n;
+  $("#gShelved").textContent = shelved.toLocaleString("fr-FR");
+  $("#gShelvedTxt").textContent = "en classeur" + (loose ? ` · ${loose.toLocaleString("fr-FR")} à ranger` : "");
+  box.title = !list.length ? "Crée un classeur pour ranger tes cartes page par page"
+    : loose ? `${loose} carte${loose > 1 ? "s" : ""} possédée${loose > 1 ? "s" : ""} dans aucun classeur` : "Toutes tes cartes sont rangées";
 }
 let globalBusy = false;
 // Recalcule la valeur de la collection : charge les prix de plus d'un jour des cartes possédées.

@@ -150,6 +150,27 @@ test("recherche manuelle : hors ligne, on le dit au lieu de « aucune carte trou
   await page.close();
 });
 
+test("premier lancement : l'accueil dit quoi faire, puis s'efface dès la première carte", async () => {
+  const page = await openApp(env.browser, env.url, {});
+  const start = page.locator(".start");
+  await start.waitFor();
+  assert.match(await start.innerText(), /Commence ta collection[\s\S]*« Je l'ai »[\s\S]*restent sur cet appareil/);
+  // « Scanner une carte » ouvre le scanner
+  await page.locator("#startScan").click();
+  await page.locator("#scanQ").waitFor();
+  await page.keyboard.press("Escape");
+  // « Ouvrir <extension> » mène à l'extension, où l'on coche une carte
+  await page.locator(".start a.btn").click();
+  await page.locator('input[data-own]').first().waitFor();
+  await page.locator('input[data-own]').first().check();
+  // Retour à l'accueil : plus d'encart de démarrage
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator(".shelf").first().waitFor();
+  assert.equal(await page.locator(".start").count(), 0);
+  assert.deepEqual(page.errors || [], []);
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
@@ -362,6 +383,7 @@ test("échange complet entre deux utilisateurs : profil, partenaires, propositio
   await bob.reload();
   await bob.locator("#gInbox:not([hidden])").waitFor();
   assert.equal(await bob.locator("#gInbox").innerText(), "1");
+  assert.equal(await bob.locator("#tradeBtn").getAttribute("aria-label"), "Échanges, 1 proposition en attente", "nom lu sans « Échanges1 »");
   await bob.evaluate(() => { location.hash = "echanges/propositions"; });
   const card = bob.locator(".trade", { hasText: "Nouvelle proposition" });
   await card.waitFor();
@@ -841,6 +863,31 @@ test("prix automatiques et évolution de la valeur : ajouts du jour et cartes en
   assert.equal(await page.locator('.card[data-id="sv01-001"] .drop').count(), 1, "Pikachu marqué en baisse dans la grille");
   assert.equal(await page.locator('.card[data-id="sv01-002"] .drop').count(), 0);
   assert.equal(await page.locator("#loadPrices").textContent(), "Actualiser les prix");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit chaque rangement", async () => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-004": true },
+    "pk.binders": { b1: { id: "b1", name: "Rangement", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1,
+      slots: ["sv01-001", "sv01-003"], tray: ["sv01-002"] } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  assert.equal(await page.locator("h1").innerText(), "Ma collection");
+  // Possédées → rangées : sv01-003 (non possédée) ne compte pas, le bac compte comme rangé
+  assert.equal(await page.locator("#gShelved").innerText(), "2");
+  assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 1 à ranger");
+  // Le lien mène aux classeurs, dont le résumé donne les mêmes chiffres
+  await page.locator("#gShelf").click();
+  await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
+  assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
+  await page.evaluate(() => { binders = {}; updateShelved(); });
+  assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
+  // Calendrier : dans le menu « Plus », qui se referme en y allant
+  await page.locator("#moreBtn").click();
+  await page.locator("#calBtn").click();
+  await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
+  assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "false");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

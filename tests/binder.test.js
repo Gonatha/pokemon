@@ -374,16 +374,28 @@ test("bac : plafond sans perte, normalize borne une sauvegarde aberrante", () =>
   assert.equal(huge.tray.length, n);
 });
 
-test("résumé : cartes possédées rangées dans un classeur ou pas encore (le bac ne compte pas)", () => {
+test("résumé : liste des cartes possédées rangées dans un classeur (bac compris) ou encore à ranger", () => {
   const binders = [
     { id: "a", slots: ["s-1", null, "s-2", "x-9"], tray: ["s-3"] },
     { id: "b", slots: ["s-2", "s-4"], tray: [] },
   ];
   // Ordre de la collection conservé ; une carte rangée dans deux classeurs n'est comptée qu'une fois ;
-  // une pochette réservée à une carte non possédée (x-9) n'entre pas dans le compte.
+  // le bac « mis de côté » compte comme rangé ; une pochette réservée à une carte non possédée (x-9) n'entre pas.
   assert.deepEqual(B.shelving(["s-4", "s-3", "s-1", "s-2", "s-5"], binders),
-    { shelved: ["s-4", "s-1", "s-2"], loose: ["s-3", "s-5"] });
+    { shelved: ["s-4", "s-3", "s-1", "s-2"], loose: ["s-5"] });
+  assert.deepEqual(B.shelving({ "s-5": true, "s-1": true }, binders), { shelved: ["s-1"], loose: ["s-5"] });
   assert.deepEqual(B.shelving(["s-1"], []), { shelved: [], loose: ["s-1"] });
   assert.deepEqual(B.shelving([], binders), { shelved: [], loose: [] });
   assert.deepEqual(B.shelving(["s-1"], null), { shelved: [], loose: ["s-1"] });
+});
+
+test("cartes rangées : possédées présentes dans au moins un classeur, le reste est à ranger", () => {
+  const a = { slots: ["x", null, "y", "z"], tray: ["w"] };
+  const b = { slots: ["x", "v"], tray: [] };
+  // x rangée deux fois ne compte qu'une fois ; z et v ne sont pas possédées ; w (bac) compte comme rangée
+  assert.deepEqual(B.shelved({ x: true, y: true, w: true, u: true }, [a, b]), { owned: 4, shelved: 3, loose: 1 });
+  assert.deepEqual(B.shelved(["x", "u"], [a]), { owned: 2, shelved: 1, loose: 1 });
+  assert.deepEqual(B.shelved({ x: true }, []), { owned: 1, shelved: 0, loose: 1 });
+  assert.deepEqual(B.shelved({}, [a]), { owned: 0, shelved: 0, loose: 0 });
+  assert.deepEqual(B.shelved(null, [null, { slots: [], tray: undefined }]), { owned: 0, shelved: 0, loose: 0 });
 });
