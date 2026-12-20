@@ -171,6 +171,23 @@ test("premier lancement : l'accueil dit quoi faire, puis s'efface dès la premi�
   await page.close();
 });
 
+test("échanges vides : on dit quoi faire et on mène à la collection", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges" });
+  const vide = page.locator("#main .empty");
+  await vide.waitFor();
+  assert.match(await vide.innerText(), /aucune carte à l'échange[\s\S]*plusieurs exemplaires[\s\S]*«\s?Prêt à échanger\s?»/);
+  await vide.locator("a.btn", { hasText: "Ouvrir ma collection" }).click();
+  await page.locator(".all-sets").waitFor();
+  // « Ce qu'il me manque », même principe
+  await page.evaluate(() => { location.hash = "echanges/manque"; });
+  await page.locator("#main .empty", { hasText: "aucune carte" }).waitFor();
+  assert.match(await page.locator("#main .empty").innerText(), /Coche celles que tu possèdes/);
+  await page.locator("#main .empty a.btn").click();
+  await page.locator(".all-sets").waitFor();
+  assert.deepEqual(page.errors || [], []);
+  await page.close();
+});
+
 test("sans compte : cocher des cartes, doubles et cartes manquantes", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();

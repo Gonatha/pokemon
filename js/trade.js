@@ -115,7 +115,9 @@
         <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b>${prio}</b><span>prioritaires</span></div></div></section>
       <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
         ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
-    if(!all.length) html += `<div class="empty">Coche d'abord des cartes dans une extension : ses cartes manquantes apparaîtront ici.</div>`;
+    if(!all.length) html += `<div class="empty"><p><b>Tu n'as encore coché aucune carte.</b></p>
+      <p>Coche celles que tu possèdes dans une extension : celles qui te manquent pour la compléter apparaîtront ici.</p>
+      <a class="btn primary" href="./">Ouvrir ma collection</a></div>`;
     else if(!wants.length && !excluded.size) html += `<div class="empty">Bravo, toutes tes extensions commencées sont complètes ! 🎉</div>`;
     if(failed.length) html += `<div class="error">${failed.length} extension(s) n'ont pas pu être chargées (connexion ?). Elles ne sont pas comptées.</div>`;
     const many = bySet.size > 3;
