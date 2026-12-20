@@ -23,6 +23,17 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [avocat-utilisateur] Mesurer la vraie cible, pas l'élément visible
+- Contexte : l'audit d'accessibilité a signalé les cases « Je l'ai » à 19 × 19 px. Faux : elles
+  sont dans un `<label>` de 162 × 44 px, qui est la vraie zone tactile. La case de la fiche
+  semblait à 43 px : c'était l'animation d'ouverture (mise à l'échelle) qui faussait
+  `getBoundingClientRect`. Et le premier garde-fou des noms laissait passer une icône sans
+  `aria-label` en comptant le texte d'une infobulle `aria-hidden`.
+- Leçon : mesurer la zone réellement cliquable (`label` parent, `elementFromPoint`, pseudo-
+  éléments), hors transformations (`offsetHeight`, attendre la fin des animations) ; un nom
+  accessible ignore ce qui est `aria-hidden`. Et contrôle négatif sur chaque garde-fou.
+- Action : règle ajoutée à `.claude/agents/avocat-utilisateur.md` ; garde-fou `a11y.test.js`.
+
 ### 2026-12-20 — [testeur] Un test rouge « une fois sur deux » cachait un vrai bug
 - Contexte : PR #29, le nouveau test e2e de recherche hors ligne passait en local et dans un
   run de CI, échouait dans l'autre. Tentation : « instable », relancer. Cause réelle : le

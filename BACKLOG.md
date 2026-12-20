@@ -30,11 +30,19 @@ _(rien — passe du 2026-12-19 terminée)_
   Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
-- [avocat-utilisateur] Audit d'accessibilité (contraste, cibles tactiles, textes
-  alternatifs des cartes, navigation clavier).
+- [avocat-utilisateur] Accessibilité, suite : contraste (non mesuré), alt des vraies images de
+  cartes (coupées dans les tests), noms bavards (« Échanges00 » avec le badge compteur), barre
+  du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
 
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (8 h) : audit d'accessibilité **mesuré**
+  dans Chromium (5 pages, 390 px) : 0 élément sans nom, 0 image sans alt, focus visible. Seul
+  vrai défaut : icônes « toutes les cartes de… » de la fiche à 25–29 px → zone tactile 44 px
+  par `::after` (aspect inchangé). Garde-fou `tests/e2e/a11y.test.js` (sans dépendance) : noms
+  accessibles (texte `aria-hidden` exclu) et `alt` sur 4 écrans, cibles de 44 px de la fiche.
+  Écartés : seuil 44 px généralisé (liens dans le texte exemptés par WCAG → faux positifs) ;
+  axe-core (dépendance).
 - [avocat-utilisateur/architecte] Passe du 2026-12-20 (6 h) : hors ligne, la recherche
   manuelle et le scanner disaient « Aucune carte trouvée » (le collectionneur croit que sa
   carte n'existe pas) : `searchCardsNet` avalait les erreurs réseau, le message « vérifie ta
