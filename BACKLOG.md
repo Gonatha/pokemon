@@ -23,6 +23,10 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
+- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
+  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
+  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
+  classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 - [architecte] `ownedMeta` (nom, image, extension d'une carte) est hors du cycle de tampons :
@@ -36,6 +40,19 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [humain] Classeurs virtuels (`js/binder.js`, pages `#classeurs` et `#classeur-<id>`) : création en 3 étapes
+  (grille de format façon « insérer un tableau », raccourcis 2×2 à 4×5, feuilles −/+/curseur/saisie, recto-verso,
+  adaptation automatique ; contenu vide / extension (possédées, complète, Master Set) / collection / cartes choisies,
+  « Personnaliser le rangement » repliable ; couverture, palette, fond, carte d'illustration). Classeur ouvert :
+  2 pages sur ordinateur, 1 sur mobile, balayage, valeur et cartes par page, glisser-déposer à la souris et au doigt
+  (intervertir, groupe, d'une page à l'autre en survolant la flèche, réordonner les pages), poignées de format
+  (conserver l'ordre / réorganiser / annuler, feuilles ajoutées, aucune carte perdue), annulation (Ctrl+Z),
+  « Ajouter au classeur » depuis une extension ou en glissant une extension de la barre latérale sur un classeur,
+  valorisation (exemplaire compté une fois, décote d'état, prix inconnu ≠ 0, budget, plus-value sur montant investi
+  saisi, évolution 7 j / 30 j / 1 an séparant marché et cartes ajoutées), couleurs (palettes, dégradés, textures,
+  image perso locale, « Assortir à mes cartes » par quantification des pixels). Synchro : un classeur = une
+  préférence `binder:<id>` du document de collection (fusion classeur par classeur, aucun changement SQL).
+  Historique de valeur et images perso : sur l'appareil seulement.
 - [avocat-utilisateur/architecte] Passe du 2026-12-20 (8 h) : audit d'accessibilité **mesuré**
   dans Chromium (5 pages, 390 px) : 0 élément sans nom, 0 image sans alt, focus visible. Seul
   vrai défaut : icônes « toutes les cartes de… » de la fiche à 25–29 px → zone tactile 44 px

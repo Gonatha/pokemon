@@ -1,0 +1,283 @@
+// Tests des classeurs virtuels (js/binder.js) — lancer avec : npm test
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const B = require("../js/binder.js");
+
+const ids = (n, p = "s") => Array.from({ length: n }, (_, i) => `${p}-${i + 1}`);
+const cardsOf = (b) => b.slots.filter(Boolean).sort();
+// Contexte de valorisation : prix connus, quantités possédées, états
+function ctx({ prices = {}, qty = {}, conds = {}, rarity = {} } = {}) {
+  return { price: (id) => (id in prices ? prices[id] : null), qty: (id) => qty[id] || 0,
+    conds: (id) => conds[id] || [], factor: (c) => ({ EX: 0.85, PO: 0.25 }[c] || 1), rarity: (id) => rarity[id] || null };
+}
+
+test("format : 4 × 5, 10 feuilles recto-verso = 400 emplacements", () => {
+  const b = { cols: 4, rows: 5, sheets: 10, duplex: true };
+  assert.equal(B.perFace(b), 20);
+  assert.equal(B.faces(b), 20);
+  assert.equal(B.capacity(b), 400);
+  assert.equal(B.capacity({ ...b, duplex: false }), 200);
+  assert.equal(B.formatLine(4, 5), "4 colonnes × 5 lignes = 20 cartes par face");
+  assert.equal(B.formatLine(1, 1), "1 colonne × 1 ligne = 1 carte par face");
+});
+
+test("dims borne les valeurs aberrantes", () => {
+  assert.deepEqual(B.dims({ cols: 0, rows: 99, sheets: -3, duplex: false }), { cols: 1, rows: B.MAX_ROWS, sheets: 1, duplex: false });
+  assert.deepEqual(B.dims({ cols: "x" }), { cols: 3, rows: 3, sheets: 10, duplex: true });
+});
+
+test("sheetsFor / facesFor", () => {
+  assert.equal(B.sheetsFor(0, 3, 3, true), 1);
+  assert.equal(B.sheetsFor(18, 3, 3, true), 1);
+  assert.equal(B.sheetsFor(19, 3, 3, true), 2);
+  assert.equal(B.sheetsFor(19, 3, 3, false), 3);
+  assert.equal(B.facesFor(253, 3, 3), 29);
+});
+
+test("setContent : possédées, complète, master set", () => {
+  const cards = [
+    { id: "a-1", localId: "1" }, { id: "a-2", localId: "2" }, { id: "a-3", localId: "3" },
+    { id: "a-TG1", localId: "TG1" }, { id: "b-1", localId: "1", sub: "b" },
+  ];
+  const owned = (id) => id === "a-2" || id === "b-1";
+  assert.deepEqual(B.setContent(cards, "owned", owned, 2), ["a-2", "b-1"]);
+  assert.deepEqual(B.setContent(cards, "complete", owned, 2), ["a-1", "a-2"]);
+  assert.deepEqual(B.setContent(cards, "complete", owned, 0), ["a-1", "a-2", "a-3", "a-TG1"]);
+  assert.deepEqual(B.setContent(cards, "master", owned, 2), ["a-1", "a-2", "a-3", "a-TG1", "b-1"]);
+});
+
+test("arrange : réserver ou non, possédées d'abord, nouvelle page par groupe", () => {
+  const isOwned = (id) => id.endsWith("2") || id.endsWith("4");
+  const list = ["x-1", "x-2", "x-3", "x-4"];
+  assert.deepEqual(B.arrange(list, { isOwned }), list);
+  assert.deepEqual(B.arrange(list, { isOwned, reserve: false }), ["x-2", "x-4"]);
+  assert.deepEqual(B.arrange(list, { isOwned, ownedFirst: true }), ["x-2", "x-4", "x-1", "x-3"]);
+  const grouped = B.arrange(["a-1", "a-2", "a-3", "b-1"], { newPagePer: true, per: 2, groupOf: (id) => id[0] });
+  assert.deepEqual(grouped, ["a-1", "a-2", "a-3", null, "b-1"]);
+});
+
+test("create : capacité respectée et agrandie si le contenu ne tient pas", () => {
+  const b = B.create({ cols: 3, rows: 3, sheets: 1, duplex: true, content: ids(30), now: 1 });
+  assert.equal(b.sheets, 2);
+  assert.equal(b.slots.length, 36);
+  assert.deepEqual(cardsOf(b), ids(30).sort());
+  const fit = B.create({ cols: 3, rows: 3, sheets: 10, autoFit: true, content: ids(10), now: 1 });
+  assert.equal(fit.sheets, 1);
+  assert.equal(B.create({ content: [] }).slots.length, B.capacity({ cols: 3, rows: 3, sheets: 10 }));
+});
+
+test("normalize répare un classeur et ne perd aucune carte", () => {
+  assert.equal(B.normalize(null), null);
+  assert.equal(B.normalize({ name: "x" }), null);
+  const b = B.normalize({ id: "z", cols: 2, rows: 2, sheets: 1, duplex: false, slots: ["a", 3, "", "b", null, "c"] });
+  assert.equal(b.sheets, 2);
+  assert.deepEqual(b.slots, ["a", null, null, "b", null, "c", null, null]);
+});
+
+test("normalize n'accepte que des couleurs sûres (elles finissent dans un attribut style)", () => {
+  const b = B.normalize({ id: "ok", color: 'red" onmouseover="x', bg: "#fff;background:url(x)", pattern: "<b>",
+    pageBg: { 0: "#123456", 1: "url(javascript:x)", x: "#fff" }, invested: -3 });
+  assert.equal(b.color, "#ae321f");
+  assert.equal(b.bg, null);
+  assert.equal(b.pattern, null);
+  assert.deepEqual(b.pageBg, { 0: "#123456" });
+  assert.equal(b.invested, null);
+  for (const g of B.GRADIENTS) assert.equal(B.safeColor(g), g.replace(/\s+/g, ""));
+  for (const p of B.PALETTES) { assert.equal(B.safeColor(p.cover), p.cover); assert.equal(B.safeColor(p.bg), p.bg); }
+  assert.equal(B.normalize({ id: 'a"b' }), null);
+});
+
+test("swap : intervertit deux cartes, ou déplace vers une pochette vide", () => {
+  assert.deepEqual(B.swap(["a", "b", null], 0, 1), ["b", "a", null]);
+  assert.deepEqual(B.swap(["a", "b", null], 0, 2), [null, "b", "a"]);
+  assert.deepEqual(B.swap(["a"], 0, 5), ["a"]);
+});
+
+test("moveMany : déplace un groupe sans rien perdre", () => {
+  const s = ["a", "b", "c", "d", "e", null];
+  const r = B.moveMany(s, [0, 1], 3);
+  assert.deepEqual(r, ["d", "e", "c", "a", "b", null]);
+  assert.deepEqual(r.filter(Boolean).sort(), ["a", "b", "c", "d", "e"]);
+  // Pas assez de place : rien ne bouge
+  assert.deepEqual(B.moveMany(s, [0, 1, 2], 4), s);
+  // Destination qui chevauche la source
+  const o = B.moveMany(["a", "b", "c", null], [0, 1], 1);
+  assert.deepEqual(o.filter(Boolean).sort(), ["a", "b", "c"]);
+  assert.deepEqual(o.slice(1, 3), ["a", "b"]);
+});
+
+test("propriété : swap et moveMany conservent toujours les cartes", () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < 300; t++) {
+    const n = 2 + Math.floor(rnd() * 20);
+    const s = Array.from({ length: n }, (_, i) => (rnd() < 0.3 ? null : "c" + i));
+    const before = s.filter(Boolean).sort();
+    const a = B.swap(s, Math.floor(rnd() * n), Math.floor(rnd() * n));
+    assert.deepEqual(a.filter(Boolean).sort(), before);
+    const src = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => Math.floor(rnd() * n));
+    const m = B.moveMany(s, src, Math.floor(rnd() * n));
+    assert.equal(m.length, n);
+    assert.deepEqual(m.filter(Boolean).sort(), before);
+  }
+});
+
+test("movePage : réorganise les pages", () => {
+  const b = { cols: 1, rows: 2, sheets: 1, duplex: true, slots: ["a", "b", "c", "d"] };
+  assert.deepEqual(B.movePage(b, 0, 1), ["c", "d", "a", "b"]);
+  assert.deepEqual(B.movePage(b, 1, 1), b.slots);
+});
+
+test("append : ajoute une extension à la suite, avec feuilles supplémentaires", () => {
+  const b = B.create({ cols: 3, rows: 3, sheets: 1, duplex: true, content: ["a", "b"] });
+  const p = B.append(b, ids(20));
+  assert.equal(p.at, 2);
+  assert.equal(p.addedSheets, 1);
+  assert.equal(p.slots.filter(Boolean).length, 22);
+  const np = B.append(b, ["z"], { newPage: true });
+  assert.equal(np.at, 9);
+  assert.equal(np.slots[9], "z");
+});
+
+test("resize : aucune carte perdue, feuilles ajoutées si besoin", () => {
+  const b = B.create({ cols: 4, rows: 4, sheets: 1, duplex: false, content: ["a", null, "b", ...ids(10)] });
+  const keep = B.resize(b, 2, 2, "keep");
+  assert.deepEqual(cardsOf(keep.binder), cardsOf(b));
+  assert.equal(keep.binder.slots[1], null);
+  assert.ok(keep.addedSheets >= 3);
+  const reorg = B.resize(b, 2, 2, "reorg");
+  assert.equal(reorg.binder.slots[1], "b");
+  assert.deepEqual(cardsOf(reorg.binder), cardsOf(b));
+  // Agrandir garde le nombre de feuilles
+  assert.equal(B.resize(b, 5, 5, "keep").binder.sheets, 1);
+});
+
+test("setSheets ne retire jamais une feuille occupée ; setDuplex garde le contenu", () => {
+  const b = B.create({ cols: 2, rows: 2, sheets: 5, duplex: true, content: ids(10) });
+  assert.equal(B.setSheets(b, 1).sheets, 2);
+  assert.equal(B.setSheets(b, 8).slots.length, 64);
+  const simple = B.setDuplex(b, false);
+  assert.equal(simple.sheets, 5);
+  assert.deepEqual(cardsOf(simple), cardsOf(b));
+  const tight = B.setDuplex(B.setSheets(b, 2), false);
+  assert.equal(tight.sheets, 3);
+});
+
+test("stats : un prix inconnu n'est jamais compté comme zéro", () => {
+  const c = ctx({ prices: { a: 10, b: 2.5 }, qty: { a: 1, c: 1 } });
+  const s = B.stats(["a", "b", "c", "d", null], c);
+  assert.equal(s.owned, 2);          // a et c
+  assert.equal(s.missing, 2);        // b et d
+  assert.equal(s.value, 10);
+  assert.equal(s.unknownOwned, 1);   // c possédée sans prix
+  assert.equal(s.budget, 2.5);
+  assert.equal(s.unknownMissing, 1); // d sans prix
+  assert.equal(s.completeValue, 12.5);
+  assert.equal(s.progress, 0.5);
+});
+
+test("stats : un même exemplaire n'est pas compté deux fois, l'état décote", () => {
+  const c = ctx({ prices: { a: 10 }, qty: { a: 2 }, conds: { a: ["NM", "EX"] } });
+  const s = B.stats(["a", "a", "a"], c);
+  assert.equal(s.owned, 2);
+  assert.equal(s.missing, 1);
+  assert.equal(s.value, 18.5);
+  assert.equal(s.budget, 10);
+});
+
+test("valuation : carte et page les plus chères, rareté, doubles", () => {
+  const b = { cols: 1, rows: 2, sheets: 1, duplex: true, slots: ["a", "b", "c", null] };
+  const v = B.valuation(b, ctx({ prices: { a: 5, b: 1, c: 30 }, qty: { a: 3, b: 1, c: 1 }, rarity: { a: "Rare", c: "Rare", b: "Commune" } }));
+  assert.equal(v.value, 36);
+  assert.deepEqual(v.top, { id: "c", value: 30 });
+  assert.equal(v.topPage.page, 1);
+  assert.equal(v.average, 12);
+  assert.equal(v.byRarity[0].rarity, "Rare");
+  assert.equal(v.byRarity[0].value, 35);
+  assert.deepEqual(v.doubles, { count: 2, value: 10, unknown: 0 });
+});
+
+test("performance : plus-value seulement si le montant investi est connu", () => {
+  assert.equal(B.performance(100, null), null);
+  assert.equal(B.performance(100, 0), null);
+  assert.deepEqual(B.performance(150, 100), { gain: 50, pct: 50 });
+  assert.deepEqual(B.performance(80, 100), { gain: -20, pct: -20 });
+});
+
+test("record / evolution : distingue le marché des cartes ajoutées", () => {
+  let h = B.record(null, "2026-01-01", { a: [10, 1] });
+  h = B.record(h, "2026-01-02", { a: [12, 1], b: [5, 1] });
+  assert.deepEqual(h.days[1], { d: "2026-01-02", v: 17, mk: 2, ch: 5 });
+  h = B.record(h, "2026-01-02", { a: [12, 1] });   // même jour : remplacé, comparé à la veille
+  assert.deepEqual(h.days[1], { d: "2026-01-02", v: 12, mk: 2, ch: 0 });
+  h = B.record(h, "2026-01-10", { a: [null, 1] }); // prix inconnu : on garde le dernier connu
+  assert.equal(h.days[2].v, 12);
+  const e = B.evolution(h, "2026-01-10", 7);
+  assert.equal(e.from, "2026-01-02");
+  assert.equal(e.delta, 0);
+  const e30 = B.evolution(h, "2026-01-10", 30);
+  assert.equal(e30.full, false);
+  assert.equal(e30.delta, 2);
+  assert.equal(e30.market, 2);
+  assert.equal(B.evolution({ days: [{ d: "2026-01-01", v: 1 }] }, "2026-01-02", 7), null);
+});
+
+test("shiftDay", () => {
+  assert.equal(B.shiftDay("2026-03-01", -1), "2026-02-28");
+  assert.equal(B.shiftDay("2026-12-31", 1), "2027-01-01");
+});
+
+test("hints : conseils contextuels", () => {
+  const b = { cols: 2, rows: 2, sheets: 1, duplex: false, slots: ["a", "b", "c", "d"] };
+  const h = B.hints(b, ctx({ prices: { d: 4.5 }, qty: { a: 1, b: 1, c: 1 } }), { max: 5 });
+  const kinds = h.map((x) => x.kind);
+  assert.ok(kinds.includes("full"));
+  assert.ok(h.some((x) => x.text === "Il te manque une seule carte pour terminer la page 1."));
+  assert.ok(h.some((x) => x.kind === "budget" && x.text.includes("4,50")));
+  assert.ok(h.some((x) => x.text === "Tu possèdes déjà 75 % des cartes de ce classeur."));
+  const done = B.hints({ ...b, slots: ["a", null, null, null] }, ctx({ qty: { a: 1 } }));
+  assert.ok(done.some((x) => x.kind === "done"));
+  assert.ok(!done.some((x) => x.kind === "full"));
+});
+
+test("fitMessage et elsewhere", () => {
+  const b = B.create({ cols: 3, rows: 3, sheets: 20, duplex: true, content: [] });
+  assert.equal(B.fitMessage(253, b), "Ces cartes nécessitent 29 faces. Ton classeur en possède 40, il reste la place.");
+  const small = B.create({ cols: 3, rows: 3, sheets: 1, duplex: true, content: [] });
+  assert.match(B.fitMessage(30, small), /1 feuille sera ajoutée/);
+  const one = B.create({ cols: 2, rows: 2, sheets: 1, duplex: false, content: ["a"] });
+  assert.match(B.fitMessage(2, one), /il reste la place/);
+  assert.match(B.fitMessage(2, one, { newPage: true }), /1 feuille sera ajoutée/);
+  const other = { id: "o", name: "Autre", slots: ["a", "z"] };
+  assert.deepEqual(B.elsewhere({ id: "m", slots: ["a", "b", "a"] }, [other, { id: "m", slots: ["b"] }]), [{ id: "a", name: "Autre" }]);
+});
+
+test("fmtEur et autoName", () => {
+  assert.equal(B.fmtEur(1248.5), "1\u202f248,50\u00a0€");
+  assert.equal(B.autoName({ kind: "set", name: "151", mode: "master" }), "Master Set 151");
+  assert.equal(B.autoName({ kind: "set", name: "151", mode: "complete" }), "151");
+  assert.equal(B.autoName({ kind: "empty" }), "Mon classeur");
+});
+
+test("dominantColors ignore fonds blancs et noirs ; inkOn choisit une encre lisible", () => {
+  const px = [];
+  const push = (r, g, b, n, a = 255) => { for (let i = 0; i < n; i++) px.push(r, g, b, a); };
+  push(255, 255, 255, 100); push(0, 0, 0, 100); push(200, 30, 30, 40); push(30, 30, 200, 10); push(10, 200, 10, 50, 0);
+  const c = B.dominantColors(px, 2);
+  assert.equal(c.length, 2);
+  assert.equal(c[0], "#c81e1e");
+  assert.equal(B.inkOn("#ffffff"), "#1f2926");
+  assert.equal(B.inkOn("#111111"), "#ffffff");
+  assert.equal(B.inkOn("pas une couleur"), "#fff");
+});
+
+test("pile d'annulation bornée", () => {
+  let s = [];
+  for (let i = 0; i < 60; i++) s = B.pushUndo(s, { i }, 50);
+  assert.equal(s.length, 50);
+  const r = B.popUndo(s);
+  assert.deepEqual(r.state, { i: 59 });
+  assert.equal(r.stack.length, 49);
+  assert.equal(B.popUndo([]).state, null);
+});

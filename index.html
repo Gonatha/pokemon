@@ -687,7 +687,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .sections .btn,.tools .btn,.side-title .btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .sections .btn:not(.primary){border:none;background:none;color:var(--muted)}
 .sections .btn.menu-btn,#hideSide{display:none}
-body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.cal) #calBtn,body:has(.explore-ico) #exploreBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
+body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)):not(:has(.bl-head)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.bd-head) #binderBtn,body:has(.bl-head) #binderBtn,body:has(.cal) #calBtn,body:has(.explore-ico) #exploreBtn,.sections .btn:not(.primary):hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
@@ -864,11 +864,12 @@ dialog::backdrop{background:#101714b5}
   .tools{gap:6px}
   #accountBtn{font-size:13px;padding:6px 9px;max-width:33vw}
   #adminBtn{border:none;background:none}
-  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+  .sections{position:fixed;inset:auto 0 0;z-index:28;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;
     background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     box-shadow:0 -4px 20px #15251c0c}
   .sections .btn,.sections .btn.menu-btn,.sections #scanBtn{display:flex;position:relative;flex-direction:column;gap:4px;
     padding:6px 0;margin:0;font:600 11px/1.3 var(--f-body);min-height:56px}
+  @media(max-width:430px){.sections .btn,.sections .btn.menu-btn,.sections #scanBtn{font-size:9.5px;letter-spacing:-.01em}}
   .sections .ico{width:22px;height:22px}
   #tradeBtn{order:1}
   #gInbox{position:absolute;right:10%;top:0}
@@ -1010,6 +1011,7 @@ dialog::backdrop{background:#101714b5}
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <button class="btn menu-btn" id="menuBtn" aria-label="Afficher les extensions" aria-controls="side"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden title="Propositions qui attendent ta réponse"></span></button>
+    <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
     <a class="btn" id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur, toutes extensions confondues"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
     <a class="btn" id="calBtn" href="#calendrier" title="Calendrier des sorties en France et au Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
@@ -1128,7 +1130,7 @@ document.addEventListener("keydown", e => {
 /* ================= Données & stockage ================= */
 const API = "https://api.tcgdex.net/v2";
 // Clés de la collection à synchroniser dans le cloud (le reste reste local : cache de prix, préférences…)
-const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs"]);
+const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs", "pk.binders"]);
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
@@ -1145,6 +1147,7 @@ let ownedMeta = LS.get("pk.ownedMeta", {});
 let custom = LS.get("pk.custom", {});
 let items = LS.get("pk.items", {});           // { cardId: {q: quantité, c: état, t: nb à échanger} }
 let wantPrefs = LS.get("pk.wantPrefs", {});   // { excluded: [setId], priority: {cardId: true} } — cartes recherchées
+let binders = LS.get("pk.binders", {});       // { binderId: classeur } — classeurs virtuels (js/binder.js)
 let view = "set";                             // "set" ou "trades"
 const CONDS = [["","Non précisé"],["MT","Mint · parfait"],["NM","Near Mint · quasi neuf"],["EX","Excellent"],["GD","Good · bon"],["LP","Light Played · peu jouée"],["PL","Played · jouée"],["PO","Poor · abîmée"]];
 const CONDS_SHORT = {MT:"Mint",NM:"Near Mint",EX:"Excellent",GD:"Good",LP:"Light Played",PL:"Played",PO:"Poor"};
@@ -1519,7 +1522,7 @@ function renderSide(event){
     for(const st of sets){
       const {n, total} = progress.get(st) || setProgress(st);
       const pct = total ? Math.min(100, n / total * 100) : 0;
-      html += `<button type="button" class="setlink${current && current.id === st.id ? " active" : ""}" data-set="${esc(st.id)}">
+      html += `<button type="button" class="setlink${current && current.id === st.id ? " active" : ""}" data-set="${esc(st.id)}" draggable="true">
         ${setLogo(st, s)}
         <span style="min-width:0"><div class="nm" ${st.en ? `title="Extension absente de la base française : affichée en anglais"` : ""}>${esc(st.name)}${st.en ? `<span class="en-tag">EN</span>` : ""}</div>
         <div class="meta"><span>${n}/${total}</span><span class="bar${total && n >= total ? " done" : ""}"><i style="width:${pct}%"></i></span></div></span>
@@ -1879,6 +1882,7 @@ function renderSet(){
       </select>
       <button class="btn primary" id="loadPrices"${setPricing === s ? " disabled" : ""}>${setPricing === s ? "Prix…" : st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
       <button class="btn" id="checkAll">Tout cocher</button>
+      ${v ? "" : `<button class="btn" id="addToBinder" title="Range cette extension dans un de tes classeurs">Ajouter au classeur</button>`}
       <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
       <span class="progress-note" id="pnote">${st.priced}/${st.total} prix chargés</span>
@@ -2796,7 +2800,7 @@ function openValueHistory(){
 
 /* ================= Sauvegarde ================= */
 $("#exportBtn").addEventListener("click", () => {
-  const data = {app:"classeur-pokemon", version:1, date:new Date().toISOString(), owned:Object.keys(owned), details:ownedMeta, customPrices:custom, items};
+  const data = {app:"classeur-pokemon", version:1, date:new Date().toISOString(), owned:Object.keys(owned), details:ownedMeta, customPrices:custom, items, binders};
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2816,6 +2820,7 @@ $("#importFile").addEventListener("change", async e => {
     Object.assign(ownedMeta, d.details || {});
     if(d.customPrices){ Object.assign(custom, d.customPrices); LS.set("pk.custom", custom); }
     if(d.items){ Object.assign(items, d.items); LS.set("pk.items", items); }
+    if(d.binders && typeof d.binders === "object"){ binders = {...binders, ...d.binders}; LS.set("pk.binders", binders); }
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
     toast(`${d.owned.length} cartes importées`);
@@ -3627,5 +3632,6 @@ if(LS.get("pk.scanUsed")){
 <script src="js/admin.js"></script>
 <script src="js/calendar.js"></script>
 <script src="js/print.js"></script>
+<script src="js/binder.js"></script>
 </body>
 </html>
