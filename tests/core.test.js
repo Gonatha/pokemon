@@ -466,12 +466,12 @@ test("pokemonName : le nom le plus fréquent, le plus court à égalité", () =>
   assert.equal(C.pokemonName([]), null);
 });
 
-test("findIllustrators : accents et casse ignorés, exact puis début puis contenu, sans doublon", () => {
+test("findIllustrators : accents et casse ignorés, exact puis début puis début d'un mot, sans doublon", () => {
   const list = ["Atsuko Nishida", "atsuko nishida", "Kagemaru Himeno", "Naoki Saito", "Yoshinobu Saito", "Ryota Saito", "Saitô Taro", "Mitsuhiro Arima"];
   assert.deepEqual(C.findIllustrators(list, "ATSUKO NISHIDA"), ["Atsuko Nishida"]);
-  assert.deepEqual(C.findIllustrators(list, "saito"), ["Naoki Saito", "Ryota Saito", "Saitô Taro", "Yoshinobu Saito"]);
+  assert.deepEqual(C.findIllustrators(list, "saito"), ["Saitô Taro", "Naoki Saito", "Ryota Saito", "Yoshinobu Saito"]);
   assert.deepEqual(C.findIllustrators(list, "rima"), ["Mitsuhiro Arima"]);
-  assert.deepEqual(C.findIllustrators(list, "saito", 2), ["Naoki Saito", "Ryota Saito"]);
+  assert.deepEqual(C.findIllustrators(list, "saito", 2), ["Saitô Taro", "Naoki Saito"]);
   assert.deepEqual(C.findIllustrators(list, "  "), []);
   assert.deepEqual(C.findIllustrators(null, "x"), []);
 });
@@ -492,4 +492,29 @@ test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inco
     { id: "sv01-2", localId: "2" }, { id: "sv01-TG01", localId: "TG01" }, { id: "base1-6", localId: "6" }];
   assert.deepEqual(C.sortBySetThenNum(cards, s => rank[s]).map(c => c.id),
     ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
+});
+
+test("suggestPokemon : complétion en français, en anglais ou par numéro", () => {
+  const names = [[25, "Pikachu", "Pikachu"], [26, "Raichu", "Raichu"], [6, "Dracaufeu", "Charizard"], [133, "Évoli", "Eevee"],
+    [122, "M. Mime", "Mr. Mime"], [150, "Mewtwo", "Mewtwo"], [151, "Mew", "Mew"], [172, "Pichu", "Pichu"], "abîmé", [0, "x", "x"]];
+  assert.deepEqual(C.suggestPokemon(names, "pi", "fr"), [{ dexId: 172, name: "Pichu", other: null }, { dexId: 25, name: "Pikachu", other: null }]);
+  assert.deepEqual(C.suggestPokemon(names, "evo", "fr"), [{ dexId: 133, name: "Évoli", other: "Eevee" }]);
+  assert.deepEqual(C.suggestPokemon(names, "chariz", "fr"), [{ dexId: 6, name: "Dracaufeu", other: "Charizard" }], "nom anglais accepté");
+  assert.deepEqual(C.suggestPokemon(names, "chariz", "en"), [{ dexId: 6, name: "Charizard", other: "Dracaufeu" }]);
+  assert.deepEqual(C.suggestPokemon(names, "mew", "fr").map(x => x.dexId), [151, 150], "le nom exact d'abord");
+  assert.deepEqual(C.suggestPokemon(names, "mime", "fr").map(x => x.dexId), [122], "début d'un mot");
+  assert.deepEqual(C.suggestPokemon(names, "chu", "fr").map(x => x.dexId), [172, 25, 26], "contenu");
+  for (const t of ["25", "n°25", "#025", " N° 25 "]) assert.deepEqual(C.suggestPokemon(names, t, "fr").map(x => x.dexId), [25], t);
+  assert.deepEqual(C.suggestPokemon(names, "999", "fr"), []);
+  assert.deepEqual(C.suggestPokemon(names, "", "fr"), []);
+  const more = names.concat([[16, "Roucool", "Pidgey"]]);
+  assert.deepEqual(C.suggestPokemon(more, "pi", "fr").map(x => x.dexId), [172, 25, 16], "nom français d'abord, puis anglais");
+  assert.deepEqual(C.suggestPokemon(more, "pi", "en").map(x => x.dexId), [172, 16, 25], "en anglais : ordre alphabétique anglais");
+  assert.deepEqual(C.suggestPokemon(null, "pi", "fr"), []);
+  assert.deepEqual(C.suggestPokemon(names, "pi", "fr", 1).length, 1);
+});
+
+test("rankByText : exact, début, début d'un mot, contenu", () => {
+  const r = C.rankByText(["Les Saito", "Saitoh", "Naoki Saito", "Saito", "Tsaito", "Autre"], "saito", x => x);
+  assert.deepEqual(r, ["Saito", "Saitoh", "Les Saito", "Naoki Saito", "Tsaito"]);
 });

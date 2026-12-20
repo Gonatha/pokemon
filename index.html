@@ -96,11 +96,27 @@ select.btn{padding-right:8px}
 .explore .row{display:flex;gap:8px}
 .explore input{flex:1;min-width:0}
 .explore .msg{min-height:1.2em;font-size:13px;color:var(--muted)}
-.explore .sugg{display:flex;flex-wrap:wrap;gap:6px}
-.explore .sugg a{font-size:12px}
-.explore-links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
-.explore-links a{font-size:12px;text-decoration:none;color:var(--fg)}
-.card-sheet .sub a,.sethead .sub a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.nowrap{white-space:nowrap}
+.ex-ico{position:relative;display:inline-grid;place-items:center;width:26px;height:26px;margin-left:4px;vertical-align:middle;
+  border-radius:8px;color:var(--muted);background:var(--tint);text-decoration:none;transition:color .15s,background .15s}
+.ex-ico .ico{width:15px;height:15px}
+h2 .ex-ico{width:30px;height:30px;margin-left:8px;vertical-align:.1em}
+h2 .ex-ico .ico{width:18px;height:18px}
+.ex-ico:hover,.ex-ico:focus-visible{color:var(--ok);background:var(--line)}
+.ex-ico .tip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translate(calc(-50% + var(--dx,0px)),4px);
+  background:var(--fg);color:var(--surface);font:500 12px/1.3 var(--f-body);letter-spacing:0;padding:6px 9px;border-radius:8px;
+  white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s,transform .15s;z-index:5;box-shadow:var(--shadow)}
+.ex-ico:hover .tip,.ex-ico:focus-visible .tip{opacity:1;transform:translate(calc(-50% + var(--dx,0px)),0)}
+.sethead .sub a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.explore .row{position:relative}
+.ac{flex:1;min-width:0;display:flex}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;margin:0;padding:4px;list-style:none;max-height:min(320px,50vh);overflow:auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.ac-list[hidden]{display:none}
+.ac-list li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;min-height:40px;box-sizing:border-box}
+.ac-list li[aria-selected=true],.ac-list li:hover{background:var(--tint)}
+.ac-list li b{font-weight:700;color:var(--ok)}
+.ac-list small{color:var(--muted);font:500 11px var(--f-mono);white-space:nowrap}
 a.cset{text-decoration:none}
 a.cset:hover{text-decoration:underline;color:var(--fg)}
 .kpis{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap}
@@ -1599,7 +1615,8 @@ async function openExplore(q){
     const found = await exploreCards(q);
     if(decodeURIComponent(location.hash.slice(1)) !== decodeURIComponent(hash)) return;   // l'utilisateur est parti ailleurs
     const cards = found.map(c => { const st = briefSet(idSet(c.id)); return {...c, set:{id:st.id, name:st.name}}; });
-    const name = q.kind === "pokemon" ? (CardfolioCore.pokemonName(cards.filter(c => !c.en)) || CardfolioCore.pokemonName(cards) || "Pokémon n° " + q.dexId) : q.name;
+    if(q.kind === "pokemon") pokeNamesList = await pokeNamesReady().catch(() => pokeNamesList) || pokeNamesList;
+    const name = q.kind === "pokemon" ? (pokemonNameOf(q.dexId) || CardfolioCore.pokemonName(cards.filter(c => !c.en)) || CardfolioCore.pokemonName(cards) || "Pokémon n° " + q.dexId) : q.name;
     const set = {id:hash, name, virtual:true, q, cards, subsets:[], cardCount:{official:cards.length, total:cards.length}};
     current = set; view = "set"; query = "";
     if(sortBy === "num") sortBy = "recent";
@@ -1630,6 +1647,73 @@ async function findPokemon(text){
   const card = await getCard(best.id);
   return card?.dexId?.[0] || null;
 }
+// Noms des Pokémon (data/pokemon-names.json) : complétion hors ligne et titres des pages
+let pokeNames = null;
+const pokeNamesReady = () => pokeNames || (pokeNames = fetch("data/pokemon-names.json").then(r => r.ok ? r.json() : []).catch(() => { pokeNames = null; return []; }));
+let pokeNamesList = [];
+pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; });
+function pokemonNameOf(dexId){
+  const x = pokeNamesList.find(e => e[0] === dexId);
+  return x ? (lang === "en" ? x[2] || x[1] : x[1]) : null;
+}
+// Texte avec la partie tapée en gras (accents et casse ignorés)
+function markMatch(label, text){
+  const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = fold(text.trim());
+  // On compare caractère par caractère : la version sans accents garde la même longueur que l'original
+  const f = [...label].map(ch => fold(ch)[0] || ch).join("");
+  const i = q ? f.indexOf(q) : -1;
+  if(i < 0 || [...label].length !== f.length) return esc(label);
+  const chars = [...label];
+  return esc(chars.slice(0, i).join("")) + "<b>" + esc(chars.slice(i, i + q.length).join("")) + "</b>" + esc(chars.slice(i + q.length).join(""));
+}
+// Liste de complétion accessible (rôle combobox) sous un champ de recherche.
+// suggest(texte) → [{label, hint, value}] ; pick(item) appelé au choix (clic, toucher ou Entrée).
+function autocomplete(input, suggest, pick){
+  const box = document.createElement("div"); box.className = "ac";
+  input.replaceWith(box); box.appendChild(input);
+  const list = document.createElement("ul");
+  list.id = input.id + "List"; list.className = "ac-list"; list.setAttribute("role", "listbox"); list.hidden = true;
+  box.appendChild(list);
+  input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", list.id); input.setAttribute("aria-expanded", "false");
+  let items = [], active = -1;
+  const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1; };
+  const setActive = i => {
+    active = i;
+    [...list.children].forEach((li, k) => li.setAttribute("aria-selected", String(k === i)));
+    const li = list.children[i];
+    if(li){ input.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({block:"nearest"}); }
+    else input.removeAttribute("aria-activedescendant");
+  };
+  const update = () => {
+    items = suggest(input.value);
+    if(!items.length){ close(); return; }
+    list.innerHTML = items.map((it, i) => `<li role="option" id="${list.id}-${i}" aria-selected="false"><span>${markMatch(it.label, input.value)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ""}</li>`).join("");
+    list.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1;
+  };
+  input.addEventListener("input", update);
+  input.addEventListener("focus", () => { if(input.value.trim()) update(); });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+  input.addEventListener("keydown", e => {
+    if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+      if(list.hidden) update();
+      if(!items.length) return;
+      e.preventDefault();
+      const n = items.length;
+      setActive(e.key === "ArrowDown" ? (active + 1) % n : (active - 1 + n) % n);
+    } else if(e.key === "Enter" && !list.hidden && active >= 0){
+      e.preventDefault(); const it = items[active]; close(); pick(it);
+    } else if(e.key === "Escape" && !list.hidden){ e.preventDefault(); close(); }
+  });
+  list.addEventListener("mousedown", e => e.preventDefault());   // garde le focus dans le champ
+  list.addEventListener("click", e => {
+    const li = e.target.closest("li"); if(!li) return;
+    const it = items[[...list.children].indexOf(li)]; close(); if(it) pick(it);
+  });
+  return {refresh(){ if(document.activeElement === input && input.value.trim()) update(); }, open: update};
+}
+let illusNames = [];
 function renderExplorer(){
   current = null; view = "explore";
   document.body.classList.remove("drawer");
@@ -1641,49 +1725,52 @@ function renderExplorer(){
       <form id="exPoke" autocomplete="off">
         <h2>Un Pokémon</h2>
         <p>Toutes ses cartes : Pikachu, Pikachu V, Pikachu VMAX, promos…</p>
-        <div class="row"><input type="search" class="btn" id="exPokeQ" placeholder="Ex. Pikachu, Dracaufeu, Évoli…" aria-label="Nom du Pokémon" required>
+        <div class="row"><input type="search" class="btn" id="exPokeQ" placeholder="Ex. Pikachu, Dracaufeu, 25…" aria-label="Nom ou numéro du Pokémon" required>
         <button class="btn primary">Voir ses cartes</button></div>
         <div class="msg" id="exPokeMsg" role="status"></div>
       </form>
       <form id="exIllus" autocomplete="off">
         <h2>Un illustrateur</h2>
         <p>Toutes les cartes dessinées par un artiste.</p>
-        <div class="row"><input type="search" class="btn" id="exIllusQ" placeholder="Ex. Atsuko Nishida, Mitsuhiro Arima…" aria-label="Nom de l'illustrateur" list="exIllusList" required>
+        <div class="row"><input type="search" class="btn" id="exIllusQ" placeholder="Ex. Atsuko Nishida, Mitsuhiro Arita…" aria-label="Nom de l'illustrateur" required>
         <button class="btn primary">Voir ses cartes</button></div>
-        <datalist id="exIllusList"></datalist>
         <div class="msg" id="exIllusMsg" role="status"></div>
-        <div class="sugg" id="exIllusSugg"></div>
       </form>
     </div>`;
-  illustratorList().then(list => {
-    const dl = $("#exIllusList");
-    if(dl) dl.innerHTML = list.map(n => `<option value="${esc(n)}">`).join("");
-  }).catch(() => {});
+  const go = q => { location.hash = CardfolioCore.exploreHash(q); };
+  const poke = autocomplete($("#exPokeQ"),
+    t => CardfolioCore.suggestPokemon(pokeNamesList, t, lang, 8).map(x => ({label:x.name, hint:(x.other ? x.other + " · " : "") + "n° " + x.dexId, value:x.dexId})),
+    it => go({kind:"pokemon", dexId:it.value}));
+  const illus = autocomplete($("#exIllusQ"),
+    t => CardfolioCore.findIllustrators(illusNames, t, 8).map(n => ({label:n, value:n})),
+    it => go({kind:"illustrator", name:it.value}));
+  pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; poke.refresh(); });
+  illustratorList().then(l => { illusNames = l; illus.refresh(); }).catch(() => {});
   window.scrollTo({top:0});
 }
 $("#main").addEventListener("submit", async e => {
   const f = e.target;
   if(f.id !== "exPoke" && f.id !== "exIllus") return;
   e.preventDefault();
-  const poke = f.id === "exPoke";
-  const text = f.querySelector("input").value.trim();
+  const isPoke = f.id === "exPoke";
+  const input = f.querySelector("input"), text = input.value.trim();
   const msg = f.querySelector(".msg"), btn = f.querySelector("button");
   if(!text) return;
-  msg.textContent = "Recherche…"; btn.disabled = true;
   try{
-    if(poke){
-      const dexId = await findPokemon(text);
+    if(isPoke){
+      const local = CardfolioCore.suggestPokemon(await pokeNamesReady(), text, lang, 1)[0];
+      if(local){ location.hash = CardfolioCore.exploreHash({kind:"pokemon", dexId:local.dexId}); return; }
+      msg.textContent = "Recherche…"; btn.disabled = true;
+      const dexId = await findPokemon(text);   // nom absent de la liste (nouveau Pokémon…) : on demande à TCGdex
       if(dexId){ location.hash = CardfolioCore.exploreHash({kind:"pokemon", dexId}); return; }
-      msg.textContent = `Aucun Pokémon trouvé pour « ${text} ». Vérifie l'orthographe (nom ${lang === "fr" ? "français" : "anglais"}).`;
+      msg.textContent = `Aucun Pokémon trouvé pour « ${text} ». Vérifie l'orthographe.`;
     } else {
-      const found = CardfolioCore.findIllustrators(await illustratorList(), text, 12);
+      if(!illusNames.length){ msg.textContent = "Recherche…"; illusNames = await illustratorList(); }
+      const found = CardfolioCore.findIllustrators(illusNames, text, 8);
       const exact = found.length === 1 || (found[0] && found[0].toLowerCase() === text.toLowerCase());
       if(exact){ location.hash = CardfolioCore.exploreHash({kind:"illustrator", name:found[0]}); return; }
-      if(!found.length){ msg.textContent = `Aucun illustrateur trouvé pour « ${text} ».`; $("#exIllusSugg").innerHTML = ""; }
-      else {
-        msg.textContent = "Plusieurs illustrateurs correspondent :";
-        $("#exIllusSugg").innerHTML = found.map(n => `<a class="btn" href="#${esc(CardfolioCore.exploreHash({kind:"illustrator", name:n}))}">${esc(n)}</a>`).join("");
-      }
+      if(!found.length) msg.textContent = `Aucun illustrateur trouvé pour « ${text} ».`;
+      else { msg.textContent = "Plusieurs illustrateurs correspondent : choisis dans la liste."; input.focus(); input.dispatchEvent(new Event("input")); }
     }
   }catch(err){ msg.textContent = "Recherche impossible pour le moment. Vérifie ta connexion."; }
   finally{ if(btn.isConnected) btn.disabled = false; }
@@ -2318,9 +2405,8 @@ async function openCard(id){
         <div class="holo-hint">${FINE ? "Survole" : "Fais glisser ton doigt sur"} la carte pour voir les reflets.</div>
       </div>
       <div style="min-width:0">
-        <h2>${esc(card.name || c.name)}</h2>
-        <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? ` · illustration <a href="#${esc(CardfolioCore.exploreHash({kind:"illustrator", name:card.illustrator}))}" data-explore title="Toutes les cartes de ${esc(card.illustrator)}">${esc(card.illustrator)}</a>` : ""}</div>
-        ${exploreLinksHTML(card)}
+        <h2>${esc(card.name || c.name)}${pokemonIcons(card)}</h2>
+        <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? ` · illustration <span class="nowrap">${esc(card.illustrator)}${illustratorIcon(card.illustrator)}</span>` : ""}</div>
         <label class="own" style="font-size:14px;padding:6px 14px 6px 10px"><input type="checkbox" id="dlgOwn"${owned[id] ? " checked" : ""}>Je possède cette carte</label>
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
@@ -2438,21 +2524,34 @@ $("#dlg").addEventListener("click", e => {
   if(e.target.closest("a[data-explore]")){ e.currentTarget.close(); return; }   // le lien change d'adresse, la page suit
   if(e.target === e.currentTarget && !e.currentTarget.dataset.locked) e.currentTarget.close();
 });
-// Liens « Toutes les cartes de ce Pokémon / de cet illustrateur » de la fiche
-function exploreLinksHTML(card){
-  const links = [];
-  const dex = card.category === "Pokémon" || card.category === "Pokemon" ? (card.dexId || []).filter(n => n > 0) : [];
-  const here = current?.virtual ? current.id : "";
-  dex.forEach(n => {
-    const h = CardfolioCore.exploreHash({kind:"pokemon", dexId:n});
-    if(h !== here) links.push(`<a class="btn" data-explore href="#${h}">${EXPLORE_ICO.pokemon}Toutes les cartes ${dex.length > 1 ? "du n° " + n : "de ce Pokémon"}</a>`);
-  });
-  if(card.illustrator){
-    const h = CardfolioCore.exploreHash({kind:"illustrator", name:card.illustrator});
-    if(decodeURIComponent(h) !== decodeURIComponent(here)) links.push(`<a class="btn" data-explore href="#${esc(h)}">${EXPLORE_ICO.illustrator}Toutes les cartes de ${esc(card.illustrator)}</a>`);
-  }
-  return links.length ? `<div class="explore-links">${links.join("")}</div>` : "";
+// Petites icônes de la fiche (avec infobulle) : toutes les cartes de ce Pokémon / de cet illustrateur.
+// Rien si on est déjà sur la page correspondante.
+function exploreIcon(q, tip){
+  const h = CardfolioCore.exploreHash(q);
+  if(current?.virtual && decodeURIComponent(current.id) === decodeURIComponent(h)) return "";
+  return `<a class="ex-ico" data-explore href="#${esc(h)}" aria-label="${esc(tip)}">${EXPLORE_ICO[q.kind]}<span class="tip" aria-hidden="true">${esc(tip)}</span></a>`;
 }
+// Garde l'infobulle dans la fenêtre (ou la fiche) : décalage horizontal si elle déborde
+function placeTip(e){
+  const a = e.target.closest?.(".ex-ico"); if(!a) return;
+  const tip = a.querySelector(".tip"); if(!tip) return;
+  tip.style.setProperty("--dx", "0px");
+  const box = (a.closest("dialog") || document.documentElement).getBoundingClientRect();
+  const r = tip.getBoundingClientRect(), pad = 8;
+  const left = Math.max(box.left, 0) + pad, right = Math.min(box.right, innerWidth) - pad;
+  const dx = r.left < left ? left - r.left : r.right > right ? right - r.right : 0;
+  tip.style.setProperty("--dx", Math.round(dx) + "px");
+}
+document.addEventListener("pointerover", placeTip);
+document.addEventListener("focusin", placeTip);
+function pokemonIcons(card){
+  const dex = card.category === "Pokémon" || card.category === "Pokemon" ? (card.dexId || []).filter(n => n > 0) : [];
+  return dex.map(n => {
+    const name = pokemonNameOf(n) || (dex.length === 1 ? card.name : "n° " + n);
+    return exploreIcon({kind:"pokemon", dexId:n}, `Toutes les cartes de ${name}`);
+  }).join("");
+}
+function illustratorIcon(name){ return exploreIcon({kind:"illustrator", name}, `Toutes les cartes illustrées par ${name}`); }
 
 /* ================= Totaux globaux ================= */
 function updateGlobal(){

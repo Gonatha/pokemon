@@ -489,22 +489,49 @@
     }
     return best;
   }
-  // Retrouve un illustrateur dans la liste connue à partir d'un texte tapé (accents et casse ignorés) :
-  // nom exact d'abord, puis ceux qui commencent par le texte, puis ceux qui le contiennent.
-  function findIllustrators(list, text, max) {
+  // Classe des éléments selon un texte tapé (accents et casse ignorés) : nom exact d'abord, puis ceux qui
+  // commencent par le texte, puis ceux dont un mot commence par le texte, puis ceux qui le contiennent ;
+  // ordre alphabétique dans chaque groupe. keys(x) donne le ou les noms d'un élément (le meilleur compte,
+  // et un élément trouvé par son premier nom passe avant ceux trouvés par un autre).
+  function rankByText(items, text, keys, max) {
     const q = fold(text);
     if (!q) return [];
-    const seen = new Set(), exact = [], starts = [], has = [];
+    const groups = [[], [], [], []];
+    for (const x of items || []) {
+      let best = 9, label = null, idx = 0;
+      [].concat(keys(x)).forEach((k, i) => {
+        const f = fold(k);
+        if (!f) return;
+        const r = f === q ? 0 : f.startsWith(q) ? 1 : f.split(/[\s\-.'’]+/).some(w => w.startsWith(q)) ? 2 : f.includes(q) ? 3 : 9;
+        if (r < best) { best = r; label = k; idx = i; }
+      });
+      if (best < 9) groups[best].push([x, label, idx]);
+    }
+    // À rang égal, le premier nom (langue choisie) passe avant les autres
+    const byLabel = (a, b) => a[2] - b[2] || a[1].localeCompare(b[1], "fr");
+    return groups.flatMap(g => g.sort(byLabel)).slice(0, max || 20).map(e => e[0]);
+  }
+  // Retrouve un illustrateur dans la liste connue à partir d'un texte tapé (sans doublon de casse)
+  function findIllustrators(list, text, max) {
+    const seen = new Set(), uniq = [];
     for (const name of list || []) {
       const f = fold(name);
-      if (!f || seen.has(f)) continue;
-      seen.add(f);
-      if (f === q) exact.push(name);
-      else if (f.startsWith(q) || f.split(" ").some(w => w.startsWith(q))) starts.push(name);
-      else if (f.includes(q)) has.push(name);
+      if (f && !seen.has(f)) { seen.add(f); uniq.push(name); }
     }
-    const byName = (a, b) => a.localeCompare(b, "fr");
-    return exact.concat(starts.sort(byName), has.sort(byName)).slice(0, max || 20);
+    return rankByText(uniq, text, n => n, max);
+  }
+  // Complétion des Pokémon. names = [[n° du Pokédex, "nom français", "nom anglais"], ...].
+  // Cherche dans les deux langues, ou par numéro (« 25 », « n°25 », « #025 »).
+  // Renvoie [{ dexId, name, other }] : name dans la langue choisie, other dans l'autre si différent.
+  function suggestPokemon(names, text, lang, max) {
+    const list = Array.isArray(names) ? names.filter(x => Array.isArray(x) && x[0] > 0 && x[1]) : [];
+    const fmt = x => {
+      const fr = x[1], en = x[2] || x[1], name = lang === "en" ? en : fr, other = lang === "en" ? fr : en;
+      return { dexId: x[0], name, other: fold(other) === fold(name) ? null : other };
+    };
+    const num = /^\s*(?:n\s*°?|#)?\s*0*(\d{1,4})\s*$/i.exec(String(text ?? ""));
+    if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
+    return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
   // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
   // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).
@@ -540,6 +567,6 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, findIllustrators, bestNameMatch, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, bestNameMatch, sortBySetThenNum,
   };
 });

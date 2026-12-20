@@ -44,8 +44,11 @@ _(rien — passe du 2026-12-19 terminée)_
 - [humain] Page « Explorer » (`#explorer`) : toutes les cartes d'un Pokémon (`#pokemon-<n° Pokédex>`,
   filtre TCGdex `dexId=eq:`) ou d'un illustrateur (`#illustrateur-<nom>`, filtre `illustrator=eq:`), toutes
   extensions confondues, dans la grille habituelle (Je l'ai, prix, filtres, tri récentes/anciennes, impression).
-  Liens depuis la fiche carte. Logique pure dans `js/core.js` (testée), parcours e2e. Pistes : suggestions
-  de noms de Pokémon à la frappe, regrouper la grille par extension.
+  Petites icônes avec infobulle à côté du nom du Pokémon et de l'illustrateur dans la fiche carte.
+  Complétion à la frappe (clavier et toucher) : Pokémon en français, anglais ou par numéro, grâce à
+  `data/pokemon-names.json` (généré par `scripts/build-pokemon-names.py`, à relancer à chaque nouvelle
+  génération) ; illustrateurs depuis TCGdex. Logique pure dans `js/core.js` (testée), parcours e2e.
+  Piste : regrouper la grille par extension.
 - [humain] Impression des cartes manquantes d'une extension (`js/print.js`) : taille réelle 63 × 88 mm,
   9 par A4 / Lettre US, filigrane personnalisable (« MANQUANTE » par défaut, mémorisé), noir et blanc,
   traits de coupe ; PDF écrit sans dépendance (images JPEG) ou impression directe via un cadre invisible.

@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.11.0";
+const VERSION = "v1.11.1";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -32,6 +32,7 @@ const SHELL_ASSETS = [
   "./icons/favicon-32.png",
   "./icons/favicon-16.png",
   "./data/image-fallbacks.json",
+  "./data/pokemon-names.json",
   "./config.js",
   "./js/core.js",
   "./js/cloud.js",
