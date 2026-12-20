@@ -42,6 +42,12 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [testeur] 2026-12-20 : scanner, « O25/I65 » (O et I lus à la place de 0 et 1 en tête de nombre)
+  perdait le total : O et I étaient pris pour des préfixes d'extension. Relus comme des chiffres
+  quand ce ne sont pas de vrais préfixes (TG, GG, SV, RC, H) et que le nombre reste ≤ 3 chiffres.
+  Les deux lectures sont gardées (corrigée d'abord, ancienne en secours) : le testeur a montré que
+  « I25/165 » → 125 ferait perdre la carte 25 si le « I » était une trace.
+
 - [architecte] Passe du 2026-12-20 (20 h) : extraction de la lecture du scanner (`parseNums`,
   `nameSim`, `normNum`, `normTxt`, `lev`, `totalVariants`) d'`index.html` vers `js/core.js`, à
   l'identique, avec tests (comportement figé capturé avant le déplacement + assertions de sens).
