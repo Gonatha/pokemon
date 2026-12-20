@@ -37,11 +37,14 @@ _(rien — passe du 2026-12-19 terminée)_
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
 - [avocat-utilisateur] Accessibilité, suite : alt des vraies images de cartes (coupées dans
-  les tests), noms bavards (« Échanges00 » avec le badge compteur), barre du bas avant le contenu
-  dans l'ordre de tabulation, zone tactile de l'étoile « prioritaire » (~20 px ; l'agrandir sans
-  voler les clics du prix voisin).
+  les tests), barre du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
+
+- [avocat-utilisateur] 2026-12-20 : étoile « prioritaire » (21 × 16 px) → zone tactile de 44 px
+  (`::after`, aspect inchangé) ; bouton Échanges lu « Échanges, 2 propositions en attente » au
+  lieu de « Échanges2 ». « Échanges00 » était un faux positif de l'audit (`textContent` compte
+  le compteur masqué, le nom accessible non).
 
 - [architecte] 2026-12-20 : infos d'affichage d'une carte (`ownedMeta`) dans la synchro, avec
   **leur propre tampon** `@id`. Le correctif naïf (dater la carte) aurait causé une perte de
