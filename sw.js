@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.10.0";
+const VERSION = "v1.10.1";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app

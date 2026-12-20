@@ -381,6 +381,32 @@ test("propriété : toute suite d'opérations garde q états et des entrées nor
   }
 });
 
+test("spareDoubles / offerAllDoubles : propose les doubles en gardant 1 exemplaire", () => {
+  const coll = {
+    owned: { "s-1": true, "s-2": true, "s-3": true, "s-4": true },
+    items: { "s-1": { q: 3, c: "NM", t: 0, x: [null, "PL"] }, "s-2": { q: 1, c: "", t: 0 },
+             "s-3": { q: 2, c: "", t: 1 }, "s-4": { q: 4, c: "", t: 1 }, "s-9": { q: 5, c: "", t: 0 } },
+  };
+  assert.deepEqual(C.spareDoubles(coll), { cards: 2, copies: 4, ids: ["s-1", "s-4"] }, "s-9 n'est pas possédée");
+  const items = C.offerAllDoubles(coll);
+  assert.deepEqual(items["s-1"], { q: 3, c: "NM", t: 2, x: [null, "PL"] }, "les états sont conservés");
+  assert.equal(items["s-4"].t, 3);
+  assert.deepEqual(items["s-2"], coll.items["s-2"]);
+  assert.deepEqual(items["s-3"], coll.items["s-3"]);
+  assert.deepEqual(items["s-9"], coll.items["s-9"]);
+  assert.equal(coll.items["s-1"].t, 0, "l'original n'est pas modifié");
+  assert.deepEqual(C.spareDoubles({ ...coll, items }), { cards: 0, copies: 0, ids: [] });
+  // Un réglage déjà au maximum (t == q) n'est jamais baissé
+  assert.deepEqual(C.spareDoubles({ owned: { a: true }, items: { a: { q: 2, c: "", t: 2 } } }).cards, 0);
+  // Collection vide, carte cochée sans entrée, quantités malformées
+  assert.deepEqual(C.spareDoubles({}), { cards: 0, copies: 0, ids: [] });
+  assert.deepEqual(C.offerAllDoubles({}), {});
+  assert.deepEqual(C.spareDoubles({ owned: { a: true } }).cards, 0);
+  const odd = { owned: { a: true, b: true, d: true }, items: { a: { q: 0 }, b: { q: -3, t: 1 }, d: { q: "4", t: "1" } } };
+  assert.deepEqual(C.spareDoubles(odd), { cards: 1, copies: 2, ids: ["d"] });
+  assert.equal(C.offerAllDoubles(odd).d.t, 3);
+});
+
 test("validPseudo", () => {
   for (const ok of ["Sacha", "ash_99", "Pi-ka"]) assert.ok(C.validPseudo(ok), ok);
   for (const ko of ["ab", "a".repeat(21), "avec espace", "é-lève", "", null]) assert.ok(!C.validPseudo(ko), String(ko));
