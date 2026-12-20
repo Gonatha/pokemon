@@ -23,6 +23,16 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-20 — [architecte] Un report pour « conflit probable » se vérifie dans les hunks
+- Contexte : à la passe de 2 h, la fiche carte plus courte a été reportée car la PR ouverte #22
+  « touche aussi `index.html` ». À la passe de 4 h, la lecture de son `patch` a montré 3 lignes
+  (un style `.btn.danger`, les mentions légales), à 2 000 lignes de la fiche : la PR #27 est
+  passée sans conflit. Un cycle perdu pour rien.
+- Leçon : avant d'écarter une évolution pour cause de conflit, lire les hunks de la PR ouverte
+  (`pulls/<n>/files` → `patch`). Seule la ligne `VERSION` de `sw.js` est un conflit quasi certain,
+  et trivial (garder la plus haute).
+- Action : règle ajoutée à `.claude/agents/architecte.md`.
+
 ### 2026-12-19 — [relecteur] Un nom d'événement inconnu est jeté sans bruit
 - Contexte : l'impression des cartes manquantes (PR #20) appelait `track("print_missing")`, mais ce
   nom n'était ni dans `EVENT_NAMES` (`js/core.js`) ni dans `log_events` (`supabase-setup.sql`) :
