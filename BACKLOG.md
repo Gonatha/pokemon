@@ -23,6 +23,12 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
+- [avocat-utilisateur] Classeurs sur mobile : la barre d'actions n'affiche que des icônes ;
+  trois sont ambiguës (baguette = remplir, flèches = réorganiser, grille = pages). Ajouter un
+  libellé court visible sous l'icône (« Remplir », « Ranger », « Pages »). Reporté (2026-12-20) :
+  retouche de la barre fixe mobile et du template, touché par la PR ouverte #32. Vérifier aussi
+  une alternative au glisser-déposer au doigt pour déplacer une carte.
+
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -39,6 +45,13 @@ _(rien — passe du 2026-12-19 terminée)_
   du bas avant le contenu dans l'ordre de tabulation.
 
 ## Fait
+
+- [architecte/avocat-utilisateur] Passe du 2026-12-20 (10 h) : les classeurs (#31, arrivés après
+  le garde-fou d'accessibilité) mesurés sur mobile : la barre d'actions masquait le texte de ses
+  boutons par `display:none` → 7 boutons sans nom pour les lecteurs d'écran. Texte désormais
+  masqué visuellement seulement (rendu identique au pixel près). Garde-fou `a11y.test.js` étendu
+  aux classeurs (liste, 3 étapes, lecture, édition). Contradiction : l'avocat voulait des libellés
+  visibles, l'architecte le correctif CSS sans risque → CSS maintenant, libellés en idée.
 
 - [humain] Classeurs virtuels (`js/binder.js`, pages `#classeurs` et `#classeur-<id>`) : création en 3 étapes
   (grille de format façon « insérer un tableau », raccourcis 2×2 à 4×5, feuilles −/+/curseur/saisie, recto-verso,

@@ -58,6 +58,32 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   await page.close();
 });
 
+test("accessibilité : classeurs (liste, création en 3 étapes, lecture, édition) sur mobile", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true, "sv01-004": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ecrans = [
+    ["liste vide", () => page.locator(".bl-empty [data-act=new]").waitFor()],
+    ["étape 1 : format", async () => { await page.locator(".bl-empty [data-act=new]").click(); await page.locator('.bw-cell[data-c="1"][data-r="1"]').waitFor(); }],
+    ["étape 2 : contenu", async () => {
+      await page.locator('#bwFoot [data-go="2"]').click(); await page.locator('[data-kind="set"]').click();
+      await page.locator('.bw-set[data-set="sv01"]').click(); await page.locator('.bw-mode[data-mode="complete"]').waitFor(); }],
+    ["étape 3 : couverture", async () => { await page.locator('#bwFoot [data-go="3"]').click(); await page.locator("#bwName").waitFor(); }],
+    ["classeur", async () => { await page.locator("#bwFoot [data-act=create]").click(); await page.locator('.bd-bar [data-act="pages"]').waitFor(); }],
+    ["classeur en édition", async () => { await page.locator('.bd-bar [data-act="edit"]').click(); await page.locator('.bd-bar [data-act="done"]').waitFor(); }],
+    ["bac « Mis de côté » garni", async () => {
+      await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-tray]").click(); await page.locator(".bd-tcard").waitFor(); }],
+    ["« Terminé » avec des cartes de côté", async () => { await page.locator('.bd-bar [data-act="done"]').click(); await page.locator("[data-td=place]").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+  }
+  // La barre du classeur n'affiche que des icônes sur mobile : leur nom reste celui du libellé
+  const noms = await page.locator(".bd-bar button").evaluateAll(l => l.map(b => b.textContent.replace(/\s+/g, " ").trim()));
+  assert.ok(noms.includes("Remplir automatiquement") && noms.includes("Réorganiser"), noms.join(" | "));
+  await page.close();
+});
+
 test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.setViewportSize({ width: 390, height: 844 });
