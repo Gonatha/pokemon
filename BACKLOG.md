@@ -23,8 +23,10 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [avocat-utilisateur] Fiche carte plus courte sur mobile : replier les prix TCGplayer par
-  défaut ; vérifier contraste et cibles tactiles des steppers.
+- [avocat-utilisateur] Fiche carte plus courte sur mobile (élargi, 2026-12-20) : une ligne
+  « Prix compté : X € » en haut, détail Cardmarket replié (Tendance visible), TCGplayer replié
+  sous « Prix aux États-Unis » (cible ≥ 44 px, aria-expanded). Reporté d'un cycle : la PR #22
+  ouverte touche aussi `index.html`.
 
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
@@ -34,11 +36,16 @@ _(rien — passe du 2026-12-19 terminée)_
   parcours mobile : sont-ils clairs pour un débutant ?
 - [avocat-utilisateur] Audit d'accessibilité (contraste, cibles tactiles, textes
   alternatifs des cartes, navigation clavier).
-- [relecteur] Vérifier que chaque fonction RPC/table utilisée par `cloud.js` est bien
-  bornée par une politique RLS côté `supabase-setup.sql`.
 
 ## Fait
 
+- [relecteur/architecte] Passe du 2026-12-20 : garde-fou `tests/sql/security.test.sql` sur le
+  catalogue PostgreSQL (RLS sur toute table, tables sans politique en liste blanche, aucune vue,
+  `search_path` des fonctions `security definer`, fonctions ouvertes à `anon` limitées à
+  `get_shared`, `can_see`, `log_events`). Aucun trou trouvé aujourd'hui ; chaque contrôle
+  vérifié rouge sur un oubli simulé. Préféré à la fiche carte (avocat) : sans risque pour la
+  prod et sans conflit avec la PR #22. Écarté : chercher `auth.uid()` par regex dans le corps
+  des fonctions (faux positifs ; mieux couvert par les tests de comportement).
 - [humain] Page « Explorer » (`#explorer`) : toutes les cartes d'un Pokémon (`#pokemon-<n° Pokédex>`,
   filtre TCGdex `dexId=eq:`) ou d'un illustrateur (`#illustrateur-<nom>`, filtre `illustrator=eq:`), toutes
   extensions confondues, dans la grille habituelle (Je l'ai, prix, filtres, tri récentes/anciennes, impression).
