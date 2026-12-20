@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.12.0";
+const VERSION = "v1.13.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -41,6 +41,7 @@ const SHELL_ASSETS = [
   "./js/admin.js",
   "./js/calendar.js",
   "./js/print.js",
+  "./js/binder.js",
 ];
 
 const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage

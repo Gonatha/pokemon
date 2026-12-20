@@ -39,6 +39,7 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `js/admin.js`            | Mode admin : KPIs, tableau de bord anonyme |
 | `js/calendar.js`         | Calendrier des sorties France / Japon (données + logique pure testée + page `#calendrier`) |
 | `js/print.js`            | Impression des cartes manquantes à taille réelle (mise en page + PDF purs et testés, fenêtre d'options) |
+| `js/binder.js`           | Classeurs virtuels : logique pure testée (format, rangement, redimensionnement sans perte, valorisation, conseils) + pages `#classeurs` / `#classeur-<id>` |
 | `js/track.js`            | Journal d'usage anonyme |
 | `config.js`              | Config Supabase (URL + clé anon publique) |
 | `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |
@@ -56,7 +57,7 @@ npm run test:e2e    # bout en bout, Chromium/Playwright
 npm run test:all    # les trois
 ```
 
-- `tests/core.test.js` — logique pure (`js/core.js`).
+- `tests/core.test.js` — logique pure (`js/core.js`) ; `tests/binder.test.js` — classeurs (`js/binder.js`).
 - `tests/contract.test.js` — **garde-fou** : vérifie que `js/cloud.js` appelle bien
   les fonctions/tables/paramètres du schéma SQL. Si tu changes un appel RPC ou le SQL,
   ce test doit rester vert.

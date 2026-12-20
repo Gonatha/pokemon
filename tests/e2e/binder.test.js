@@ -1,0 +1,203 @@
+// Tests de bout en bout des classeurs virtuels (js/binder.js) — lancer avec : npm run test:e2e
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { setup, openApp, ls } = require("./helpers");
+const { FakeServer } = require("./fake-server");
+
+const ALICE = "aaaaaaaa-0000-0000-0000-000000000001";
+let env;
+test.before(async () => { env = await setup(); });
+test.after(async () => { await env.close(); });
+
+const binders = async page => Object.values(await ls(page, "pk.binders") || {});
+const first = async page => (await binders(page))[0];
+async function dragTo(page, from, to){
+  const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("créer un classeur en trois étapes : format à la souris, extension complète, nom automatique", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true, "sv01-004": true } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator(".bl-empty [data-act=new]").click();
+  // Étape 1 : on fait glisser sur la grille jusqu'à 2 colonnes × 2 lignes, comme dans un traitement de texte
+  await dragTo(page, '.bw-cell[data-c="1"][data-r="1"]', '.bw-cell[data-c="2"][data-r="2"]');
+  assert.equal(await page.locator("#bwDims").innerText(), "2 colonnes × 2 lignes = 4 cartes par face");
+  assert.equal(await page.locator(".bw-cell.on").count(), 4);
+  assert.equal(await page.locator("select").filter({ has: page.locator("#bdDlg") }).count(), 0, "aucun menu déroulant");
+  // Feuilles : bouton +, saisie directe ; capacité calculée tout de suite
+  await page.locator('[data-sh="1"]').click();
+  await page.locator("#bwSheetsN").fill("5");
+  await page.locator("#bwSheetsN").dispatchEvent("change");
+  assert.match(await page.locator("#bwTotal").innerText(), /5 feuilles · recto-verso activé\s+40 emplacements disponibles/);
+  await page.locator("label:has(#bwDuplex)").click();
+  assert.match(await page.locator("#bwTotal").innerText(), /20 emplacements disponibles/);
+  await page.locator("label:has(#bwDuplex)").click();
+  // Étape 2 : une extension complète, manquantes réservées
+  await page.locator('#bwFoot [data-go="2"]').click();
+  await page.locator('[data-kind="set"]').click();
+  await page.locator('.bw-set[data-set="sv01"]').click();
+  await page.locator('.bw-mode[data-mode="complete"]').waitFor();
+  assert.equal(await page.locator('.bw-mode[data-mode="complete"]').getAttribute("aria-checked"), "true", "complète par défaut");
+  assert.match(await page.locator("#bwSplit").innerText(), /4 cartes sur 1 face de 4/);
+  await page.waitForFunction(() => /2 possédées · valeur actuelle 35,00\s€/.test(document.querySelector("#bwSplit").textContent));
+  // Étape 3 (facultative) : nom proposé depuis l'extension, modifiable sur la couverture
+  await page.locator('#bwFoot [data-go="3"]').click();
+  assert.equal(await page.locator("#bwName").inputValue(), "Écarlate et Violet");
+  await page.locator("#bwName").fill("Mon premier classeur");
+  await page.locator('[data-pal="foret"]').click();
+  await page.locator("#bwFoot [data-act=create]").click();
+  await page.locator(".bd-head").waitFor();
+  const b = await first(page);
+  assert.equal(b.name, "Mon premier classeur");
+  assert.equal(b.color, "#106048");
+  assert.deepEqual([b.cols, b.rows, b.sheets, b.duplex], [2, 2, 5, true]);
+  assert.deepEqual(b.slots.slice(0, 5), ["sv01-001", "sv01-002", "sv01-003", "sv01-004", null]);
+  // En-tête : valeur, progression ; pied de page : page, cartes, valeur
+  await page.waitForFunction(() => /35,00/.test(document.querySelector(".bd-value b").textContent));
+  assert.match(await page.locator(".bd-prog").innerText(), /2\s*\/ 4 cartes/);
+  assert.match(await page.locator('.bd-page[data-face="0"] .bd-foot').innerText(), /Page 1 · 2\/4 cartes · 35,00\s€/);
+  assert.equal(await page.locator(".bd-pocket.miss").count(), 2, "les manquantes ont leur place réservée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("glisser-déposer : échanger deux cartes, en déplacer plusieurs, annuler — sans toucher à la collection", async () => {
+  const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", "sv01-002", "sv01-003", "sv01-004", null, null, null, null] };
+  const storage = { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator("[data-act=edit]").click();
+  await dragTo(page, '.bd-pocket[data-slot="0"]', '.bd-pocket[data-slot="3"]');
+  assert.deepEqual((await first(page)).slots.slice(0, 4), ["sv01-004", "sv01-002", "sv01-003", "sv01-001"]);
+  // Sélection multiple (toucher) puis glisser le groupe sur une autre page
+  await page.locator('.bd-pocket[data-slot="1"]').click();
+  await page.locator('.bd-pocket[data-slot="2"]').click();
+  assert.match(await page.locator(".bd-selbar").innerText(), /2 cartes sélectionnées/);
+  await dragTo(page, '.bd-pocket[data-slot="1"]', '.bd-pocket[data-slot="5"]');
+  let slots = (await first(page)).slots;
+  assert.deepEqual(slots.slice(4, 7), [null, "sv01-002", "sv01-003"]);
+  assert.equal(slots.filter(Boolean).length, 4, "aucune carte perdue");
+  // Annuler revient en arrière, deux fois
+  await page.locator("[data-act=undo]").click();
+  await page.locator("[data-act=undo]").click();
+  assert.deepEqual((await first(page)).slots.slice(0, 4), b.slots.slice(0, 4));
+  // Retirer une carte du classeur ne la retire pas de la collection
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  await page.locator("[data-act=sel-remove]").click();
+  assert.equal((await first(page)).slots[0], null);
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("ajouter une extension depuis sa page : aperçu, feuilles ajoutées automatiquement", async () => {
+  const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv02", storage: { "pk.owned": { "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.locator("#addToBinder").click();
+  await page.locator("#asGo").waitFor();
+  assert.match(await page.locator('.bd-choice[data-target="b2"]').innerText(), /Ces cartes nécessitent 1 face\. Ton classeur en possède 1 : 1 feuille sera ajoutée automatiquement\./);
+  assert.match(await page.locator(".bw-split").innerText(), /1 possédée · valeur actuelle 12,00\s€.*1 emplacement réservé pour les manquantes · budget restant 1,00\s€/s);
+  await page.locator('.bw-mode[data-mode="owned"]').click();
+  await page.locator('.bw-mode[data-mode="complete"]').click();
+  await page.locator("#asGo").click();
+  await page.waitForFunction(() => location.hash === "#classeur-b2");
+  const nb = await first(page);
+  assert.equal(nb.sheets, 2);
+  assert.deepEqual(nb.slots, ["sv01-001", null, null, null, "sv02-001", "sv02-002", null, null]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("poignée de la grille : changer le format sans perdre de carte, pages créées si besoin", async () => {
+  const b = { id: "b3", name: "Grand", cols: 3, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-001", null, "sv01-002", "sv01-003", "sv01-004", "sv02-001"] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b3", storage: { "pk.binders": { b3: b } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator("[data-act=edit]").click();
+  const h = await page.locator(".h-r").boundingBox(), p = await page.locator(".bd-pocket").first().boundingBox();
+  await page.mouse.move(h.x + 3, h.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(h.x + 3 - p.width - 6, h.y + 10, { steps: 6 });
+  assert.match(await page.locator(".bd-sizelabel").innerText(), /2 × 2 · 4 cartes par face/);
+  await page.mouse.up();
+  await page.locator('.bd-choice[data-m="keep"]').waitFor();
+  assert.match(await page.locator("#bdDlg").innerText(), /Aucune carte ne sera perdue/);
+  await page.locator('.bd-choice[data-m="reorg"]').click();
+  const nb = await first(page);
+  assert.deepEqual([nb.cols, nb.rows, nb.sheets], [2, 2, 2]);
+  assert.deepEqual(nb.slots.filter(Boolean), ["sv01-001", "sv01-002", "sv01-003", "sv01-004", "sv02-001"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("valorisation : prix inconnu jamais compté zéro, un exemplaire compté une seule fois", async () => {
+  const b = { id: "b4", name: "Valeur", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-004", "sv01-004", "sv01-001", null] };
+  const storage = { "pk.owned": { "sv01-004": true, "sv01-001": true }, "pk.binders": { b4: b } };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b4", storage });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Les prix se chargent seuls ; Dracaufeu (30 €) une fois possédé, une fois manquant
+  await page.waitForFunction(() => /35,00/.test(document.querySelector(".bd-value b").textContent));
+  assert.match(await page.locator(".bd-prog").innerText(), /2\s*\/ 3 cartes/);
+  await page.locator(".bd-value").click();
+  const txt = await page.locator("#bdDlg").innerText();
+  assert.match(txt, /Valeur actuelle\s+35,00\s€\s+2 cartes estimées sur 2/);
+  assert.match(txt, /Budget pour terminer\s+30,00\s€/);
+  assert.match(txt, /Valeur estimée une fois complet\s+65,00\s€/);
+  assert.match(txt, /Carte la plus chère\s+Dracaufeu ex · 30,00\s€/);
+  // Montant investi → plus-value théorique
+  await page.locator("#bfInv").fill("20");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.match(await page.locator("#bdDlg").innerText(), /Plus-value théorique : \+15,00\s€ \(\+75\s%\)/);
+  assert.equal((await first(page)).invested, 20);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("synchro : un classeur créé sur un appareil arrive sur l'autre", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const b = { id: "bs", name: "Partout", cols: 3, rows: 3, sheets: 1, duplex: true, created: 1, updated: 1, slots: ["sv01-001"] };
+  const phone = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs" });
+  const laptop = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs" });
+  await phone.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await laptop.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await phone.evaluate(x => { binders = { ...binders, [x.id]: x }; LS.set("pk.binders", binders); }, b);
+  await phone.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(fake.collections.get(ALICE).prefs["binder:bs"].name, "Partout");
+  await laptop.evaluate(() => Cloud.checkRemote());
+  await laptop.waitForFunction(() => binders.bs && binders.bs.name === "Partout");
+  await laptop.locator('.bl-item[data-binder="bs"]').waitFor();
+  assert.deepEqual(phone.errors, []);
+  assert.deepEqual(laptop.errors, []);
+  await phone.context().close(); await laptop.context().close();
+});
+
+test("glisser une carte sur la flèche tourne la page : on la range sur une autre page", async () => {
+  const slots = ["sv01-001", "sv01-002", null, null, null, null, null, null, null, null, null, null, null, null, null, null];
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b5",
+    storage: { "pk.binders": { b5: { id: "b5", name: "Pages", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1, slots } } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator("[data-act=edit]").click();
+  const a = await page.locator('.bd-pocket[data-slot="0"]').boundingBox(), n = await page.locator(".bd-nav.next").boundingBox();
+  await page.mouse.move(a.x + 20, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(n.x + 20, n.y + 20, { steps: 8 });
+  await page.waitForFunction(() => /Pages 3–4/.test(document.querySelector(".bd-where").textContent));
+  const t = await page.locator('.bd-pocket[data-slot="13"]').boundingBox();
+  await page.mouse.move(t.x + 20, t.y + 20, { steps: 8 });
+  await page.mouse.up();
+  const b = await first(page);
+  assert.equal(b.slots[13], "sv01-001");
+  assert.equal(b.slots[0], null);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

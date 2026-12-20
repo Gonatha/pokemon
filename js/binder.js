@@ -1,0 +1,2171 @@
+/* Cardfolio — classeurs virtuels : on range ses cartes dans des pochettes, page par page,
+ *  comme dans un vrai classeur, avec la valeur de chaque classeur et de chaque page.
+ *
+ *  - Logique pure (format, capacité, rangement, redimensionnement sans perte, valorisation, conseils,
+ *    historique de la valeur, couleurs dominantes) : testée sous Node (tests/binder.test.js).
+ *  - Interface : pages #classeurs et #classeur-<id> (création en 3 étapes, classeur ouvert, glisser-déposer).
+ *
+ *  Un classeur ne touche JAMAIS aux quantités possédées : il ne fait que ranger des identifiants de cartes.
+ *  Une pochette contient l'identifiant d'une carte (possédée ou non : une carte non possédée y est une
+ *  place réservée) ou null (pochette vide).
+ *
+ * Fonctionne dans le navigateur (window.CardfolioBinder) et sous Node (module.exports).
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.CardfolioBinder = api;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const MAX_COLS = 12, MAX_ROWS = 12, MAX_SHEETS = 200;
+  const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const cents = (p) => (typeof p === "number" && isFinite(p) && p > 0 ? Math.round(p * 100) : null);
+  const eur = (c) => Math.round(c) / 100;
+
+  /* ============ Format et capacité ============ */
+  // Formats courants des classeurs du commerce (colonnes × lignes)
+  const PRESETS = [
+    { cols: 2, rows: 2, label: "4 pochettes" },
+    { cols: 3, rows: 3, label: "9 pochettes" },
+    { cols: 4, rows: 3, label: "12 pochettes" },
+    { cols: 4, rows: 4, label: "16 pochettes" },
+    { cols: 4, rows: 5, label: "20 pochettes" },
+  ];
+  function dims(b) {
+    const d = b || {};
+    return { cols: clampInt(d.cols, 1, MAX_COLS, 3), rows: clampInt(d.rows, 1, MAX_ROWS, 3),
+      sheets: clampInt(d.sheets, 1, MAX_SHEETS, 10), duplex: d.duplex !== false };
+  }
+  const perFace = (b) => { const d = dims(b); return d.cols * d.rows; };
+  const faces = (b) => { const d = dims(b); return d.sheets * (d.duplex ? 2 : 1); };
+  const capacity = (b) => perFace(b) * faces(b);
+  // Nombre de feuilles nécessaires pour `n` cartes (au moins 1)
+  function sheetsFor(n, cols, rows, duplex) {
+    const per = Math.max(1, cols * rows) * (duplex === false ? 1 : 2);
+    return Math.min(MAX_SHEETS, Math.max(1, Math.ceil(Math.max(0, n) / per)));
+  }
+  const facesFor = (n, cols, rows) => Math.max(1, Math.ceil(Math.max(0, n) / Math.max(1, cols * rows)));
+  // « 4 colonnes × 5 lignes = 20 cartes par face »
+  function formatLine(cols, rows) {
+    const p = (n, s, pl) => `${n} ${n > 1 ? pl : s}`;
+    return `${p(cols, "colonne", "colonnes")} × ${p(rows, "ligne", "lignes")} = ${p(cols * rows, "carte", "cartes")} par face`;
+  }
+
+  /* ============ Contenu ============ */
+  // Liste ordonnée des cartes d'une extension selon le choix :
+  //   owned    : cartes possédées uniquement
+  //   complete : collection complète (cartes numérotées officielles), manquantes réservées
+  //   master   : Master Set — toutes les cartes, secrètes et sous-extensions comprises
+  // cards : [{ id, localId, sub? }] dans l'ordre officiel ; official : nombre de cartes officielles
+  function setContent(cards, mode, isOwned, official) {
+    const list = (cards || []).slice();
+    const num = (c) => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
+    if (mode === "owned") return list.filter((c) => isOwned(c.id)).map((c) => c.id);
+    if (mode === "complete") {
+      const main = list.filter((c) => !c.sub);
+      if (!(official > 0)) return main.map((c) => c.id);
+      return main.filter((c) => /^\d+$/.test(String(c.localId).trim()) && num(c) <= official).map((c) => c.id);
+    }
+    return list.map((c) => c.id);
+  }
+  // Range une liste de cartes dans des pochettes. Options :
+  //   reserve (vrai par défaut) : les manquantes gardent leur place ; sinon elles sont retirées
+  //   ownedFirst                : les possédées d'abord (dans l'ordre), puis les manquantes
+  //   newPagePer                : chaque groupe (ex. extension, via groupOf) commence sur une nouvelle face
+  function arrange(ids, opts) {
+    const o = opts || {};
+    const isOwned = o.isOwned || (() => true);
+    let list = (ids || []).filter((id) => typeof id === "string" && id);
+    if (o.reserve === false) list = list.filter(isOwned);
+    if (o.ownedFirst) list = list.filter(isOwned).concat(list.filter((id) => !isOwned(id)));
+    if (!o.newPagePer || !o.groupOf || !o.per) return list;
+    const out = [];
+    let last;
+    for (const id of list) {
+      const g = o.groupOf(id);
+      if (out.length && g !== last && out.length % o.per) while (out.length % o.per) out.push(null);
+      out.push(id); last = g;
+    }
+    return out;
+  }
+  let seq = 0;
+  function newId(now, rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    return (now || Date.now()).toString(36) + (seq++).toString(36) + Math.floor(r() * 1e6).toString(36);
+  }
+  // Crée un classeur. content : liste ordonnée (identifiants ou null). autoFit : nombre de feuilles
+  // ajusté au contenu ; sinon le nombre de feuilles choisi, agrandi si le contenu ne tient pas.
+  function create(opts) {
+    const o = opts || {};
+    const d = dims(o);
+    const content = (o.content || []).slice();
+    while (content.length && content[content.length - 1] == null) content.pop();
+    const need = sheetsFor(content.length, d.cols, d.rows, d.duplex);
+    const sheets = o.autoFit ? need : Math.max(d.sheets, need);
+    const b = { id: o.id || newId(o.now), name: String(o.name || "Mon classeur").slice(0, 60), cols: d.cols, rows: d.rows,
+      sheets, duplex: d.duplex, autoFit: !!o.autoFit, color: o.color || "#ae321f", bg: o.bg || null, pattern: o.pattern || null,
+      cover: o.cover || null, pageBg: {}, source: o.source || { kind: "empty" }, invested: null,
+      created: o.now || Date.now(), updated: o.now || Date.now(), slots: [] };
+    b.slots = fit(content, capacity(b));
+    return b;
+  }
+  // Tableau de `cap` pochettes rempli dans l'ordre (le surplus n'est jamais perdu : l'appelant agrandit d'abord)
+  function fit(list, cap) {
+    const out = new Array(cap).fill(null);
+    for (let i = 0; i < Math.min(cap, list.length); i++) out[i] = list[i] == null ? null : list[i];
+    return out;
+  }
+  // Couleur sûre à placer dans un attribut style : #rrggbb, dégradé simple ou "img" (image locale)
+  const SAFE_COLOR = /^(#[0-9a-f]{3,8}|linear-gradient\(\d{1,3}deg(,#[0-9a-f]{3,8}){2,4}\)|img)$/i;
+  const safeColor = (v) => (typeof v === "string" && SAFE_COLOR.test(v.replace(/\s+/g, "")) ? v.replace(/\s+/g, "") : null);
+  // Répare un classeur lu depuis le stockage (données d'un autre appareil, ancienne version…)
+  function normalize(b) {
+    if (!b || typeof b !== "object" || typeof b.id !== "string" || !/^[\w-]{1,40}$/.test(b.id)) return null;
+    const d = dims(b);
+    const pageBg = {};
+    if (b.pageBg && typeof b.pageBg === "object") for (const k of Object.keys(b.pageBg)) { const c = safeColor(b.pageBg[k]); if (c && /^\d+$/.test(k)) pageBg[k] = c; }
+    const out = { ...b, ...d, name: String(b.name || "Mon classeur").slice(0, 60), pageBg,
+      color: safeColor(b.color) || "#ae321f", bg: safeColor(b.bg), pattern: PATTERNS.includes(b.pattern) ? b.pattern : null,
+      cover: typeof b.cover === "string" && b.cover ? b.cover : null,
+      invested: typeof b.invested === "number" && isFinite(b.invested) && b.invested > 0 ? b.invested : null,
+      created: typeof b.created === "number" ? b.created : 0, updated: typeof b.updated === "number" ? b.updated : 0,
+      slots: Array.isArray(b.slots) ? b.slots.map((s) => (typeof s === "string" && s ? s : null)) : [] };
+    const cap = capacity(out);
+    // Pochettes en trop (format réduit sur un autre appareil) : on ajoute des feuilles plutôt que de perdre des cartes
+    let last = out.slots.length - 1;
+    while (last >= 0 && out.slots[last] == null) last--;
+    if (last + 1 > cap) out.sheets = sheetsFor(last + 1, out.cols, out.rows, out.duplex);
+    out.slots = fit(out.slots.slice(0, last + 1), capacity(out));
+    return out;
+  }
+
+  /* ============ Pages ============ */
+  // Pochettes d'une face (index de face à partir de 0)
+  function page(b, i) { const n = perFace(b); return b.slots.slice(i * n, (i + 1) * n); }
+  // Double page affichée : sur ordinateur, faces (0,1), (2,3)… ; sur mobile une seule face
+  function spreadOf(i, two) { return two ? [i - (i % 2), i - (i % 2) + 1] : [i]; }
+  // Déplace une face entière (réorganiser ses pages)
+  function movePage(b, from, to) {
+    const n = perFace(b), f = faces(b);
+    if (from === to || from < 0 || to < 0 || from >= f || to >= f) return b.slots.slice();
+    const pages = [];
+    for (let i = 0; i < f; i++) pages.push(b.slots.slice(i * n, (i + 1) * n));
+    const [p] = pages.splice(from, 1);
+    pages.splice(to, 0, p);
+    return [].concat(...pages);
+  }
+
+  /* ============ Glisser-déposer ============ */
+  // Déplace la pochette `from` sur `to` : les deux cartes s'échangent (une pochette vide accueille simplement).
+  function swap(slots, from, to) {
+    const s = slots.slice();
+    if (from === to || from < 0 || to < 0 || from >= s.length || to >= s.length) return s;
+    const t = s[to]; s[to] = s[from]; s[from] = t;
+    return s;
+  }
+  // Déplace plusieurs pochettes (dans leur ordre) à partir de `to`. Les cartes déplacées quittent leur place ;
+  // celles qui occupaient les places d'arrivée vont dans les places libérées, dans l'ordre. Rien n'est perdu.
+  function moveMany(slots, from, to) {
+    const s = slots.slice();
+    const src = [...new Set(from)].filter((i) => i >= 0 && i < s.length).sort((a, b) => a - b);
+    if (!src.length) return s;
+    const moving = src.map((i) => s[i]);
+    const dest = [];
+    for (let i = Math.max(0, to); dest.length < moving.length && i < s.length; i++) dest.push(i);
+    if (dest.length < moving.length) return s;   // pas la place à partir d'ici : on ne touche à rien
+    const freed = src.filter((i) => !dest.includes(i));
+    const displaced = dest.filter((i) => !src.includes(i)).map((i) => s[i]);
+    src.forEach((i) => { s[i] = null; });
+    dest.forEach((i, k) => { s[i] = moving[k]; });
+    freed.forEach((i, k) => { s[i] = k < displaced.length ? displaced[k] : null; });
+    return s;
+  }
+  // Ajoute des cartes à la suite du contenu (après la dernière pochette occupée), en ajoutant des feuilles
+  // si besoin. Renvoie un aperçu : { slots, sheets, addedSheets, at, need }
+  function append(b, ids, opts) {
+    const o = opts || {};
+    let last = b.slots.length - 1;
+    while (last >= 0 && b.slots[last] == null) last--;
+    const n = perFace(b);
+    let at = last + 1;
+    if (o.newPage && at % n) at += n - (at % n);
+    const content = b.slots.slice(0, at);
+    while (content.length < at) content.push(null);
+    const list = content.concat(ids);
+    const d = dims(b);
+    const sheets = Math.max(d.sheets, sheetsFor(list.length, d.cols, d.rows, d.duplex));
+    const cap = n * sheets * (d.duplex ? 2 : 1);
+    return { slots: fit(list, cap), sheets, addedSheets: sheets - d.sheets, at, need: ids.length,
+      faces: facesFor(ids.length, d.cols, d.rows) };
+  }
+  // Retire des pochettes vides en fin de classeur si « adapter le nombre de pages » est activé
+  function shrinkToFit(b) {
+    if (!b.autoFit) return b;
+    let last = b.slots.length - 1;
+    while (last >= 0 && b.slots[last] == null) last--;
+    const sheets = sheetsFor(last + 1, b.cols, b.rows, b.duplex);
+    return { ...b, sheets, slots: fit(b.slots, perFace(b) * sheets * (b.duplex ? 2 : 1)) };
+  }
+
+  /* ============ Redimensionnement sans perte ============ */
+  // mode "keep"   : même ordre, pochettes vides comprises (la position change avec le format)
+  //      "reorg"  : on resserre — les pochettes vides disparaissent, les cartes se suivent
+  // Les feuilles nécessaires sont ajoutées automatiquement : aucune carte n'est jamais perdue.
+  function resize(b, cols, rows, mode) {
+    const c = clampInt(cols, 1, MAX_COLS, b.cols), r = clampInt(rows, 1, MAX_ROWS, b.rows);
+    let list = b.slots.slice();
+    if (mode === "reorg") list = list.filter((x) => x != null);
+    else { while (list.length && list[list.length - 1] == null) list.pop(); }
+    const need = sheetsFor(list.length, c, r, b.duplex);
+    const sheets = b.autoFit ? need : Math.max(b.sheets, need);
+    const out = { ...b, cols: c, rows: r, sheets };
+    out.slots = fit(list, capacity(out));
+    return { binder: out, addedSheets: Math.max(0, sheets - b.sheets) };
+  }
+  // Change le nombre de feuilles sans jamais retirer une feuille qui contient une carte
+  function setSheets(b, sheets) {
+    let last = b.slots.length - 1;
+    while (last >= 0 && b.slots[last] == null) last--;
+    const min = sheetsFor(last + 1, b.cols, b.rows, b.duplex);
+    const s = Math.max(min, clampInt(sheets, 1, MAX_SHEETS, b.sheets));
+    const out = { ...b, sheets: s };
+    out.slots = fit(b.slots, capacity(out));
+    return out;
+  }
+  // Recto-verso activé/désactivé : même contenu, nombre de feuilles recalculé si besoin
+  function setDuplex(b, duplex) {
+    const out = { ...b, duplex: !!duplex };
+    let last = b.slots.length - 1;
+    while (last >= 0 && b.slots[last] == null) last--;
+    out.sheets = Math.max(out.autoFit ? 1 : b.sheets, sheetsFor(last + 1, b.cols, b.rows, !!duplex));
+    if (out.autoFit) out.sheets = sheetsFor(last + 1, b.cols, b.rows, !!duplex);
+    out.slots = fit(b.slots, capacity(out));
+    return out;
+  }
+
+  /* ============ Valorisation ============ */
+  // ctx = {
+  //   price(id)  → prix unitaire de référence (€) ou null si inconnu — JAMAIS 0 par défaut
+  //   qty(id)    → nombre d'exemplaires possédés (0 si non possédée)
+  //   conds(id)  → états des exemplaires ["NM", "EX", …] (facultatif)
+  //   factor(c)  → décote selon l'état (facultatif)
+  //   rarity(id) → rareté (facultatif)
+  // }
+  // Un même exemplaire physique n'est compté qu'une fois : si une carte occupe plus de pochettes qu'on
+  // n'en possède d'exemplaires, les pochettes en trop sont des places réservées (manquantes).
+  function slotStates(slots, ctx) {
+    const used = {};
+    return slots.map((id) => {
+      if (id == null) return null;
+      const k = used[id] || 0;
+      const own = k < (ctx.qty(id) || 0);
+      if (own) used[id] = k + 1;
+      return { id, own, copy: own ? k : -1 };
+    });
+  }
+  function copyValue(id, copy, ctx) {
+    const p = ctx.price(id);
+    if (typeof p !== "number" || !isFinite(p) || p <= 0) return null;
+    const c = ctx.conds ? (ctx.conds(id) || [])[copy] : "";
+    const f = ctx.factor ? ctx.factor(c || "") : 1;
+    return Math.round(p * f * 100);
+  }
+  // Statistiques d'une liste de pochettes (classeur entier ou une page). Montants en euros.
+  function stats(slots, ctx, statesIn) {
+    const st = statesIn || slotStates(slots, ctx);
+    let owned = 0, missing = 0, value = 0, budget = 0, unknownOwned = 0, unknownMissing = 0, priced = 0;
+    for (const s of st) {
+      if (!s) continue;
+      if (s.own) {
+        owned++;
+        const v = copyValue(s.id, s.copy, ctx);
+        if (v == null) unknownOwned++; else { value += v; priced++; }
+      } else {
+        missing++;
+        const p = cents(ctx.price(s.id));
+        if (p == null) unknownMissing++; else budget += p;
+      }
+    }
+    const total = owned + missing;
+    return { owned, missing, total, value: eur(value), priced, unknownOwned, budget: eur(budget), unknownMissing,
+      completeValue: eur(value + budget), progress: total ? owned / total : 0 };
+  }
+  // Valorisation détaillée d'un classeur
+  function valuation(b, ctx) {
+    const st = slotStates(b.slots, ctx);
+    const base = stats(b.slots, ctx, st);
+    const n = perFace(b), f = faces(b);
+    let top = null, topPage = null;
+    const rarity = {};
+    for (const s of st) {
+      if (!s || !s.own) continue;
+      const v = copyValue(s.id, s.copy, ctx);
+      if (v != null && (!top || v > top.cents)) top = { id: s.id, cents: v };
+      const r = (ctx.rarity && ctx.rarity(s.id)) || "Rareté inconnue";
+      const e = rarity[r] || (rarity[r] = { rarity: r, count: 0, value: 0, unknown: 0 });
+      e.count++;
+      if (v == null) e.unknown++; else e.value += v;
+    }
+    for (let i = 0; i < f; i++) {
+      const ps = stats(st.slice(i * n, (i + 1) * n).map((x) => (x ? x.id : null)), ctx, st.slice(i * n, (i + 1) * n));
+      if (ps.owned && (!topPage || ps.value > topPage.value)) topPage = { page: i, value: ps.value, owned: ps.owned };
+    }
+    // Doubles : exemplaires possédés au-delà de ceux rangés dans ce classeur, pour les cartes qu'il contient
+    const ranged = {};
+    for (const s of st) if (s && s.own) ranged[s.id] = (ranged[s.id] || 0) + 1;
+    let dupValue = 0, dupCount = 0, dupUnknown = 0;
+    for (const id of Object.keys(ranged)) {
+      const q = ctx.qty(id) || 0;
+      for (let k = ranged[id]; k < q; k++) {
+        dupCount++;
+        const v = copyValue(id, k, ctx);
+        if (v == null) dupUnknown++; else dupValue += v;
+      }
+    }
+    const byRarity = Object.values(rarity).map((e) => ({ ...e, value: eur(e.value) })).sort((a, b) => b.value - a.value || b.count - a.count);
+    return { ...base, top: top ? { id: top.id, value: eur(top.cents) } : null, topPage,
+      average: base.priced ? Math.round(base.value * 100 / base.priced) / 100 : null,
+      byRarity, doubles: { count: dupCount, value: eur(dupValue), unknown: dupUnknown } };
+  }
+  // Plus-value théorique à partir du montant investi saisi par l'utilisateur (null si non renseigné)
+  function performance(value, invested) {
+    if (typeof invested !== "number" || !isFinite(invested) || invested <= 0) return null;
+    const gain = Math.round((value - invested) * 100) / 100;
+    return { gain, pct: Math.round(gain / invested * 1000) / 10 };
+  }
+
+  /* ============ Historique de la valeur d'un classeur ============ */
+  // hist = { days: [{ d, v, mk, ch }], snap: { d, cards: { id: [cents|null, n] } }, prev: même forme }
+  //   v  : valeur du jour (€)   mk : variation due au marché depuis le relevé précédent (€)
+  //   ch : variation due aux cartes ajoutées ou retirées (€)
+  // cards : { id: [prix unitaire | null, nombre d'exemplaires possédés rangés] }
+  function record(hist, day, cards, maxDays) {
+    const h = hist && typeof hist === "object" ? hist : {};
+    let days = Array.isArray(h.days) ? h.days.filter((x) => x && typeof x.d === "string") : [];
+    let prev = h.prev || null, snap = h.snap || null;
+    if (snap && snap.d !== day) { if (snap.d < day) prev = snap; snap = null; }
+    const known = (id) => { for (const s of [snap, prev]) { const e = s && s.cards[id]; if (e && e[0] != null) return e[0]; } return null; };
+    const next = {};
+    let v = 0;
+    for (const id of Object.keys(cards || {})) {
+      const [p, q] = cards[id] || [];
+      const n = Math.max(0, Math.floor(q || 0));
+      if (!n) continue;
+      const c = cents(p) != null ? cents(p) : known(id);
+      next[id] = [c, n];
+      if (c != null) v += c * n;
+    }
+    let mk = 0, ch = 0;
+    if (prev) {
+      for (const id of new Set(Object.keys(prev.cards).concat(Object.keys(next)))) {
+        const [c0, q0] = prev.cards[id] || [null, 0];
+        const [c1, q1] = next[id] || [null, 0];
+        const common = Math.min(q0, q1);
+        if (common && c0 != null && c1 != null) mk += (c1 - c0) * common;
+        if (q1 > q0 && c1 != null) ch += c1 * (q1 - q0);
+        if (q0 > q1 && (c0 ?? c1) != null) ch -= (c0 ?? c1) * (q0 - q1);
+      }
+    }
+    snap = { d: day, cards: next };
+    days = days.filter((x) => x.d !== day).concat({ d: day, v: eur(v), mk: eur(mk), ch: eur(ch) })
+      .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-(maxDays || 400));
+    return { days, snap, prev };
+  }
+  // Évolution sur `n` jours : { delta, market, cards, from } ou null si l'historique ne remonte pas assez
+  function evolution(hist, today, n) {
+    const days = (hist && hist.days) || [];
+    if (days.length < 2) return null;
+    const lim = shiftDay(today, -n);
+    let base = null;
+    for (const x of days) if (x.d <= lim) base = x;
+    if (!base) base = days[0];
+    if (base.d >= today) return null;
+    const last = days[days.length - 1];
+    let market = 0, cards = 0;
+    for (const x of days) if (x.d > base.d && x.d <= last.d) { market += x.mk || 0; cards += x.ch || 0; }
+    return { from: base.d, full: base.d <= lim, delta: eur(Math.round((last.v - base.v) * 100)),
+      market: eur(Math.round(market * 100)), cards: eur(Math.round(cards * 100)) };
+  }
+  function shiftDay(day, n) {
+    const [y, m, d] = String(day).split("-").map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d + n));
+    return t.toISOString().slice(0, 10);
+  }
+
+  /* ============ Conseils contextuels (sans IA : de simples règles) ============ */
+  // Renvoie une liste de { kind, text, page? } — les plus utiles d'abord, au plus `max`.
+  function hints(b, ctx, opts) {
+    const o = opts || {};
+    const out = [];
+    const st = slotStates(b.slots, ctx);
+    const all = stats(b.slots, ctx, st);
+    const n = perFace(b), f = faces(b);
+    const empty = b.slots.filter((x) => x == null).length;
+    if (all.total && empty === 0) out.push({ kind: "full", text: "Ce classeur est plein. Souhaites-tu en créer un deuxième ?" });
+    // Pages presque complètes
+    let best = null;
+    for (let i = 0; i < f; i++) {
+      const sub = st.slice(i * n, (i + 1) * n);
+      const own = sub.filter((x) => x && x.own).length, miss = sub.filter((x) => x && !x.own).length;
+      if (miss > 0 && miss <= 3 && own > 0 && (!best || miss < best.miss)) best = { page: i, miss };
+    }
+    if (best) out.push({ kind: "page", page: best.page,
+      text: best.miss === 1 ? `Il te manque une seule carte pour terminer la page ${best.page + 1}.`
+        : `Il te manque seulement ${best.miss} cartes pour terminer la page ${best.page + 1}.` });
+    if (all.missing && all.budget > 0) {
+      out.push({ kind: "budget", text: `Il te reste ${fmtEur(all.budget)} de cartes à acquérir pour terminer ce classeur${all.unknownMissing ? ` (${all.unknownMissing} sans estimation)` : ""}, selon les estimations disponibles.` });
+    }
+    if (all.total && all.missing === 0) out.push({ kind: "done", text: "Bravo, toutes les cartes de ce classeur sont là !" });
+    else if (all.total) out.push({ kind: "progress", text: `Tu possèdes déjà ${Math.floor(all.progress * 100)} % des cartes de ce classeur.` });
+    if (o.elsewhere && o.elsewhere.length) {
+      out.push({ kind: "elsewhere", text: o.elsewhere.length === 1
+        ? `Une carte de ce classeur est aussi rangée dans « ${o.elsewhere[0].name} ».`
+        : `${o.elsewhere.length} cartes de ce classeur sont aussi rangées dans un autre classeur.` });
+    }
+    return out.slice(0, o.max || 3);
+  }
+  // Message d'aperçu quand on ajoute une extension : « Cette extension nécessite 29 faces. Ton classeur en possède 40. »
+  // opts.newPage : les cartes commencent sur une nouvelle face (comme append)
+  function fitMessage(count, b, opts) {
+    const need = facesFor(count, b.cols, b.rows), have = faces(b);
+    let last = b.slots.length - 1;
+    while (last >= 0 && b.slots[last] == null) last--;
+    const n = perFace(b);
+    if (opts && opts.newPage && (last + 1) % n) last += n - ((last + 1) % n);
+    const free = capacity(b) - (last + 1);
+    const s = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
+    const head = `${count > 1 ? "Ces cartes nécessitent" : "Cette carte nécessite"} ${s(need, "face")}. Ton classeur en possède ${have}`;
+    if (free >= count) return `${head}, il reste la place.`;
+    const add = sheetsFor(last + 1 + count, b.cols, b.rows, b.duplex) - dims(b).sheets;
+    return `${head} : ${s(add, "feuille")} ${add > 1 ? "seront ajoutées" : "sera ajoutée"} automatiquement.`;
+  }
+  // Cartes d'un classeur rangées aussi dans d'autres classeurs : [{ id, name }]
+  function elsewhere(b, others) {
+    const mine = new Set(b.slots.filter(Boolean));
+    const out = [];
+    const seen = new Set();
+    for (const o of others || []) {
+      if (!o || o.id === b.id) continue;
+      for (const id of o.slots || []) if (id && mine.has(id) && !seen.has(id)) { seen.add(id); out.push({ id, name: o.name }); }
+    }
+    return out;
+  }
+  function fmtEur(v) {
+    const s = (Math.round(v * 100) / 100).toFixed(2).split(".");
+    return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f") + "," + s[1] + "\u00a0€";
+  }
+  // Nom proposé automatiquement
+  function autoName(source) {
+    const s = source || {};
+    if (s.kind === "set" && s.name) return (s.mode === "master" ? "Master Set " : "") + s.name;
+    if (s.kind === "collection") return "Ma collection";
+    if (s.kind === "pick") return "Mes cartes préférées";
+    return "Mon classeur";
+  }
+
+  /* ============ Couleurs ============ */
+  const PALETTES = [
+    { id: "classique", name: "Classique", cover: "#ae321f", bg: "#f3efe4" },
+    { id: "nuit", name: "Nuit", cover: "#243549", bg: "#1b2430" },
+    { id: "foret", name: "Forêt", cover: "#106048", bg: "#e4efe8" },
+    { id: "ocean", name: "Océan", cover: "#315e65", bg: "#e2eef0" },
+    { id: "or", name: "Or", cover: "#b8862b", bg: "#f7efd9" },
+    { id: "lavande", name: "Lavande", cover: "#6a4c93", bg: "#eee8f6" },
+    { id: "rose", name: "Rose", cover: "#c2557a", bg: "#f9e8ee" },
+    { id: "ardoise", name: "Ardoise", cover: "#3b4441", bg: "#e7e9e6" },
+  ];
+  const SWATCHES = ["#ae321f", "#d9682b", "#dfac49", "#106048", "#2f8f6b", "#315e65", "#2b6cb0", "#243549", "#6a4c93", "#c2557a", "#3b4441", "#111111"];
+  const GRADIENTS = [
+    "linear-gradient(135deg,#ff9a6b,#ae321f)", "linear-gradient(135deg,#7fd1c0,#315e65)",
+    "linear-gradient(135deg,#ffd97a,#b8862b)", "linear-gradient(135deg,#b39ddb,#243549)",
+    "linear-gradient(135deg,#ffb3c7,#6a4c93)", "linear-gradient(135deg,#9be7a5,#106048)",
+  ];
+  const PATTERNS = ["lin", "pois", "carreaux", "diagonales"];
+  // Couleurs dominantes d'une image (pixels RGBA à plat), par quantification simple — aucun réseau, aucune IA.
+  // Les pixels presque blancs, presque noirs ou transparents sont ignorés (bords et fonds de carte).
+  function dominantColors(data, max) {
+    const buckets = new Map();
+    for (let i = 0; i + 3 < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+      if (a < 128) continue;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx > 240 && mn > 225) continue;
+      if (mx < 22) continue;
+      const k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+      const e = buckets.get(k) || { n: 0, r: 0, g: 0, b: 0, sat: 0 };
+      e.n++; e.r += r; e.g += g; e.b += b; e.sat += mx - mn;
+      buckets.set(k, e);
+    }
+    const hex = (v) => Math.round(v).toString(16).padStart(2, "0");
+    return [...buckets.values()]
+      .map((e) => ({ n: e.n, score: e.n * (1 + e.sat / e.n / 128), r: e.r / e.n, g: e.g / e.n, b: e.b / e.n }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, max || 5)
+      .map((e) => "#" + hex(e.r) + hex(e.g) + hex(e.b));
+  }
+  // Texte lisible (noir ou blanc) sur une couleur de fond
+  function inkOn(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "")); if (!m) return "#fff";
+    const n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const L = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const lum = 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b);
+    return lum > 0.4 ? "#1f2926" : "#ffffff";
+  }
+
+  /* ============ Annuler ============ */
+  // Pile d'annulation : on garde au plus `max` états précédents
+  function pushUndo(stack, state, max) {
+    const s = (stack || []).concat([JSON.stringify(state)]);
+    return s.slice(-(max || 50));
+  }
+  function popUndo(stack) {
+    const s = (stack || []).slice();
+    const top = s.pop();
+    return { stack: s, state: top ? JSON.parse(top) : null };
+  }
+
+  return { MAX_COLS, MAX_ROWS, MAX_SHEETS, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
+    dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
+    page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
+    slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor };
+});
+
+
+/* ================= Interface (navigateur uniquement) =================
+ * Utilise les globales de index.html : binders, owned, ownedMeta, items, prices, refPrice, qty, copyConds,
+ * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, setRank, idSet, LS, esc,
+ * fmtEur, toast, lang, priceMode, MODE_LABEL, SET_GROUPS, PARENT_OF, renderSide, view, current.
+ */
+(function initBinderUI(){
+  "use strict";
+  if (typeof window === "undefined" || typeof document === "undefined" || !window.CardfolioBinder) return;
+  const B = window.CardfolioBinder;
+  const C = window.CardfolioCore;
+  const $m = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => [...(root || document).querySelectorAll(sel)];
+  const enc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const eur = v => (typeof fmtEur === "function" ? fmtEur(v) : B.fmtEur(v));
+  const plural = (n, s, p) => `${n.toLocaleString("fr-FR")} ${n > 1 ? (p || s + "s") : s}`;
+  const REDUCE = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const wide = () => matchMedia("(min-width:861px)").matches;
+  const isOwned = id => !!owned[id];
+  const ICO = {
+    palette: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10ZM7.5 11.5h.01M10 7.5h.01M15 7.5h.01"/></svg>`,
+    share: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>`,
+    more: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>`,
+    binder: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>`,
+    add: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
+    magic: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 20 16 8M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3M8 3v2M7 4h2"/></svg>`,
+    sort: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>`,
+    pages: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>`,
+    undo: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>`,
+    edit: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`,
+    check: `<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>`,
+  };
+
+  const STYLES = `
+/* ---------- Classeurs : liste ---------- */
+.bl{max-width:1180px;margin:0 auto;padding:4px 0 40px}
+.bl-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.bl-head h1{font:800 28px var(--f-display);margin:0}
+.bl-lead{margin:4px 0 0;color:var(--muted)}
+.btn .ico{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+.btn.big{padding:12px 20px;font-size:16px;border-radius:12px}
+.bl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:22px}
+.bl-item{display:flex;flex-direction:column;gap:10px;color:inherit;text-decoration:none;border-radius:14px;outline-offset:4px}
+.bl-cover{position:relative;aspect-ratio:3/3.6;border-radius:6px 14px 14px 6px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:14px 14px 14px 26px;box-shadow:0 10px 22px #18241d33,inset -3px 0 0 #0002;transition:transform .2s cubic-bezier(.2,.75,.25,1),box-shadow .2s}
+.bl-item:hover .bl-cover{transform:translateY(-4px) rotate(-.6deg);box-shadow:0 16px 30px #18241d40}
+.bl-spine{position:absolute;left:0;top:0;bottom:0;width:14px;background:linear-gradient(90deg,#0004,#0001 60%,#fff2);border-right:1px solid #0002}
+.bl-spine::before,.bl-spine::after{content:"";position:absolute;left:3px;width:7px;height:7px;border-radius:50%;background:#fff6;box-shadow:inset 0 1px 2px #0005}
+.bl-spine::before{top:24%}.bl-spine::after{bottom:24%}
+.bl-art{position:absolute;inset:14px 14px auto 26px;display:flex;justify-content:center}
+.bl-art img{width:56%;border-radius:5px;box-shadow:0 6px 14px #0005;transform:rotate(3deg)}
+.bl-name{position:relative;font:800 18px/1.15 var(--f-display);text-shadow:0 1px 2px #0003;overflow-wrap:anywhere}
+.bl-drop{display:none}
+.bd-setdrag .bl-drop{display:block;position:absolute;inset:0;background:#0007;color:#fff;font-weight:600;display:grid;place-items:center;text-align:center;padding:12px}
+.bl-item.drop .bl-cover{outline:3px solid var(--gold);transform:scale(1.03)}
+.bl-meta{display:grid;gap:2px}
+.bl-meta b{font:700 17px var(--f-mono)}
+.bl-meta>span:not(.bar){color:var(--muted);font-size:12px}
+.bl-new{aspect-ratio:3/3.6;border:2px dashed var(--line);border-radius:6px 14px 14px 6px;background:none;color:var(--muted);display:grid;place-content:center;gap:8px;font-weight:600}
+.bl-new:hover{border-color:var(--accent);color:var(--accent)}
+.bl-new .ico{width:32px;height:32px;margin:auto}
+.bl-tip{color:var(--muted);font-size:12px;margin-top:22px}
+.bl-empty{text-align:center;padding:48px 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.bl-empty h2{font:800 22px var(--f-display);margin:18px 0 6px}
+.bl-empty p{color:var(--muted);margin:0 0 20px}
+.bl-demo{display:inline-grid;grid-template-columns:repeat(3,34px);gap:6px;padding:14px;border-radius:6px 14px 14px 6px;background:var(--accent);box-shadow:0 10px 22px #18241d33}
+.bl-demo i{aspect-ratio:63/88;border-radius:3px;background:#fff;opacity:.9;animation:bdpop .5s both}
+@keyframes bdpop{from{transform:scale(.4);opacity:0}}
+
+/* ---------- Assistant de création ---------- */
+#bdDlg{max-width:min(980px,calc(100vw - 24px));padding:22px 24px}
+#bdDlg h2{font:800 22px var(--f-display);margin:0 40px 6px 0;display:flex;align-items:center;gap:8px}
+#bdDlg h3{font:700 13px var(--f-display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:18px 0 8px}
+#bdDlg.bd-small{max-width:min(560px,calc(100vw - 24px))}
+.bw-steps{display:flex;gap:6px;list-style:none;padding:0;margin:6px 0 16px;flex-wrap:wrap}
+.bw-steps button{border:0;background:var(--surface-2);border-radius:999px;padding:6px 14px 6px 6px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--muted)}
+.bw-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line);color:var(--fg);font:700 12px var(--f-mono)}
+.bw-steps [aria-current=true]{background:var(--tint);color:var(--fg)}
+.bw-steps [aria-current=true] b{background:var(--accent);color:var(--accent-ink)}
+.bw-body{min-height:360px}
+.bw-s1,.bw-s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+.bw-hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+.bw-left h3:first-child,.bw-right h3:first-child{margin-top:0}
+.bw-gridpick{--n:6;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;width:min(100%,360px);touch-action:none;user-select:none;padding:8px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.bw-cell{aspect-ratio:63/88;border-radius:3px;border:1px solid var(--line);background:var(--surface);transition:background .08s,border-color .08s;cursor:pointer}
+.bw-cell.hov{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.bw-cell.on{background:var(--accent);border-color:var(--accent)}
+.bw-gridtools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 14px;width:min(100%,360px)}
+.bw-dims{font:600 14px var(--f-body)}
+.linkbtn{border:0;background:none;color:var(--accent);text-decoration:underline;padding:0;font-weight:500}
+.bw-presets{display:flex;gap:8px;flex-wrap:wrap}
+.bw-preset{display:grid;justify-items:center;gap:3px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;min-width:72px}
+.bw-preset[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.bw-preset b{font:700 13px var(--f-mono)}
+.bw-preset small{font-size:11px;color:var(--muted)}
+.bw-pv{display:grid;grid-template-columns:repeat(var(--cols),9px);gap:2px}
+.bw-pv i{height:12px;border-radius:1.5px;background:var(--accent);opacity:.75}
+.bw-field{margin:16px 0 10px}
+.bw-lab{display:block;font-weight:600;margin-bottom:6px}
+.bw-stepper{display:flex;align-items:center;gap:8px}
+.bw-stepper .btn{width:40px;height:40px;padding:0;font-size:20px;border-radius:10px}
+.bw-stepper input[type=range]{flex:1;accent-color:var(--accent);min-width:80px}
+.bw-stepper input[type=number]{width:72px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-align:center;font:600 15px var(--f-mono)}
+.bw-switch{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer;font-weight:500}
+.bw-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.bw-switch span{flex:none;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
+.bw-switch span::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0004;transition:transform .15s}
+.bw-switch input:checked+span{background:var(--accent)}
+.bw-switch input:checked+span::after{transform:translateX(18px)}
+.bw-switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.bw-total{background:var(--tint);border-radius:12px;padding:12px 14px;margin:14px 0 0;line-height:1.6}
+.bw-total strong{font:700 17px var(--f-display)}
+.bw-book{display:flex;gap:0;padding:10px;border-radius:10px;background:var(--bd-cover,#ae321f);box-shadow:0 10px 24px #18241d30;position:relative;max-width:100%}
+.bw-cover-edge{position:absolute;inset:0;border-radius:10px;z-index:0}
+.bw-face{position:relative;z-index:1;flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;padding:7px;background:var(--surface);border-radius:4px;align-content:start;min-width:0}
+.bw-face+.bw-face{margin-left:6px}
+.bw-face i{aspect-ratio:63/88;border-radius:2px;background:color-mix(in srgb,var(--fg) 8%,transparent);border:1px solid color-mix(in srgb,var(--fg) 12%,transparent);overflow:hidden;display:block}
+.bw-face i img{width:100%;height:100%;object-fit:cover;display:block}
+.bw-face i.miss img{filter:grayscale(1);opacity:.35}
+.bw-face i.own{background:var(--ok)}
+.bw-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.bw-cap{color:var(--muted);font:500 12px var(--f-mono);flex:1;text-align:center}
+.bw-go{display:flex;gap:8px;flex-wrap:wrap}
+.bw-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.bw-kind{display:grid;gap:4px;justify-items:start;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:14px;transition:border-color .15s,transform .15s}
+.bw-kind:hover{border-color:var(--muted);transform:translateY(-1px)}
+.bw-kind[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+.bw-kind svg{width:40px;height:40px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linejoin:round;margin-bottom:4px}
+.bw-kind b{font:700 15px var(--f-display)}
+.bw-kind span{font-size:12px;color:var(--muted)}
+.bw-sub{margin-top:16px}
+.bw-search input,.bw-pickbar input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bw-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:10px;padding:2px}
+.bw-set{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px}
+.bw-set:hover{border-color:var(--accent)}
+.bw-set img{width:56px;height:30px;object-fit:contain}
+.bw-set b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bw-set small{color:var(--muted);font-size:11px}
+.bw-chosen{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.bw-chosen b{font:700 17px var(--f-display)}
+.bw-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.bw-mode{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
+.bw-mode[aria-checked=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.bw-mode b{font-size:14px}.bw-mode span{font-size:12px;color:var(--muted)}
+.bw-more{margin-top:12px}
+.bw-more summary{cursor:pointer;color:var(--muted);font-weight:500}
+.bw-check{display:flex;align-items:center;gap:8px;margin:8px 0}
+.bw-check input{accent-color:var(--accent);width:18px;height:18px}
+.bw-info,.bw-none{color:var(--muted)}
+.bw-split{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--surface-2);line-height:1.6}
+.bw-split:empty{display:none}
+.bw-money{display:block;color:var(--muted);font-size:13px}
+.bw-pickbar{display:flex;gap:12px;align-items:center}
+.bw-pickbar span{white-space:nowrap;color:var(--muted);font-weight:600}
+.bw-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;max-height:320px;overflow:auto;margin-top:10px;padding:2px}
+.bw-pick{position:relative;aspect-ratio:63/88;padding:0;border:2px solid transparent;border-radius:6px;background:var(--surface-2);overflow:hidden}
+.bw-pick img{width:100%;height:100%;object-fit:cover;display:block}
+.bw-pick i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--surface);display:none;place-items:center}
+.bw-pick i .ico{width:14px;height:14px;margin:0}
+.bw-pick[aria-pressed=true]{border-color:var(--accent)}
+.bw-pick[aria-pressed=true] i{display:grid;background:var(--accent);color:var(--accent-ink)}
+.bw-cover{position:relative;aspect-ratio:4/3;border-radius:6px 14px 14px 6px;padding:18px 18px 18px 32px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden;box-shadow:0 10px 22px #18241d33;margin-bottom:16px}
+.bw-cover .bl-art{inset:16px 18px auto 32px}
+.bw-cover .bl-art img{width:30%}
+.bw-name{position:relative;background:#0000;border:0;border-bottom:2px dashed currentColor;color:inherit;font:800 24px var(--f-display);padding:2px 0;width:100%}
+.bw-name:focus{outline:none;border-bottom-style:solid}
+.bw-cover small{position:relative;opacity:.75;font-size:11px}
+.bw-swatches{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sw{width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);padding:0;position:relative;overflow:hidden}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--fg)}
+.sw-custom{background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);cursor:pointer}
+.sw-custom input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.sw.tex{background-color:var(--surface-2);color:var(--muted);font-size:14px;border-radius:8px}
+.bw-palettes{display:flex;gap:8px;flex-wrap:wrap}
+.pal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px 4px 4px;font-size:12px;font-weight:600}
+.pal i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+.pal i+i{margin-left:-10px}
+.pal[aria-pressed=true]{border-color:var(--accent)}
+.bw-covers{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
+.bw-cv{flex:none;width:58px;aspect-ratio:63/88;border:2px solid transparent;border-radius:6px;padding:0;background:var(--surface-2);overflow:hidden;font-size:11px}
+.bw-cv img{width:100%;height:100%;object-fit:cover;display:block}
+.bw-cv.on{border-color:var(--accent)}
+
+/* ---------- Classeur ouvert ---------- */
+.bd{max-width:1300px;margin:0 auto;padding-bottom:30px}
+.bd-head{display:flex;align-items:center;gap:14px 18px;flex-wrap:wrap;margin-bottom:10px}
+.bd-back{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--surface-2);color:var(--fg);text-decoration:none;font-size:22px;flex:none}
+.bd-name{font:800 24px/1.15 var(--f-display);margin:0;min-width:0;flex:1 1 220px;overflow-wrap:anywhere}
+.bd-name-in{border:0;border-bottom:2px solid var(--accent);background:none;padding:2px 0}
+.bd-value{border:0;background:none;padding:4px 8px;border-radius:10px;text-align:right;display:grid}
+.bd-value:hover{background:var(--surface-2)}
+.bd-value b{font:700 22px var(--f-mono);color:var(--ok)}
+.bd-value span{font-size:11px;color:var(--muted)}
+.bd-prog{display:grid;gap:4px;min-width:140px}
+.bd-prog span:first-child{font-size:13px;color:var(--muted)}
+.bd-prog b{color:var(--fg);font-family:var(--f-mono)}
+.bd-tools{display:flex;gap:6px}
+.btn.icon{width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:10px}
+.btn.icon .ico{margin:0;width:18px;height:18px}
+.bd-menu{position:relative}
+.bd-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #18241d30;padding:6px;min-width:220px;display:grid}
+.bd-pop button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:8px}
+.bd-pop button:hover{background:var(--surface-2)}
+.bd-pop .danger{color:var(--accent)}
+.bd-hints{list-style:none;margin:0 0 12px;padding:0;display:flex;gap:8px;flex-wrap:wrap}
+.bd-hints li{background:var(--tint);border-radius:999px;padding:5px 12px;font-size:13px}
+.bd-hints li[data-go]{cursor:pointer;text-decoration:underline dotted}
+.bd-stage{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;padding:22px 10px 14px;border-radius:18px;background:var(--surface-2);border:1px solid var(--line);touch-action:pan-y}
+.bd-stage.drop{outline:3px dashed var(--gold);outline-offset:-6px}
+.bd-nav{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:26px;line-height:1;box-shadow:var(--shadow)}
+.bd-nav:disabled{opacity:.3}
+.bd-spread{--ratio:.7;display:flex;justify-content:center;align-items:flex-start;min-width:0;flex:1;perspective:1600px}
+.bd-page{--cols:3;--rows:3;position:relative;width:min(100%,calc((100vh - 300px) * var(--ratio) + 24px));min-width:0;flex:0 1 auto;
+  background:var(--surface);border-radius:6px;padding:12px 12px 6px;box-shadow:0 8px 20px #18241d26,inset 0 0 0 1px #0000000d}
+.bd-spread.two .bd-page{width:min(calc(50% - 14px),calc((100vh - 300px) * var(--ratio) + 24px))}
+.bd-spread.two .bd-page:first-child{border-radius:10px 3px 3px 10px}
+.bd-spread.two .bd-page:last-child{border-radius:3px 10px 10px 3px}
+.bd-ring{flex:none;width:28px;align-self:stretch;background:radial-gradient(circle at 50% 50%,#bfc4bd 0 5px,#8a918b 6px,transparent 7px) 50% 10%/28px 22% repeat-y;opacity:.9}
+.bd-grid{position:relative;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px}
+.bd-pocket{position:relative;aspect-ratio:63/88;border-radius:4px;overflow:hidden;background:linear-gradient(160deg,#ffffff38,#ffffff08 45%,#00000008);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 16%,transparent),0 1px 2px #0001;outline-offset:1px}
+.bd-pocket::after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,#fff5 0,#fff0 32%,#fff0 70%,#fff3 100%);pointer-events:none}
+.bd-pocket img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.bd-pocket.miss img{filter:grayscale(1);opacity:.32}
+.bd-pocket.empty{background:color-mix(in srgb,var(--fg) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+.bd-pocket[data-id]{cursor:pointer}
+.bd-ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4px;font-size:10px;line-height:1.2;color:var(--muted);overflow:hidden}
+.bd-ph small{display:block;font-family:var(--f-mono)}
+.bd-miss{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:var(--surface);color:var(--muted);font-size:9px;font-weight:600;padding:1px 6px;border-radius:999px;white-space:nowrap;box-shadow:var(--shadow)}
+.bd-pocket:not(.miss):hover img{filter:brightness(1.05)}
+.bd-foot{display:block;width:fit-content;margin:8px auto 0;font:500 11px var(--f-mono);color:var(--muted);background:color-mix(in srgb,var(--surface) 88%,transparent);padding:2px 10px;border-radius:999px}
+.bd-where{text-align:center;color:var(--muted);font-size:12px;margin:8px 0 12px}
+.bd-bar{position:sticky;bottom:10px;z-index:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px;margin:0 auto;width:fit-content;max-width:100%;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #18241d26}
+.bd-bar .btn{display:flex;align-items:center;gap:0;min-height:40px}
+.bd-tip{text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0}
+.bd-selbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;background:var(--tint);width:fit-content;max-width:100%}
+.bd-hint{color:var(--muted);font-size:12px}
+/* Mode édition */
+.editing .bd-pocket{touch-action:none;cursor:grab}
+.editing .bd-pocket.empty{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--fg) 5%,transparent) 6px 7px)}
+.bd-pocket.sel{outline:3px solid var(--accent)}
+.bd-pocket.sel::before{content:"✓";position:absolute;z-index:2;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:12px;display:grid;place-items:center}
+.bd-pocket.lifted{opacity:.35}
+.bd-pocket.target{outline:3px dashed var(--gold);outline-offset:-2px;transform:scale(1.04)}
+.bd-pocket.ghosty{background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.bd-dragging,.bd-dragging *{cursor:grabbing!important;user-select:none}
+.bd-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;aspect-ratio:63/88;border-radius:6px;overflow:hidden;box-shadow:0 18px 34px #0006;background:var(--surface)}
+.bd-ghost img{width:100%;height:100%;object-fit:cover;display:block}
+.bd-ghost .bd-miss{display:none}
+.bd-count{position:absolute;top:6px;right:6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:1px 8px;font:700 13px var(--f-mono)}
+.bd-h{position:absolute;z-index:3;background:var(--accent);opacity:.55;border-radius:4px;touch-action:none}
+.bd-h:hover{opacity:1}
+.h-r{right:-11px;top:20%;bottom:20%;width:6px;cursor:ew-resize}
+.h-b{bottom:-11px;left:20%;right:20%;height:6px;cursor:ns-resize}
+.h-c{right:-13px;bottom:-13px;width:14px;height:14px;border-radius:50%;cursor:nwse-resize;opacity:.8}
+.bd-sizelabel{position:fixed;z-index:1000;pointer-events:none;background:var(--fg);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:13px;box-shadow:0 6px 18px #0004}
+/* Tourner les pages */
+@keyframes bdflipnext{from{transform:rotateY(-14deg) translateX(14px);opacity:.4}}
+@keyframes bdflipprev{from{transform:rotateY(14deg) translateX(-14px);opacity:.4}}
+.flip-next .bd-page{animation:bdflipnext .32s cubic-bezier(.2,.75,.25,1);transform-origin:left center}
+.flip-prev .bd-page{animation:bdflipprev .32s cubic-bezier(.2,.75,.25,1);transform-origin:right center}
+/* Textures */
+.pat-lin{background-image:repeating-linear-gradient(0deg,#0000000a 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#0000000a 0 1px,transparent 1px 4px)!important}
+.pat-pois{background-image:radial-gradient(#0000001a 1.5px,transparent 2px)!important;background-size:14px 14px!important}
+.pat-carreaux{background-image:linear-gradient(#0000000f 1px,transparent 1px),linear-gradient(90deg,#0000000f 1px,transparent 1px)!important;background-size:16px 16px!important}
+.pat-diagonales{background-image:repeating-linear-gradient(45deg,#00000010 0 2px,transparent 2px 10px)!important}
+/* Dialogues du classeur */
+.bd-choices{display:grid;gap:8px;margin:12px 0}
+.bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
+.bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--accent)}
+.bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.bd-choice span{font-size:12px;color:var(--muted)}
+.bp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;max-height:65vh;overflow:auto;padding:4px;touch-action:none}
+.bp-thumb{display:grid;gap:6px;border:2px solid transparent;background:none;border-radius:10px;padding:6px;font-size:11px;color:var(--muted)}
+.bp-thumb.here{border-color:var(--line)}
+.bp-thumb.target{border-color:var(--gold)}
+.bp-thumb.lifted{opacity:.4}
+.bp-mini{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:2px;padding:5px;background:var(--surface);border-radius:4px;box-shadow:0 3px 8px #18241d22}
+.bp-mini i{aspect-ratio:63/88;border-radius:1px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.bp-mini i.own{background:var(--ok)}
+.bp-mini i.miss{background:color-mix(in srgb,var(--fg) 20%,transparent)}
+#bdDlg.bd-style{margin-right:0;margin-top:0;height:100%;max-height:100%;border-radius:16px 0 0 16px;max-width:min(400px,100vw);overflow:auto}
+#bdDlg.bd-style::backdrop{background:#0000}
+.bs-scope{margin-top:8px}
+.bs-img{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bs-img small{color:var(--muted)}
+.bf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.bf-kpis>div{background:var(--surface-2);border-radius:12px;padding:10px 12px;display:grid}
+.bf-kpis span{font-size:12px;color:var(--muted)}
+.bf-kpis b{font:700 20px var(--f-mono)}
+.bf-kpis small{font-size:11px;color:var(--muted)}
+.bf-bar{height:6px;border-radius:3px;background:var(--slot);overflow:hidden;margin:12px 0}
+.bf-bar i{display:block;height:100%;background:var(--ok)}
+.bf-chart{margin:12px 0 0}
+.bf-chart svg{width:100%;height:auto}
+.bf-chart .line{fill:none;stroke:var(--ok);stroke-width:2}
+.bf-chart .area{fill:color-mix(in srgb,var(--ok) 12%,transparent)}
+.bf-chart circle{fill:var(--gold);stroke:var(--surface);stroke-width:1.5}
+.bf-chart figcaption,.bf-nochart{font-size:11px;color:var(--muted)}
+.bf-evos{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.bf-evo{display:grid;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.bf-evo span,.bf-evo small{font-size:11px;color:var(--muted)}
+.bf-evo b{font:700 17px var(--f-mono)}
+.bf-evo.up b,.up{color:var(--ok)}
+.bf-evo.down b,.down{color:var(--accent)}
+.bf-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.bf-inv input{width:120px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-family:var(--f-mono)}
+.bf-list{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+.bf-list dt{color:var(--muted)}
+.bf-list dd{margin:0}
+.bf-rar{width:100%;border-collapse:collapse;font-size:13px}
+.bf-rar th{text-align:left;font-weight:500}
+.bf-rar td{text-align:right;font-family:var(--f-mono)}
+.bf-rar tr+tr>*{border-top:1px solid var(--line)}
+.bf-rar th,.bf-rar td{padding:5px 0}
+.bf-note{font-size:11px;color:var(--muted);margin-top:16px}
+@media (max-width:860px){
+  .bw-s1,.bw-s3{grid-template-columns:minmax(0,1fr)}
+  #bdDlg{padding:18px 14px}
+  .bd-head{gap:10px}
+  .bd-value{text-align:left}
+  .bd-name{font-size:20px;flex-basis:calc(100% - 50px)}
+  .bd-stage{padding:14px 4px 10px;gap:4px}
+  .bd-nav{width:34px;height:34px;font-size:20px}
+  .bd-page{width:100%;padding:8px 8px 4px}
+  .bd-grid{gap:4px}
+  .bd-bar{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .bd-bar .btn span{display:none}
+  .bd-bar .btn .ico{margin:0}
+  .bd-bar .btn.primary span{display:inline;margin-left:6px}
+  .bd-miss{font-size:8px;padding:0 4px}
+  #bdDlg.bd-style{height:auto;max-height:75vh;margin:auto 0 0;border-radius:16px 16px 0 0;max-width:100vw}
+}
+@media (prefers-reduced-motion:reduce){.flip-next .bd-page,.flip-prev .bd-page,.bl-demo i{animation:none}}
+`;
+
+  /* ---------- Stockage (sauvegarde automatique, synchronisée avec le compte si connecté) ---------- */
+  const store = {
+    all() { return Object.values(binders || {}).map(B.normalize).filter(Boolean).sort((a, b) => a.created - b.created); },
+    get(id) { const b = binders && binders[id]; return b ? B.normalize(b) : null; },
+    save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); },
+    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); },
+  };
+  // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
+  const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
+  const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
+  let hists = LS.get("pk.binderHist", {});
+
+  /* ---------- Fiches des cartes (nom, image) ---------- */
+  const meta = new Map();
+  const learnedSets = new Set();
+  function learn(cards, setName) {
+    for (const c of cards || []) if (c && c.id) meta.set(c.id, { name: c.name, img: c.image || null, n: c.localId, set: c.subSet ? c.subSet.name : setName });
+  }
+  function learnFromCache(sid) {
+    if (learnedSets.has(sid)) return true;
+    for (const l of [lang, "en"]) {
+      const c = LS.get(`pk.set.${l}.${sid}`, null);
+      if (c && c.d && Array.isArray(c.d.cards)) { learn(c.d.cards.filter(x => !meta.has(x.id) || !meta.get(x.id).img), c.d.name); learnedSets.add(sid); }
+    }
+    return learnedSets.has(sid);
+  }
+  function cardMeta(id) {
+    const m = ownedMeta[id];
+    if (m && m.img) return { name: m.name, img: m.img, n: m.n, set: m.set };
+    if (!meta.has(id)) learnFromCache(idSet(id));
+    return meta.get(id) || (m ? { name: m.name, img: m.img, n: m.n, set: m.set } : { name: "Carte n° " + id.slice(id.lastIndexOf("-") + 1), img: null, n: id.slice(id.lastIndexOf("-") + 1) });
+  }
+  // Charge en arrière-plan les extensions dont on ne connaît pas encore les cartes
+  const fetching = new Set();
+  function ensureMeta(b, onDone) {
+    const lacking = b.slots.filter(id => id && !(ownedMeta[id] && ownedMeta[id].img) && !meta.has(id));
+    const need = [...new Set(lacking.map(idSet))].filter(sid => !learnFromCache(sid) && !fetching.has(sid));
+    if (!need.length || navigator.onLine === false) return;
+    need.forEach(sid => fetching.add(sid));
+    Promise.all(need.map(sid => fetchSet(sid).then(s => { learn(s.cards, s.name); learnedSets.add(sid); }).catch(() => {})))
+      .then(() => { need.forEach(sid => fetching.delete(sid)); onDone && onDone(); });
+  }
+  // Une extension complète, avec ses sous-extensions, dans l'ordre officiel
+  async function loadSet(id) {
+    if (PARENT_OF[id]) id = PARENT_OF[id];
+    const set = await fetchSet(id);
+    let cards = set.cards.map(c => ({ ...c }));
+    const subs = SET_GROUPS[id] || [];
+    for (const sid of subs) {
+      try { const sub = await fetchSet(sid); cards = cards.concat(sub.cards.map(c => ({ ...c, sub: sid, subSet: { id: sub.id, name: sub.name } }))); }
+      catch (e) { /* sous-extension indisponible */ }
+    }
+    const num = c => { const n = parseInt(c.localId, 10); return isNaN(n) ? 1e6 : n; };
+    const subRank = c => (c.sub ? 1 + subs.indexOf(c.sub) : 0);
+    cards.sort((a, b) => subRank(a) - subRank(b) || num(a) - num(b) || String(a.localId).localeCompare(String(b.localId)));
+    learn(cards, set.name);
+    return { id, name: set.name, official: (set.cardCount && set.cardCount.official) || 0, cards };
+  }
+  function allSets() {
+    const out = [];
+    for (const s of seriesData || []) for (const st of s.sets.slice().reverse()) if (!PARENT_OF[st.id]) out.push({ serie: s, set: st });
+    return out;
+  }
+
+  /* ---------- Valorisation : contexte branché sur les prix de l'app ---------- */
+  const ctx = {
+    price: id => { const p = refPrice(id); return typeof p === "number" && p > 0 ? p : null; },
+    qty: id => qty(id),
+    conds: id => (owned[id] ? copyConds(id) : []),
+    factor: c => C.conditionFactor(c),
+    rarity: id => (prices[id] && prices[id].r) || null,
+  };
+  const pricedLine = s => s.unknownOwned ? `${plural(s.owned - s.unknownOwned, "carte estimée", "cartes estimées")} sur ${s.owned}` : "";
+  function lastUpdate(b) {
+    let t = 0;
+    for (const id of new Set(b.slots.filter(Boolean))) { const p = prices[id]; if (p && p.t > t) t = p.t; }
+    return t ? new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : null;
+  }
+
+  /* ---------- Apparence ---------- */
+  function coverStyle(b) {
+    const img = localImg(b.id, "cover");
+    const c = b.color || "#ae321f";
+    const bg = img ? `center/cover no-repeat url("${img}")` : c;
+    const ink = /gradient/.test(c) ? "#fff" : B.inkOn(c);
+    return `--bd-cover:${c};background:${bg};color:${ink}`;
+  }
+  function innerStyle(b, face) {
+    const pb = face != null && b.pageBg ? b.pageBg[face] : null;
+    const val = pb || b.bg;
+    if (val === "img") { const img = localImg(b.id, pb ? "p" + face : "bg"); return img ? `background:center/cover no-repeat url("${img}")` : ""; }
+    return val ? `background:${val}` : "";
+  }
+  const patternClass = b => (b.pattern ? ` pat-${b.pattern}` : "");
+
+  /* ---------- Rendu d'une pochette ---------- */
+  function pocketHTML(id, state, k, opts) {
+    const o = opts || {};
+    if (!id) return `<div class="bd-pocket empty${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" aria-label="Pochette vide"></div>`;
+    const m = cardMeta(id);
+    const own = state && state.own;
+    const img = thumbHTML(id, m.img, m.name) || "";
+    return `<div class="bd-pocket ${own ? "own" : "miss"}${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" data-id="${enc(id)}"
+      role="button" tabindex="0" aria-label="${enc(m.name)}${own ? "" : " (manquante)"}" title="${enc(m.name)}${m.n ? " · n° " + enc(m.n) : ""}${own ? "" : " — manquante"}">
+      <span class="bd-ph">${enc(m.name)}<small>${m.n ? "n° " + enc(m.n) : ""}</small></span>${img}${own ? "" : `<span class="bd-miss">Manquante</span>`}</div>`;
+  }
+  function pageHTML(b, face, states, opts) {
+    const o = opts || {};
+    const n = B.perFace(b);
+    const ids = b.slots.slice(face * n, (face + 1) * n);
+    const st = states.slice(face * n, (face + 1) * n);
+    const ps = B.stats(ids, ctx, st);
+    const pockets = ids.map((id, i) => pocketHTML(id, st[i], face * n + i, o)).join("");
+    const unk = ps.unknownOwned ? ` · ${ps.unknownOwned} sans estimation` : "";
+    return `<section class="bd-page${patternClass(b)}" data-face="${face}" style="${innerStyle(b, face)};--cols:${b.cols};--rows:${b.rows}">
+      <div class="bd-grid">${pockets}${o.handles ? `<span class="bd-h h-r" data-h="r" title="Tirer pour ajouter des colonnes"></span><span class="bd-h h-b" data-h="b" title="Tirer pour ajouter des lignes"></span><span class="bd-h h-c" data-h="c" title="Tirer pour changer les deux dimensions"></span>` : ""}</div>
+      <footer class="bd-foot">Page ${face + 1} · ${ps.total ? `${ps.owned}/${ps.total} carte${ps.total > 1 ? "s" : ""}` : "vide"}${ps.owned && ps.priced ? " · " + eur(ps.value) : ""}${unk}</footer>
+    </section>`;
+  }
+
+  /* ================= Page « Mes classeurs » ================= */
+  function begin(kind) {
+    try { view = kind; current = null; } catch (e) { /* globales absentes */ }
+    document.body.classList.remove("drawer");
+    try { renderSide(); } catch (e) { /* barre latérale pas prête */ }
+  }
+  function renderList() {
+    const main = document.getElementById("main"); if (!main) return;
+    begin("binders");
+    const list = store.all();
+    const tiles = list.map(b => {
+      const s = B.stats(b.slots, ctx);
+      const cv = b.cover ? cardMeta(b.cover) : null;
+      return `<a class="bl-item" href="#classeur-${enc(b.id)}" data-binder="${enc(b.id)}" aria-label="Ouvrir le classeur ${enc(b.name)}">
+        <span class="bl-cover${patternClass(b)}" style="${coverStyle(b)}">
+          <span class="bl-spine"></span>
+          ${cv ? `<span class="bl-art">${thumbHTML(b.cover, cv.img, cv.name)}</span>` : ""}
+          <span class="bl-name">${enc(b.name)}</span>
+          <span class="bl-drop">Déposer ici pour ajouter l'extension</span>
+        </span>
+        <span class="bl-meta"><b>${s.owned && s.priced ? eur(s.value) : "—"}</b><span>${s.owned}/${s.total} cartes · ${b.cols} × ${b.rows} · ${plural(B.faces(b), "face")}</span>
+        <span class="bar${s.total && !s.missing ? " done" : ""}"><i style="width:${Math.round(s.progress * 100)}%"></i></span></span>
+      </a>`;
+    }).join("");
+    main.innerHTML = `<div class="bl">
+      <header class="bl-head">
+        <div><h1>Mes classeurs</h1>
+        <p class="bl-lead">Range tes cartes page par page, comme dans un vrai classeur, et suis la valeur de chacun.</p></div>
+        <button type="button" class="btn primary" data-act="new">${ICO.add}Nouveau classeur</button>
+      </header>
+      ${list.length ? `<div class="bl-grid">${tiles}
+        <button type="button" class="bl-new" data-act="new">${ICO.add}<span>Nouveau classeur</span></button></div>
+        <p class="bl-tip">Astuce : glisse une extension depuis la liste de gauche sur un classeur pour l'y ajouter.</p>`
+      : `<div class="bl-empty">
+          <div class="bl-demo" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="animation-delay:${i * 60}ms"></i>`).join("")}</div>
+          <h2>Ton premier classeur en trois étapes</h2>
+          <p>Choisis un format, ajoute une extension ou ta collection, et c'est rangé.</p>
+          <button type="button" class="btn primary big" data-act="new">${ICO.add}Créer mon classeur</button>
+        </div>`}
+    </div>`;
+    main.querySelectorAll("[data-act=new]").forEach(btn => btn.onclick = () => openWizard());
+    window.scrollTo({ top: 0 });
+  }
+
+  /* ================= Création en trois étapes ================= */
+  let dlg = null;
+  function getDlg() {
+    if (dlg) return dlg;
+    dlg = document.createElement("dialog");
+    dlg.id = "bdDlg";
+    dlg.setAttribute("aria-labelledby", "bdDlgTitle");
+    document.body.appendChild(dlg);
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => { dlg.className = ""; dlg.onclose2 && dlg.onclose2(); dlg.onclose2 = null; });
+    return dlg;
+  }
+  function showDlg(cls, html) {
+    const d = getDlg();
+    d.className = cls || "";
+    d.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>${html}`;
+    d.querySelector(".close").onclick = () => d.close();
+    if (!d.open) d.showModal();
+    return d;
+  }
+
+  // Sélecteur de contenu, partagé par l'assistant et « Ajouter des cartes »
+  function newContent(kind) { return { kind: kind || null, set: null, mode: "complete", picks: [], q: "", opts: { reserve: true, ownedFirst: false, newPage: true } }; }
+  function ownedSorted() {
+    const list = Object.keys(owned).map(id => ({ id, localId: (ownedMeta[id] && ownedMeta[id].n) || id.slice(id.lastIndexOf("-") + 1) }));
+    return C.sortBySetThenNum(list, setRank).map(c => c.id);
+  }
+  function contentIds(c, per) {
+    if (!c || !c.kind || c.kind === "empty") return [];
+    if (c.kind === "set") {
+      if (!c.set) return [];
+      const base = B.setContent(c.set.cards, c.mode, isOwned, c.set.official);
+      return B.arrange(base, { isOwned, reserve: c.mode === "owned" ? true : c.opts.reserve, ownedFirst: c.opts.ownedFirst });
+    }
+    if (c.kind === "collection") return B.arrange(ownedSorted(), { newPagePer: c.opts.newPage, per, groupOf: idSet });
+    if (c.kind === "pick") { const p = new Set(c.picks); return ownedSorted().filter(id => p.has(id)); }
+    return [];
+  }
+  function sourceOf(c) {
+    if (!c || !c.kind) return { kind: "empty" };
+    if (c.kind === "set" && c.set) return { kind: "set", setId: c.set.id, name: c.set.name, mode: c.mode };
+    return { kind: c.kind };
+  }
+  const KINDS = {
+    empty: ["Commencer avec un classeur vide", "Tu le rempliras plus tard, carte par carte.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="6" width="32" height="36" rx="3"/><path d="M14 6v36"/></svg>`],
+    set: ["Ajouter une extension complète", "Dans l'ordre officiel, avec la place des manquantes.", `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 16 24 7l18 9-18 9z"/><path d="m6 24 18 9 18-9M6 32l18 9 18-9"/></svg>`],
+    collection: ["Ajouter ma collection", "Toutes les cartes que tu possèdes, rangées par extension.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="12" width="18" height="26" rx="2" transform="rotate(-8 17 25)"/><rect x="22" y="10" width="18" height="26" rx="2" transform="rotate(8 31 23)"/></svg>`],
+    pick: ["Choisir mes cartes", "Tu touches les cartes à ranger, une par une.", `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="8" width="22" height="32" rx="2"/><path d="m24 30 5 5 10-12"/></svg>`],
+  };
+  function pickerHTML(c, kinds) {
+    const tiles = kinds.map(k => `<button type="button" class="bw-kind" data-kind="${k}" aria-pressed="${c.kind === k}">${KINDS[k][2]}<b>${KINDS[k][0]}</b><span>${KINDS[k][1]}</span></button>`).join("");
+    return `<div class="bw-kinds">${tiles}</div><div class="bw-sub" id="bwSub"></div>`;
+  }
+  function subHTML(c, per) {
+    if (c.kind === "set") {
+      if (c.loading) return `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
+      if (!c.set) {
+        const q = (c.q || "").trim().toLowerCase();
+        const sets = allSets().filter(x => !q || x.set.name.toLowerCase().includes(q) || x.set.id.toLowerCase().includes(q)).slice(0, 60);
+        return `<label class="bw-search"><input type="search" id="bwSetQ" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
+          <div class="bw-sets">${sets.map(x => {
+            const { n, total } = setProgress(x.set);
+            return `<button type="button" class="bw-set" data-set="${enc(x.set.id)}">${setLogo(x.set, x.serie)}<span><b>${enc(x.set.name)}</b><small>${enc(x.serie.name)} · ${n}/${total}</small></span></button>`;
+          }).join("") || `<p class="bw-none">Aucune extension trouvée.</p>`}</div>`;
+      }
+      const s = c.set;
+      const count = m => B.setContent(s.cards, m, isOwned, s.official).length;
+      const modes = [["owned", "Cartes possédées uniquement", count("owned")], ["complete", "Collection complète avec les manquantes", count("complete")], ["master", "Master Set", count("master")]];
+      return `<div class="bw-chosen"><b>${enc(s.name)}</b><button type="button" class="linkbtn" data-act="reset-set">Changer d'extension</button></div>
+        <div class="bw-modes" role="radiogroup" aria-label="Cartes à ranger">${modes.map(([m, l, n]) => `<button type="button" role="radio" class="bw-mode" data-mode="${m}" aria-checked="${c.mode === m}"><b>${l}</b><span>${plural(n, "carte")}${m === "master" ? " · secrètes et sous-extensions comprises" : m === "complete" ? " · numérotées officielles" : ""}</span></button>`).join("")}</div>
+        <details class="bw-more"><summary>Personnaliser le rangement</summary>
+          <label class="bw-check"><input type="checkbox" data-opt="reserve"${c.opts.reserve ? " checked" : ""}${c.mode === "owned" ? " disabled" : ""}> Réserver la place des cartes manquantes</label>
+          <label class="bw-check"><input type="checkbox" data-opt="ownedFirst"${c.opts.ownedFirst ? " checked" : ""}> Mes cartes d'abord, les manquantes à la fin</label>
+        </details>`;
+    }
+    if (c.kind === "collection") {
+      const n = Object.keys(owned).length;
+      if (!n) return `<p class="bw-none">Tu n'as encore coché aucune carte. Commence par une extension ou un classeur vide.</p>`;
+      return `<p class="bw-info">${plural(n, "carte possédée", "cartes possédées")}, rangées par extension puis par numéro.</p>
+        <details class="bw-more"><summary>Personnaliser le rangement</summary>
+          <label class="bw-check"><input type="checkbox" data-opt="newPage"${c.opts.newPage ? " checked" : ""}> Commencer chaque extension sur une nouvelle page</label>
+        </details>`;
+    }
+    if (c.kind === "pick") {
+      const all = ownedSorted();
+      if (!all.length) return `<p class="bw-none">Tu n'as encore coché aucune carte.</p>`;
+      const q = (c.q || "").trim().toLowerCase();
+      const sel = new Set(c.picks);
+      const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return (m.name || "").toLowerCase().includes(q) || (m.set || "").toLowerCase().includes(q) || String(m.n) === q; }).slice(0, 240);
+      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans ma collection"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
+        <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
+    }
+    if (c.kind === "empty") return `<p class="bw-info">Un classeur tout neuf, prêt à accueillir tes cartes.</p>`;
+    return "";
+  }
+  function bindPicker(root, c, per, onChange) {
+    const sub = root.querySelector("#bwSub");
+    const paint = () => { sub.innerHTML = subHTML(c, per); bindSub(); onChange(); };
+    root.querySelectorAll(".bw-kind").forEach(t => t.onclick = () => {
+      c.kind = t.dataset.kind; c.q = "";
+      root.querySelectorAll(".bw-kind").forEach(x => x.setAttribute("aria-pressed", String(x === t)));
+      paint();
+    });
+    function bindSub() {
+      const q = sub.querySelector("#bwSetQ");
+      if (q) q.oninput = () => { c.q = q.value; const pos = q.selectionStart; paint(); const n = sub.querySelector("#bwSetQ"); n.focus(); n.setSelectionRange(pos, pos); };
+      sub.querySelectorAll(".bw-set").forEach(btn => btn.onclick = async () => {
+        c.loading = true; paint();
+        try { c.set = await loadSet(btn.dataset.set); }
+        catch (e) { toast("Impossible de charger cette extension"); }
+        c.loading = false; paint();
+      });
+      const rs = sub.querySelector("[data-act=reset-set]"); if (rs) rs.onclick = () => { c.set = null; paint(); };
+      sub.querySelectorAll(".bw-mode").forEach(m => m.onclick = () => { c.mode = m.dataset.mode; paint(); });
+      sub.querySelectorAll("[data-opt]").forEach(o => o.onchange = () => { c.opts[o.dataset.opt] = o.checked; onChange(); });
+      const pq = sub.querySelector("#bwPickQ");
+      if (pq) pq.oninput = () => { c.q = pq.value; const pos = pq.selectionStart; paint(); const n = sub.querySelector("#bwPickQ"); n.focus(); n.setSelectionRange(pos, pos); };
+      sub.querySelectorAll(".bw-pick").forEach(p => p.onclick = () => {
+        const id = p.dataset.pick, i = c.picks.indexOf(id);
+        if (i >= 0) c.picks.splice(i, 1); else c.picks.push(id);
+        p.setAttribute("aria-pressed", String(i < 0));
+        const lab = sub.querySelector(".bw-pickbar span"); if (lab) lab.textContent = plural(c.picks.length, "carte choisie", "cartes choisies");
+        onChange();
+      });
+      if (c.kind === "set" && c.set && c.set.cards.some(x => !priceFresh(x.id))) {
+        // Prix des cartes de l'extension pour annoncer la valeur et le budget (en arrière-plan)
+        const ids = c.set.cards.map(x => x.id).filter(id => !priceFresh(id));
+        if (!c.pricing && navigator.onLine !== false) { c.pricing = true; priceQueue(ids, false, (id, done) => { if (done % 12 === 0 || done === ids.length) onChange(); }).then(onChange).catch(() => {}); }
+      }
+    }
+    paint();
+  }
+
+  // Aperçu « réaliste » d'un classeur ouvert (deux faces)
+  function miniBinder(w) {
+    const per = w.cols * w.rows;
+    const ids = w.preview || [];
+    const face = f => `<div class="bw-face" style="--cols:${w.cols};--rows:${w.rows};${w.bg ? "background:" + w.bg : ""}">${Array.from({ length: per }, (_, i) => {
+      const id = ids[f * per + i];
+      if (!id) return `<i></i>`;
+      const m = cardMeta(id);
+      return `<i class="${owned[id] ? "own" : "miss"}">${per <= 30 ? (thumbHTML(id, m.img, "") || "") : ""}</i>`;
+    }).join("")}</div>`;
+    return `<div class="bw-book" style="--bd-cover:${/gradient/.test(w.color) ? "#555" : w.color}"><div class="bw-cover-edge" style="background:${w.color}"></div>${face(0)}${face(1)}</div>`;
+  }
+
+  function openWizard(pre) {
+    const p = pre || {};
+    const w = { step: p.step || 1, cols: 3, rows: 3, sheets: 10, duplex: true, autoFit: false, gridMax: 6,
+      content: p.content || newContent(null), name: "", nameEdited: false, color: B.PALETTES[0].cover, bg: B.PALETTES[0].bg, cover: null, target: p.target || null };
+    const d = showDlg("bw", `<h2 id="bdDlgTitle" class="bw-title">Nouveau classeur</h2>
+      <ol class="bw-steps">${["Format", "Contenu", "Personnalisation"].map((s, i) => `<li><button type="button" data-step="${i + 1}"><b>${i + 1}</b>${s}</button></li>`).join("")}</ol>
+      <div class="bw-body" id="bwBody"></div>
+      <div class="bw-foot" id="bwFoot"></div>`);
+    d.querySelectorAll("[data-step]").forEach(s => s.onclick = () => { w.step = +s.dataset.step; paint(); });
+    const draft = () => {
+      const per = w.cols * w.rows;
+      const content = contentIds(w.content, per);
+      const b = B.create({ cols: w.cols, rows: w.rows, sheets: w.sheets, duplex: w.duplex, autoFit: w.autoFit, content, name: w.name, color: w.color, bg: w.bg, cover: w.cover, source: sourceOf(w.content) });
+      return { b, content };
+    };
+    const autoName = () => { if (!w.nameEdited) w.name = B.autoName(sourceOf(w.content)); };
+    function paint() {
+      autoName();
+      d.querySelectorAll("[data-step]").forEach(s => s.setAttribute("aria-current", String(+s.dataset.step === w.step)));
+      const body = d.querySelector("#bwBody"), foot = d.querySelector("#bwFoot");
+      if (w.step === 1) { body.innerHTML = step1HTML(w); bindStep1(body, w, () => updateStep1(body, w)); updateStep1(body, w); }
+      if (w.step === 2) { body.innerHTML = `<div class="bw-s2">${pickerHTML(w.content, ["empty", "set", "collection", "pick"])}<p class="bw-split" id="bwSplit"></p></div>`; bindPicker(body, w.content, w.cols * w.rows, () => updateSplit()); }
+      if (w.step === 3) { body.innerHTML = step3HTML(w, draft()); bindStep3(body, w, () => { const keep = document.activeElement && document.activeElement.id; paint(); if (keep === "bwName") { const n = d.querySelector("#bwName"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }
+      foot.innerHTML = (w.step > 1 ? `<button type="button" class="btn" data-go="${w.step - 1}">Retour</button>` : `<span></span>`)
+        + `<span class="bw-cap" id="bwCap"></span>`
+        + (w.step === 1 ? `<button type="button" class="btn primary" data-go="2">Suivant : le contenu</button>`
+          : w.step === 2 ? `<span class="bw-go"><button type="button" class="btn" data-go="3">Personnaliser</button><button type="button" class="btn primary" data-act="create">Créer mon classeur</button></span>`
+          : `<button type="button" class="btn primary" data-act="create">Créer mon classeur</button>`);
+      foot.querySelectorAll("[data-go]").forEach(g => g.onclick = () => { w.step = +g.dataset.go; paint(); });
+      foot.querySelector("[data-act=create]") && (foot.querySelector("[data-act=create]").onclick = create);
+      updateCap();
+    }
+    function updateCap() {
+      const cap = d.querySelector("#bwCap"); if (!cap) return;
+      const { b } = draft();
+      cap.textContent = `${b.cols} × ${b.rows} · ${plural(b.sheets, "feuille")}${b.duplex ? " recto-verso" : ""} · ${plural(B.capacity(b), "emplacement")}`;
+    }
+    function updateSplit() {
+      const el = d.querySelector("#bwSplit"); if (!el) return;
+      const { b, content } = draft();
+      const n = content.filter(Boolean).length;
+      if (!n) { el.innerHTML = w.content.kind === "empty" ? `Classeur vide : ${plural(B.capacity(b), "emplacement disponible", "emplacements disponibles")}.` : ""; updateCap(); return; }
+      const st = B.stats(content.filter(Boolean), ctx);
+      const empty = B.create({ cols: w.cols, rows: w.rows, sheets: w.sheets, duplex: w.duplex, content: [] });
+      el.innerHTML = `<b>Répartition proposée :</b> ${plural(n, "carte")} sur ${plural(B.facesFor(content.length, w.cols, w.rows), "face")} de ${w.cols * w.rows}${w.autoFit ? ` · ${plural(b.sheets, "feuille")} (nombre adapté automatiquement)` : ` · ${B.fitMessage(content.length, empty)}`}
+        <span class="bw-money">${st.owned} possédée${st.owned > 1 ? "s" : ""}${st.priced ? ` · valeur actuelle ${eur(st.value)}` : ""}${st.missing ? ` · ${st.missing} manquante${st.missing > 1 ? "s" : ""}${st.budget ? ` · budget pour terminer ${eur(st.budget)}` : ""}${st.unknownMissing ? ` (${st.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
+      updateCap();
+    }
+    function create() {
+      const { b } = draft();
+      if (!b.name.trim()) b.name = B.autoName(b.source);
+      store.save(b);
+      d.close();
+      toast(`Classeur « ${b.name} » créé`);
+      location.hash = "classeur-" + b.id;
+    }
+    paint();
+  }
+
+  function step1HTML(w) {
+    const presets = B.PRESETS.map(p => `<button type="button" class="bw-preset" data-c="${p.cols}" data-r="${p.rows}" aria-pressed="${w.cols === p.cols && w.rows === p.rows}" title="${p.cols} × ${p.rows}">
+      <span class="bw-pv" style="--cols:${p.cols};--rows:${p.rows}">${"<i></i>".repeat(p.cols * p.rows)}</span><b>${p.cols} × ${p.rows}</b><small>${p.label}</small></button>`).join("");
+    return `<div class="bw-s1">
+      <div class="bw-left">
+        <h3>Choisis ton format</h3>
+        <p class="bw-hint">Survole et clique (ou fais glisser) pour choisir les colonnes et les lignes d'une face.</p>
+        <div class="bw-gridpick" id="bwGrid" role="grid" tabindex="0" aria-label="Dimensions d'une face : flèches pour ajuster"></div>
+        <div class="bw-gridtools"><span class="bw-dims" id="bwDims" aria-live="polite"></span>
+          <button type="button" class="linkbtn" id="bwGrow">Agrandir la grille</button></div>
+        <div class="bw-presets">${presets}</div>
+      </div>
+      <div class="bw-right">
+        <div id="bwMini"></div>
+        <div class="bw-field">
+          <span class="bw-lab" id="bwSheetsLab">Nombre de feuilles</span>
+          <div class="bw-stepper" role="group" aria-labelledby="bwSheetsLab">
+            <button type="button" class="btn" data-sh="-1" aria-label="Une feuille de moins">−</button>
+            <input type="range" id="bwSheetsR" min="1" max="100" value="${w.sheets}" aria-label="Nombre de feuilles">
+            <button type="button" class="btn" data-sh="1" aria-label="Une feuille de plus">+</button>
+            <input type="number" id="bwSheetsN" min="1" max="${B.MAX_SHEETS}" value="${w.sheets}" inputmode="numeric" aria-label="Nombre de feuilles (saisie)">
+          </div>
+        </div>
+        <label class="bw-switch"><input type="checkbox" id="bwDuplex" role="switch"${w.duplex ? " checked" : ""}><span></span>Recto-verso</label>
+        <label class="bw-switch"><input type="checkbox" id="bwAuto" role="switch"${w.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages à ma collection</label>
+        <p class="bw-total" id="bwTotal" aria-live="polite"></p>
+      </div>
+    </div>`;
+  }
+  function bindStep1(body, w, update) {
+    const grid = body.querySelector("#bwGrid");
+    let hover = null, dragging = false;
+    const drawGrid = () => {
+      grid.style.setProperty("--n", w.gridMax);
+      grid.innerHTML = Array.from({ length: w.gridMax * w.gridMax }, (_, i) => {
+        const c = i % w.gridMax + 1, r = Math.floor(i / w.gridMax) + 1;
+        return `<span class="bw-cell" data-c="${c}" data-r="${r}" role="gridcell"></span>`;
+      }).join("");
+      paintCells();
+    };
+    const paintCells = () => {
+      const hc = hover ? hover[0] : 0, hr = hover ? hover[1] : 0;
+      grid.querySelectorAll(".bw-cell").forEach(el => {
+        const c = +el.dataset.c, r = +el.dataset.r;
+        el.classList.toggle("on", c <= w.cols && r <= w.rows);
+        el.classList.toggle("hov", !!hover && c <= hc && r <= hr);
+      });
+      const [c, r] = hover || [w.cols, w.rows];
+      body.querySelector("#bwDims").textContent = B.formatLine(c, r);
+    };
+    const cellAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.classList && el.classList.contains("bw-cell") && grid.contains(el) ? [+el.dataset.c, +el.dataset.r] : null; };
+    const pick = (c, r) => { w.cols = c; w.rows = r; if (c >= w.gridMax - 1 || r >= w.gridMax - 1) { w.gridMax = Math.min(B.MAX_COLS, w.gridMax + 1); drawGrid(); } update(); paintCells(); };
+    grid.addEventListener("pointerdown", e => { const at = cellAt(e); if (!at) return; e.preventDefault(); dragging = true; grid.setPointerCapture(e.pointerId); pick(...at); });
+    grid.addEventListener("pointermove", e => {
+      const at = cellAt(e);
+      if (dragging && at) { pick(...at); return; }
+      if (e.pointerType === "mouse") { hover = at; paintCells(); }
+    });
+    grid.addEventListener("pointerup", () => { dragging = false; });
+    grid.addEventListener("pointercancel", () => { dragging = false; });
+    grid.addEventListener("pointerleave", () => { hover = null; paintCells(); });
+    grid.addEventListener("keydown", e => {
+      const k = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+      if (!k) return;
+      e.preventDefault();
+      pick(Math.max(1, Math.min(B.MAX_COLS, w.cols + k[0])), Math.max(1, Math.min(B.MAX_ROWS, w.rows + k[1])));
+    });
+    body.querySelector("#bwGrow").onclick = () => { w.gridMax = Math.min(B.MAX_COLS, w.gridMax + 2); drawGrid(); };
+    body.querySelectorAll(".bw-preset").forEach(p => p.onclick = () => {
+      body.querySelectorAll(".bw-preset").forEach(x => x.setAttribute("aria-pressed", String(x === p)));
+      pick(+p.dataset.c, +p.dataset.r);
+    });
+    const setSheets = v => { w.sheets = Math.max(1, Math.min(B.MAX_SHEETS, Math.round(+v) || 1)); update(); };
+    body.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => setSheets(w.sheets + +b.dataset.sh));
+    body.querySelector("#bwSheetsR").oninput = e => setSheets(e.target.value);
+    body.querySelector("#bwSheetsN").onchange = e => setSheets(e.target.value);
+    body.querySelector("#bwDuplex").onchange = e => { w.duplex = e.target.checked; update(); };
+    body.querySelector("#bwAuto").onchange = e => { w.autoFit = e.target.checked; update(); };
+    drawGrid();
+  }
+  function updateStep1(body, w) {
+    const cap = w.cols * w.rows * w.sheets * (w.duplex ? 2 : 1);
+    body.querySelector("#bwSheetsR").value = Math.min(100, w.sheets);
+    body.querySelector("#bwSheetsN").value = w.sheets;
+    ["#bwSheetsR", "#bwSheetsN", "[data-sh='-1']", "[data-sh='1']"].forEach(s => { body.querySelector(s).disabled = w.autoFit; });
+    body.querySelector("#bwTotal").innerHTML = w.autoFit
+      ? `<b>${w.cols} × ${w.rows}</b> · ${w.cols * w.rows} cartes par face${w.duplex ? " · recto-verso" : ""}<br>Le nombre de feuilles sera calculé selon le contenu choisi.`
+      : `<b>${w.cols} × ${w.rows}</b> · ${plural(w.sheets, "feuille")} · recto-verso ${w.duplex ? "activé" : "désactivé"}<br><strong>${plural(cap, "emplacement disponible", "emplacements disponibles")}</strong>`;
+    body.querySelector("#bwMini").innerHTML = miniBinder({ cols: w.cols, rows: w.rows, color: w.color, bg: w.bg });
+    body.querySelectorAll(".bw-preset").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.c === w.cols && +x.dataset.r === w.rows)));
+    const cap2 = body.closest("dialog") && body.closest("dialog").querySelector("#bwCap");
+    if (cap2) cap2.textContent = w.autoFit ? `${w.cols} × ${w.rows} · feuilles adaptées au contenu` : `${w.cols} × ${w.rows} · ${plural(w.sheets, "feuille")}${w.duplex ? " recto-verso" : ""} · ${plural(cap, "emplacement")}`;
+  }
+  function step3HTML(w, dr) {
+    const b = dr.b;
+    const ownedIds = [...new Set(b.slots.filter(id => id && owned[id]))].slice(0, 24);
+    const firstIds = [...new Set(b.slots.filter(Boolean))].slice(0, 24);
+    const choices = ownedIds.length ? ownedIds : firstIds;
+    const cv = w.cover ? cardMeta(w.cover) : null;
+    return `<div class="bw-s3">
+      <div class="bw-left">
+        <div class="bw-cover${patternClass(b)}" style="${coverStyle({ ...b, id: "_draft" })}">
+          <span class="bl-spine"></span>
+          ${cv ? `<span class="bl-art">${thumbHTML(w.cover, cv.img, cv.name)}</span>` : ""}
+          <input class="bw-name" id="bwName" value="${enc(w.name)}" maxlength="60" aria-label="Nom du classeur" spellcheck="false">
+          <small>Touche le nom pour le modifier</small>
+        </div>
+        ${miniBinder({ cols: b.cols, rows: b.rows, color: w.color, bg: w.bg, preview: b.slots })}
+      </div>
+      <div class="bw-right">
+        <h3>Couleur</h3>
+        <div class="bw-swatches">${B.SWATCHES.map(c => `<button type="button" class="sw" data-color="${c}" style="background:${c}" aria-label="Couleur ${c}" aria-pressed="${w.color === c}"></button>`).join("")}
+          <label class="sw sw-custom" title="Couleur personnalisée"><input type="color" id="bwColor" value="${/^#/.test(w.color) ? w.color : "#ae321f"}" aria-label="Couleur personnalisée"></label></div>
+        <h3>Palette</h3>
+        <div class="bw-palettes">${B.PALETTES.map(p => `<button type="button" class="pal" data-pal="${p.id}" aria-pressed="${w.color === p.cover && w.bg === p.bg}"><i style="background:${p.cover}"></i><i style="background:${p.bg}"></i>${p.name}</button>`).join("")}</div>
+        <h3>Fond intérieur</h3>
+        <div class="bw-swatches">${["#f3efe4", "#ffffff", "#e4efe8", "#e2eef0", "#eee8f6", "#1b2430", "#2a2a2a"].map(c => `<button type="button" class="sw" data-bg="${c}" style="background:${c}" aria-label="Fond ${c}" aria-pressed="${w.bg === c}"></button>`).join("")}</div>
+        <h3>Illustration de couverture</h3>
+        ${choices.length ? `<div class="bw-covers"><button type="button" class="bw-cv${w.cover ? "" : " on"}" data-cover="">Aucune</button>${choices.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-cv${w.cover === id ? " on" : ""}" data-cover="${enc(id)}" title="${enc(m.name)}">${thumbHTML(id, m.img, m.name) || enc(m.name)}</button>`; }).join("")}</div>`
+          : `<p class="bw-none">Ajoute des cartes pour choisir une illustration.</p>`}
+      </div>
+    </div>`;
+  }
+  function bindStep3(body, w, repaint) {
+    const name = body.querySelector("#bwName");
+    name.oninput = () => { w.name = name.value; w.nameEdited = true; };
+    body.querySelectorAll("[data-color]").forEach(s => s.onclick = () => { w.color = s.dataset.color; repaint(); });
+    body.querySelector("#bwColor").oninput = e => { w.color = e.target.value; const cv = body.querySelector(".bw-cover"); cv.style.background = w.color; cv.style.color = B.inkOn(w.color); };
+    body.querySelector("#bwColor").onchange = repaint;
+    body.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(x => x.id === s.dataset.pal); w.color = p.cover; w.bg = p.bg; repaint(); });
+    body.querySelectorAll("[data-bg]").forEach(s => s.onclick = () => { w.bg = s.dataset.bg; repaint(); });
+    body.querySelectorAll("[data-cover]").forEach(s => s.onclick = () => { w.cover = s.dataset.cover || null; repaint(); });
+  }
+
+  /* ================= Classeur ouvert ================= */
+  const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null };
+  function snapshot(b) { ui.undo = B.pushUndo(ui.undo, b, 60); }
+  function commit(b, msg) { store.save(b); render(); if (msg) toast(msg); }
+
+  function recordHist(b) {
+    const st = B.slotStates(b.slots, ctx);
+    const cards = {};
+    for (const s of st) if (s && s.own) { const e = cards[s.id] || (cards[s.id] = [ctx.price(s.id), 0]); e[1]++; }
+    if (!Object.keys(cards).length && !hists[b.id]) return;
+    const prev = hists[b.id] && hists[b.id].snap;
+    const sig = JSON.stringify(cards);
+    if (prev && prev.d === C.localDay() && recordHist.sig === b.id + sig) return;
+    recordHist.sig = b.id + sig;
+    hists = { ...hists, [b.id]: B.record(hists[b.id], C.localDay(), cards) };
+    LS.set("pk.binderHist", hists);
+  }
+  // Prix des cartes du classeur : chargés en arrière-plan (possédées d'abord), une fois par jour
+  function autoPrice(b) {
+    if (ui.pricing === b.id || navigator.onLine === false) return;
+    const uniq = [...new Set(b.slots.filter(Boolean))].filter(id => !priceFresh(id));
+    if (!uniq.length) return;
+    uniq.sort((x, y) => (owned[y] ? 1 : 0) - (owned[x] ? 1 : 0));
+    ui.pricing = b.id;
+    let t = 0;
+    const refresh = () => { clearTimeout(t); t = setTimeout(() => { if (ui.id === b.id && !drag) render(true); }, 500); };
+    priceQueue(uniq, false, refresh, () => ui.id !== b.id).then(() => { ui.pricing = null; refresh(); }).catch(() => { ui.pricing = null; });
+  }
+
+  function openBinder(id) {
+    const b = store.get(id);
+    const main = document.getElementById("main"); if (!main) return;
+    if (!b) { main.innerHTML = `<div class="error">Ce classeur n'existe plus. <a href="#classeurs">Voir mes classeurs</a></div>`; return; }
+    if (ui.id !== id) { ui.id = id; ui.face = 0; ui.edit = false; ui.sel = new Set(); ui.undo = []; }
+    begin("binder");
+    render();
+    window.scrollTo({ top: 0 });
+    ensureMeta(b, () => { if (ui.id === id) render(true); });
+    autoPrice(b);
+  }
+
+  function render(soft) {
+    const b = store.get(ui.id);
+    const main = document.getElementById("main");
+    if (!b || !main) return;
+    const two = wide();
+    const f = B.faces(b);
+    ui.face = Math.max(0, Math.min(f - 1, ui.face));
+    const spread = B.spreadOf(ui.face, two).filter(x => x < f);
+    const st = B.slotStates(b.slots, ctx);
+    const all = B.stats(b.slots, ctx, st);
+    const others = store.all().filter(x => x.id !== b.id);
+    const hints = B.hints(b, ctx, { elsewhere: B.elsewhere(b, others), max: 2 });
+    recordHist(b);
+    const prevFocus = soft && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.slot : null;
+    const sx = window.scrollY;
+    main.innerHTML = `<div class="bd${ui.edit ? " editing" : ""}">
+      <header class="bd-head">
+        <a class="bd-back" href="#classeurs" aria-label="Mes classeurs">‹</a>
+        <h1 class="bd-name">${enc(b.name)}</h1>
+        <button type="button" class="bd-value" data-act="finance" title="Voir les statistiques financières">
+          <b>${all.owned && all.priced ? eur(all.value) : all.owned ? "Prix à charger" : "0,00 €"}</b>
+          <span>valeur actuelle${all.unknownOwned && all.priced ? ` · ${pricedLine(all)}` : ""}</span>
+        </button>
+        <div class="bd-prog" title="${all.missing} manquante${all.missing > 1 ? "s" : ""}"><span><b>${all.owned}</b> / ${all.total} cartes</span><span class="bar${all.total && !all.missing ? " done" : ""}"><i style="width:${Math.round(all.progress * 100)}%"></i></span></div>
+        <div class="bd-tools">
+          <button type="button" class="btn icon" data-act="style" title="Personnaliser les couleurs" aria-label="Personnaliser les couleurs">${ICO.palette}</button>
+          <button type="button" class="btn icon" data-act="share" title="Partager" aria-label="Partager">${ICO.share}</button>
+          <div class="bd-menu"><button type="button" class="btn icon" data-act="more" aria-haspopup="true" aria-expanded="false" title="Plus d'options" aria-label="Plus d'options">${ICO.more}</button>
+            <div class="bd-pop" hidden>
+              <button type="button" data-act="rename">Renommer</button>
+              <button type="button" data-act="format">Modifier le format</button>
+              <button type="button" data-act="invested">Montant investi</button>
+              <button type="button" data-act="print">Imprimer les manquantes</button>
+              <button type="button" data-act="dup">Dupliquer</button>
+              <button type="button" data-act="delete" class="danger">Supprimer le classeur</button>
+            </div></div>
+        </div>
+      </header>
+      ${hints.length ? `<ul class="bd-hints">${hints.map(h => `<li${h.page != null ? ` data-go="${h.page}" role="button" tabindex="0"` : ""}>${enc(h.text)}</li>`).join("")}</ul>` : ""}
+      <div class="bd-stage" style="${innerStyle(b)}">
+        <button type="button" class="bd-nav prev" data-nav="-1" aria-label="Pages précédentes"${spread[0] === 0 ? " disabled" : ""}>‹</button>
+        <div class="bd-spread${spread.length > 1 ? " two" : ""}" id="bdSpread" style="--ratio:${b.cols * 63 / (b.rows * 88)}">
+          ${spread.map((face, i) => pageHTML(b, face, st, { sel: ui.sel, handles: ui.edit && i === 0 })).join(`<span class="bd-ring" aria-hidden="true"></span>`)}
+        </div>
+        <button type="button" class="bd-nav next" data-nav="1" aria-label="Pages suivantes"${spread[spread.length - 1] >= f - 1 ? " disabled" : ""}>›</button>
+      </div>
+      <p class="bd-where">${spread.length > 1 ? `Pages ${spread[0] + 1}–${spread[1] + 1}` : `Page ${spread[0] + 1}`} sur ${f}</p>
+      ${ui.edit && ui.sel.size ? `<div class="bd-selbar" role="toolbar" aria-label="Cartes sélectionnées">
+        <b>${plural(ui.sel.size, "carte sélectionnée", "cartes sélectionnées")}</b>
+        <span class="bd-hint">Glisse-les où tu veux</span>
+        <button type="button" class="btn" data-act="sel-move">Vers un autre classeur</button>
+        <button type="button" class="btn" data-act="sel-remove">Retirer du classeur</button>
+        <button type="button" class="btn" data-act="sel-clear">Désélectionner</button>
+      </div>` : ""}
+      <nav class="bd-bar" aria-label="Actions du classeur">
+        ${ui.edit ? `
+        <button type="button" class="btn" data-act="add">${ICO.add}<span>Ajouter des cartes</span></button>
+        <button type="button" class="btn" data-act="fill">${ICO.magic}<span>Remplir automatiquement</span></button>
+        <button type="button" class="btn" data-act="reorg">${ICO.sort}<span>Réorganiser</span></button>
+        <button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
+        <button type="button" class="btn" data-act="undo"${ui.undo.length ? "" : " disabled"}>${ICO.undo}<span>Annuler</span></button>
+        <button type="button" class="btn primary" data-act="done">${ICO.check}<span>Terminé</span></button>`
+        : `<button type="button" class="btn" data-act="pages">${ICO.pages}<span>Voir les pages</span></button>
+        <button type="button" class="btn primary" data-act="edit">${ICO.edit}<span>Modifier le classeur</span></button>`}
+      </nav>
+      ${ui.edit ? `<p class="bd-tip">Fais glisser une carte pour la déplacer ou l'échanger avec une autre. Touche des cartes pour en sélectionner plusieurs. Tire les poignées de la grille pour changer le format.</p>` : ""}
+    </div>`;
+    bind(main.querySelector(".bd"), b);
+    if (soft) { window.scrollTo({ top: sx }); if (prevFocus) { const el = main.querySelector(`[data-slot="${prevFocus}"]`); if (el) el.focus({ preventScroll: true }); } }
+  }
+
+  function turn(dir) {
+    const b = store.get(ui.id); if (!b) return;
+    const step = wide() ? 2 : 1;
+    const next = Math.max(0, Math.min(B.faces(b) - 1, ui.face + dir * step));
+    if (B.spreadOf(next, wide())[0] === B.spreadOf(ui.face, wide())[0]) return false;
+    ui.face = next;
+    render(true);
+    const sp = document.getElementById("bdSpread");
+    if (sp && !REDUCE) { sp.classList.add(dir > 0 ? "flip-next" : "flip-prev"); }
+    return true;
+  }
+
+  function bind(root, b) {
+    root.querySelectorAll("[data-nav]").forEach(n => n.onclick = () => turn(+n.dataset.nav));
+    root.querySelectorAll(".bd-hints [data-go]").forEach(h => h.onclick = h.onkeydown = e => {
+      if (e.type === "keydown" && e.key !== "Enter") return;
+      ui.face = +h.dataset.go; render(true);
+    });
+    const pop = root.querySelector(".bd-pop"), moreBtn = root.querySelector("[data-act=more]");
+    root.addEventListener("click", e => {
+      const a = e.target.closest("[data-act]");
+      if (!a) { if (pop && !pop.hidden && !e.target.closest(".bd-menu")) { pop.hidden = true; moreBtn.setAttribute("aria-expanded", "false"); } return; }
+      const act = a.dataset.act;
+      if (act === "more") { pop.hidden = !pop.hidden; a.setAttribute("aria-expanded", String(!pop.hidden)); return; }
+      if (pop) pop.hidden = true;
+      actions[act] && actions[act](store.get(ui.id), a);
+    });
+    const spread = root.querySelector("#bdSpread");
+    bindSpread(spread);
+    // Ouvrir la fiche d'une carte (consultation), au clavier aussi
+    spread.addEventListener("keydown", e => {
+      const p = e.target.closest(".bd-pocket[data-id]");
+      if (!p || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      if (ui.edit) toggleSel(+p.dataset.slot); else openFiche(p.dataset.id);
+    });
+    // Déposer une extension sur le classeur ouvert
+    const stage = root.querySelector(".bd-stage");
+    stage.addEventListener("dragover", e => { if (hasSetDrag(e)) { e.preventDefault(); stage.classList.add("drop"); } });
+    stage.addEventListener("dragleave", () => stage.classList.remove("drop"));
+    stage.addEventListener("drop", e => { const sid = setFromDrag(e); stage.classList.remove("drop"); if (sid) { e.preventDefault(); addSetDialog(sid, ui.id); } });
+  }
+  function toggleSel(k) {
+    if (ui.sel.has(k)) ui.sel.delete(k); else ui.sel.add(k);
+    render(true);
+  }
+  // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page
+  function openFiche(id) {
+    const b = store.get(ui.id);
+    const before = b ? pageDone(b) : null;
+    openCard(id);
+    const d = document.getElementById("dlg");
+    d.addEventListener("close", () => {
+      if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
+      const nb = store.get(ui.id);
+      render(true);
+      if (!nb || !before) return;
+      const after = pageDone(nb);
+      const done = after.findIndex((x, i) => x && !before[i]);
+      if (done >= 0) toast(`Cette nouvelle carte complète ta page ${done + 1} !`);
+    }, { once: true });
+  }
+  function pageDone(b) {
+    const st = B.slotStates(b.slots, ctx), n = B.perFace(b);
+    return Array.from({ length: B.faces(b) }, (_, i) => { const s = st.slice(i * n, (i + 1) * n).filter(Boolean); return s.length > 0 && s.every(x => x.own); });
+  }
+
+  /* ---------- Glisser-déposer, balayage, poignées de redimensionnement ---------- */
+  let drag = null;
+  function bindSpread(spread) {
+    let swipe = null;
+    spread.addEventListener("pointerdown", e => {
+      if (e.button > 0) return;
+      const h = e.target.closest(".bd-h");
+      if (h && ui.edit) { startResize(e, h.dataset.h, spread); return; }
+      const p = e.target.closest(".bd-pocket");
+      if (ui.edit && p) {
+        if (e.pointerType !== "mouse") e.preventDefault();
+        drag = { x: e.clientX, y: e.clientY, from: +p.dataset.slot, id: p.dataset.id || null, el: p, on: false, pointer: e.pointerId, over: null, turnT: 0 };
+        // Écoute sur le document : le glisser continue même quand la page tourne (le classeur est redessiné)
+        document.addEventListener("pointermove", dragMove);
+        document.addEventListener("pointerup", dragEnd);
+        document.addEventListener("pointercancel", dragEnd);
+        return;
+      }
+      swipe = { x: e.clientX, y: e.clientY, p };
+    });
+    // Consultation : balayage pour tourner les pages, toucher pour ouvrir la fiche
+    spread.addEventListener("pointerup", e => {
+      if (ui.edit || !swipe) return;
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, s = swipe; swipe = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { turn(dx < 0 ? 1 : -1); return; }
+      if (Math.hypot(dx, dy) < 8 && s.p && s.p.dataset.id) openFiche(s.p.dataset.id);
+    });
+  }
+  function dragMove(e) {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (!drag.id || Math.hypot(dx, dy) < 7) return;
+      drag.on = true;
+      if (!ui.sel.has(drag.from)) ui.sel = new Set([drag.from]);
+      const n = ui.sel.size;
+      const g = document.createElement("div");
+      g.className = "bd-ghost";
+      g.innerHTML = drag.el.innerHTML + (n > 1 ? `<b class="bd-count">${n}</b>` : "");
+      g.style.width = drag.el.offsetWidth + "px";
+      document.body.appendChild(g);
+      drag.ghost = g;
+      document.body.classList.add("bd-dragging");
+      drag.el.classList.add("lifted");
+    }
+    e.preventDefault();
+    drag.ghost.style.transform = `translate(${e.clientX - drag.ghost.offsetWidth / 2}px,${e.clientY - drag.ghost.offsetHeight * 0.6}px) rotate(-3deg)`;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const pocket = under && under.closest && under.closest(".bd-pocket");
+    const nav = under && under.closest && under.closest(".bd-nav:not([disabled])");
+    $$(".bd-pocket.target").forEach(x => x.classList.remove("target"));
+    if (pocket) pocket.classList.add("target");
+    drag.over = pocket ? +pocket.dataset.slot : null;
+    // Survoler une flèche tourne la page : on peut emmener une carte d'une page à l'autre
+    if (nav && !drag.turnT) drag.turnT = setTimeout(() => { if (!drag) return; drag.turnT = 0; turn(+nav.dataset.nav); const s = $$(".bd-pocket[data-slot]").find(x => +x.dataset.slot === drag.from); if (s) s.classList.add("lifted"); }, 550);
+    if (!nav && drag.turnT) { clearTimeout(drag.turnT); drag.turnT = 0; }
+  }
+  function dragEnd(e) {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const d = drag; drag = null;
+    document.removeEventListener("pointermove", dragMove);
+    document.removeEventListener("pointerup", dragEnd);
+    document.removeEventListener("pointercancel", dragEnd);
+    clearTimeout(d.turnT);
+    if (d.ghost) d.ghost.remove();
+    document.body.classList.remove("bd-dragging");
+    if (!d.on) { if (e.type === "pointerup") toggleSel(d.from); return; }
+    if (d.over == null || e.type === "pointercancel" || d.over === d.from) { render(true); return; }
+    const b = store.get(ui.id);
+    const sel = [...ui.sel].sort((x, y) => x - y);
+    snapshot(b);
+    if (sel.length > 1) {
+      const next = B.moveMany(b.slots, sel, d.over);
+      if (next.every((x, i) => x === b.slots[i])) { ui.undo.pop(); toast("Pas assez de place à partir d'ici"); render(true); return; }
+      b.slots = next;
+    } else b.slots = B.swap(b.slots, d.from, d.over);
+    ui.sel = new Set();
+    store.save(b); render(true);
+  }
+
+  function startResize(e, kind, spread) {
+    e.preventDefault();
+    const b = store.get(ui.id);
+    const grid = spread.querySelector(".bd-grid");
+    const pocket = grid.querySelector(".bd-pocket");
+    const pw = pocket ? pocket.offsetWidth + 6 : 60, ph = pocket ? pocket.offsetHeight + 6 : 84;
+    const x0 = e.clientX, y0 = e.clientY;
+    let cols = b.cols, rows = b.rows;
+    const label = document.createElement("div");
+    label.className = "bd-sizelabel";
+    document.body.appendChild(label);
+    const page = grid.closest(".bd-page");
+    const preview = () => {
+      const r = B.resize(b, cols, rows, "keep").binder;
+      page.style.setProperty("--cols", cols); page.style.setProperty("--rows", rows);
+      grid.innerHTML = B.page(r, Math.min(ui.face, B.faces(r) - 1)).map((id, i) => `<div class="bd-pocket ${id ? "ghosty" : "empty"}">${id ? `<span class="bd-ph">${enc(cardMeta(id).name)}</span>${thumbHTML(id, cardMeta(id).img, "") || ""}` : ""}</div>`).join("")
+        + `<span class="bd-h h-r"></span><span class="bd-h h-b"></span><span class="bd-h h-c"></span>`;
+      label.innerHTML = `<b>${cols} × ${rows}</b> · ${cols * rows} cartes par face · ${plural(B.capacity(r), "emplacement")}`;
+    };
+    const move = ev => {
+      const dc = kind === "b" ? 0 : Math.round((ev.clientX - x0) / pw), dr = kind === "r" ? 0 : Math.round((ev.clientY - y0) / ph);
+      const c = Math.max(1, Math.min(B.MAX_COLS, b.cols + dc)), r = Math.max(1, Math.min(B.MAX_ROWS, b.rows + dr));
+      label.style.left = ev.clientX + 14 + "px"; label.style.top = ev.clientY + 14 + "px";
+      if (c !== cols || r !== rows) { cols = c; rows = r; preview(); }
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up);
+      label.remove();
+      if (cols === b.cols && rows === b.rows) { render(true); return; }
+      confirmResize(b, cols, rows);
+    };
+    preview();
+    label.style.left = e.clientX + 14 + "px"; label.style.top = e.clientY + 14 + "px";
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  }
+  function confirmResize(b, cols, rows) {
+    const keep = B.resize(b, cols, rows, "keep"), reorg = B.resize(b, cols, rows, "reorg");
+    const more = r => r.addedSheets ? ` ${plural(r.addedSheets, "feuille")} ${r.addedSheets > 1 ? "seront ajoutées" : "sera ajoutée"}.` : "";
+    const d = showDlg("bd-small", `<h2 id="bdDlgTitle">Nouveau format : ${cols} × ${rows}</h2>
+      <p>${B.formatLine(cols, rows)} · ${plural(B.capacity(keep.binder), "emplacement")}. Aucune carte ne sera perdue.</p>
+      <div class="bd-choices">
+        <button type="button" class="bd-choice" data-m="keep"><b>Conserver l'ordre actuel</b><span>Les cartes et les pochettes vides gardent leur ordre.${more(keep)}</span></button>
+        <button type="button" class="bd-choice" data-m="reorg"><b>Réorganiser automatiquement</b><span>Les cartes se suivent, sans pochette vide entre elles.${more(reorg)}</span></button>
+        <button type="button" class="bd-choice" data-m="cancel"><b>Annuler</b><span>Garder le format ${b.cols} × ${b.rows}.</span></button>
+      </div>`);
+    d.onclose2 = () => render(true);
+    d.querySelectorAll("[data-m]").forEach(x => x.onclick = () => {
+      const m = x.dataset.m;
+      d.onclose2 = null;
+      d.close();
+      if (m === "cancel") { render(true); return; }
+      snapshot(b);
+      const r = m === "keep" ? keep : reorg;
+      ui.sel = new Set();
+      commit(r.binder, r.addedSheets ? `Format ${cols} × ${rows} · ${plural(r.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : `Format ${cols} × ${rows}`);
+    });
+  }
+
+  /* ---------- Actions ---------- */
+  const actions = {
+    edit() { ui.edit = true; render(true); },
+    done() { ui.edit = false; ui.sel = new Set(); render(true); },
+    undo() {
+      const r = B.popUndo(ui.undo);
+      if (!r.state) return;
+      ui.undo = r.stack; ui.sel = new Set();
+      store.save(B.normalize(r.state)); render(true); toast("Modification annulée");
+    },
+    finance(b) { financeDialog(b); },
+    style(b) { styleDialog(b); },
+    pages(b) { pagesDialog(b); },
+    add(b) { addDialog(b); },
+    share(b) { share(b); },
+    "sel-clear"() { ui.sel = new Set(); render(true); },
+    "sel-remove"(b) {
+      snapshot(b);
+      const n = ui.sel.size;
+      ui.sel.forEach(k => { b.slots[k] = null; });
+      ui.sel = new Set();
+      commit(b, `${plural(n, "carte retirée", "cartes retirées")} du classeur (ta collection ne change pas)`);
+    },
+    "sel-move"(b) { moveToOther(b); },
+    fill(b) {
+      // Range les cartes possédées des extensions déjà présentes qui n'y sont pas encore, dans l'ordre officiel
+      const sets = new Set(b.slots.filter(Boolean).map(idSet));
+      const have = new Set(b.slots.filter(Boolean));
+      const add = ownedSorted().filter(id => !have.has(id) && (sets.size ? sets.has(idSet(id)) : true));
+      if (!add.length) { toast(sets.size ? "Rien à ajouter : toutes tes cartes de ces extensions sont déjà rangées" : "Aucune carte à ranger"); return; }
+      snapshot(b);
+      const p = B.append(b, add);
+      commit({ ...b, slots: p.slots, sheets: p.sheets }, `${plural(add.length, "carte rangée", "cartes rangées")}${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
+    },
+    reorg(b) {
+      snapshot(b);
+      const list = b.slots.filter(Boolean).map(id => ({ id, localId: cardMeta(id).n || id.slice(id.lastIndexOf("-") + 1) }));
+      const sorted = C.sortBySetThenNum(list, setRank).map(c => c.id);
+      commit(B.shrinkToFit({ ...b, slots: B.fit(sorted, b.slots.length) }), "Classeur réorganisé dans l'ordre officiel — « Annuler » pour revenir en arrière");
+    },
+    rename(b) {
+      const h = document.querySelector(".bd-name"); if (!h) return;
+      h.outerHTML = `<input class="bd-name bd-name-in" id="bdNameIn" value="${enc(b.name)}" maxlength="60" aria-label="Nom du classeur">`;
+      const inp = document.getElementById("bdNameIn");
+      inp.focus(); inp.select();
+      const done = ok => { const x = store.get(b.id); if (ok && inp.value.trim()) { x.name = inp.value.trim().slice(0, 60); store.save(x); } render(true); };
+      inp.onkeydown = e => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
+      inp.onblur = () => done(true);
+    },
+    format(b) { formatDialog(b); },
+    invested(b) { financeDialog(b, true); },
+    print(b) {
+      if (!window.PrintUI) return;
+      const ids = [...new Set(b.slots.filter(id => id && !owned[id]))];
+      if (!ids.length) { toast("Aucune carte manquante dans ce classeur"); return; }
+      const cards = ids.map(id => { const m = cardMeta(id); return { id, name: m.name, localId: m.n, image: m.img }; });
+      PrintUI.open({ dlg: document.getElementById("dlg"), set: { id: b.id, name: b.name }, cards, total: "", setName: b.name, imgOf, fbImg, lang, toast, track: window.track });
+    },
+    dup(b) {
+      const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: (b.name + " (copie)").slice(0, 60), created: Date.now() };
+      store.save(c); toast("Classeur dupliqué"); location.hash = "classeur-" + c.id;
+    },
+    delete(b) {
+      if (!confirm(`Supprimer le classeur « ${b.name} » ? Tes cartes restent dans ta collection.`)) return;
+      store.remove(b.id);
+      try { ["cover", "bg"].forEach(s => localStorage.removeItem(imgKey(b.id, s))); } catch (e) { /* rien */ }
+      toast("Classeur supprimé"); location.hash = "classeurs";
+    },
+  };
+
+  function share(b) {
+    const s = B.stats(b.slots, ctx);
+    const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
+    if (navigator.share) navigator.share({ title: b.name, text }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Résumé copié : colle-le où tu veux"), () => toast(text));
+    else toast(text);
+  }
+
+  function moveToOther(b) {
+    const others = store.all().filter(x => x.id !== b.id);
+    const sel = [...ui.sel].sort((x, y) => x - y).filter(k => b.slots[k]);
+    if (!sel.length) return;
+    const d = showDlg("bd-small", `<h2 id="bdDlgTitle">Déplacer ${plural(sel.length, "carte")}</h2>
+      <p>Les cartes quittent ce classeur et sont rangées à la suite dans l'autre. Ta collection ne change pas.</p>
+      <div class="bd-choices">${others.map(o => `<button type="button" class="bd-choice" data-to="${enc(o.id)}"><b>${enc(o.name)}</b><span>${B.fitMessage(sel.length, o)}</span></button>`).join("")}
+        <button type="button" class="bd-choice" data-to=""><b>Un nouveau classeur</b><span>Créé avec ces cartes, au même format.</span></button></div>`);
+    d.querySelectorAll("[data-to]").forEach(x => x.onclick = () => {
+      const ids = sel.map(k => b.slots[k]);
+      snapshot(b);
+      sel.forEach(k => { b.slots[k] = null; });
+      store.save(b);
+      let target;
+      if (x.dataset.to) { const o = store.get(x.dataset.to); const p = B.append(o, ids); target = { ...o, slots: p.slots, sheets: p.sheets }; }
+      else target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
+      store.save(target);
+      ui.sel = new Set();
+      d.close();
+      render(true);
+      toast(`${plural(ids.length, "carte déplacée", "cartes déplacées")} vers « ${target.name} »`);
+    });
+  }
+
+  function formatDialog(b) {
+    const d = showDlg("bd-small", `<h2 id="bdDlgTitle">Format du classeur</h2>
+      <p class="bw-hint">Astuce : en mode « Modifier », tu peux aussi tirer les poignées autour de la grille.</p>
+      <div class="bw-presets">${B.PRESETS.map(p => `<button type="button" class="bw-preset" data-c="${p.cols}" data-r="${p.rows}" aria-pressed="${b.cols === p.cols && b.rows === p.rows}"><span class="bw-pv" style="--cols:${p.cols};--rows:${p.rows}">${"<i></i>".repeat(p.cols * p.rows)}</span><b>${p.cols} × ${p.rows}</b></button>`).join("")}</div>
+      <div class="bw-field"><span class="bw-lab">Feuilles</span><div class="bw-stepper">
+        <button type="button" class="btn" data-sh="-1" aria-label="Une feuille de moins">−</button>
+        <input type="number" id="fmSheets" min="1" max="${B.MAX_SHEETS}" value="${b.sheets}" aria-label="Nombre de feuilles">
+        <button type="button" class="btn" data-sh="1" aria-label="Une feuille de plus">+</button></div></div>
+      <label class="bw-switch"><input type="checkbox" id="fmDuplex" role="switch"${b.duplex ? " checked" : ""}><span></span>Recto-verso</label>
+      <label class="bw-switch"><input type="checkbox" id="fmAuto" role="switch"${b.autoFit ? " checked" : ""}><span></span>Adapter automatiquement le nombre de pages</label>
+      <p class="bw-total" id="fmTotal"></p>`);
+    const upd = () => { const x = store.get(b.id); d.querySelector("#fmTotal").innerHTML = `${x.cols} × ${x.rows} · ${plural(x.sheets, "feuille")}${x.duplex ? " recto-verso" : ""} · <b>${plural(B.capacity(x), "emplacement")}</b>`; d.querySelector("#fmSheets").value = x.sheets; };
+    const apply = nb => { snapshot(store.get(b.id)); store.save(nb); upd(); };
+    d.querySelectorAll(".bw-preset").forEach(p => p.onclick = () => { d.close(); const x = store.get(b.id); if (+p.dataset.c !== x.cols || +p.dataset.r !== x.rows) confirmResize(x, +p.dataset.c, +p.dataset.r); });
+    d.querySelectorAll("[data-sh]").forEach(s => s.onclick = () => { const x = store.get(b.id); const nb = B.setSheets({ ...x, autoFit: false }, x.sheets + +s.dataset.sh); if (nb.sheets === x.sheets && +s.dataset.sh < 0) toast("Les feuilles restantes contiennent des cartes"); apply(nb); d.querySelector("#fmAuto").checked = false; });
+    d.querySelector("#fmSheets").onchange = e => { const x = store.get(b.id); apply(B.setSheets({ ...x, autoFit: false }, +e.target.value)); d.querySelector("#fmAuto").checked = false; };
+    d.querySelector("#fmDuplex").onchange = e => apply(B.setDuplex(store.get(b.id), e.target.checked));
+    d.querySelector("#fmAuto").onchange = e => apply(B.shrinkToFit({ ...store.get(b.id), autoFit: e.target.checked }));
+    d.onclose2 = () => render(true);
+    upd();
+  }
+
+  /* ---------- Ajouter des cartes / une extension ---------- */
+  function addDialog(b) {
+    const c = newContent("set");
+    const d = showDlg("bw", `<h2 id="bdDlgTitle" class="bw-title">Ajouter des cartes</h2>
+      <div class="bw-body">${pickerHTML(c, ["set", "collection", "pick"])}<p class="bw-split" id="bwSplit"></p></div>
+      <div class="bw-foot"><label class="bw-check"><input type="checkbox" id="adNew" checked> Commencer sur une nouvelle page</label><button type="button" class="btn primary" id="adGo" disabled>Ajouter au classeur</button></div>`);
+    const go = d.querySelector("#adGo");
+    const upd = () => {
+      const x = store.get(b.id);
+      const have = new Set(x.slots.filter(Boolean));
+      const ids = contentIds(c, B.perFace(x)).filter(id => id == null || c.kind === "set" || !have.has(id));
+      const n = ids.filter(Boolean).length;
+      go.disabled = !n;
+      go.textContent = n ? `Ajouter ${plural(n, "carte")}` : "Ajouter au classeur";
+      d.querySelector("#bwSplit").innerHTML = n ? previewHTML(x, ids, d.querySelector("#adNew").checked) : "";
+      return ids;
+    };
+    d.querySelector("#adNew").onchange = upd;
+    bindPicker(d, c, B.perFace(b), upd);
+    go.onclick = () => {
+      const x = store.get(b.id);
+      const ids = upd();
+      snapshot(x);
+      const p = B.append(x, ids, { newPage: d.querySelector("#adNew").checked });
+      const nb = { ...x, slots: p.slots, sheets: p.sheets };
+      ui.face = Math.floor(p.at / B.perFace(x));
+      d.close();
+      commit(nb, `${plural(ids.filter(Boolean).length, "carte ajoutée", "cartes ajoutées")}${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
+    };
+  }
+  // Aperçu avant validation : capacité, répartition, valeur, budget, pages supplémentaires
+  function previewHTML(b, ids, newPage) {
+    const p = B.append(b, ids, { newPage });
+    const s = B.stats(ids.filter(Boolean), ctx);
+    const page = Math.floor(p.at / B.perFace(b)) + 1;
+    return `<b>Aperçu :</b> ${B.fitMessage(ids.length, b, { newPage })} Rangement à partir de la page ${page}.
+      <span class="bw-money">${s.owned} possédée${s.owned > 1 ? "s" : ""}${s.priced ? ` · valeur actuelle ${eur(s.value)}` : ""}${s.unknownOwned ? ` (${s.unknownOwned} sans estimation)` : ""}${s.missing ? ` · ${s.missing} emplacement${s.missing > 1 ? "s" : ""} réservé${s.missing > 1 ? "s" : ""} pour les manquantes${s.budget ? ` · budget restant ${eur(s.budget)}` : ""}${s.unknownMissing ? ` (${s.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
+  }
+  // Depuis une extension (bouton ou glisser-déposer) : choisir le classeur, voir l'aperçu, valider
+  async function addSetDialog(setId, binderId) {
+    const d = showDlg("bd-small bd-addset", `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`);
+    let set;
+    try { set = await loadSet(setId); } catch (e) { d.close(); toast("Impossible de charger cette extension"); return; }
+    const list = store.all();
+    let mode = "complete", target = binderId || (list[0] && list[0].id) || "";
+    const paint = () => {
+      const ids = B.setContent(set.cards, mode, isOwned, set.official);
+      const count = m => B.setContent(set.cards, m, isOwned, set.official).length;
+      const b = target ? store.get(target) : null;
+      d.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+        <h2 id="bdDlgTitle">Ajouter « ${enc(set.name)} » à un classeur</h2>
+        <div class="bw-modes" role="radiogroup" aria-label="Cartes à ranger">${[["owned", "Cartes possédées uniquement"], ["complete", "Collection complète avec les manquantes"], ["master", "Master Set"]].map(([m, l]) => `<button type="button" role="radio" class="bw-mode" data-mode="${m}" aria-checked="${mode === m}"><b>${l}</b><span>${plural(count(m), "carte")}</span></button>`).join("")}</div>
+        <h3>Dans quel classeur ?</h3>
+        <div class="bd-choices">${list.map(x => `<button type="button" class="bd-choice" data-target="${enc(x.id)}" aria-pressed="${x.id === target}"><b>${enc(x.name)}</b><span>${B.fitMessage(ids.length, x, { newPage: true })}</span></button>`).join("")}
+          <button type="button" class="bd-choice" data-target="" aria-pressed="${!target}"><b>Un nouveau classeur</b><span>Créé pour cette extension, en trois étapes.</span></button></div>
+        <p class="bw-split">${b && ids.length ? previewHTML(b, ids, true) : !ids.length ? "Aucune carte à ajouter avec ce choix." : ""}</p>
+        <div class="bw-foot"><span></span><button type="button" class="btn primary" id="asGo"${ids.length ? "" : " disabled"}>${b ? "Ajouter au classeur" : "Créer un classeur"}</button></div>`;
+      d.querySelector(".close").onclick = () => d.close();
+      d.querySelectorAll("[data-mode]").forEach(x => x.onclick = () => { mode = x.dataset.mode; paint(); });
+      d.querySelectorAll("[data-target]").forEach(x => x.onclick = () => { target = x.dataset.target; paint(); });
+      d.querySelector("#asGo").onclick = () => {
+        if (!b) {
+          const c = newContent("set"); c.set = set; c.mode = mode;
+          d.close(); openWizard({ content: c, step: 1 }); return;
+        }
+        const p = B.append(b, ids, { newPage: true });
+        store.save({ ...b, slots: p.slots, sheets: p.sheets });
+        d.close();
+        toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
+        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
+      };
+    };
+    paint();
+  }
+
+  /* ---------- Voir et réorganiser les pages ---------- */
+  function pagesDialog(b) {
+    const paint = () => {
+      const x = store.get(b.id);
+      const st = B.slotStates(x.slots, ctx), n = B.perFace(x);
+      const d = showDlg("bd-pages", `<h2 id="bdDlgTitle">Les pages de « ${enc(x.name)} »</h2>
+        <p class="bw-hint">Touche une page pour l'ouvrir.${ui.edit ? " Fais-la glisser pour changer son ordre." : ""}</p>
+        <div class="bp-grid">${Array.from({ length: B.faces(x) }, (_, i) => {
+          const s = st.slice(i * n, (i + 1) * n);
+          const ps = B.stats(x.slots.slice(i * n, (i + 1) * n), ctx, s);
+          return `<button type="button" class="bp-thumb${B.spreadOf(ui.face, wide()).includes(i) ? " here" : ""}" data-face="${i}">
+            <span class="bp-mini" style="--cols:${x.cols};${innerStyle(x, i)}">${s.map(e => `<i class="${e ? (e.own ? "own" : "miss") : ""}"></i>`).join("")}</span>
+            <span>Page ${i + 1} · ${ps.owned}/${ps.total}${ps.owned && ps.priced ? " · " + eur(ps.value) : ""}</span></button>`;
+        }).join("")}</div>`);
+      const grid = d.querySelector(".bp-grid");
+      let pd = null;
+      grid.addEventListener("pointerdown", e => { const t = e.target.closest(".bp-thumb"); if (!t) return; pd = { from: +t.dataset.face, x: e.clientX, y: e.clientY, on: false, id: e.pointerId }; if (ui.edit) grid.setPointerCapture(e.pointerId); });
+      grid.addEventListener("pointermove", e => {
+        if (!pd || !ui.edit) return;
+        if (!pd.on && Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 8) { pd.on = true; grid.querySelector(`[data-face="${pd.from}"]`).classList.add("lifted"); }
+        if (!pd.on) return;
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const t = under && under.closest && under.closest(".bp-thumb");
+        grid.querySelectorAll(".target").forEach(z => z.classList.remove("target"));
+        if (t) t.classList.add("target");
+        pd.to = t ? +t.dataset.face : null;
+      });
+      grid.addEventListener("pointerup", () => {
+        const p = pd; pd = null;
+        if (!p) return;
+        if (!p.on) { ui.face = p.from; d.close(); render(true); return; }
+        if (p.to == null || p.to === p.from) { paint(); return; }
+        const cur = store.get(b.id);
+        snapshot(cur);
+        const bgs = Array.from({ length: B.faces(cur) }, (_, i) => (cur.pageBg || {})[i] || null);
+        const [moved] = bgs.splice(p.from, 1); bgs.splice(p.to, 0, moved);
+        const pageBg = {}; bgs.forEach((v, i) => { if (v) pageBg[i] = v; });
+        store.save({ ...cur, slots: B.movePage(cur, p.from, p.to), pageBg });
+        toast(`Page ${p.from + 1} déplacée en position ${p.to + 1}`);
+        paint();
+      });
+      d.onclose2 = () => render(true);
+    };
+    paint();
+  }
+
+  /* ---------- Statistiques financières ---------- */
+  function financeDialog(b, focusInvested) {
+    const v = B.valuation(b, ctx);
+    const h = hists[b.id];
+    const today = C.localDay();
+    const perf = B.performance(v.value, b.invested);
+    const evo = [[7, "7 jours"], [30, "30 jours"], [365, "1 an"]].map(([n, l]) => {
+      const e = B.evolution(h, today, n);
+      if (!e) return `<div class="bf-evo"><span>${l}</span><b>—</b><small>Historique en cours de constitution</small></div>`;
+      const sign = x => (x > 0 ? "+" : x < 0 ? "−" : "") + eur(Math.abs(x));
+      return `<div class="bf-evo ${e.delta > 0 ? "up" : e.delta < 0 ? "down" : ""}"><span>${l}${e.full ? "" : " (depuis le " + new Date(e.from).toLocaleDateString("fr-FR") + ")"}</span><b>${sign(e.delta)}</b><small>marché ${sign(e.market)} · cartes ajoutées ou retirées ${sign(e.cards)}</small></div>`;
+    }).join("");
+    const top = v.top ? cardMeta(v.top.id) : null;
+    const upd = lastUpdate(b);
+    const d = showDlg("bd-fin", `<h2 id="bdDlgTitle">Valeur de « ${enc(b.name)} »</h2>
+      <div class="bf-kpis">
+        <div><span>Valeur actuelle</span><b>${v.priced ? eur(v.value) : "—"}</b><small>${v.owned ? `${plural(v.priced, "carte estimée", "cartes estimées")} sur ${v.owned}` : "aucune carte possédée"}</small></div>
+        <div><span>Progression</span><b>${v.owned} / ${v.total}</b><small>${v.missing} manquante${v.missing > 1 ? "s" : ""}</small></div>
+        <div><span>Budget pour terminer</span><b>${v.missing ? eur(v.budget) : "—"}</b><small>${v.unknownMissing ? `${v.unknownMissing} carte${v.unknownMissing > 1 ? "s" : ""} sans estimation` : v.missing ? "selon les estimations disponibles" : "classeur complet"}</small></div>
+        <div><span>Valeur estimée une fois complet</span><b>${v.priced || v.budget ? eur(v.completeValue) : "—"}</b><small>${v.unknownOwned + v.unknownMissing ? "hors cartes sans estimation" : ""}</small></div>
+      </div>
+      <div class="bf-bar"><i style="width:${Math.round(v.progress * 100)}%"></i></div>
+      ${chartHTML(h)}
+      <h3>Évolution</h3><div class="bf-evos">${evo}</div>
+      <h3>Investissement</h3>
+      <div class="bf-inv"><label>Montant total investi <input type="number" id="bfInv" min="0" step="0.01" inputmode="decimal" value="${typeof b.invested === "number" ? b.invested : ""}" placeholder="non renseigné"> €</label>
+        <span>${perf ? `Plus-value théorique : <b class="${perf.gain >= 0 ? "up" : "down"}">${perf.gain >= 0 ? "+" : "−"}${eur(Math.abs(perf.gain))} (${perf.pct >= 0 ? "+" : ""}${String(perf.pct).replace(".", ",")} %)</b>` : "Indique ce que tu as dépensé pour voir ta plus-value."}</span></div>
+      <h3>Détail</h3>
+      <dl class="bf-list">
+        <dt>Carte la plus chère</dt><dd>${top ? `<button type="button" class="linkbtn" data-card="${enc(v.top.id)}">${enc(top.name)}</button> · ${eur(v.top.value)}` : "—"}</dd>
+        <dt>Page la plus chère</dt><dd>${v.topPage ? `<button type="button" class="linkbtn" data-face="${v.topPage.page}">Page ${v.topPage.page + 1}</button> · ${eur(v.topPage.value)}` : "—"}</dd>
+        <dt>Valeur moyenne par carte</dt><dd>${v.average != null ? eur(v.average) : "—"}</dd>
+        <dt>Valeur des doubles</dt><dd>${v.doubles.count ? `${eur(v.doubles.value)} · ${plural(v.doubles.count, "exemplaire")} en plus de ceux rangés${v.doubles.unknown ? ` (${v.doubles.unknown} sans estimation)` : ""}` : "aucun double"}</dd>
+        <dt>Budget restant</dt><dd>${v.missing ? `${eur(v.budget)} pour ${plural(v.missing - v.unknownMissing, "carte estimée", "cartes estimées")}` : "—"}</dd>
+      </dl>
+      ${v.byRarity.length ? `<h3>Répartition par rareté</h3><table class="bf-rar"><tbody>${v.byRarity.map(r => `<tr><th>${enc(r.rarity)}</th><td>${r.count}</td><td>${r.count > r.unknown ? eur(r.value) : "—"}${r.unknown ? ` <small>(${r.unknown} sans estimation)</small>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+      <p class="bf-note">${typeof MODE_LABEL === "object" ? enc(MODE_LABEL[priceMode] || "") : ""}${upd ? ` · prix actualisés le ${upd}` : ""}. Seuls les exemplaires possédés sont valorisés, une seule fois chacun, avec une décote selon leur état. La langue, la version et la gradation ne sont pas encore suivies : les cartes sont estimées au prix de leur version standard. Un prix inconnu n'est jamais compté comme zéro.</p>
+      <div class="bw-foot"><span></span><button type="button" class="btn" id="bfRefresh">Actualiser les prix</button></div>`);
+    const inv = d.querySelector("#bfInv");
+    inv.onchange = () => { const x = store.get(b.id); const n = parseFloat(String(inv.value).replace(",", ".")); x.invested = isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; store.save(x); financeDialog(x); };
+    if (focusInvested) inv.focus();
+    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
+    d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
+    d.querySelector("#bfRefresh").onclick = async e => {
+      const btn = e.currentTarget; btn.disabled = true;
+      const ids = [...new Set(b.slots.filter(Boolean))];
+      await priceQueue(ids, true, (id, n) => { btn.textContent = `Prix… ${n}/${ids.length}`; });
+      if (d.open) financeDialog(store.get(b.id));
+      render(true);
+    };
+  }
+  function chartHTML(h) {
+    const days = (h && h.days) || [];
+    if (days.length < 2) return `<p class="bf-nochart">Le graphique de la valeur apparaîtra au fil des jours, à chaque ouverture du classeur.</p>`;
+    const W = 560, H = 120, vs = days.map(x => x.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const t0 = Date.parse(days[0].d), t1 = Date.parse(days[days.length - 1].d) || t0 + 1;
+    const pt = x => [((Date.parse(x.d) - t0) / (t1 - t0 || 1)) * W, H - 8 - ((x.v - lo) / span) * (H - 16)];
+    const line = days.map((x, i) => (i ? "L" : "M") + pt(x).map(n => n.toFixed(1)).join(" ")).join("");
+    const marks = days.filter(x => Math.abs(x.ch || 0) >= 0.01).map(x => { const [px, py] = pt(x); return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.5"><title>${x.d} : cartes ${x.ch > 0 ? "ajoutées" : "retirées"} (${eur(x.ch)})</title></circle>`; }).join("");
+    return `<figure class="bf-chart"><svg viewBox="-4 0 ${W + 8} ${H}" role="img" aria-label="Évolution de la valeur du classeur, de ${eur(days[0].v)} à ${eur(days[days.length - 1].v)}">
+      <path d="${line}L${W} ${H}L0 ${H}Z" class="area"/><path d="${line}" class="line"/>${marks}</svg>
+      <figcaption>${new Date(days[0].d).toLocaleDateString("fr-FR")} → aujourd'hui · les points marquent les jours où des cartes ont été ajoutées ou retirées ; le reste de la courbe suit le marché.</figcaption></figure>`;
+  }
+
+  /* ---------- Personnalisation des couleurs ---------- */
+  function styleDialog(b) {
+    let scope = "cover";
+    const faceNow = ui.face;
+    const paint = () => {
+      const x = store.get(b.id);
+      const d = showDlg("bd-style", `<h2 id="bdDlgTitle">${ICO.palette} Personnaliser</h2>
+        <div class="seg bs-scope" role="group" aria-label="Appliquer à">${[["cover", "Couverture"], ["inside", "Tout le classeur"], ["page", `Page ${faceNow + 1}`]].map(([k, l]) => `<button type="button" data-scope="${k}" aria-pressed="${scope === k}">${l}</button>`).join("")}</div>
+        <h3>Palettes</h3>
+        <div class="bw-palettes">${B.PALETTES.map(p => `<button type="button" class="pal" data-pal="${p.id}"><i style="background:${p.cover}"></i><i style="background:${p.bg}"></i>${p.name}</button>`).join("")}</div>
+        <h3>Couleurs</h3>
+        <div class="bw-swatches">${B.SWATCHES.concat(["#f3efe4", "#ffffff"]).map(c => `<button type="button" class="sw" data-val="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")}
+          <label class="sw sw-custom" title="Couleur personnalisée"><input type="color" id="bsColor" value="#ae321f" aria-label="Couleur personnalisée"></label></div>
+        <h3>Dégradés</h3>
+        <div class="bw-swatches">${B.GRADIENTS.map(g => `<button type="button" class="sw" data-val="${g}" style="background:${g}" aria-label="Dégradé"></button>`).join("")}</div>
+        <h3>Assortir à mes cartes</h3>
+        <div class="bw-swatches" id="bsMatch"><button type="button" class="btn" id="bsMatchBtn">Trouver les couleurs de mes cartes</button></div>
+        <h3>Textures</h3>
+        <div class="bw-swatches">${[null].concat(B.PATTERNS).map(p => `<button type="button" class="sw tex${p ? " pat-" + p : ""}" data-pat="${p || ""}" aria-pressed="${(x.pattern || null) === p}" aria-label="${p ? "Texture " + p : "Sans texture"}">${p ? "" : "∅"}</button>`).join("")}</div>
+        <h3>Image personnelle</h3>
+        <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil uniquement.</small></div>`);
+      const apply = val => {
+        const y = store.get(b.id);
+        if (scope === "cover") { y.color = val; try { localStorage.removeItem(imgKey(y.id, "cover")); } catch (e) { /* rien */ } }
+        else if (scope === "inside") { y.bg = val; y.pageBg = {}; }
+        else { y.pageBg = { ...(y.pageBg || {}), [faceNow]: val }; }
+        store.save(y); render(true);
+      };
+      d.querySelectorAll("[data-scope]").forEach(s => s.onclick = () => { scope = s.dataset.scope; d.querySelectorAll("[data-scope]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
+      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
+      d.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
+      d.querySelector("#bsColor").onchange = e => apply(e.target.value);
+      d.querySelectorAll("[data-pat]").forEach(s => s.onclick = () => { const y = store.get(b.id); y.pattern = s.dataset.pat || null; store.save(y); render(true); d.querySelectorAll("[data-pat]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
+      d.querySelector("#bsMatchBtn").onclick = async e => {
+        e.currentTarget.disabled = true; e.currentTarget.textContent = "Analyse des couleurs…";
+        const cols = await matchColors(store.get(b.id));
+        const box = d.querySelector("#bsMatch");
+        box.innerHTML = cols.length ? cols.map(c => `<button type="button" class="sw" data-val="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")
+          : `<small>Impossible de lire les couleurs des images (hors connexion ?).</small>`;
+        box.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
+      };
+      d.querySelector("#bsFile").onchange = async e => {
+        const f = e.target.files && e.target.files[0]; if (!f) return;
+        const url = await downscale(f, 700);
+        if (!url) { toast("Image illisible"); return; }
+        const key = scope === "cover" ? "cover" : scope === "inside" ? "bg" : "p" + faceNow;
+        try { localStorage.setItem(imgKey(b.id, key), url); } catch (err) { toast("Image trop lourde pour cet appareil"); return; }
+        const y = store.get(b.id);
+        if (scope === "inside") y.bg = "img"; else if (scope === "page") y.pageBg = { ...(y.pageBg || {}), [faceNow]: "img" };
+        store.save(y); render(true);
+      };
+      d.querySelector("#bsNoImg").onclick = () => {
+        ["cover", "bg", "p" + faceNow].forEach(k => { try { localStorage.removeItem(imgKey(b.id, k)); } catch (e) { /* rien */ } });
+        const y = store.get(b.id); if (y.bg === "img") y.bg = null; if (y.pageBg && y.pageBg[faceNow] === "img") delete y.pageBg[faceNow];
+        store.save(y); render(true);
+      };
+    };
+    paint();
+  }
+  // Couleurs dominantes des cartes possédées du classeur, calculées sur l'appareil (canvas), sans IA
+  async function matchColors(b) {
+    const ids = [...new Set([b.cover].concat(b.slots.filter(id => id && owned[id])).filter(Boolean))].slice(0, 8);
+    const all = [];
+    await Promise.all(ids.map(id => new Promise(res => {
+      const m = cardMeta(id); const src = m.img ? m.img + "/low.webp" : null;
+      if (!src) return res();
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => {
+        try {
+          const cv = document.createElement("canvas"); cv.width = 40; cv.height = 56;
+          const g = cv.getContext("2d"); g.drawImage(im, 0, 0, 40, 56);
+          all.push(...g.getImageData(0, 0, 40, 56).data);
+        } catch (e) { /* image non lisible (CORS) */ }
+        res();
+      };
+      im.onerror = () => res();
+      im.src = src;
+      setTimeout(res, 6000);
+    })));
+    return all.length ? B.dominantColors(all, 6) : [];
+  }
+  function downscale(file, max) {
+    return new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const k = Math.min(1, max / Math.max(im.width, im.height));
+          const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL("image/jpeg", 0.8));
+        };
+        im.onerror = () => res(null);
+        im.src = r.result;
+      };
+      r.onerror = () => res(null);
+      r.readAsDataURL(file);
+    });
+  }
+
+  /* ---------- Glisser une extension (barre latérale) sur un classeur ---------- */
+  const SET_MIME = "application/x-cardfolio-set";
+  const hasSetDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes(SET_MIME);
+  const setFromDrag = e => (e.dataTransfer ? e.dataTransfer.getData(SET_MIME) : "");
+  document.addEventListener("dragstart", e => {
+    const sl = e.target.closest && e.target.closest(".setlink[data-set]");
+    if (!sl) return;
+    e.dataTransfer.setData(SET_MIME, sl.dataset.set);
+    e.dataTransfer.setData("text/plain", sl.textContent.trim());
+    e.dataTransfer.effectAllowed = "copy";
+    document.body.classList.add("bd-setdrag");
+  });
+  document.addEventListener("dragend", () => document.body.classList.remove("bd-setdrag"));
+  document.addEventListener("dragover", e => {
+    const it = e.target.closest && e.target.closest(".bl-item");
+    if (it && hasSetDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; $$(".bl-item.drop").forEach(x => x !== it && x.classList.remove("drop")); it.classList.add("drop"); }
+  });
+  document.addEventListener("drop", e => {
+    const it = e.target.closest && e.target.closest(".bl-item");
+    $$(".bl-item.drop").forEach(x => x.classList.remove("drop"));
+    if (!it || !hasSetDrag(e)) return;
+    e.preventDefault();
+    addSetDialog(setFromDrag(e), it.dataset.binder);
+  });
+  // Bouton « Ajouter au classeur » de la page d'une extension
+  document.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("#addToBinder") && current && !current.virtual) addSetDialog(current.id);
+  });
+  // Clavier : flèches pour tourner les pages, Ctrl+Z pour annuler
+  document.addEventListener("keydown", e => {
+    if (!location.hash.startsWith("#classeur-") || (dlg && dlg.open) || document.getElementById("dlg").open) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) return;
+    if (e.key === "ArrowRight") turn(1);
+    else if (e.key === "ArrowLeft") turn(-1);
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && ui.edit) { e.preventDefault(); actions.undo(); }
+  });
+
+  /* ---------- Navigation ---------- */
+  function route() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h === "classeurs") { ui.id = null; renderList(); return true; }
+    if (h.startsWith("classeur-")) { openBinder(h.slice(9)); return true; }
+    return false;
+  }
+  window.addEventListener("hashchange", route);
+  let lastWide = wide();
+  window.addEventListener("resize", () => { if (wide() !== lastWide) { lastWide = wide(); if (location.hash.startsWith("#classeur-")) render(true); } });
+  if (/^#classeurs?(-|$)/.test(location.hash)) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", route, { once: true });
+    else route();
+  }
+  // Après une synchro (collection ou classeurs modifiés sur un autre appareil)
+  function refresh() {
+    if (location.hash === "#classeurs") renderList();
+    else if (location.hash.startsWith("#classeur-") && !drag) render(true);
+  }
+
+  window.BinderUI = { route, refresh, addSet: addSetDialog, openWizard };
+  const CSS = STYLES;
+  injectStyles();
+
+  function injectStyles() {
+    if (document.getElementById("binderStyles")) return;
+    const st = document.createElement("style");
+    st.id = "binderStyles";
+    st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+})();

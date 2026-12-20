@@ -146,7 +146,10 @@
   const STAMPS = "pk.stamps", CLOUD_META = "pk.cloudMeta";
   const clone = o => JSON.parse(JSON.stringify(o));
   function currentCollection(){
-    return { owned, items, custom, ownedMeta, prefs: { wantPrefs } };
+    // Chaque classeur est une préférence à part (« binder:<id> ») : la fusion se fait classeur par classeur
+    const prefs = { wantPrefs };
+    for(const id of Object.keys(binders || {})) prefs["binder:" + id] = binders[id];
+    return { owned, items, custom, ownedMeta, prefs };
   }
   let stamps = LS.get(STAMPS, null);
   if(!stamps){
@@ -188,13 +191,15 @@
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
       wantPrefs = (doc.prefs && doc.prefs.wantPrefs) || {};
+      binders = {};
+      for(const k of Object.keys(doc.prefs || {})) if(k.startsWith("binder:") && doc.prefs[k]) binders[k.slice(7)] = doc.prefs[k];
       LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom);
-      LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.wantPrefs", wantPrefs);
+      LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.wantPrefs", wantPrefs); LS.set("pk.binders", binders);
       stamps = doc.stamps || {}; LS.set(STAMPS, stamps);
       const m = LS.get(CLOUD_META, {}); m.updatedAt = doc.updatedAt || Date.now(); LS.set(CLOUD_META, m);
       lastSnap = clone(currentCollection());
     } finally { onSyncedWrite = prev; applying = false; }
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); }catch(e){}
+    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); else window.BinderUI?.refresh(); }catch(e){}
     emit("local-change");
   }
   // Remplace la collection par un autre contenu (restauration d'une sauvegarde, échange terminé),
