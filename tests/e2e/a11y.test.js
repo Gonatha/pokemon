@@ -81,6 +81,40 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
   await page.close();
 });
 
+// Contraste réel (WCAG) d'un texte sur son fond, tels que le navigateur les calcule (color-mix résolu)
+function contrastes(page, sel){
+  return page.evaluate(sel => {
+    const rgb = s => { const n = s.match(/[\d.]+/g).map(Number); return s.startsWith("color(") ? n.slice(0, 3).map(v => v * 255) : n.slice(0, 3); };
+    const lum = c => c.map(v => v / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+    return [...document.querySelectorAll(sel)].filter(e => e.checkVisibility()).map(e => {
+      const cs = getComputedStyle(e), [p, q] = [lum(rgb(cs.color)), lum(rgb(cs.backgroundColor))].sort((a, b) => b - a);
+      return { texte: e.textContent.trim(), r: Math.round((p + 0.05) / (q + 0.05) * 100) / 100 };
+    });
+  }, sel);
+}
+
+test("accessibilité : pastilles d'état lisibles (≥ 4,5:1), cochées ou non, en clair et en sombre", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 1, c: "", t: 0 } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#mC .cpill").first().waitFor();
+  await page.waitForFunction(() => document.querySelector("#dlg").getAnimations().every(a => a.playState !== "running"));
+  // Mesurer après la fin réelle des transitions de couleur (pas d'attente fixe : fragile en CI chargée)
+  const finTransitions = () => page.waitForFunction(() => [...document.querySelectorAll("#mC .cpill span")]
+    .every(e => e.getAnimations().every(a => a.playState !== "running")));
+  const faibles = [];
+  for(const theme of ["light", "dark"]){
+    await page.emulateMedia({ colorScheme: theme });
+    for(const label of await page.locator("#mC .cpill").all()){
+      await label.click();   // coche cette pastille : on mesure les autres non cochées, et elle cochée
+      await finTransitions();
+      for(const c of await contrastes(page, "#mC .cpill span")) if(c.r < 4.5) faibles.push(`${theme} ${c.texte} ${c.r}`);
+    }
+  }
+  assert.deepEqual([...new Set(faibles)], []);
+  await page.close();
+});
+
 test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.setViewportSize({ width: 390, height: 844 });

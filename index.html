@@ -208,7 +208,7 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 /* État : pastilles colorées, du vert (parfaite) au rouge (abîmée) */
 .cond-MT{--cc:#0e8a5f}.cond-NM{--cc:#2f9a4f}.cond-EX{--cc:#6f9a1f}.cond-GD{--cc:#b8860b}
 .cond-LP{--cc:#d0731a}.cond-PL{--cc:#cc4a26}.cond-PO{--cc:#b42318}.cond-none{--cc:var(--muted)}.cond-same{--cc:var(--muted)}
-.tag[class*="cond-"]{background:var(--cc);color:#fff}
+.tag[class*="cond-"]{background:color-mix(in srgb,var(--cc) 75%,#000);color:#fff}   /* foncé : blanc lisible (≥ 4,5:1) */
 .cond-row{display:grid;gap:8px}
 .cond-head{font-weight:600}
 .cond-head small{display:block;font-weight:400;color:var(--muted);font-size:12px}
@@ -216,12 +216,15 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .cpill{position:relative;display:inline-flex}
 .cpill input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .cpill span{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:34px;padding:0 10px;border-radius:999px;
-  font:700 13px/1 var(--f-mono);letter-spacing:.02em;color:var(--cc);background:color-mix(in srgb,var(--cc) 11%,var(--surface));
+  font:700 13px/1 var(--f-mono);letter-spacing:.02em;color:color-mix(in srgb,var(--cc) 70%,#000);background:color-mix(in srgb,var(--cc) 11%,var(--surface));
   border:1.5px solid color-mix(in srgb,var(--cc) 35%,transparent);transition:background .15s,color .15s,box-shadow .15s,transform .15s}
 .cpill:hover span{border-color:var(--cc)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cpill span{color:color-mix(in srgb,var(--cc) 55%,#fff)}}
 :root[data-theme="dark"] .cpill span{color:color-mix(in srgb,var(--cc) 55%,#fff)}
-.cpill input:checked+span{background:var(--cc);color:#fff;border-color:var(--cc);box-shadow:0 2px 8px color-mix(in srgb,var(--cc) 40%,transparent)}
+/* « :root » : doit l'emporter sur la couleur de texte du thème sombre (:root:not(...) .cpill span) */
+:root .cpill input:checked+span{background:color-mix(in srgb,var(--cc) 75%,#000);color:#fff;border-color:color-mix(in srgb,var(--cc) 75%,#000);box-shadow:0 2px 8px color-mix(in srgb,var(--cc) 40%,transparent)}
+/* « ? » et « comme le 1er » : leur teinte est --muted (gris clair en thème sombre) → texte de la couleur du fond */
+:root .cpill.cond-none input:checked+span,:root .cpill.cond-same input:checked+span{background:var(--cc);border-color:var(--cc);color:var(--surface)}
 .cpill input:focus-visible+span{outline:2px solid var(--fg);outline-offset:2px}
 .cpill.cond-same span,.cpill.cond-none span{font-family:var(--f-body);font-weight:600}
 .copy .cpill span{min-width:34px;min-height:32px;padding:0 7px;font-size:12px}
@@ -507,7 +510,9 @@ footer.legal a{color:var(--muted)}
 .card.hl{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
 .card .flag{position:absolute;top:6px;right:6px;background:var(--gold);color:#1a1300;border-radius:6px;padding:0 6px;font:700 10px/1.7 var(--f-display)}
 .star{border:0;background:none;padding:0 2px;font-size:16px;line-height:1;color:var(--muted)}
-.star[aria-pressed="true"]{color:var(--gold)}
+.star[aria-pressed="true"]{color:color-mix(in srgb,var(--gold) 70%,#000)}   /* or pur : 2:1 sur fond clair */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .star[aria-pressed="true"]{color:var(--gold)}}
+:root[data-theme="dark"] .star[aria-pressed="true"]{color:var(--gold)}
 .setgroup-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
 .setgroup-head h2{font:800 18px var(--f-display);margin:0}
 .setgroup-head label{font-size:12px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;cursor:pointer}

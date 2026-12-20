@@ -55,6 +55,9 @@ npm run test:all    # tout
   une course (tâche asynchrone qui écrase un affichage, réponse lente). Rends-la déterministe
   (délai simulé, `page.evaluate` pour remplacer une API lente), corrige la cause, et seulement
   ensuite conclus. Une relance n'est pas une preuve.
+- **Composant à états** (coché, ouvert, survolé, thème clair/sombre) : teste chaque état dans
+  chaque thème. Un défaut qui ne touche qu'un état reste invisible si tu ne mesures que l'état
+  affiché par défaut.
 - En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
   asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
 

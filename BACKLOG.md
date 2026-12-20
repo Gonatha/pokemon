@@ -40,11 +40,21 @@ _(rien — passe du 2026-12-19 terminée)_
   Sans perte de données (reconstruite à l'ouverture d'une extension) — basse priorité.
 - [avocat-utilisateur] Passer en revue les états vides et les messages d'erreur du
   parcours mobile : sont-ils clairs pour un débutant ?
-- [avocat-utilisateur] Accessibilité, suite : contraste (non mesuré), alt des vraies images de
-  cartes (coupées dans les tests), noms bavards (« Échanges00 » avec le badge compteur), barre
-  du bas avant le contenu dans l'ordre de tabulation.
+- [avocat-utilisateur] Accessibilité, suite : alt des vraies images de cartes (coupées dans
+  les tests), noms bavards (« Échanges00 » avec le badge compteur), barre du bas avant le contenu
+  dans l'ordre de tabulation, zone tactile de l'étoile « prioritaire » (~20 px ; l'agrandir sans
+  voler les clics du prix voisin).
 
 ## Fait
+
+- [avocat-utilisateur/architecte] Passe du 2026-12-20 (12 h) : contraste **mesuré** (WCAG), clair
+  et sombre. Variables du thème : toutes conformes → verrouillées par `tests/contrast.test.js`
+  (paires lues dans `index.html`, sombre auto = sombre forcé). Défauts réels, tous dans les
+  pastilles d'état : texte coloré à 3–4:1 en clair ; blanc sur ambre/orange/vert clair une fois
+  cochée ; en sombre, pastille cochée restée en texte clair (règle du thème plus spécifique) et
+  « ? » cochée à 1,34:1 ; étoile « prioritaire » or à 2:1. Teintes foncées par `color-mix`
+  (≥ 5:1), mesure dans le navigateur de chaque pastille cochée/non cochée (`a11y.test.js`).
+  Écarté : contrôle de contraste générique en e2e (fonds semi-transparents, images → faux positifs).
 
 - [architecte/avocat-utilisateur] Passe du 2026-12-20 (10 h) : les classeurs (#31, arrivés après
   le garde-fou d'accessibilité) mesurés sur mobile : la barre d'actions masquait le texte de ses
