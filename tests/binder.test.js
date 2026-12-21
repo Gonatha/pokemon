@@ -453,3 +453,20 @@ test("partage : base64url conforme, et un classeur de 360 pochettes tient dans u
   assert.deepEqual(r.binder.slots, ids);
   assert.deepEqual([r.cards, r.owned], [360, 360]);
 });
+test("partage : feuilleter un classeur reçu — états du donneur, sans lire la collection du lecteur", () => {
+  const b = B.normalize({ id: "b1", name: "K", cols: 2, rows: 2, sheets: 1, duplex: false, slots: ["s-1", null, "s-3", "s-4"] });
+  const r = B.fromShare(JSON.parse(JSON.stringify(B.shareData(b, id => id !== "s-3"))), "neuf1");
+  assert.deepEqual(r.states, [{ id: "s-1", own: true, copy: 0 }, null, { id: "s-3", own: false, copy: -1 }, { id: "s-4", own: true, copy: 0 }]);
+  assert.equal(r.states.length, r.binder.slots.length, "un état par pochette");
+  const st = B.stats(r.binder.slots, { price: () => null, qty: () => 0 }, r.states);
+  assert.deepEqual([st.owned, st.missing, st.value], [2, 1, 0], "statistiques du donneur, sans prix");
+  // Masque absent, trop court, trop long ou hostile : rien n'est inventé
+  assert.deepEqual(B.sharedStates(["a", "b"], undefined).map(s => s.own), [false, false]);
+  assert.deepEqual(B.sharedStates(["a", "b"], "1").map(s => s.own), [true, false]);
+  assert.deepEqual(B.sharedStates(["a"], "1111").map(s => s.own), [true]);
+  assert.deepEqual(B.sharedStates(["a", null], { 0: "1" }), [{ id: "a", own: false, copy: -1 }, null]);
+  assert.deepEqual(B.sharedStates("pas un tableau", "1"), []);
+  const piege = B.fromShare({ v: 1, slots: ["s-1", "s-2"], o: "x1" }, "neuf1");
+  assert.deepEqual(piege.states.slice(0, 2).map(s => s.own), [false, true]);
+  assert.equal(piege.owned, 1);
+});

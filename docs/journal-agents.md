@@ -272,3 +272,13 @@ invariant de `CLAUDE.md`.
   à côté de lui, et remesurer un défaut connu avant de le croire couvert.
 - Action : correctif + tests e2e (rouges sans chacun des deux correctifs) ; extension du
   garde-fou à l'action principale d'une fenêtre notée au backlog, à mesurer d'abord.
+
+### 2026-12-21 — [testeur] Un sélecteur trop large : la page portait aussi `data-face`
+- Contexte : PR #64. Les flèches du classeur reçu étaient trouvées par `[data-face]`, mais la page
+  rendue par `pageHTML` porte aussi `data-face` (son numéro) : le focus était rendu à la page, et
+  toucher la page 2 la tournait jusqu'à la 3. Le test du focus clavier l'a révélé ; un premier
+  contrôle « toucher la page » sur la page 1 ne prouvait rien (numéro 0 = déplacement nul).
+- Leçon : un sélecteur d'attribut `data-*` se qualifie par l'élément (`button[data-face]`) dès qu'il
+  vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
+  produirait vraiment un effet visible (ici la page 2, pas la 1).
+- Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
