@@ -19,7 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 12 h, terminée)_
+- [humain + architecte] Passe du 2026-12-21 (14 h) : 1re tranche du « lien de partage d'un classeur »
+  demandé par le propriétaire. Débat : l'avocat proposait « déplacer vers un autre classeur en un
+  geste », mais son parcours comptait autant de touches qu'aujourd'hui (3) — écarté ; il classait
+  le partage en tête de valeur mais le croyait impossible sans SQL. L'architecte a mesuré qu'un
+  classeur de 360 pochettes tient dans un lien de ~1,3 Ko (fragment `#voir-…`, compressé, jamais
+  envoyé à un serveur). Livré : « Partager » joint ce lien au résumé ; l'ouvrir montre un aperçu
+  (format, « N / M cartes » du donneur) et propose « Ajouter une copie à mes classeurs ». Ne voyagent
+  ni le bac, ni le montant investi, ni l'historique ; le lien reçu est traité comme non fiable.
 
 ## Idées
 
@@ -32,7 +39,8 @@ _(rien — passe du 2026-12-21, 12 h, terminée)_
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
-  classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
+  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
+  aperçu et copie ; reste : le feuilleter sans en faire une copie).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 

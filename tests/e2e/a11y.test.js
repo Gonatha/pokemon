@@ -252,3 +252,15 @@ test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", a
   assert.ok(hp >= 44, `« Je la cherche en priorité » : ${hp} px`);
   await page.close();
 });
+
+test("accessibilité : aperçu d'un classeur reçu par lien (mobile)", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Reçu", cols: 3, rows: 3, sheets: 1, slots: ["sv01-001", "sv01-004"] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#bdSharedTitle").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "aperçu");
+  assert.deepEqual(await cibleOk(page, ".bd-shared-act .btn"), [true, true], "cibles de 44 px");
+  await page.close();
+});

@@ -603,6 +603,61 @@
     return { binders: out, added };
   }
 
+  /* ============ Lien de partage ============ */
+  // Ce qui voyage dans le lien (fragment d'URL, jamais envoyé à un serveur) : format, couleurs, cartes
+  // rangées et lesquelles le donneur possède. Jamais : le bac, le montant investi, l'historique,
+  // l'identifiant. À l'arrivée, le lien est une donnée NON FIABLE : tout repasse par normalize.
+  const SHARE_V = 1;
+  const safeCard = (s) => typeof s === "string" && /^[\w.-]{1,40}$/.test(s);
+  function shareData(b, isOwned) {
+    const n = normalize(b);
+    if (!n) return null;
+    let last = n.slots.length - 1;
+    while (last >= 0 && n.slots[last] == null) last--;
+    const slots = n.slots.slice(0, last + 1).map((id) => (safeCard(id) ? id : null));
+    const o = slots.map((id) => (id && isOwned && isOwned(id) ? "1" : "0")).join("");
+    return { v: SHARE_V, n: n.name, c: n.cols, r: n.rows, s: n.sheets, d: n.duplex ? 1 : 0,
+      k: n.color, bg: n.bg, p: n.pattern, pb: n.pageBg, cv: safeCard(n.cover) ? n.cover : null, slots, o };
+  }
+  // Classeur reçu par un lien : réparé, sous un identifiant neuf ; null si le lien n'en est pas un.
+  // owned : cartes que le DONNEUR possède (pour l'aperçu), cards : cartes rangées.
+  function fromShare(data, id) {
+    if (!data || typeof data !== "object" || data.v !== SHARE_V || !Array.isArray(data.slots)) return null;
+    if (data.slots.length > MAX_SHEETS * 2 * MAX_COLS * MAX_ROWS) return null;
+    const slots = data.slots.map((x) => (safeCard(x) ? x : null));
+    const b = normalize({ id, name: typeof data.n === "string" ? data.n : "", cols: data.c, rows: data.r, sheets: data.s,
+      duplex: data.d !== 0, color: data.k, bg: data.bg, pattern: data.p, pageBg: data.pb,
+      cover: safeCard(data.cv) ? data.cv : null, slots, tray: [], created: 0, updated: 0 });
+    if (!b) return null;
+    const o = typeof data.o === "string" ? data.o : "";
+    let cards = 0, owned = 0;
+    slots.forEach((x, i) => { if (x) { cards++; if (o[i] === "1") owned++; } });
+    return { binder: b, cards, owned };
+  }
+  // base64url (RFC 4648 §5, sans remplissage), sans dépendance : navigateur et Node
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  function toB64u(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : "") + (i + 2 < bytes.length ? B64[n & 63] : "");
+    }
+    return out;
+  }
+  function fromB64u(str) {
+    if (typeof str !== "string" || !/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) return null;
+    const out = new Uint8Array(Math.floor(str.length * 3 / 4));
+    let j = 0;
+    for (let i = 0; i < str.length; i += 4) {
+      const v = [0, 1, 2, 3].map((k) => (i + k < str.length ? B64.indexOf(str[i + k]) : 0));
+      const n = (v[0] << 18) | (v[1] << 12) | (v[2] << 6) | v[3];
+      out[j++] = (n >> 16) & 255;
+      if (i + 2 < str.length) out[j++] = (n >> 8) & 255;
+      if (i + 3 < str.length) out[j++] = n & 255;
+    }
+    return out;
+  }
+
   /* ============ Annuler ============ */
   // Pile d'annulation : on garde au plus `max` états précédents
   function pushUndo(stack, state, max) {
@@ -619,7 +674,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -929,6 +984,10 @@
 .pat-diagonales{background-image:repeating-linear-gradient(45deg,#00000010 0 2px,transparent 2px 10px)!important}
 /* Dialogues du classeur */
 .bd-choices{display:grid;gap:8px;margin:12px 0}
+.bd-shared{max-width:560px;margin:24px auto;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.bd-shared h1{font:700 22px var(--f-display);margin:0 0 8px;overflow-wrap:anywhere}
+.bd-shared-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bd-shared-act .btn{min-height:44px;display:inline-flex;align-items:center}
 .bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 .bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
@@ -2081,12 +2140,79 @@
     });
   }
 
-  function share(b) {
+  // Le résumé s'accompagne d'un lien qui CONTIENT le classeur (fragment #voir-…, jamais envoyé à un
+  // serveur) : la personne qui l'ouvre voit un aperçu et peut en ajouter une copie à ses classeurs.
+  async function share(b) {
     const s = B.stats(B.allCards(b), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
-    if (navigator.share) navigator.share({ title: b.name, text }).catch(() => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Résumé copié : colle-le où tu veux"), () => toast(text));
+    const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
+    // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
+    const note = "il montre les cartes du classeur et celles que tu possèdes";
+    if (navigator.share) navigator.share({ title: b.name, text, url }).then(() => toast(`Lien partagé : ${note}`), () => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast(`Lien copié : ${note}`), () => toast(text));
     else toast(text);
+  }
+
+  /* ---------- Partage par lien ---------- */
+  const MAX_SHARE = 256 * 1024;   // octets décompressés au plus : un lien piégé ne peut pas saturer la mémoire
+  async function packShare(b) {
+    const json = new TextEncoder().encode(JSON.stringify(B.shareData(b, (id) => !!owned[id])));
+    if (typeof CompressionStream === "function") {
+      try {
+        const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+        return "z" + B.toB64u(new Uint8Array(z));
+      } catch (e) { /* repli : lien non compressé */ }
+    }
+    return "j" + B.toB64u(json);
+  }
+  async function unpackShare(code) {
+    const bytes = B.fromB64u(code.slice(1));
+    if (!bytes || !bytes.length) return null;
+    let raw = bytes;
+    if (code[0] === "z") {
+      if (typeof DecompressionStream !== "function") return null;
+      try {
+        const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        const parts = []; let size = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > MAX_SHARE) { reader.cancel().catch(() => {}); return null; }
+          parts.push(value);
+        }
+        raw = new Uint8Array(size); let off = 0;
+        for (const p of parts) { raw.set(p, off); off += p.length; }
+      } catch (e) { return null; }
+    } else if (code[0] !== "j" || raw.length > MAX_SHARE) return null;
+    try { return B.fromShare(JSON.parse(new TextDecoder().decode(raw)), B.newId()); } catch (e) { return null; }
+  }
+  async function openShared(code) {
+    const main = document.getElementById("main"); if (!main) return;
+    begin("binder"); ui.id = null;
+    main.innerHTML = `<div class="bd-shared"><p class="sub">Ouverture du classeur partagé…</p></div>`;
+    const got = await unpackShare(code);
+    if (location.hash.slice(1) !== "voir-" + code) return;   // l'utilisateur est déjà ailleurs
+    if (!got) {
+      main.innerHTML = `<div class="error" role="alert">Ce lien de classeur est incomplet ou abîmé. Demande à la personne de te le renvoyer.
+        <a href="#classeurs">Voir mes classeurs</a></div>`;
+      return;
+    }
+    const nb = got.binder;
+    main.innerHTML = `<section class="bd-shared" aria-labelledby="bdSharedTitle">
+      <h1 id="bdSharedTitle">Classeur partagé : ${enc(nb.name)}</h1>
+      <p>${enc(B.formatLine(nb.cols, nb.rows))} · ${plural(nb.sheets, "feuille")}${nb.duplex ? " recto verso" : ""}</p>
+      <p><b>${got.owned}</b> / ${plural(got.cards, "carte")} dans la collection de la personne qui le partage.</p>
+      <p class="sub">Ajoutes-en une copie pour le feuilleter : tu verras ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
+      <div class="bd-shared-act"><button type="button" class="btn primary" data-act="add-shared">Ajouter une copie à mes classeurs</button>
+        <a class="btn" href="#classeurs">Plus tard</a></div>
+    </section>`;
+    main.querySelector("[data-act=add-shared]").onclick = () => {
+      const b = { ...nb, created: Date.now() };
+      store.save(b);
+      toast("Copie ajoutée à tes classeurs");
+      location.hash = "classeur-" + b.id;
+    };
   }
 
   function moveToOther(b) {
@@ -2479,12 +2605,13 @@
     const h = decodeURIComponent(location.hash.slice(1));
     if (h === "classeurs") { ui.id = null; renderList(); return true; }
     if (h.startsWith("classeur-")) { openBinder(h.slice(9)); return true; }
+    if (h.startsWith("voir-")) { openShared(h.slice(5)); return true; }
     return false;
   }
   window.addEventListener("hashchange", route);
   let lastWide = wide();
   window.addEventListener("resize", () => { if (wide() !== lastWide) { lastWide = wide(); if (location.hash.startsWith("#classeur-")) render(true); } });
-  if (/^#classeurs?(-|$)/.test(location.hash)) {
+  if (/^#(classeurs?(-|$)|voir-)/.test(location.hash)) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", route, { once: true });
     else route();
   }
