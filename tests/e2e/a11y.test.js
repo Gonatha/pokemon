@@ -43,7 +43,7 @@ function defauts(page){
       const haut = document.elementFromPoint(x, y);
       // Seule exception voulue : pendant une sélection, sa barre remplace la barre d'actions du classeur (PR #50)
       const remplacee = el.matches(".bd-bar") && !!haut?.closest(".bd-selbar");
-      const libre = !!haut && (el.contains(haut) || haut.contains(el) || remplacee);
+      const libre = !!haut && (el.contains(haut) || remplacee);   // un ancêtre au-dessus = recouvert
       el.style.pointerEvents = pe;
       return !(dedans && libre);
     }).map(court);
