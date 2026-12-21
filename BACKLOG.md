@@ -19,11 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-21 (4 h) : sur téléphone (390 × 844), toucher une carte d'un
-  classeur en édition affichait ses actions **hors de l'écran** (barre de sélection à 835 px, sous la
-  navigation). Mesuré, puis corrigé : barre collée en bas comme la barre d'actions, astuce masquée sur
-  mobile. Débat : l'architecte proposait d'extraire `mergeOrdered` vers `js/core.js` ; l'avocat a
-  contesté (aucun gain visible) et la mesure lui a donné raison. Extraction gardée en idée.
+_(rien — passe du 2026-12-21, 4 h, terminée)_
 
 ## Idées
 
@@ -38,6 +34,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-21 (4 h), PR #50 : sur téléphone (390 × 844), toucher une carte d'un
+  classeur en édition affichait ses actions **hors de l'écran** (barre de sélection à 835 px, sous la
+  navigation). Mesuré, puis corrigé : barre collée en bas comme la barre d'actions, astuce masquée sur
+  mobile. Débat : l'architecte proposait d'extraire `mergeOrdered` vers `js/core.js` ; l'avocat a
+  contesté (aucun gain visible) et la mesure lui a donné raison. Extraction gardée en idée.
 - [avocat-utilisateur] Passe du 2026-12-21 (0 h), PR #48 : « N à ranger » ouvre « Ranger N cartes
   dans un classeur » (liste cochée, classeur existant choisi d'office, « Ajouter ») : 2 touches au
   lieu de ≥ 6 mesurées. « Un nouveau classeur » garde l'assistant.
