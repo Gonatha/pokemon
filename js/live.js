@@ -267,7 +267,10 @@
         st.hud.seen = t;
         if ($s(".live-hud")?.hidden) { st.hud.shown = t; renderHud(); }
       }
-      scanStatus(`${c.name} déjà reconnue — présente la carte suivante`);
+      // Retirée de la liste (souvent une erreur de lecture) : pas réannoncée tant qu'elle reste devant
+      // la caméra, sinon elle reviendrait aussitôt ; on dit comment la scanner à nouveau.
+      scanStatus(st.list.some(x => x.id === c.id) ? `${c.name} déjà reconnue — présente la carte suivante`
+        : `${c.name} retirée de la liste — éloigne-la quelques secondes pour la scanner à nouveau`);
       return false;
     }
     const fr = $s(".scan-frame");
@@ -407,11 +410,11 @@
       mr = new MediaRecorder(new MediaStream(tracks), { mimeType: type.mime, videoBitsPerSecond: L.recordingBitrate(w, h, fps), audioBitsPerSecond: 128000 });
     } catch (e) {
       try { mr = new MediaRecorder(new MediaStream(tracks), { mimeType: type.mime }); }
-      catch (e2) { rec.dest = null; toast("Enregistrement impossible sur cet appareil."); return; }
+      catch (e2) { tracks.forEach(t => t.stop()); rec.dest = null; toast("Enregistrement impossible sur cet appareil."); return; }
     }
     Object.assign(rec, { mr, chunks: [], bytes: 0, t0: now(), type, canvas: cv, w, h });
     mr.ondataavailable = ev => {
-      if (!ev.data || !ev.data.size) return;
+      if (rec.mr !== mr || !ev.data || !ev.data.size) return;   // enregistrement abandonné (scanner fermé)
       rec.chunks.push(ev.data); rec.bytes += ev.data.size;
       if (rec.bytes >= L.MAX_BYTES && mr.state === "recording") { stopRec(); toast("Vidéo très longue : enregistrement arrêté pour ne pas saturer la mémoire."); }
     };
@@ -449,9 +452,22 @@
     renderRec();
     if (rec.blob) $s("[data-live-dl]")?.focus();
   }
+  const REVOKE_MS = 60000;
   function discardVideo() {
-    if (rec.url) URL.revokeObjectURL(rec.url);
-    rec.blob = null; rec.url = ""; rec.saved = false;
+    // Révocation différée : un téléchargement lancé juste avant (gros fichier, Safari) n'est pas coupé
+    if (rec.url) { const u = rec.url; setTimeout(() => URL.revokeObjectURL(u), REVOKE_MS); }
+    rec.blob = null; rec.url = ""; rec.saved = false; recWarned = false;
+  }
+  // « Nouvelle vidéo » alors que la précédente n'est pas enregistrée : on prévient d'abord
+  let recWarned = false;
+  function newVideo() {
+    if (rec.blob && !rec.saved && !recWarned) {
+      recWarned = true;
+      toast("Ta vidéo précédente n'est pas enregistrée : télécharge-la, ou appuie encore pour l'abandonner.");
+      $s("[data-live-dl]")?.focus();
+      return;
+    }
+    startRec();
   }
   function download() {
     if (!rec.blob) return;
@@ -544,8 +560,8 @@
   // cours est d'abord arrêté, et une vidéo pas encore enregistrée n'est pas perdue sans prévenir.
   let warned = false;
   function beforeClose() {
-    if (rec.mr) { stopRec(); warned = true; toast("Enregistrement arrêté : télécharge ta vidéo avant de quitter."); return true; }
-    if (rec.blob && !rec.saved && !warned) { warned = true; toast("Ta vidéo n'est pas enregistrée : télécharge-la, ou recommence pour l'abandonner."); $s("[data-live-dl]")?.focus(); return true; }
+    if (rec.mr) { stopRec(); warned = true; toast("Enregistrement arrêté : télécharge ta vidéo, sinon elle sera perdue en quittant."); return true; }
+    if (rec.blob && !rec.saved && !warned) { warned = true; toast("Ta vidéo n'est pas enregistrée : télécharge-la, ou recommence pour la supprimer."); $s("[data-live-dl]")?.focus(); return true; }
     warned = false;
     return false;
   }
@@ -555,6 +571,7 @@
     rec.dest = null; rec.chunks = [];
     discardVideo();
     st.on = false; st.hud = null; scan.live = false;
+    if (st.audio) { const a = st.audio; st.audio = null; a.close().catch(() => {}); }
     keepAwake(false);
   }
 
@@ -570,7 +587,7 @@
       if (soundOn()) gling();
       return;
     }
-    if (t.closest("[data-live-rec]")) { startRec(); return; }
+    if (t.closest("[data-live-rec]")) { newVideo(); return; }
     if (t.closest("[data-live-stop]")) { stopRec(); return; }
     if (t.closest("[data-live-dl]")) { download(); return; }
     if (t.closest("[data-live-share]")) { share(); return; }

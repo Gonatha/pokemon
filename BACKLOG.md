@@ -36,6 +36,13 @@ _(rien — passe du 2026-12-21, 18 h, terminée)_
 
 ## Fait
 
+- [relecteur] 2026-12-21 : suivi de la PR #66 (remarques non bloquantes du relecteur). Données d'un
+  enregistrement abandonné ignorées (plus de reste en mémoire) ; URL de la vidéo révoquée après 1 min
+  (téléchargement Safari pas coupé) ; moteur de son fermé avec le scanner ; pistes du canevas arrêtées si
+  l'enregistreur ne peut pas être créé ; « Nouvelle vidéo » prévient avant d'écraser une vidéo pas
+  enregistrée. Carte retirée de la liste : on garde l'anti-répétition (sinon une erreur de lecture
+  reviendrait aussitôt) mais le message le dit au lieu de « déjà reconnue ». Tests e2e rouges sans les
+  correctifs.
 - [humain] 2026-12-21 : **scanner en continu** (demande d'un utilisateur). Caméra ouverte, cartes reconnues
   à la suite sans toucher l'écran, avec prix, infos, « Nouvelle ! / Déjà ×n » et un « gling » (Web Audio,
   aucun fichier). Anti-répétition (une carte gardée devant la caméra n'est annoncée qu'une fois), liste de

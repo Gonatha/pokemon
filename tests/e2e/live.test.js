@@ -68,8 +68,14 @@ test("mode continu : chaque carte est reconnue toute seule, avec son prix et un 
   assert.equal((await ls(page, "pk.items"))?.["sv02-002"]?.q ?? 1, 1, "Mew pas touchée");
 
   // Retirer une erreur de reconnaissance de la liste
+  // Retirer une erreur de lecture : toujours devant la caméra, elle ne revient pas (ni « gling »),
+  // et le message dit comment la scanner à nouveau (au lieu de « déjà reconnue »)
+  const avantRetrait = await page.evaluate(() => window.__notes);
   await page.getByRole("button", { name: "Retirer Mew de la liste" }).click();
   assert.equal(await items.count(), 1);
+  await page.locator("#scanDlg .scan-msg").getByText("Mew retirée de la liste").waitFor({ timeout: 5000 });
+  assert.equal(await items.count(), 1, "pas réajoutée tant qu'elle est devant la caméra");
+  assert.equal(await page.evaluate(() => window.__notes), avantRetrait, "pas de « gling »");
 
   // Son coupé : plus de « gling », bouton à jour, réglage gardé
   await page.locator("[data-live-sound]").click();
@@ -136,15 +142,30 @@ test("mode continu : une vidéo pas encore enregistrée n'est pas perdue au prem
   await page.locator(".live-rec-time").getByText(/^0:01/).waitFor({ timeout: 5000 });
   await page.locator("[data-live-stop]").click();
   await page.locator(".live-ready").waitFor();
+  // « Nouvelle vidéo » : la précédente, pas enregistrée, n'est pas écrasée sans prévenir
+  await page.locator("[data-live-rec]").click();
+  await page.locator("#toast").getByText("précédente n'est pas enregistrée").waitFor();
+  assert.equal(await page.locator(".live-ready").count(), 1, "vidéo précédente toujours proposée");
+  assert.equal(await page.locator(".scan-view.recording").count(), 0, "pas de nouvel enregistrement");
   await page.keyboard.press("Escape");
   await page.locator("#toast").getByText("pas enregistrée").waitFor();
   assert.equal(await page.locator("#scanDlg").evaluate(d => d.open), true, "1er Échap : retenu, avec un message");
+  await page.evaluate(() => {   // le moteur de son est fermé avec le scanner
+    window.__audioClosed = 0;
+    const close = AudioContext.prototype.close;
+    AudioContext.prototype.close = function(){ window.__audioClosed++; return close.call(this); };
+  });
   await page.locator("#scanDlg .close").click();
   await page.waitForFunction(() => !document.querySelector("#scanDlg").open);
+  assert.equal(await page.evaluate(() => window.__audioClosed), 1, "moteur de son fermé");
   // Réouverture : séance remise à zéro, caméra relancée
   await page.locator("#scanBtn").click();
   await page.locator("#scanLive").waitFor();
   assert.equal(await page.locator(".live-panel").count(), 0);
+  // Le mode continu repart, avec un nouveau moteur de son
+  await page.locator("#scanLive").click();
+  await page.locator("[data-live-rec]").click();
+  await page.locator(".scan-view.recording").waitFor();
   assert.deepEqual(page.errors, []);
   await page.close();
 });
