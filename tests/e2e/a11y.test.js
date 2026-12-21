@@ -43,6 +43,27 @@ function cibleOk(page, sel){
   }), sel);
 }
 
+test("accessibilité : dans la barre de navigation, la tabulation suit l'ordre affiché (mobile et ordinateur)", async () => {
+  for(const [largeur, hauteur] of [[390, 844], [1280, 800]]){
+    const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    await page.locator("#scanBtn").waitFor();
+    // Ordre affiché : de gauche à droite (la barre est sur une ligne)
+    const affiche = await page.evaluate(() => [...document.querySelectorAll(".sections > .btn, #moreBtn")]
+      .filter(e => e.checkVisibility()).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+      .map(e => e.id || "collection"));
+    // Ordre de tabulation, en partant du premier bouton de la barre
+    const tab = [];
+    await page.focus(".sections > .btn");
+    for(let i = 0; i < affiche.length; i++){
+      tab.push(await page.evaluate(() => document.activeElement.id || "collection"));
+      await page.keyboard.press("Tab");
+    }
+    assert.deepEqual(tab, affiche, `${largeur} px`);
+    await page.close();
+  }
+});
+
 test("accessibilité : accueil du premier lancement (aucune carte)", async () => {
   const page = await openApp(env.browser, env.url, {});
   await page.setViewportSize({ width: 390, height: 844 });
