@@ -413,7 +413,10 @@ html:has(#viewer[open]){overflow:hidden}
 }
 
 
-.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);
+/* popover : le message passe dans la couche supérieure, au-dessus d'une fenêtre modale ouverte
+   (sinon elle le recouvrait : une erreur de saisie dans la fiche carte restait invisible).
+   inset/margin/border : on neutralise le centrage par défaut des popovers. */
+.toast{position:fixed;inset:auto auto calc(16px + env(safe-area-inset-bottom)) 50%;margin:0;border:0;transform:translateX(-50%);background:var(--fg);color:var(--bg);
   padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow)}
 
 @media (max-width:860px){
@@ -1136,7 +1139,7 @@ dialog::backdrop{background:#101714b5}
 </dialog>
 <dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
 <dialog id="composer" aria-label="Proposer un échange"></dialog>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" popover="manual" role="status" hidden></div>
 
 <script src="config.js"></script>
 <script src="js/core.js"></script>
@@ -1300,8 +1303,18 @@ async function getJSON(path, cacheKey, maxAge){
 }
 
 function toast(msg){
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200);
+  const t = $("#toast");
+  // Popover dans la couche supérieure : au-dessus de la fenêtre modale ouverte. On le loge DANS cette
+  // fenêtre, sinon il est inerte (jamais annoncé par un lecteur d'écran). Refermer puis rouvrir le
+  // remet au premier plan. Navigateur sans popover : simple affichage, comme avant.
+  if(t.showPopover){
+    try{ t.hidePopover(); }catch{}
+    const hote = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+    if(t.parentNode !== hote) hote.append(t);
+  }
+  t.textContent = msg; t.hidden = false;
+  if(t.showPopover){ try{ t.showPopover(); }catch{} }
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
 }
 
 /* ================= Prix ================= */

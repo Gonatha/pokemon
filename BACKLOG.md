@@ -19,7 +19,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 4 h, terminée)_
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h) : audit mesuré à 390 × 844 de « ce qui apparaît après
+  un geste ». Défaut le plus grave : les messages (`toast`) étaient **recouverts par toute fenêtre
+  modale** — une erreur de saisie de prix dans la fiche carte restait invisible. Correctif : popover
+  logé dans la fenêtre ouverte (couche supérieure, non inerte, `role=status`). L'architecte a
+  abandonné l'extraction de `mergeOrdered` (exécutée sur cas limites : aucun bug, aucun gain visible).
 
 ## Idées
 
@@ -27,8 +31,9 @@ _(rien — passe du 2026-12-21, 4 h, terminée)_
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
-- [architecte] Prochaine extraction proposée : `mergeOrdered` + fusion des séries FR/EN de `loadSeries`
-  (`index.html`) vers `js/core.js`, avec tests figés (vide, voisin absent, doublons, `skip`, non-mutation).
+- [avocat-utilisateur] Fiche carte sur 390 × 844 : après « + » exemplaire, le résumé des doubles
+  (`#mCopies`) et le guide des états (`.cond-guide`) apparaissent sous le bas de la fenêtre, sans
+  défilement automatique (mesuré). Piste : `scrollIntoView({block:"nearest"})` après le geste.
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 
@@ -211,6 +216,9 @@ _(rien — passe du 2026-12-21, 4 h, terminée)_
 
 ## Écarté / reporté
 
+- [architecte] Extraire `mergeOrdered` / fusion des séries FR-EN vers `js/core.js` : écarté le
+  2026-12-21 — exécutée sur cas limites, aucun bug ; seul défaut cosmétique (élément sans voisin
+  connu placé en tête). À tester le jour où on la modifie.
 - [avocat-utilisateur] Mettre par défaut à l'échange les exemplaires au-delà du 1er —
   reporté (2026-12-19) : changerait le sens de données existantes (`t`) et rendrait publics
   des doubles sans action de l'utilisateur. À rediscuter sous forme de bouton explicite
