@@ -37,12 +37,12 @@ function tcgdex(url){
   m = /^\/cards\/([^/]+)$/.exec(path);
   if(m) return cardJSON(decodeURIComponent(m[1]));
   if(path === "/illustrators") return [...new Set(Object.keys(PRICES).map(illus))];
-  if(path === "/cards" && [...new URL(url).searchParams.keys()].every(k => ["name", "dexId", "illustrator"].includes(k))){
+  if(path === "/cards" && [...new URL(url).searchParams.keys()].every(k => ["name", "dexId", "illustrator", "localId"].includes(k))){
     // Filtres de recherche : « eq:valeur » = égalité stricte, sinon « contient » sans casse
     const q = new URL(url).searchParams, all = Object.values(SETS).flatMap(s => setJSON(s.id).cards);
     const test = (v, want) => want.startsWith("eq:") ? String(v) === want.slice(3) : String(v).toLowerCase().includes(want.toLowerCase());
     return all.filter(c => [...q].every(([k, want]) =>
-      k === "name" ? test(c.name, want) : k === "dexId" ? test(DEX[c.name], want) : test(illus(c.id), want)));
+      k === "name" ? test(c.name, want) : k === "localId" ? test(c.localId, want) : k === "dexId" ? test(DEX[c.name], want) : test(illus(c.id), want)));
   }
   return null;
 }

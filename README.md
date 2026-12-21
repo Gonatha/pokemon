@@ -16,7 +16,7 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - Export / import de ta collection (fichier JSON)
 - **Comptes et sauvegarde en ligne** : connexion par e-mail et mot de passe, collection sauvegardée automatiquement et en continu entre appareils (fusion carte par carte), copie automatique chaque jour (voir ci-dessous)
 - **Échanges entre collectionneurs** : tes doubles et les cartes qu'il te manque partagés (lien, amis ou public), partenaires trouvés automatiquement, propositions d'échange à valeur équilibrée
-- **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout (voir ci-dessous)
+- **Scanner de cartes** : vise une carte avec la caméra (ou choisis une photo), l'app la reconnaît et te propose de la cocher — tu confirmes avant l'ajout. **Mode continu** : les cartes défilent devant la caméra, chacune est reconnue avec son prix et un « gling », et tu peux filmer la séance en haute qualité (voir ci-dessous)
 - **Impression des cartes manquantes** : bouton « Imprimer les manquantes » d'une extension ; chaque carte à taille réelle (63 × 88 mm, 9 par feuille A4), avec un filigrane au choix (« MANQUANTE » par défaut), noir et blanc en option, traits de coupe — PDF à télécharger ou impression directe depuis l'app, pour les ranger dans le classeur en attendant la vraie
 - **Classeurs virtuels** (page « Classeurs ») : création en trois étapes (format choisi à la souris ou au doigt sur une grille, nombre de feuilles, recto-verso ; contenu : classeur vide, extension complète — possédées, complète avec les manquantes réservées ou Master Set —, toute sa collection ou des cartes choisies ; couverture, couleurs, nom), classeur ouvert avec deux pages sur ordinateur et une sur mobile, glisser-déposer (déplacer, intervertir, plusieurs cartes à la fois, d'une page à l'autre, réordonner les pages ; bac « Mis de côté » pour poser une carte le temps de tourner les pages, puis la glisser ou la toucher vers sa pochette), poignées pour changer le format sans perdre de carte, annulation, valeur de chaque classeur et de chaque page (prix inconnus jamais comptés à zéro), statistiques financières et évolution, conseils contextuels. Ranger une carte ne change jamais les quantités possédées. Synchronisés avec le compte
 - **Installable** sur téléphone et ordinateur, **fonctionne hors-ligne** (voir ci-dessous)
@@ -93,6 +93,15 @@ Bouton **📷 Scanner** dans l'en-tête. Entièrement **gratuit**, sans compte n
 2. L'app lit en continu le **numéro** en bas de la carte (ex. `025/165`, `TG05/TG30`, `SWSH050`) et le **nom** en haut, grâce à [Tesseract.js](https://tesseract.projectnaptha.com/) — un moteur de reconnaissance de texte open source qui tourne **dans le navigateur** (l'image ne quitte pas l'appareil).
 3. La carte est retrouvée via TCGdex : le numéro + le nombre de cartes de l'extension identifient l'extension, le nom sert à départager (et à rattraper un chiffre mal lu).
 4. L'app affiche la carte trouvée avec son image : **« ✓ Oui, je l'ai »** la coche (ou ajoute un exemplaire si tu l'as déjà), sinon choisis parmi les autres possibilités ou rescanne. Le scan reprend automatiquement pour la carte suivante.
+
+### Mode continu (et vidéo de ta séance)
+
+Bouton **Mode continu** dans la fenêtre du scanner : la caméra reste ouverte et chaque carte présentée est reconnue **toute seule**, sans toucher l'écran — idéal pour une ouverture de boosters ou pour trier une pile.
+
+- À chaque carte reconnue : un petit **« gling »** (désactivable), son **nom**, son **extension**, son **numéro**, sa **rareté**, son **prix** du marché et l'indication **« Nouvelle ! »** ou **« Déjà dans ta collection ×n »**.
+- Une carte gardée devant la caméra n'est annoncée qu'une fois. La liste de la séance affiche toutes les cartes reconnues et leur **valeur totale** ; rien n'est ajouté à ta collection sans ton accord (**« ＋ Je l'ai »** carte par carte, ou **« Tout ajouter »**, et **×** pour retirer une erreur de lecture).
+- **Filmer la séance** enregistre une vidéo en **haute qualité** (résolution de la caméra, jusqu'au 1080p et au-delà, ≈ 9 Mb/s en 1080p) avec le bandeau d'infos de chaque carte et le « gling ». Au format **MP4** quand le navigateur le permet (lisible partout), sinon **WebM**. À la fin : **Télécharger** (ordinateur, Android) ou **Partager ou enregistrer dans Photos** (iPhone). La vidéo reste sur ton appareil : elle n'est envoyée nulle part.
+- L'enregistrement s'arrête tout seul vers 1,5 Go (≈ 20 min en 1080p) pour ne pas saturer la mémoire du téléphone. Fermer le scanner pendant un enregistrement l'arrête et te propose la vidéo — elle n'est jamais perdue sans prévenir.
 
 Autres options dans la même fenêtre : **choisir une photo** (utile si la caméra n'est pas autorisée) ou **taper le numéro / le nom**.
 
