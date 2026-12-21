@@ -894,8 +894,13 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   // Possédées → rangées : sv01-003 (non possédée) ne compte pas, le bac compte comme rangé
   assert.equal(await page.locator("#gShelved").innerText(), "2");
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 1 à ranger");
-  // Le lien mène aux classeurs, dont le résumé donne les mêmes chiffres
+  // « 1 à ranger » ouvre le rangement de cette carte (avec le classeur existant proposé)…
   await page.locator("#gShelf").click();
+  await page.locator(".bd-shelve h2", { hasText: "Ranger 1 carte dans un classeur" }).waitFor();
+  assert.deepEqual(await page.locator(".bd-shelve .bs-loose input").evaluateAll(l => l.map(i => i.dataset.id)), ["sv01-004"]);
+  await page.locator(".bd-shelve .close").click();
+  // … et la page des classeurs donne les mêmes chiffres dans son résumé
+  await page.locator("#binderBtn").click();
   await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
   assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
   await page.evaluate(() => { binders = {}; updateShelved(); });
@@ -907,4 +912,257 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "false");
   assert.deepEqual(page.errors, []);
   await page.context().close();
+});
+
+test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte se voit", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#myPrice").waitFor({ state: "attached" });
+  await page.evaluate(() => { document.querySelector("#myPrice").closest("details").open = true; });
+  await page.locator("#myPrice").fill("-1");
+  await page.locator("#myPriceSave").click();
+  await page.locator("#toast").waitFor();
+  // Le message est au premier plan : rien (ni la fenêtre modale) ne le recouvre. Il laisse passer les touchers
+  // (pointer-events:none) : on le rend « touchable » le temps de la mesure, sinon elementFromPoint l'ignore.
+  const auPremierPlan = t => { t.style.pointerEvents = "auto"; const r = t.getBoundingClientRect();
+    const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = ""; return t.contains(e); };
+  const vu = await page.locator("#toast").evaluate((t, f) => {
+    const r = t.getBoundingClientRect(), devant = eval(f)(t);
+    return { texte: t.textContent, devant, dansEcran: r.top >= 0 && r.bottom <= innerHeight, fenetre: !!document.querySelector("dialog[open]") };
+  }, auPremierPlan.toString());
+  assert.deepEqual(vu, { texte: "Entre un prix en euros, par exemple 4.50", devant: true, dansEcran: true, fenetre: true });
+  assert.equal(await page.locator("#toast").getAttribute("role"), "status", "annoncé aux lecteurs d'écran");
+  // Il disparaît toujours tout seul
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  // La fiche se redessine (autre carte) : le message survit et reste devant
+  await page.evaluate(() => toast("Pendant la fiche"));
+  await page.evaluate(() => openCard("sv01-001"));   // réécrit la fenêtre (innerHTML), attendu jusqu'au bout
+  await page.locator("#myPrice").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#toast").evaluate(t => t.isConnected && t.matches(":popover-open") && !!t.closest("dialog[open]")), true, "relogé après réécriture");
+  // Fenêtre refermée : le message suivant revient sur la page, visible lui aussi
+  await page.locator("#dlg .close").click();
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await page.evaluate(() => toast("Hors fenêtre"));
+  assert.deepEqual(await page.locator("#toast").evaluate((t, f) => [t.parentNode === document.body, eval(f)(t)], auPremierPlan.toString()), [true, true]);
+  // … et il laisse passer les touchers vers ce qu'il recouvre (barre du classeur, boutons)
+  assert.equal(await page.locator("#toast").evaluate(t => getComputedStyle(t).pointerEvents), "none");
+  // Rouvrir la fiche puis se tromper encore : le message s'affiche toujours, sans erreur
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#myPrice").waitFor({ state: "attached" });
+  await page.evaluate(() => { document.querySelector("#myPrice").closest("details").open = true; });
+  await page.locator("#myPrice").fill("-3");
+  await page.locator("#myPriceSave").click();
+  assert.equal(await page.locator("#toast").evaluate(t => t.checkVisibility() && !!t.closest("dialog[open]") && t.textContent), "Entre un prix en euros, par exemple 4.50");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("fiche carte sur téléphone : ajouter un exemplaire montre le résumé des doubles à l'écran", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  const plus = page.locator('#mine [data-step="q"][data-d="1"]');
+  await plus.waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  // Entier dans la partie visible de la fiche (et de l'écran), sans que l'utilisateur ait défilé
+  const vu = sel => page.locator(sel).evaluate(el => {
+    const r = el.getBoundingClientRect(), d = el.closest("dialog").getBoundingClientRect();
+    return r.top >= Math.max(0, d.top) && r.bottom <= Math.min(innerHeight, d.bottom);
+  });
+  for(const n of [2, 3]){
+    await plus.click();
+    await page.locator("#mCopies .copies-head").waitFor();
+    assert.match(await page.locator("#mCopies .copies-head").innerText(), new RegExp(`${n - 1} double`));
+    assert.equal(await vu("#mCopies .copies-head"), true, `résumé visible après ${n} exemplaires`);
+    assert.equal(await vu('#mine [data-step="q"][data-d="1"]'), true, "le bouton « + » reste à portée");
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Message d'état écrit sous le bouton touché, dans une fenêtre : sur téléphone il doit apparaître à l'écran.
+// Le bouton est d'abord amené tout en bas de l'écran (l'utilisateur a défilé juste assez pour le toucher).
+async function toucherEnBas(page, sel){
+  await page.locator(sel).evaluate(el => el.scrollIntoView({ block: "end" }));
+  await page.locator(sel).click();
+}
+const aLEcran = (page, sel) => page.locator(sel).evaluate(el => {
+  const r = el.getBoundingClientRect(), d = el.closest("dialog")?.getBoundingClientRect();
+  // 1 px de marge : arrondis sous-pixel au bord de la fenêtre
+  return r.height > 0 && r.top >= Math.max(0, d ? d.top : 0) - 1 && r.bottom <= Math.min(innerHeight, d ? d.bottom : innerHeight) + 1;
+});
+
+test("messages sous le bouton touché, sur téléphone : inscription, échange, impression", async () => {
+  const BOB2 = "bbbbbbbb-0000-0000-0000-000000000002";
+  // 1. Inscription : mots de passe différents
+  let fake = new FakeServer();
+  let page = await openApp(env.browser, env.url, { fake });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#accountBtn").click();
+  await page.locator("[data-mode=signup]").click();
+  await page.fill("[name=first_name]", "A"); await page.fill("[name=last_name]", "B"); await page.fill("[name=birth_date]", "2000-01-01");
+  await page.fill("[name=pseudo]", "Zed_1"); await page.fill("[name=email]", "z@x.test");
+  await page.fill("[name=password]", "abcdefgh"); await page.fill("[name=password2]", "autrechose");
+  await toucherEnBas(page, "#authForm button[type=submit]");
+  await page.waitForFunction(() => /pas identiques/.test(document.querySelector("#acMsg")?.textContent));
+  assert.equal(await aLEcran(page, "#acMsg"), true, "erreur d'inscription visible");
+  assert.equal(await aLEcran(page, "#authForm button[type=submit]"), true, "le bouton reste visible");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // 2. Échange : l'envoi échoue
+  fake = new FakeServer();
+  fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB2, "b@x.test");
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" }); fake.setProfile(BOB2, { pseudo: "Bob", visibility: "public" });
+  // Deux cartes de chaque côté : la fenêtre dépasse l'écran et défile (cas mesuré)
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(BOB2, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(BOB2, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  const meta = (id, name) => ({ setId: "sv01", name, n: id.slice(5), img: null, setName: "Écarlate et Violet" });
+  page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+  await page.locator("#propose").click();
+  await page.locator("#bal .pill").waitFor();
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => { if(m === "proposeTrade") throw new Error("network down"); return orig(me, m, a); };
+  await toucherEnBas(page, "#sendBtn");
+  await page.waitForFunction(() => { const m = document.querySelector("#sendMsg"); return m && m.textContent && m.textContent !== "Envoi…"; });
+  assert.equal(await aLEcran(page, "#sendMsg"), true, "erreur d'envoi visible");
+  assert.equal(await aLEcran(page, "#sendBtn"), true, "le bouton reste visible");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // 3. Impression des manquantes : « PDF prêt »
+  page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#printMissing").click();
+  await page.locator("#prPdf").waitFor();
+  await toucherEnBas(page, "#prPdf");
+  await page.waitForFunction(() => /PDF prêt|échoué/.test(document.querySelector("#prNote")?.textContent));
+  assert.equal(await aLEcran(page, "#prNote"), true, "message d'impression visible");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("carte prioritaire depuis la fiche : étoile sur la vignette, reprise dans « Ce qu'il me manque »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Carte possédée : rien à prioriser
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlg .price-main").waitFor();
+  assert.equal(await page.locator("#dlgPrio").isHidden(), true, "pas de bouton pour une carte possédée");
+  await page.locator("#dlg .close").click();
+  // Carte manquante : un appui la marque
+  await page.locator('[data-open="sv01-002"]').first().click();
+  const b = page.locator("#dlgPrio");
+  await b.waitFor();
+  assert.equal(await b.getAttribute("aria-pressed"), "false");
+  await b.click();
+  assert.equal(await b.getAttribute("aria-pressed"), "true");
+  assert.match(await page.locator("#toast").innerText(), /Carte prioritaire/);
+  assert.deepEqual((await ls(page, "pk.wantPrefs")).priority, { "sv01-002": true }, "préférence enregistrée (et donc synchronisée)");
+  await page.locator("#dlg .close").click();
+  assert.equal(await page.locator('.card[data-id="sv01-002"] .tag.prio').count(), 1, "étoile sur la vignette");
+  assert.equal(await page.locator('.card[data-id="sv01-003"] .tag.prio').count(), 0);
+  // Même préférence que l'étoile de « Ce qu'il me manque »
+  await page.evaluate(() => { location.hash = "echanges/manque"; });
+  await page.locator('[data-prio="sv01-002"]').waitFor();
+  assert.equal(await page.locator('[data-prio="sv01-002"]').getAttribute("aria-pressed"), "true");
+  await page.locator('[data-prio="sv01-002"]').click();   // retirée ici…
+  assert.deepEqual((await ls(page, "pk.wantPrefs")).priority, {});
+  // … donc plus d'étoile dans l'extension, et le bouton de la fiche est relâché
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.equal(await page.locator('.card[data-id="sv01-002"] .tag.prio').count(), 0);
+  await page.locator('[data-open="sv01-002"]').first().click();
+  assert.equal(await page.locator("#dlgPrio").getAttribute("aria-pressed"), "false");
+  // L'avoir enfin : le bouton disparaît
+  await page.locator("#dlgPrio").click();
+  await page.locator("#dlgOwn").check();
+  assert.equal(await page.locator("#dlgPrio").isHidden(), true, "carte obtenue : plus de bouton");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtement", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 5, c: "NM", t: 1 } }, "pk.custom": { "sv01-001": 10 } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Vieille sauvegarde : la carte 001 y était en 1 exemplaire « PL » à 3 €, la 002 en plus
+  const vieille = { app: "cardfolio", version: 1, date: "2026-01-01", owned: ["sv01-001", "sv01-002"],
+    details: { "sv01-002": meta("sv01-002", "Salamèche") }, customPrices: { "sv01-001": 3 },
+    items: { "sv01-001": { q: 1, c: "PL", t: 0 }, "sv01-002": { q: 2, c: "EX", t: 0 } } };
+  const importer = async contenu => {
+    await page.click("#moreBtn");
+    assert.match(await page.locator(".menu-note").innerText(), /sans rien retirer ni modifier/);
+    await page.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(contenu)) });
+    await page.locator("#toast").waitFor();
+    return page.locator("#toast").innerText();
+  };
+  assert.equal(await importer(vieille), "1 nouvelle carte ajoutée, 1 déjà dans ta collection");
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 5, c: "NM", t: 1 }, "exemplaires locaux intacts");
+  assert.equal((await ls(page, "pk.custom"))["sv01-001"], 10, "prix perso local intact");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true });
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], { q: 2, c: "EX", t: 0 }, "nouvelle carte avec ses exemplaires");
+  await page.locator('.card.owned[data-id="sv01-002"]').waitFor();
+  // Réimporter : rien de nouveau, et on le dit
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  assert.equal(await importer(vieille), "Rien de nouveau : tout était déjà dans ta collection");
+  // Un fichier qui n'est pas une sauvegarde ne touche à rien
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  assert.equal(await importer({ hello: 1 }), "Ce fichier n'est pas une sauvegarde du classeur");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("échanges sur téléphone : « Envoyer la proposition » visible dès l'ouverture, « Échange fait » visible après « Accepter »", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB, "b@x.test");
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" }); fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  // Deux cartes de chaque côté : le composeur dépasse l'écran (cas mesuré : bouton à 823–867 px sur 844)
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(BOB, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(BOB, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  // Entier à l'écran, dans la partie visible de sa fenêtre, et rien au-dessus (recherche + mesure atomiques)
+  const touchable = (page, sel) => page.evaluate(sel => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.querySelector(sel); if(!el) return ok("absent");
+    const r = el.getBoundingClientRect(), d = el.closest("dialog")?.getBoundingClientRect();
+    const haut = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const dedans = r.top >= Math.max(0, d ? d.top : 0) - 1 && r.bottom <= Math.min(innerHeight, d ? d.bottom : innerHeight) + 1;
+    ok(dedans && el.contains(haut) ? true : `top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} / ${innerHeight}, dessus : ${haut ? haut.outerHTML.slice(0, 60) : "rien"}`);
+  }))), sel);
+
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+  await alice.locator("#propose").click();
+  await alice.locator("#bal .pill").waitFor();
+  await alice.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  assert.equal(await alice.evaluate(() => { const d = document.querySelector("#composer"); return d.scrollHeight > d.clientHeight && d.scrollTop === 0; }), true,
+    "la fenêtre dépasse l'écran et n'a pas défilé");
+  assert.equal(await touchable(alice, "#sendBtn"), true, "« Envoyer la proposition » visible sans défiler");
+  await alice.locator("#sendBtn").click();
+  await alice.locator("#composer").waitFor({ state: "hidden" });
+  assert.deepEqual(alice.errors, []);
+  await alice.context().close();
+
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "echanges/propositions", storage: {
+    "pk.owned": { "sv01-003": true, "sv01-004": true }, "pk.items": { "sv01-003": { q: 2, c: "", t: 1 }, "sv01-004": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-003": meta("sv01-003", "Carapuce"), "sv01-004": meta("sv01-004", "Dracaufeu ex") } } });
+  await bob.setViewportSize({ width: 390, height: 844 });
+  await bob.locator('.trade [data-act="accept"]').click();
+  await bob.locator('.trade [data-act="done"]').waitFor();
+  assert.equal(await touchable(bob, '.trade [data-act="done"]'), true, "« Échange fait » visible sans défiler");
+  assert.deepEqual(bob.errors, []);
+  await bob.context().close();
 });

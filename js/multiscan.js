@@ -399,7 +399,7 @@
         <div class="ms-out" aria-live="polite"></div>
         <button type="button" class="btn ms-back" id="msBack">← Scanner une seule carte</button>
       </div>`;
-    d.querySelector(".close").onclick = () => d.close();
+    d.querySelector(".close").onclick = () => (typeof closeScanner === "function" ? closeScanner() : d.close());
     d.querySelector("#msBack").onclick = () => openScanner();
     d.querySelectorAll("input[name=msFmt]").forEach((i) => { i.onchange = () => {
       const [c, r] = i.value.split("x").map(Number); ms.cols = c; ms.rows = r; LS.set("pk.msFormat", i.value); }; });

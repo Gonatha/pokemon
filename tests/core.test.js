@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const C = require("../js/core.js");
 
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const meta = (name, setId, n) => ({ name, set: setId.toUpperCase(), setId, n, img: null });
 
 /* ---------------- Synchro : tampons & fusion ---------------- */
@@ -711,4 +712,91 @@ test("historique : borné, robuste aux données abîmées, jour local", () => {
   // Quantités nulles ou négatives ignorées, prix négatif = inconnu
   const z = C.recordValue(null, "2026-01-01", { "a-1": [2, 0], "a-2": [-3, 1] }, "avg30");
   assert.deepEqual(z.cur.cards, { "a-2": [null, 1] });
+});
+
+/* ---------------- Cartes prioritaires ---------------- */
+test("togglePriority : bascule, force, ne mute rien et garde les autres préférences", () => {
+  const prefs = Object.freeze({ excluded: ["s9"], priority: Object.freeze({ "s1-2": true }) });
+  const a = C.togglePriority(prefs, "s1-5");
+  assert.deepEqual(a, { excluded: ["s9"], priority: { "s1-2": true, "s1-5": true } });
+  assert.deepEqual(prefs.priority, { "s1-2": true }, "l'entrée n'est pas modifiée");
+  const b = C.togglePriority(a, "s1-5");
+  assert.deepEqual(b.priority, { "s1-2": true }, "deuxième appui : retirée");
+  assert.deepEqual(C.togglePriority(a, "s1-5", true).priority, a.priority, "forcer à vrai : inchangé");
+  assert.deepEqual(C.togglePriority(prefs, "s1-7", false).priority, { "s1-2": true }, "forcer à faux une absente : inchangé");
+  assert.equal(C.isPriority(a, "s1-5"), true);
+  assert.equal(C.isPriority(b, "s1-5"), false);
+});
+test("togglePriority : préférences absentes, identifiants invalides ou dangereux", () => {
+  assert.deepEqual(C.togglePriority(undefined, "s1-1"), { priority: { "s1-1": true } });
+  assert.deepEqual(C.togglePriority(null, "s1-1"), { priority: { "s1-1": true } });
+  for(const bad of ["", null, 42, "__proto__", "constructor", "prototype"]){
+    assert.deepEqual(C.togglePriority({ priority: {} }, bad), { priority: {} }, String(bad));
+  }
+  assert.equal(C.isPriority({ priority: {} }, "toString"), false, "pas de clé héritée");
+  assert.equal(C.isPriority(undefined, "s1-1"), false);
+  assert.equal(Object.prototype.polluted, undefined);
+});
+test("togglePriority + computeWants : une carte marquée ressort prioritaire, plus après retrait", () => {
+  const coll = { owned: { "s1-1": true }, ownedMeta: { "s1-1": meta("A", "s1", "1") }, items: {}, custom: {} };
+  const setCards = { s1: { name: "S1", cards: [{ id: "s1-1", name: "A", localId: "1" }, { id: "s1-2", name: "B", localId: "2" }] } };
+  const on = C.togglePriority({}, "s1-2");
+  assert.deepEqual(C.computeWants(coll, setCards, on).map(w => [w.card_id, w.priority]), [["s1-2", true]]);
+  assert.deepEqual(C.computeWants(coll, setCards, C.togglePriority(on, "s1-2")).map(w => [w.card_id, w.priority]), [["s1-2", false]]);
+});
+
+/* ---------------- Import d'une sauvegarde ---------------- */
+const SAUVEGARDE = () => ({ app: "cardfolio", version: 1, date: "2026-01-01",
+  owned: ["s1-1", "s1-2", "s1-3"],
+  details: { "s1-1": meta("A (vieux)", "s1", "1"), "s1-2": meta("B", "s1", "2"), "s1-3": meta("C", "s1", "3") },
+  customPrices: { "s1-1": 3, "s1-3": 7 },
+  items: { "s1-1": { q: 1, c: "PL", t: 0 }, "s1-3": { q: 2, c: "EX", t: 1 } } });
+
+test("importBackup : une vieille sauvegarde n'écrase rien de local (quantité, état, prix, fiche)", () => {
+  const local = { owned: { "s1-1": true, "s1-9": true }, items: { "s1-1": { q: 5, c: "NM", t: 1 } },
+    custom: { "s1-1": 10 }, ownedMeta: { "s1-1": meta("A", "s1", "1") } };
+  const { coll, report } = C.importBackup(local, SAUVEGARDE());
+  assert.deepEqual(coll.items["s1-1"], { q: 5, c: "NM", t: 1 }, "exemplaires locaux gardés");
+  assert.equal(coll.custom["s1-1"], 10, "prix perso local gardé");
+  assert.equal(coll.ownedMeta["s1-1"].name, "A", "fiche locale gardée");
+  assert.equal(coll.owned["s1-9"], true, "rien n'est retiré");
+  // Cartes nouvelles : ajoutées avec leurs données
+  assert.equal(coll.owned["s1-2"], true); assert.equal(coll.owned["s1-3"], true);
+  assert.deepEqual(coll.items["s1-3"], { q: 2, c: "EX", t: 1 });
+  assert.equal(coll.custom["s1-3"], 7);
+  assert.equal(coll.ownedMeta["s1-2"].name, "B");
+  assert.deepEqual(report, { added: 2, kept: 1 });
+});
+test("importBackup : complète une carte possédée sans exemplaires détaillés ; idempotent ; sans mutation", () => {
+  const local = Object.freeze({ owned: Object.freeze({ "s1-3": true }), items: Object.freeze({}), custom: Object.freeze({}), ownedMeta: Object.freeze({}) });
+  const b = SAUVEGARDE();
+  const r1 = C.importBackup(local, b);
+  assert.deepEqual(r1.coll.items["s1-3"], { q: 2, c: "EX", t: 1 }, "manque complété");
+  assert.deepEqual(r1.report, { added: 2, kept: 1 });
+  const r2 = C.importBackup(r1.coll, b);
+  assert.deepEqual(r2.coll, r1.coll, "importer deux fois ne change rien");
+  assert.deepEqual(r2.report, { added: 0, kept: 3 });
+  assert.deepEqual(b, SAUVEGARDE(), "la sauvegarde n'est pas modifiée");
+});
+test("importBackup : fichiers invalides et entrées dangereuses", () => {
+  for(const bad of [null, 42, "x", [], {}, { owned: "s1-1" }]) assert.throws(() => C.importBackup({}, bad), /format/);
+  const b = JSON.parse('{"owned":["__proto__","constructor","", 7, "s1-1", "s1-1"],' +
+    '"items":{"__proto__":{"q":9},"s1-1":{"q":"abc","c":"ZZ","t":-4}},"details":{"s1-1":"pas un objet"},' +
+    '"customPrices":{"__proto__":5,"s1-1":-2,"s1-2":"8","s1-4":2.5}}');
+  const { coll, report } = C.importBackup(undefined, b);
+  assert.deepEqual(Object.keys(coll.owned), ["s1-1"], "seuls les identifiants valides, sans doublon");
+  assert.deepEqual(coll.items["s1-1"], { q: 1, c: "", t: 0 }, "exemplaires nettoyés");
+  assert.equal(hasOwn(coll.ownedMeta, "s1-1"), false, "fiche invalide ignorée");
+  assert.deepEqual(coll.custom, { "s1-4": 2.5 }, "seuls les prix numériques positifs");
+  assert.deepEqual(report, { added: 1, kept: 0 });
+  assert.equal({}.q, undefined, "aucune pollution du prototype");
+});
+test("importBackup + stampChanges : seuls les ajouts et compléments sont tamponnés (rien de local ne repart vers le cloud)", () => {
+  const local = { owned: { "s1-1": true }, items: { "s1-1": { q: 5, c: "NM", t: 1 } }, custom: { "s1-1": 10 }, ownedMeta: {}, prefs: {} };
+  const { coll } = C.importBackup(local, SAUVEGARDE());
+  const stamps = {};
+  C.stampChanges(local, { ...coll, prefs: {} }, stamps, 123);
+  // s1-2, s1-3 ajoutées (+ fiches et prix) ; fiche de s1-1 complétée (absente en local)
+  assert.deepEqual(Object.keys(stamps).sort(), ["$s1-3", "@s1-1", "@s1-2", "@s1-3", "s1-2", "s1-3"]);
+  assert.equal(hasOwn(stamps, "s1-1") || hasOwn(stamps, "$s1-1"), false, "exemplaires et prix locaux non retamponnés");
 });

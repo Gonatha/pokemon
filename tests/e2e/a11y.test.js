@@ -3,7 +3,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { setup, openApp } = require("./helpers");
+const { setup, openApp, FAKE_CAMERA, fakeScanner } = require("./helpers");
+const { tcgdex } = require("./fixtures");
 
 let env;
 test.before(async () => { env = await setup(); });
@@ -30,7 +31,25 @@ function defauts(page){
     const sansNom = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button]')]
       .filter(el => vu(el) && !nom(el)).map(court);
     const sansAlt = [...document.querySelectorAll("img")].filter(el => vu(el) && !el.hasAttribute("alt")).map(court);
-    return { sansNom, sansAlt };
+    // Ce qui répond à un geste (fenêtre, message, barre de sélection ou d'actions) est entier dans l'écran
+    // et rien ne le recouvre — sinon l'utilisateur ne voit pas la réponse (PR #50, #52, #53, #54).
+    // LIMITE : on contrôle la fenêtre, pas ce qui défile À L'INTÉRIEUR (ex. son bouton principal, PR #62).
+    // Le toast laisse passer les touchers : on le rend touchable le temps de la mesure.
+    // Une fenêtre modale ouverte recouvre la page par nature : on ne contrôle alors qu'elle, son contenu et les popovers.
+    const modale = [...document.querySelectorAll("dialog:modal")].pop();
+    const horsEcran = [...document.querySelectorAll("dialog[open], :popover-open, .bd-selbar, .bd-bar")].filter(vu)
+      .filter(el => !modale || modale.contains(el) || el.matches(":popover-open")).filter(el => {
+      const pe = el.style.pointerEvents; el.style.pointerEvents = "auto";
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(r.height / 2, 20);
+      const dedans = r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+      const haut = document.elementFromPoint(x, y);
+      // Seule exception voulue : pendant une sélection, sa barre remplace la barre d'actions du classeur (PR #50)
+      const remplacee = el.matches(".bd-bar") && !!haut?.closest(".bd-selbar");
+      const libre = !!haut && (el.contains(haut) || remplacee);   // un ancêtre au-dessus = recouvert
+      el.style.pointerEvents = pe;
+      return !(dedans && libre);
+    }).map(court);
+    return { sansNom, sansAlt, horsEcran };
   });
 }
 // La zone réellement cliquable (pseudo-éléments compris) couvre au moins 44 × 44 px autour du centre
@@ -43,11 +62,43 @@ function cibleOk(page, sel){
   }), sel);
 }
 
+test("accessibilité : dialogue « Ranger … dans un classeur » (mobile)", async () => {
+  const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null, null, null, null, null] };
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#gShelf").click();
+  await page.locator(".bd-shelve").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] });
+  await page.close();
+});
+
+test("accessibilité : dans la barre de navigation, la tabulation suit l'ordre affiché (mobile et ordinateur)", async () => {
+  for(const [largeur, hauteur] of [[390, 844], [1280, 800]]){
+    const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    await page.locator("#scanBtn").waitFor();
+    // Ordre affiché : de gauche à droite (la barre est sur une ligne)
+    const affiche = await page.evaluate(() => [...document.querySelectorAll(".sections > .btn, #moreBtn")]
+      .filter(e => e.checkVisibility()).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+      .map(e => e.id || "collection"));
+    // Ordre de tabulation, en partant du premier bouton de la barre
+    const tab = [];
+    await page.focus(".sections > .btn");
+    for(let i = 0; i < affiche.length; i++){
+      tab.push(await page.evaluate(() => document.activeElement.id || "collection"));
+      await page.keyboard.press("Tab");
+    }
+    assert.deepEqual(tab, affiche, `${largeur} px`);
+    await page.close();
+  }
+});
+
 test("accessibilité : accueil du premier lancement (aucune carte)", async () => {
   const page = await openApp(env.browser, env.url, {});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".start").waitFor();
-  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] });
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] });
   await page.close();
 });
 
@@ -57,12 +108,14 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   const pages = [
     ["extension", async () => page.locator('.card[data-id="sv01-001"]').waitFor()],
     ["fiche carte", async () => { await page.locator('[data-open="sv01-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); }],
+    ["fiche carte, marquée prioritaire (message affiché)", async () => {
+      await page.locator("#dlgPrio").click(); await page.locator('#dlgPrio[aria-pressed="true"]').waitFor(); await page.locator("#toast").waitFor(); }],
     ["échanges", async () => { await page.locator("#dlg .close").click(); await page.evaluate(() => { location.hash = "echanges"; }); await page.locator("h1", { hasText: "Mes cartes à échanger" }).waitFor(); }],
     ["scanner", async () => { await page.locator("#scanBtn").click(); await page.locator("#scanQ").waitFor(); }],
   ];
   for(const [nomPage, aller] of pages){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomPage);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomPage);
   }
   await page.close();
 });
@@ -86,7 +139,7 @@ test("accessibilité : scan d'une page de classeur (formats, relecture en grille
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.ok((await cibleOk(page, ".ms-tile, .ms-fmt label, #msAdd")).every(Boolean), "cibles tactiles de 44 px");
   await page.close();
@@ -107,7 +160,7 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.deepEqual(await cibleOk(page, "#binderBtn, #moreBtn, .bs [data-act=shelve]"), [true, true, true], "cibles tactiles de 44 px");
   await page.close();
@@ -137,8 +190,13 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
       assert.equal(await page.locator('.bd-bar [data-act="fill"]').ariaSnapshot(), '- button "Remplir automatiquement"', "le libellé court n'entre pas dans le nom");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "pas de défilement horizontal");
     }],
+    // Comme un doigt : on touche une carte visible en haut de page, sans rien faire défiler ensuite
+    // (un clic Playwright sur une action l'amène d'abord à l'écran, et masquerait le défaut de la PR #50)
+    ["carte touchée, vue sans défiler", async () => {
+      await page.evaluate(() => scrollTo(0, 0)); await page.locator(".bd-pocket[data-id]").first().click();
+      await page.locator(".bd-selbar").waitFor(); }],
     ["déplacement au toucher en cours", async () => {
-      await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-place]").click();
+      await page.locator("[data-act=sel-place]").click();
       await page.locator(".bd-selbar.placing").waitFor(); }],
     ["déplacement annulé", async () => { await page.locator("[data-act=sel-place-cancel]").click(); await page.locator("[data-act=sel-clear]").click(); }],
     ["bac « Mis de côté » garni", async () => {
@@ -147,7 +205,7 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   // La barre du classeur n'affiche que des icônes sur mobile : leur nom reste celui du libellé
   const noms = await page.locator(".bd-bar button").evaluateAll(l => l.map(b => b.textContent.replace(/\s+/g, " ").trim()));
@@ -171,7 +229,7 @@ test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tac
   const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("button.star").first().waitFor();
-  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "écran « ce qu'il me manque »");
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "écran « ce qu'il me manque »");
   const etoiles = await cibleOk(page, "button.star");
   assert.ok(etoiles.length >= 1);
   assert.deepEqual(etoiles, etoiles.map(() => true), "zone tactile des étoiles ≥ 44 px");
@@ -217,5 +275,84 @@ test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", a
   assert.deepEqual(icones, icones.map(() => true), "zone tactile des icônes ≥ 44 px");
   const h = await page.locator("#dlg label.own").evaluate(e => e.offsetHeight);   // hors transformations
   assert.ok(h >= 44, `« Je possède cette carte » : ${h} px`);
+  const hp = await page.locator("#dlgPrio").evaluate(e => e.offsetHeight);
+  assert.ok(hp >= 44, `« Je la cherche en priorité » : ${hp} px`);
   await page.close();
+});
+
+test("accessibilité : aperçu d'un classeur reçu par lien (mobile)", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Reçu", cols: 3, rows: 3, sheets: 1, slots: ["sv01-001", "sv01-004"] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#bdSharedTitle").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "aperçu");
+  assert.deepEqual(await cibleOk(page, ".bd-shared-act .btn"), [true, true], "cibles de 44 px");
+  await page.locator("#bdSharedView .bd-page").waitFor();
+  assert.deepEqual(await cibleOk(page, ".bd-shared-nav .btn"), [true, true], "flèches de 44 px");
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "classeur reçu, feuilleté");
+  await page.close();
+});
+
+test("accessibilité : composeur d'échange et propositions (mobile)", async () => {
+  const { FakeServer } = require("./fake-server");
+  const A = "aaaaaaaa-0000-0000-0000-000000000001", Bo = "bbbbbbbb-0000-0000-0000-000000000002";
+  const meta = (id, name) => ({ setId: "sv01", name, n: id.slice(5), img: null, setName: "Écarlate et Violet" });
+  const fake = new FakeServer();
+  fake.addUser(A, "a@x.test"); fake.addUser(Bo, "b@x.test");
+  fake.setProfile(A, { pseudo: "Alice", visibility: "public" }); fake.setProfile(Bo, { pseudo: "Bob", visibility: "public" });
+  fake.offers.set(A, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(A, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(Bo, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(Bo, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  const page = await openApp(env.browser, env.url, { fake, user: A, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ecrans = [
+    ["composeur d'échange", async () => {
+      await page.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+      await page.locator("#propose").click(); await page.locator("#bal .pill").waitFor();
+      await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {})))); }],
+    ["mes propositions", async () => {
+      await page.locator("#sendBtn").click(); await page.locator(".trade").first().waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  await page.close();
+});
+
+test("accessibilité : scanner en continu (carte reconnue, liste, enregistrement, vidéo prête) sur mobile", async () => {
+  // Fausse caméra : un autre navigateur. Extensions à la taille de vraies (un total « /4 » n'est pas lu).
+  const cam = await setup(FAKE_CAMERA);
+  const page = await openApp(cam.browser, cam.url, { hash: "set-sv01", prepare: ctx => ctx.route("https://api.tcgdex.net/v2/*/series/sv", route => {
+    const body = tcgdex(route.request().url());
+    body.sets.forEach(s => { s.cardCount = { total: 165, official: 165 }; });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await fakeScanner(page);
+  const ecrans = [
+    ["mode continu, en attente", async () => {
+      await page.locator("#scanBtn").click(); await page.locator("#scanLive").click(); await page.locator(".live-panel").waitFor(); }],
+    ["carte reconnue, filmée", async () => {
+      await page.locator("[data-live-rec]").click();
+      await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+      await page.locator(".live-hud").getByText("Pikachu").waitFor({ timeout: 15000 });
+      await page.locator(".ls-list li").first().waitFor(); }],
+    ["vidéo prête", async () => { await page.locator("[data-live-stop]").click(); await page.locator(".live-ready").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, [data-live-dl], [data-live-sound], [data-live-off]")).every(Boolean), "cibles tactiles de 44 px");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  await cam.close();
 });

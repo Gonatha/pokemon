@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.15.0";
+const VERSION = "v1.19.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   "./js/print.js",
   "./js/binder.js",
   "./js/multiscan.js",
+  "./js/live.js",
 ];
 
 const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage

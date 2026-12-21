@@ -179,6 +179,10 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .card .pic .badge-owned{display:none}
 .tags{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap}
 .tag{background:var(--fg);color:var(--bg);border-radius:6px;padding:1px 6px;font:700 11px/1.5 var(--f-mono)}
+.tag.prio{background:var(--gold);color:#000}
+.prio-toggle{display:flex;align-items:center;gap:6px;margin-top:8px;min-height:44px}
+.prio-toggle .ico-star{font-size:17px;line-height:1}
+.prio-toggle[aria-pressed="true"]{border-color:color-mix(in srgb,var(--gold) 70%,#000);background:color-mix(in srgb,var(--gold) 18%,var(--surface))}
 .tag.trade{background:var(--gold);color:#1a1300}
 .fb-badge{position:absolute;right:6px;bottom:6px;background:rgba(23,30,27,.9);color:#fff;border-radius:5px;padding:0 5px;font:700 10px/1.6 var(--f-mono);letter-spacing:.04em;cursor:help}
 .sub-badge{position:absolute;top:6px;left:6px;background:var(--gold);color:#1a1300;border-radius:5px;padding:0 6px;font:700 10px/1.6 var(--f-display);letter-spacing:.02em}
@@ -413,8 +417,11 @@ html:has(#viewer[open]){overflow:hidden}
 }
 
 
-.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);
-  padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow)}
+/* popover : le message passe dans la couche supérieure, au-dessus d'une fenêtre modale ouverte
+   (sinon elle le recouvrait : une erreur de saisie dans la fiche carte restait invisible).
+   inset/margin/border : on neutralise le centrage par défaut des popovers. */
+.toast{position:fixed;inset:auto auto calc(16px + env(safe-area-inset-bottom)) 50%;margin:0;border:0;transform:translateX(-50%);background:var(--fg);color:var(--bg);
+  padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow);pointer-events:none}   /* ne bloque pas les touchers dessous */
 
 @media (max-width:860px){
   .sethead{padding:12px 14px;gap:8px 14px;border-radius:12px}
@@ -534,6 +541,7 @@ footer.legal a{color:var(--muted)}
 .trade-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #composer{max-width:min(980px,calc(100vw - 16px))}
 .compose{padding:18px;display:flex;flex-direction:column;gap:12px}
+.compose-act{position:sticky;bottom:0;z-index:1;justify-content:flex-end;margin:0 -18px;padding:10px 18px;background:var(--surface);border-top:1px solid var(--line)}
 .compose h2{margin:0 40px 0 0;font:800 22px/1.2 var(--f-display)}
 .pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:46vh;overflow-y:auto}
 .pick li label{display:grid;grid-template-columns:auto 40px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:9px;cursor:pointer;background:var(--surface-2)}
@@ -677,6 +685,7 @@ footer.legal a{color:var(--muted)}
   .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;gap:6px}
   .tabs a{white-space:normal;text-align:center;padding:6px;background:var(--surface-2);font-size:13px;border-radius:10px}
   .compose{padding:14px}
+  .compose-act{margin:0 -14px;padding:10px 14px}
   .authform,.formgrid{grid-template-columns:minmax(0,1fr)}
   .authtabs .btn{flex:1}
   .linkbtn{min-height:44px}
@@ -695,6 +704,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .sections>.btn:not(.primary),#moreBtn{border:none;background:none;color:var(--muted)}
 body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)):not(:has(.bl-head)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.bd-head) #binderBtn,body:has(.bl-head) #binderBtn,body:has(.cal) #moreBtn,body:has(.explore-ico) #moreBtn,.sections>.btn:not(.primary):hover,#moreBtn:hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
+/* Ordinateur : Scanner ouvre le groupe de droite (Scanner, Échanges, Plus) ; sur mobile, margin:0 l'annule */
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
 #adminBtn{width:44px;padding:0}
@@ -710,6 +720,7 @@ body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)
 .menu-link:hover{background:var(--surface-2)}
 .menu-link .ico{color:var(--ok)}
 .menu-link small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.menu-note{grid-column:1/-1;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
 .menu-sep{grid-column:1/-1;margin:6px 0 -2px;padding-top:12px;border-top:1px solid var(--line);font:700 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 /* Collection = accueil + pages d'extension ; la liste latérale n'accompagne que les pages d'extension.
    Le bandeau « Ma collection » ne s'affiche que sur l'accueil (les autres pages ont leurs propres chiffres). */
@@ -916,10 +927,8 @@ dialog::backdrop{background:#101714b5}
   .sections>.btn,#moreBtn{display:flex;position:relative;flex-direction:column;gap:4px;
     padding:6px 0;margin:0;font:600 11px/1.3 var(--f-body);min-height:56px}
   :is(.sections>.btn,#moreBtn) .ico{width:22px;height:22px}
-  #scanBtn{order:1}
-  #tradeBtn{order:2}
+  /* L'ordre du code = l'ordre affiché (Collection, Classeurs, Scanner, Échanges, Plus) : la tabulation suit l'écran */
   .sections .more-tools{display:contents}
-  #moreBtn{order:3}
   body:has(#moreBtn[aria-expanded=true])::after{content:"";position:fixed;inset:0;background:#0c151180;z-index:27}
   .settings{position:fixed;top:auto;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;max-height:calc(100vh - 140px);
     border-radius:18px 18px 0 0;padding:18px max(18px,env(safe-area-inset-right)) 18px max(18px,env(safe-area-inset-left));box-shadow:0 -14px 40px #16281f33}
@@ -1053,6 +1062,7 @@ dialog::backdrop{background:#101714b5}
   <nav class="sections" aria-label="Navigation principale">
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
+    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
     <div class="more-tools">
       <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Explorer, calendrier, réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
@@ -1074,11 +1084,11 @@ dialog::backdrop{background:#101714b5}
     <button class="btn" id="exportBtn">Exporter</button>
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
+    <p class="menu-note">Importer ajoute les cartes du fichier, sans rien retirer ni modifier.</p>
     <button class="btn primary" id="installBtn" hidden>⬇ Installer l'app</button>
     <button class="btn" id="menuLegal">Mentions</button>
       </div>
     </div>
-    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
   </nav>
   <div class="tools">
     <button class="btn" id="accountBtn" hidden>Se connecter</button>
@@ -1137,7 +1147,7 @@ dialog::backdrop{background:#101714b5}
 </dialog>
 <dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
 <dialog id="composer" aria-label="Proposer un échange"></dialog>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" popover="manual" role="status" hidden></div>
 
 <script src="config.js"></script>
 <script src="js/core.js"></script>
@@ -1300,9 +1310,22 @@ async function getJSON(path, cacheKey, maxAge){
   return d;
 }
 
+// Le message suit la fenêtre modale ouverte : popover (couche supérieure, donc au-dessus d'elle) logé
+// DANS la fenêtre, sinon il est inerte (jamais annoncé par un lecteur d'écran). On garde une référence :
+// une fenêtre qui se redessine (innerHTML) le détache, une fenêtre qui se ferme l'emporterait — un
+// observateur le reloge alors. Navigateur sans popover : simple affichage, comme avant.
+const toastEl = () => toast.el || (toast.el = $("#toast"));
+function placerToast(){
+  const t = toastEl(); if(!t || !t.showPopover) return;
+  const hote = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if(t.parentNode !== hote){ try{ t.hidePopover(); }catch{} hote.append(t); }
+  if(!t.hidden && !t.matches(":popover-open")){ try{ t.showPopover(); }catch{} }
+}
+new MutationObserver(placerToast).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 function toast(msg){
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200);
+  const t = toastEl(); t.textContent = msg; t.hidden = false;
+  if(t.showPopover){ try{ t.hidePopover(); }catch{} placerToast(); }   // rouvrir : repasse au premier plan
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
 }
 
 /* ================= Prix ================= */
@@ -2075,7 +2098,8 @@ function priceHTML(id){
 }
 
 function tagsHTML(id){
-  if(!owned[id]) return "";
+  // Carte manquante marquée prioritaire (fiche carte ou « Ce qu'il me manque ») : une étoile sur la vignette
+  if(!owned[id]) return CardfolioCore.isPriority(wantPrefs, id) ? `<span class="tags"><span class="tag prio" title="Carte prioritaire">★</span></span>` : "";
   const q = qty(id), t = tradeN(id), cs = copyConds(id);
   const tags = [];
   if(q > 1) tags.push(`<span class="tag" title="${q} exemplaires">×${q}</span>`);
@@ -2601,6 +2625,7 @@ async function openCard(id){
         <h2>${esc(card.name || c.name)}${pokemonIcons(card)}</h2>
         <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? ` · illustration <span class="nowrap">${esc(card.illustrator)}${illustratorIcon(card.illustrator)}</span>` : ""}</div>
         <label class="own" style="font-size:14px;padding:6px 14px 6px 10px"><input type="checkbox" id="dlgOwn"${owned[id] ? " checked" : ""}>Je possède cette carte</label>
+        <button type="button" class="btn prio-toggle" id="dlgPrio" aria-pressed="${CardfolioCore.isPriority(wantPrefs, id)}"${owned[id] ? " hidden" : ""}><span class="ico-star" aria-hidden="true">${CardfolioCore.isPriority(wantPrefs, id) ? "★" : "☆"}</span>Je la cherche en priorité</button>
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
             <span class="stepper"><button type="button" data-step="q" data-d="-1" aria-label="Un de moins">−</button><output id="mQ"></output><button type="button" data-step="q" data-d="1" aria-label="Un de plus">+</button></span></div>
@@ -2645,6 +2670,7 @@ async function openCard(id){
   const syncMine = () => {
     const box = dlg.querySelector("#mine"); if(!box) return;
     box.hidden = !owned[id];
+    const pb = dlg.querySelector("#dlgPrio"); if(pb) pb.hidden = !!owned[id];   // n'a de sens que pour une carte manquante
     const q = qty(id) || 1, t = tradeN(id);
     dlg.querySelector("#mQ").textContent = q;
     dlg.querySelector("#mT").textContent = t;
@@ -2694,6 +2720,9 @@ async function openCard(id){
     const b = e.target.closest("[data-step]"); if(!b) return;
     const k = b.dataset.step, d = +b.dataset.d;
     setItem(id, {[k]: (k === "q" ? qty(id) : tradeN(id)) + d}); afterItem();
+    // Le résumé des doubles naît sous le bas de la fiche sur téléphone : on l'amène à l'écran (au plus près,
+    // le bouton « + » reste visible) pour que le geste ait une réponse visible
+    if(k === "q" && d > 0) dlg.querySelector("#mCopies:not([hidden]) .copies-head")?.scrollIntoView({block: "nearest"});
   });
   dlg.querySelector("#mC").onchange = e => { setCopyCond(id, 0, e.target.value); afterItem(); };
   dlg.querySelector("#mCopies").addEventListener("change", e => {
@@ -2713,6 +2742,15 @@ async function openCard(id){
     detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC input:checked")?.focus();
   });
   dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
+  // Carte manquante prioritaire : même préférence que l'étoile de « Ce qu'il me manque » (synchronisée,
+  // et mise en avant dans les échanges proposés)
+  dlg.querySelector("#dlgPrio").onclick = e => {
+    wantPrefs = CardfolioCore.togglePriority(wantPrefs, id); LS.set("pk.wantPrefs", wantPrefs);
+    const on = CardfolioCore.isPriority(wantPrefs, id), b = e.currentTarget;
+    b.setAttribute("aria-pressed", on); b.querySelector(".ico-star").textContent = on ? "★" : "☆";
+    refreshCardEl(id);
+    toast(on ? "Carte prioritaire : elle passe en tête de tes recherches d'échange" : "Retirée des cartes prioritaires");
+  };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
   dlg.querySelector("#myPriceSave").onclick = () => {
     const v = parseFloat(String(dlg.querySelector("#myPrice").value).replace(",", "."));
@@ -2781,6 +2819,8 @@ function updateShelved(){
   box.hidden = !n;
   $("#gShelved").textContent = shelved.toLocaleString("fr-FR");
   $("#gShelvedTxt").textContent = "en classeur" + (loose ? ` · ${loose.toLocaleString("fr-FR")} à ranger` : "");
+  // « N à ranger » : ouvre directement le rangement de ces cartes (sinon, la page des classeurs)
+  box.onclick = loose && window.BinderUI?.shelve ? e => { e.preventDefault(); BinderUI.shelve(); } : null;
   box.title = !list.length ? "Crée un classeur pour ranger tes cartes page par page"
     : loose ? `${loose} carte${loose > 1 ? "s" : ""} possédée${loose > 1 ? "s" : ""} dans aucun classeur` : "Toutes tes cartes sont rangées";
 }
@@ -2922,16 +2962,18 @@ $("#importFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if(!f) return;
   try{
     const d = JSON.parse(await f.text());
-    if(!Array.isArray(d.owned)) throw new Error("format");
-    d.owned.forEach(id => owned[id] = true);
-    Object.assign(ownedMeta, d.details || {});
-    if(d.customPrices){ Object.assign(custom, d.customPrices); LS.set("pk.custom", custom); }
-    if(d.items){ Object.assign(items, d.items); LS.set("pk.items", items); }
-    if(d.binders && window.CardfolioBinder){ binders = CardfolioBinder.importBinders(binders, d.binders).binders; LS.set("pk.binders", binders); }
-    LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
+    // Fusion sans perte : ce qui est déjà sur l'appareil n'est jamais écrasé (voir importBackup)
+    // Tout est calculé d'abord (une erreur n'écrit rien), puis écrit d'un bloc
+    const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta }, d), report = res.report;
+    const nouveauxClasseurs = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders).binders : null;
+    ({ owned, items, custom, ownedMeta } = res.coll);
+    if(nouveauxClasseurs){ binders = nouveauxClasseurs; LS.set("pk.binders", binders); }
+    LS.set("pk.custom", custom); LS.set("pk.items", items); LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
-    toast(`${d.owned.length} cartes importées`);
-    window.track?.("import", { cards: d.owned.length });
+    const { added, kept } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
+    toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${kept} déjà dans ta collection` : ""}`
+      : "Rien de nouveau : tout était déjà dans ta collection");
+    window.track?.("import", { cards: added });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
 });
@@ -3474,7 +3516,7 @@ function markScanned(c){
 }
 
 // --- Interface ---
-const scan = {stream:null, timer:0, busy:false, paused:false, cands:[], added:0, votes:{}, tries:0};
+const scan = {stream:null, timer:0, busy:false, paused:false, cands:[], added:0, votes:{}, tries:0, live:false};
 const sdlg = $("#scanDlg");
 function scanStatus(msg){ const m = sdlg.querySelector(".scan-msg"); if(m) m.textContent = msg; }
 function stopCamera(){
@@ -3500,12 +3542,13 @@ function openScanner(){
       </form>
       <p class="scan-done" id="scanDone" hidden></p>
     </div>`;
-  sdlg.querySelector(".close").onclick = () => sdlg.close();
+  sdlg.querySelector(".close").onclick = closeScanner;
   sdlg.querySelector("#scanPhoto").onclick = () => sdlg.querySelector("#scanFile").click();
   sdlg.querySelector("#scanFile").onchange = onScanPhoto;
   // Plusieurs cartes d'un coup : une page de classeur entière (js/multiscan.js)
   sdlg.querySelector("#scanPage").onclick = () => window.MultiScan?.open();
   sdlg.querySelector("#scanForm").onsubmit = onScanManual;
+  window.LiveScan?.attach();   // bouton « Mode continu » (js/live.js)
   if(!sdlg.open) sdlg.showModal();
   startCamera();
   getOCR().catch(() => scanStatus("Impossible de charger la lecture de texte : vérifie ta connexion internet."));
@@ -3562,6 +3605,16 @@ async function scanTick(){
         // Résultat net, ou même carte trouvée sur deux images : on le propose. Sinon on relit une image.
         const top = cands[0], clear = cands.length < 2 || top.score - cands[1].score >= 30;
         scan.votes[top.id] = (scan.votes[top.id] || 0) + 1; scan.tries++;
+        // Mode continu (js/live.js) : la carte est annoncée sans arrêter la caméra, seulement si le
+        // résultat est sûr — personne ne confirme chaque carte, l'ajout se choisit ensuite dans la liste
+        if(scan.live && window.LiveScan){
+          if(CardfolioLive.verdict(cands, scan.votes) === "hit"){ scan.votes = {}; scan.tries = 0; LiveScan.hit(top); }
+          else {
+            if(scan.tries >= 6){ scan.votes = {}; scan.tries = 0; }
+            scanStatus(`N° lu : ${r.nums[0].raw} — vérification…`);
+          }
+          return;
+        }
         if(clear || scan.votes[top.id] >= 2 || scan.tries >= 4){
           scan.votes = {}; scan.tries = 0;
           frame.classList.add("hit"); showCands(cands, r.nums[0].raw); return;
@@ -3653,8 +3706,11 @@ function resumeScan(){
   scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
   if(scan.stream){ scanStatus("Cadre la carte suivante…"); scheduleScan(900); }
 }
+// Fermeture du scanner : le mode continu peut la retenir (vidéo en cours ou pas encore enregistrée)
+function closeScanner(){ if(!window.LiveScan?.beforeClose()) sdlg.close(); }
+sdlg.addEventListener("cancel", e => { if(window.LiveScan?.beforeClose()) e.preventDefault(); });
 sdlg.addEventListener("click", e => {
-  if(e.target === sdlg){ sdlg.close(); return; }
+  if(e.target === sdlg){ closeScanner(); return; }
   const ok = e.target.closest("[data-scan-ok]");
   if(ok){
     const c = scan.cands[+ok.dataset.scanOk];
@@ -3669,7 +3725,7 @@ sdlg.addEventListener("click", e => {
   const pk = e.target.closest("[data-scan-pick]");
   if(pk) renderCand(+pk.dataset.scanPick);
 });
-sdlg.addEventListener("close", () => { stopCamera(); scan.paused = true; });
+sdlg.addEventListener("close", () => { window.LiveScan?.closed(); stopCamera(); scan.paused = true; });
 $("#scanBtn").addEventListener("click", openScanner);
 $("#scanBtn").addEventListener("pointerdown", () => { getOCR().catch(() => {}); }, {once:true});
 // Déjà utilisé le scanner : on prépare le moteur en arrière-plan, il sera prêt à l'ouverture
@@ -3688,5 +3744,6 @@ if(LS.get("pk.scanUsed")){
 <script src="js/print.js"></script>
 <script src="js/binder.js"></script>
 <script src="js/multiscan.js"></script>
+<script src="js/live.js"></script>
 </body>
 </html>

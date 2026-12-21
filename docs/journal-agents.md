@@ -23,6 +23,24 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [équipe] Un script de mise à jour a effacé le titre « ## Fait » du backlog
+- Contexte : pour retirer une idée de `BACKLOG.md`, le script coupait « jusqu'à la puce suivante ».
+  L'idée retirée étant la dernière de sa section (PR #47), la puce suivante était déjà sous « ## Fait » :
+  le titre est parti avec. Les ajouts suivants, qui cherchaient ce titre, n'ont rien écrit, sans
+  erreur (#47 et #48 absents du backlog). Repéré à la relecture de la passe suivante.
+- Leçon : une édition automatique d'un fichier structuré doit échouer bruyamment quand son ancre
+  manque, et ne jamais couper au-delà de sa section. La mémoire partagée mérite un test.
+- Action : `tests/backlog.test.js` (sections présentes, uniques, dans l'ordre ; puces « [agent] »),
+  rouge sur le backlog cassé ; backlog réparé, entrées #47 et #48 rétablies.
+
+### 2026-12-21 — [équipe] Dans `js/binder.js`, `CSS` n'est pas l'objet du navigateur
+- Contexte : `CSS.escape(...)` dans un nouveau dialogue a planté (« CSS.escape is not a function ») :
+  `js/binder.js` déclare `const CSS = STYLES` (sa feuille de style), qui masque `window.CSS` dans
+  tout le module. Vu par l'e2e grâce à `page.errors`.
+- Leçon : dans `binder.js`, ne pas utiliser `CSS.*` ; comparer `dataset` en JS plutôt que de
+  construire un sélecteur échappé. Toujours vérifier `page.errors` en e2e.
+- Action : consigné ici.
+
 ### 2026-12-20 — [équipe] Un doublon de navigation est un défaut de modèle mental
 - Contexte : l'humain trouvait l'onglet « Collection » de trop et « collection / classeurs » ambigus.
   Mesuré : 7 boutons en bas sur mobile, l'accueil « Collection » répétait le tiroir « Extensions ».
@@ -178,3 +196,89 @@ invariant de `CLAUDE.md`.
   l'ancien (`grep -n "b\.slots"`) et décider pour chacune s'il faut aussi lire le nouveau.
 - Action : passage par `allCards(b)` partout où l'on parle des cartes du classeur (les pages
   restent sur `slots`) ; tests unitaires ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### 2026-12-21 — [avocat-utilisateur + architecte] Une mesure tranche le débat
+- Contexte : l'architecte proposait une extraction vers `js/core.js` ; l'avocat la contestait
+  et soupçonnait la barre de sélection des classeurs sur mobile, sans l'avoir mesurée. Mesure
+  à 390 × 844 : la barre apparaissait à 835 px, sous la navigation fixe — toucher une carte ne
+  montrait aucune action. Les tests a11y passaient : ils font défiler jusqu'à la cible
+  (`scrollIntoView`), donc ne voient pas ce qui naît hors de l'écran.
+- Leçon : un élément qui apparaît **en réponse à un geste** (barre, bandeau, message) doit être
+  visible à l'endroit où le geste a eu lieu, sans défiler ; un test qui défile vers sa cible ne
+  le prouve pas. Quand deux agents divergent, mesurer avant d'arbitrer.
+- Action : PR #50 (barre collée en bas, test « entière à l'écran et touchable » sans
+  défilement, rouge sans le correctif) ; règle ajoutée à `.claude/agents/avocat-utilisateur.md`.
+
+### 2026-12-21 — [relecteur + testeur] Un nœud déplacé dans une fenêtre meurt avec son `innerHTML`
+- Contexte : PR #52. Pour passer devant une fenêtre modale sans être inerte, le message (toast)
+  a été logé dans le `dialog[open]`. Mais la fiche se redessine par `dlg.innerHTML = …` : le
+  toast était détruit, `$("#toast")` valait `null`, et tout message suivant levait une exception.
+  Le premier test ne le voyait pas (aucune réécriture entre deux messages). NO-GO et ROUGE,
+  indépendamment, au premier passage.
+- Leçon : avant de déplacer un élément partagé dans un conteneur, chercher qui réécrit ce
+  conteneur (`grep -n "innerHTML ="`) ; garder une référence plutôt qu'un `getElementById`, et
+  tester le cycle complet (afficher → redessiner → fermer → rouvrir → réafficher).
+  Autre piège : `elementFromPoint` ignore les éléments inertes (hors d'une fenêtre modale) —
+  un test « au premier plan » le révèle, une capture d'écran non.
+- Action : référence durable + `MutationObserver` qui reloge le toast ; test étendu à ce cycle.
+
+### 2026-12-21 — [architecte + testeur] Quatre défauts « hors de l'écran », un seul garde-fou
+- Contexte : PR #50, #52, #53, #54 ont corrigé, un par un, des réponses à un geste invisibles sur
+  téléphone (barre, message, résumé, erreurs). `a11y.test.js` passait sur ces écrans : chaque clic
+  Playwright fait d'abord défiler jusqu'à sa cible, donc l'écran mesuré n'était jamais celui de
+  l'utilisateur. Le garde-fou générique a d'abord donné deux faux positifs (barre d'actions sous la
+  barre de sélection, voulu ; page sous une fenêtre modale, normal).
+- Leçon : corriger une famille de défauts en ajoutant le contrôle au garde-fou partagé, pas test par
+  test ; atteindre l'écran comme un doigt (sans défilement artificiel) ; prouver le garde-fou par un
+  contrôle négatif sur un défaut réel déjà corrigé (ici l'ancien `js/binder.js` de #50).
+- Action : `defauts()` renvoie aussi `horsEcran` ; règle dans `CLAUDE.md` et `.claude/agents/testeur.md`.
+
+### 2026-12-21 — [avocat-utilisateur] Une « nouvelle » fonction qui existait déjà
+- Contexte : l'avocat proposait une liste de souhaits « Mes envies », vérifiée par `grep` de « wish »,
+  « souhait », « favori » : rien. Elle existait pourtant sous un autre nom — l'étoile « prioritaire »
+  de « Ce qu'il me manque » (`wantPrefs.priority`, synchronisée, utilisée par les échanges). Une 2e
+  liste aurait fait doublon et dispersé les données. Le vrai manque : l'étoile n'était posable que
+  depuis l'onglet Échanges (PR #56 : bouton dans la fiche carte, étoile sur la vignette).
+- Leçon : chercher une fonction par son **concept** (libellés affichés, onglets, clés `pk.*`, noms
+  de champs), pas par quelques mots-clés ; souvent le manque n'est pas la fonction mais son accès.
+- Action : règle ajoutée à `.claude/agents/avocat-utilisateur.md`.
+
+### 2026-12-21 — [architecte] Une écriture locale est une écriture sur tous les appareils
+- Contexte : PR #58. L'import d'une sauvegarde faisait `Object.assign` sur `items` / `custom` /
+  `ownedMeta`. Chaque `LS.set` d'une clé synchronisée déclenche `stampChanges` : les vieilles valeurs
+  du fichier étaient tamponnées « maintenant », gagnaient la fusion et écrasaient les récentes sur
+  tous les appareils. Le défaut existait depuis l'origine ; aucun test ne couvrait l'import.
+- Leçon : tout chemin qui écrit en masse des données venues d'ailleurs (import, restauration,
+  migration) passe par une fonction **pure** de `js/core.js`, testée **avec `stampChanges`** pour
+  prouver que rien de local n'est retamponné ; et il calcule tout avant d'écrire.
+- Action : `importBackup` ; règle ajoutée à `.claude/agents/architecte.md`.
+
+### 2026-12-21 — [testeur] Un test « instable » qui mesurait des fantômes
+- Contexte : le test e2e de la PR #50 échouait une fois sur 16 environ, sous charge, y compris sur
+  `main`. Non reproduit en 28 essais. Plutôt que de deviner, le message d'assertion a été enrichi
+  (position, défilement, élément au-dessus) : à la première occurrence, tous les boutons mesuraient
+  0 × 0 — détachés. `locator.evaluateAll` résout les éléments, puis le redessin d'arrière-plan du
+  classeur (prix) les remplace avant la mesure.
+- Leçon : la géométrie se mesure dans un seul `page.evaluate` (recherche et mesure atomiques) ;
+  un échec intermittent se traque en instrumentant l'assertion, pas en relançant.
+- Action : PR #61 ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-21 — [avocat-utilisateur] Le garde-fou générique a un angle mort
+- Contexte : PR #62. Le garde-fou « hors de l'écran » (#55) passait sur le composeur d'échange :
+  la fenêtre était bien entière à l'écran… mais son action principale, au bas de son contenu qui
+  défile, était coupée (823–867 px sur 844). De même « Échange fait », redessiné sous l'écran.
+  Deux défauts notés au backlog depuis l'audit du matin, jamais remesurés depuis.
+- Leçon : un garde-fou générique rassure à tort sur ce qu'il ne regarde pas — en écrire la limite
+  à côté de lui, et remesurer un défaut connu avant de le croire couvert.
+- Action : correctif + tests e2e (rouges sans chacun des deux correctifs) ; extension du
+  garde-fou à l'action principale d'une fenêtre notée au backlog, à mesurer d'abord.
+
+### 2026-12-21 — [testeur] Un sélecteur trop large : la page portait aussi `data-face`
+- Contexte : PR #64. Les flèches du classeur reçu étaient trouvées par `[data-face]`, mais la page
+  rendue par `pageHTML` porte aussi `data-face` (son numéro) : le focus était rendu à la page, et
+  toucher la page 2 la tournait jusqu'à la 3. Le test du focus clavier l'a révélé ; un premier
+  contrôle « toucher la page » sur la page 1 ne prouvait rien (numéro 0 = déplacement nul).
+- Leçon : un sélecteur d'attribut `data-*` se qualifie par l'élément (`button[data-face]`) dès qu'il
+  vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
+  produirait vraiment un effet visible (ici la page 2, pas la 1).
+- Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.

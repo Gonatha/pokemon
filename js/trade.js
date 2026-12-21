@@ -139,8 +139,7 @@
     m.querySelectorAll("[data-exclude]").forEach(x => x.onchange = () => { savePrefs({ excluded: [...excluded, x.dataset.exclude] }); renderWantsTab(); });
     m.querySelectorAll("[data-include]").forEach(x => x.onclick = () => { savePrefs({ excluded: [...excluded].filter(s => s !== x.dataset.include) }); renderWantsTab(); });
     m.querySelectorAll("[data-prio]").forEach(x => x.onclick = () => {
-      const id = x.dataset.prio, p = { ...(wantPrefs.priority || {}) };
-      if(p[id]) delete p[id]; else p[id] = true;
+      const id = x.dataset.prio, p = C.togglePriority(wantPrefs, id).priority;
       savePrefs({ priority: p });
       x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
     });
@@ -413,7 +412,9 @@
         <div class="row">
           <label class="note">Écart accepté <select class="btn" id="tol">${[0.05, 0.1, 0.2, 0.3].map(t => `<option value="${t}"${t === tolerance ? " selected" : ""}>${t * 100} %</option>`).join("")}</select></label>
           <button class="btn" id="autoBtn">⚖ Équilibrer automatiquement</button>
-          <span style="flex:1"></span>
+        </div>
+        <!-- Collée en bas de la fenêtre : sur téléphone, l'action principale était sous l'écran à l'ouverture -->
+        <div class="row compose-act">
           <button class="btn" id="cancelBtn">Annuler</button>
           <button class="btn primary" id="sendBtn">Envoyer la proposition</button>
         </div>
@@ -449,7 +450,9 @@
     dlg.querySelector("#sendBtn").onclick = async e => {
       const btn = e.currentTarget, msg = dlg.querySelector("#sendMsg");
       const strip = c => ({ card_id: c.card_id, name: c.name, set_name: c.set_name, set_id: c.set_id, num: c.num, img: safeImg(c.img), cond: c.cond || "", value: c.value });
-      btn.disabled = true; msg.textContent = "Envoi…";
+      // Message sous le bouton : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
+      const dire = t => { msg.textContent = t; msg.scrollIntoView({ block: "nearest" }); };
+      btn.disabled = true; dire("Envoi…");
       try{
         await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
         await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
@@ -461,7 +464,7 @@
         await loadTrades().catch(() => {});
         location.hash = "echanges/propositions";
         if(Trade.tab === "propositions") renderProposals();
-      }catch(err){ msg.textContent = Cloud.errText(err); btn.disabled = false; }
+      }catch(err){ dire(Cloud.errText(err)); btn.disabled = false; }
     };
   }
   Trade.openComposer = openComposer;
@@ -538,7 +541,11 @@
       }
       await loadTrades();
     }catch(e){ toast(Cloud.errText(e)); }
-    if(Trade.tab === "propositions") renderProposals();
+    if(Trade.tab === "propositions"){
+      await renderProposals();
+      // Ses actions redessinées (ex. « Échange fait » après « Accepter ») restent sous les yeux
+      main().querySelector(`.trade[data-trade="${CSS.escape(id)}"] .trade-acts`)?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   // Contre-proposition : on repart des listes actuelles du partenaire si elles sont visibles,

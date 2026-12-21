@@ -390,12 +390,15 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
     $(".close").onclick = () => dlg.close();
     dlg.addEventListener("close", () => { token = {}; }, { once: true });
 
+    // Message sous les boutons : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
+    // (progression : on ne défile qu'au premier pas, pour ne pas ramener de force qui fait défiler ailleurs)
+    const note = (t, defiler = true) => { const m = $("#prNote"); if (!m) return; m.textContent = t; if (defiler) m.scrollIntoView({ block: "nearest" }); };
     async function prepare() {
       const o = opts(), key = JSON.stringify([o.mark, o.gray]);
       if (cache && cache.key === key) return { o, rendered: cache.rendered };
       const mine = token = {};
       const rendered = await renderAll(cards, env, o,
-        (k, n) => { $("#prNote").textContent = `Préparation des cartes… ${k}/${n}`; }, () => mine === token && dlg.open);
+        (k, n) => { note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open);
       if (!rendered) return null;
       cache = { key, rendered };
       return { o, rendered };
@@ -416,15 +419,15 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
             pages: lay.pages.map(p => ({ cards: p.cards.map(c => ({ ...c, img: c.i })), cuts: o.cuts ? p.cuts : [] })),
           });
           download(new Blob([pdf], { type: "application/pdf" }), P.fileName(env.set.id));
-          $("#prNote").textContent = `PDF prêt : ${lay.pages.length} feuille${lay.pages.length > 1 ? "s" : ""}.${lostNote}`;
+          note(`PDF prêt : ${lay.pages.length} feuille${lay.pages.length > 1 ? "s" : ""}.${lostNote}`);
         } else {
           const urls = rendered.map(x => URL.createObjectURL(x.blob));
           const ok = await printDoc(printHTML(lay, urls, o.cuts, title));
           setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 60000);
-          $("#prNote").textContent = ok ? `Fenêtre d'impression ouverte.${lostNote}` : "Impression impossible ici : télécharge le PDF et imprime-le.";
+          note(ok ? `Fenêtre d'impression ouverte.${lostNote}` : "Impression impossible ici : télécharge le PDF et imprime-le.");
         }
       } catch (e) {
-        $("#prNote").textContent = "La préparation a échoué. Réessaie, ou vérifie ta connexion.";
+        note("La préparation a échoué. Réessaie, ou vérifie ta connexion.");
       } finally { if (dlg.open) busy(false); }
     }
     $("#prPrint").onclick = () => run("print");

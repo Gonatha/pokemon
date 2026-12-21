@@ -74,6 +74,38 @@ test("créer un classeur en trois étapes : format à la souris, extension compl
   await page.context().close();
 });
 
+test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
+  const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null, null, null, null, null] };
+  const owned = { "sv01-001": true, "sv01-002": true, "sv01-003": true, "sv01-004": true };
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": owned, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const raccourci = page.locator("#gShelf");
+  await raccourci.waitFor();
+  assert.match(await raccourci.innerText(), /3 à ranger/);
+  // 1re touche : la liste de ces cartes, toutes cochées, le classeur existant choisi d'office
+  await raccourci.click();
+  const d = page.locator(".bd-shelve");
+  await d.waitFor();
+  assert.match(await d.locator("h2").innerText(), /Ranger 3 cartes dans un classeur/);
+  assert.equal(await d.locator(".bs-loose input:checked").count(), 3);
+  assert.equal(await d.locator('[data-target="b1"]').getAttribute("aria-pressed"), "true");
+  // On en décoche une (elle restera à ranger)
+  await d.locator('.bs-loose input[data-id="sv01-004"]').uncheck();
+  // 2e touche : ajouter
+  await d.locator("#shGo").click();
+  await page.waitForFunction(() => location.hash === "#classeur-b1");
+  const slots = (await first(page)).slots;
+  assert.deepEqual(slots.filter(Boolean).sort(), ["sv01-001", "sv01-002", "sv01-003"]);
+  assert.deepEqual(await ls(page, "pk.owned"), owned, "la collection n'est pas touchée");
+  // Il en reste une à ranger
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#gShelf").waitFor();
+  assert.match(await page.locator("#gShelf").innerText(), /1 à ranger/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("déplacer au doigt, sans glisser : toucher la carte, « Déplacer », toucher la pochette d'arrivée", async () => {
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", "sv01-002", "sv01-003", "sv01-004", null, null, null, null] };
@@ -333,11 +365,132 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   assert.equal(await page.locator("[data-act=new]").count(), 1);
   assert.equal(await page.locator(".overview").isVisible(), false);
   assert.equal(await page.locator("aside.side").isVisible(), false, "pas de liste d'extensions à côté des classeurs");
-  // « Les ranger » ouvre la création d'un classeur avec les cartes pas encore rangées déjà choisies
+  // « Les ranger » ouvre le rangement des cartes pas encore rangées ; « Un nouveau classeur » ouvre
+  // la création d'un classeur avec ces cartes déjà choisies
   await bs.locator("[data-act=shelve]").click();
+  const d = page.locator(".bd-shelve");
+  await d.waitFor();
+  assert.deepEqual(await d.locator(".bs-loose input").evaluateAll(l => l.map(i => i.dataset.id)), ["sv01-004"]);
+  await d.locator('[data-target=""]').click();
+  await d.locator("#shGo").click();
   await page.locator('#bwFoot [data-go="2"]').click();
   assert.equal(await page.locator('.bw-kind[data-kind="pick"]').getAttribute("aria-pressed"), "true");
   assert.deepEqual((await page.locator('.bw-pick[aria-pressed="true"]').evaluateAll(l => l.map(e => e.dataset.pick))).sort(), ["sv01-004"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur sur téléphone : toucher une carte montre ses actions à l'écran, sans défiler", async () => {
+  const b = { id: "b1", name: "Test", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-001", "sv01-004", null, null, null, null, null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true, "sv01-004": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.bd-bar [data-act="edit"]').click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  await page.locator(".bd-selbar").waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  // Chaque action est entière dans l'écran et réellement touchable (pas sous la navigation du bas)
+  // Mesure après stabilisation (deux images + animations finies) ; en cas d'échec, le message dit
+  // où était le bouton et ce qui le recouvrait.
+  const posee = () => page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() =>
+    Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))).then(ok)))));
+  const visibles = async () => {
+    await posee();
+    // Recherche ET mesure dans un même evaluate : un redessin d'arrière-plan (prix) remplace les boutons
+    // entre la résolution d'un locator et sa mesure (boutons détachés, 0 × 0 — vu sous charge)
+    const mes = await page.evaluate(() => [...document.querySelectorAll(".bd-selbar button")].map(el => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, haut = document.elementFromPoint(x, y);
+      return { act: el.dataset.act, ok: r.top >= 0 && r.bottom <= innerHeight && el.contains(haut),
+        info: `top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} / ${innerHeight}, scrollY ${Math.round(scrollY)}, dessus : ${haut ? haut.outerHTML.slice(0, 80) : "rien"}` };
+    }));
+    const ko = mes.filter(m => !m.ok).map(m => `${m.act} — ${m.info}`).join(" | ");
+    return { etat: mes.map(m => [m.act, m.ok]), ko };
+  };
+  let v = await visibles();
+  assert.deepEqual(v.etat, [["sel-place", true], ["sel-tray", true], ["sel-move", true], ["sel-remove", true], ["sel-clear", true]], v.ko);
+  // Pareil en mode « Déplacer » : l'annulation reste à portée
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator(".bd-selbar.placing").waitFor();
+  v = await visibles();
+  assert.deepEqual(v.etat, [["sel-place-cancel", true]], v.ko);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("partage par lien : aperçu sur un autre appareil, copie ajoutée, lien abîmé refusé", async () => {
+  const b = { id: "b1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, invested: 99,
+    slots: ["sv01-001", "sv01-004", null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.bd-tools [data-act="share"]').waitFor();
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: d => { window.__partage = d; return Promise.resolve(); } }));
+  await page.locator('.bd-tools [data-act="share"]').click();
+  const partage = await page.waitForFunction(() => window.__partage).then(h => h.jsonValue());
+  assert.match(partage.text, /^Mon Kanto — 1\/2 cartes/);
+  assert.match(await page.locator("#toast").innerText(), /montre les cartes du classeur et celles que tu possèdes/, "ce que révèle le lien est annoncé");
+  const lien = new URL(partage.url);
+  assert.match(lien.hash, /^#voir-z[A-Za-z0-9_-]+$/, "lien compressé, en base64url");
+  assert.ok(!lien.hash.includes("99"), "le montant investi ne voyage pas");
+  await page.context().close();
+
+  // Un autre appareil, sans rien : aperçu puis copie
+  const autre = await openApp(env.browser, env.url, { hash: lien.hash.slice(1), storage: { "pk.owned": { "sv01-004": true } } });
+  await autre.setViewportSize({ width: 390, height: 844 });
+  await autre.locator("#bdSharedTitle").waitFor();
+  assert.equal(await autre.locator("#bdSharedTitle").innerText(), "Classeur partagé : Mon Kanto");
+  assert.match(await autre.locator(".bd-shared").innerText(), /1 \/ 2 cartes dans la collection de la personne qui le partage/);
+  assert.deepEqual(await ls(autre, "pk.binders") || {}, {}, "rien n'est ajouté sans le demander");
+  await autre.locator("[data-act=add-shared]").click();
+  await autre.locator(".bd-pocket[data-id]").first().waitFor();
+  const recus = Object.values(await ls(autre, "pk.binders"));
+  assert.equal(recus.length, 1);
+  assert.notEqual(recus[0].id, "b1", "identifiant neuf");
+  assert.deepEqual([recus[0].name, recus[0].cols, recus[0].rows, recus[0].slots], ["Mon Kanto", 2, 2, ["sv01-001", "sv01-004", null, null]]);
+  assert.equal(recus[0].invested, null);
+  assert.equal(await autre.evaluate(() => location.hash), "#classeur-" + recus[0].id);
+  assert.deepEqual(autre.errors, []);
+
+  // Lien abîmé : un message clair, rien d'ajouté
+  await autre.evaluate(() => { location.hash = "voir-zAAAA"; });
+  await autre.locator(".error[role=alert]").waitFor();
+  assert.match(await autre.locator(".error[role=alert]").innerText(), /incomplet ou abîmé/);
+  assert.equal(Object.keys(await ls(autre, "pk.binders")).length, 1);
+  assert.deepEqual(autre.errors, []);
+  await autre.context().close();
+});
+
+test("classeur reçu par lien : on le feuillette sans le copier, du point de vue du donneur", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Recto verso", cols: 2, rows: 2, sheets: 2, duplex: true,
+    slots: ["sv01-001", "sv01-004", null, null, "sv01-002", null, null, null, null, null, null, null, "sv01-003"] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  // Le lecteur possède sv01-004 : peu importe, on voit ce que le DONNEUR a
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code, storage: { "pk.owned": { "sv01-004": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#bdSharedView .bd-page").waitFor();
+  const poches = () => page.locator("#bdSharedView .bd-pocket[data-id]").evaluateAll(l => l.map(p => [p.dataset.id, p.classList.contains("own"), p.getAttribute("role")]));
+  assert.deepEqual(await poches(), [["sv01-001", true, "img"], ["sv01-004", false, "img"]], "page 1 : état du donneur, en lecture seule");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 1 sur 4");
+  assert.equal(await page.locator('button[data-face="-1"]').isDisabled(), true);
+  // Page suivante, au clavier : le focus reste sur la flèche utilisable
+  await page.locator('button[data-face="1"]').focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 2 sur 4");
+  assert.deepEqual(await poches(), [["sv01-002", false, "img"]]);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.face), "1", "le clavier reste sur « Page suivante »");
+  // Toucher la page ne la tourne pas : seules les flèches le font (la page porte aussi un data-face)
+  await page.locator("#bdSharedView .bd-page").click();
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 2 sur 4");
+  // En bout de classeur, le clavier passe sur la flèche encore utilisable
+  await page.locator('button[data-face="1"]').focus();
+  await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 4 sur 4");
+  assert.deepEqual(await poches(), [["sv01-003", false, "img"]]);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.face), "-1", "focus reporté sur « Page précédente »");
+  // Rien n'est écrit tant qu'on ne demande pas de copie
+  assert.deepEqual(await ls(page, "pk.binders") || {}, {});
+  assert.equal(await page.locator(".bd-pocket[tabindex]").count(), 0, "pas de pochette actionnable");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

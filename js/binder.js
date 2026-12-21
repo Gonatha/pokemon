@@ -603,6 +603,67 @@
     return { binders: out, added };
   }
 
+  /* ============ Lien de partage ============ */
+  // Ce qui voyage dans le lien (fragment d'URL, jamais envoyé à un serveur) : format, couleurs, cartes
+  // rangées et lesquelles le donneur possède. Jamais : le bac, le montant investi, l'historique,
+  // l'identifiant. À l'arrivée, le lien est une donnée NON FIABLE : tout repasse par normalize.
+  const SHARE_V = 1;
+  const safeCard = (s) => typeof s === "string" && /^[\w.-]{1,40}$/.test(s);
+  function shareData(b, isOwned) {
+    const n = normalize(b);
+    if (!n) return null;
+    let last = n.slots.length - 1;
+    while (last >= 0 && n.slots[last] == null) last--;
+    const slots = n.slots.slice(0, last + 1).map((id) => (safeCard(id) ? id : null));
+    const o = slots.map((id) => (id && isOwned && isOwned(id) ? "1" : "0")).join("");
+    return { v: SHARE_V, n: n.name, c: n.cols, r: n.rows, s: n.sheets, d: n.duplex ? 1 : 0,
+      k: n.color, bg: n.bg, p: n.pattern, pb: n.pageBg, cv: safeCard(n.cover) ? n.cover : null, slots, o };
+  }
+  // États des pochettes d'un classeur reçu, du point de vue du DONNEUR (masque « 1 » = possédée) :
+  // même forme que slotStates, sans rien lire de la collection de celui qui regarde.
+  function sharedStates(slots, mask) {
+    const m = typeof mask === "string" ? mask : "";
+    return (Array.isArray(slots) ? slots : []).map((id, i) => (id ? { id, own: m[i] === "1", copy: m[i] === "1" ? 0 : -1 } : null));
+  }
+  // Classeur reçu par un lien : réparé, sous un identifiant neuf ; null si le lien n'en est pas un.
+  // owned : cartes que le DONNEUR possède (pour l'aperçu), cards : cartes rangées, states : de quoi feuilleter.
+  function fromShare(data, id) {
+    if (!data || typeof data !== "object" || data.v !== SHARE_V || !Array.isArray(data.slots)) return null;
+    if (data.slots.length > MAX_SHEETS * 2 * MAX_COLS * MAX_ROWS) return null;
+    const slots = data.slots.map((x) => (safeCard(x) ? x : null));
+    const b = normalize({ id, name: typeof data.n === "string" ? data.n : "", cols: data.c, rows: data.r, sheets: data.s,
+      duplex: data.d !== 0, color: data.k, bg: data.bg, pattern: data.p, pageBg: data.pb,
+      cover: safeCard(data.cv) ? data.cv : null, slots, tray: [], created: 0, updated: 0 });
+    if (!b) return null;
+    const o = typeof data.o === "string" ? data.o : "";
+    let cards = 0, owned = 0;
+    slots.forEach((x, i) => { if (x) { cards++; if (o[i] === "1") owned++; } });
+    return { binder: b, cards, owned, states: sharedStates(b.slots, o.slice(0, slots.length)) };
+  }
+  // base64url (RFC 4648 §5, sans remplissage), sans dépendance : navigateur et Node
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  function toB64u(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : "") + (i + 2 < bytes.length ? B64[n & 63] : "");
+    }
+    return out;
+  }
+  function fromB64u(str) {
+    if (typeof str !== "string" || !/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) return null;
+    const out = new Uint8Array(Math.floor(str.length * 3 / 4));
+    let j = 0;
+    for (let i = 0; i < str.length; i += 4) {
+      const v = [0, 1, 2, 3].map((k) => (i + k < str.length ? B64.indexOf(str[i + k]) : 0));
+      const n = (v[0] << 18) | (v[1] << 12) | (v[2] << 6) | v[3];
+      out[j++] = (n >> 16) & 255;
+      if (i + 2 < str.length) out[j++] = (n >> 8) & 255;
+      if (i + 3 < str.length) out[j++] = n & 255;
+    }
+    return out;
+  }
+
   /* ============ Annuler ============ */
   // Pile d'annulation : on garde au plus `max` états précédents
   function pushUndo(stack, state, max) {
@@ -619,7 +680,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -892,7 +953,10 @@
 .bd-tcard.pick{outline:3px solid var(--accent);outline-offset:1px;transform:translateY(-3px)}
 .bd-tcard.lifted{opacity:.35}
 .bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
-.bd-selbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;background:var(--tint);width:fit-content;max-width:100%}
+/* Collée en bas comme la barre d'actions (et par-dessus elle) : sur mobile, toucher une carte doit montrer
+   ses actions sans faire défiler — sinon elles apparaissaient sous la navigation, hors de l'écran */
+.bd-selbar{position:sticky;bottom:10px;z-index:6;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;
+  background:linear-gradient(var(--tint),var(--tint)),var(--surface);border:1px solid var(--line);box-shadow:0 8px 24px #18241d26;width:fit-content;max-width:100%}
 .bd-selbar.placing{outline:2px dashed var(--ok);outline-offset:2px}
 .bd-hint{color:var(--muted);font-size:12px}
 /* Mode édition */
@@ -926,6 +990,15 @@
 .pat-diagonales{background-image:repeating-linear-gradient(45deg,#00000010 0 2px,transparent 2px 10px)!important}
 /* Dialogues du classeur */
 .bd-choices{display:grid;gap:8px;margin:12px 0}
+.bd-shared{max-width:560px;margin:24px auto;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.bd-shared h1{font:700 22px var(--f-display);margin:0 0 8px;overflow-wrap:anywhere}
+.bd-shared-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bd-shared-act .btn{min-height:44px;display:inline-flex;align-items:center}
+.bd-shared-view{margin-top:18px}
+.bd-shared-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:10px;font-size:14px}
+.bd-shared-nav .btn{min-width:44px;min-height:44px;font-size:20px}
+.bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
 .bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--accent)}
 .bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
@@ -984,7 +1057,9 @@
   .bd-nav{width:34px;height:34px;font-size:20px}
   .bd-page{width:100%;padding:8px 8px 4px}
   .bd-grid{gap:4px}
-  .bd-bar{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .bd-bar,.bd-selbar{bottom:calc(78px + env(safe-area-inset-bottom))}
+  /* Le bouton « Déplacer » se suffit : l'astuce (redite de l'aide sous le classeur) libère une ligne */
+  .bd-selbar:not(.placing) .bd-hint{display:none}
   /* Texte masqué à l'œil mais lu par les lecteurs d'écran (display:none retirait le nom du bouton) */
   .bd-bar .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .bd-bar .btn .ico{margin:0}
@@ -1099,12 +1174,12 @@
   /* ---------- Rendu d'une pochette ---------- */
   function pocketHTML(id, state, k, opts) {
     const o = opts || {};
-    if (!id) return `<div class="bd-pocket empty${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" aria-label="Pochette vide"></div>`;
+    if (!id) return `<div class="bd-pocket empty${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}"${o.readonly ? ` role="img"` : ""} aria-label="Pochette vide"></div>`;
     const m = cardMeta(id);
     const own = state && state.own;
     const img = thumbHTML(id, m.img, m.name) || "";
     return `<div class="bd-pocket ${own ? "own" : "miss"}${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" data-id="${enc(id)}"
-      role="button" tabindex="0" aria-label="${enc(m.name)}${own ? "" : " (manquante)"}" title="${enc(m.name)}${m.n ? " · n° " + enc(m.n) : ""}${own ? "" : " — manquante"}">
+      ${o.readonly ? `role="img"` : `role="button" tabindex="0"`} aria-label="${enc(m.name)}${own ? "" : " (manquante)"}" title="${enc(m.name)}${m.n ? " · n° " + enc(m.n) : ""}${own ? "" : " — manquante"}">
       <span class="bd-ph">${enc(m.name)}<small>${m.n ? "n° " + enc(m.n) : ""}</small></span>${img}${own ? "" : `<span class="bd-miss">Manquante</span>`}</div>`;
   }
   function pageHTML(b, face, states, opts) {
@@ -1112,7 +1187,7 @@
     const n = B.perFace(b);
     const ids = b.slots.slice(face * n, (face + 1) * n);
     const st = states.slice(face * n, (face + 1) * n);
-    const ps = B.stats(ids, ctx, st);
+    const ps = B.stats(ids, o.ctx || ctx, st);   // o.ctx : classeur reçu, sans les prix de celui qui regarde
     const pockets = ids.map((id, i) => pocketHTML(id, st[i], face * n + i, o)).join("");
     const unk = ps.unknownOwned ? ` · ${ps.unknownOwned} sans estimation` : "";
     return `<section class="bd-page${patternClass(b)}" data-face="${face}" style="${innerStyle(b, face)};--cols:${b.cols};--rows:${b.rows}">
@@ -1156,7 +1231,7 @@
   }
   function bindSummary(root) {
     const shelve = root.querySelector("[data-act=shelve]");
-    if (shelve) shelve.onclick = () => openWizard({ content: { ...newContent("pick"), picks: B.shelving(ownedSorted(), store.all()).loose } });
+    if (shelve) shelve.onclick = () => shelveDialog();
   }
   // Remet le résumé à jour sans redessiner la page (extensions chargées, prix arrivés…) ;
   // rien ne bouge si les chiffres n'ont pas changé, pour ne pas perdre le focus.
@@ -2074,12 +2149,101 @@
     });
   }
 
-  function share(b) {
+  // Le résumé s'accompagne d'un lien qui CONTIENT le classeur (fragment #voir-…, jamais envoyé à un
+  // serveur) : la personne qui l'ouvre voit un aperçu et peut en ajouter une copie à ses classeurs.
+  async function share(b) {
     const s = B.stats(B.allCards(b), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
-    if (navigator.share) navigator.share({ title: b.name, text }).catch(() => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Résumé copié : colle-le où tu veux"), () => toast(text));
+    const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
+    // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
+    const note = "il montre les cartes du classeur et celles que tu possèdes";
+    if (navigator.share) navigator.share({ title: b.name, text, url }).then(() => toast(`Lien partagé : ${note}`), () => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast(`Lien copié : ${note}`), () => toast(text));
     else toast(text);
+  }
+
+  /* ---------- Partage par lien ---------- */
+  const MAX_SHARE = 256 * 1024;   // octets décompressés au plus : un lien piégé ne peut pas saturer la mémoire
+  async function packShare(b) {
+    const json = new TextEncoder().encode(JSON.stringify(B.shareData(b, (id) => !!owned[id])));
+    if (typeof CompressionStream === "function") {
+      try {
+        const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+        return "z" + B.toB64u(new Uint8Array(z));
+      } catch (e) { /* repli : lien non compressé */ }
+    }
+    return "j" + B.toB64u(json);
+  }
+  async function unpackShare(code) {
+    const bytes = B.fromB64u(code.slice(1));
+    if (!bytes || !bytes.length) return null;
+    let raw = bytes;
+    if (code[0] === "z") {
+      if (typeof DecompressionStream !== "function") return null;
+      try {
+        const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        const parts = []; let size = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > MAX_SHARE) { reader.cancel().catch(() => {}); return null; }
+          parts.push(value);
+        }
+        raw = new Uint8Array(size); let off = 0;
+        for (const p of parts) { raw.set(p, off); off += p.length; }
+      } catch (e) { return null; }
+    } else if (code[0] !== "j" || raw.length > MAX_SHARE) return null;
+    try { return B.fromShare(JSON.parse(new TextDecoder().decode(raw)), B.newId()); } catch (e) { return null; }
+  }
+  async function openShared(code) {
+    const main = document.getElementById("main"); if (!main) return;
+    begin("binder"); ui.id = null;
+    main.innerHTML = `<div class="bd-shared"><p class="sub">Ouverture du classeur partagé…</p></div>`;
+    const got = await unpackShare(code);
+    if (location.hash.slice(1) !== "voir-" + code) return;   // l'utilisateur est déjà ailleurs
+    if (!got) {
+      main.innerHTML = `<div class="error" role="alert">Ce lien de classeur est incomplet ou abîmé. Demande à la personne de te le renvoyer.
+        <a href="#classeurs">Voir mes classeurs</a></div>`;
+      return;
+    }
+    const nb = got.binder;
+    main.innerHTML = `<section class="bd-shared" aria-labelledby="bdSharedTitle">
+      <h1 id="bdSharedTitle">Classeur partagé : ${enc(nb.name)}</h1>
+      <p>${enc(B.formatLine(nb.cols, nb.rows))} · ${plural(nb.sheets, "feuille")}${nb.duplex ? " recto verso" : ""}</p>
+      <p><b>${got.owned}</b> / ${plural(got.cards, "carte")} dans la collection de la personne qui le partage.</p>
+      <p class="sub">Feuillette-le ci-dessous. Ajoutes-en une copie pour voir ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
+      <div class="bd-shared-act"><button type="button" class="btn primary" data-act="add-shared">Ajouter une copie à mes classeurs</button>
+        <a class="btn" href="#classeurs">Plus tard</a></div>
+      <div class="bd-shared-view" id="bdSharedView"></div>
+    </section>`;
+    // Feuilleter sans copier : lecture seule, du point de vue du donneur ; rien n'est écrit, aucun prix
+    const neutre = { price: () => null, qty: () => 0 }, f = B.faces(nb);
+    let face = 0;
+    // Tout redessin (flèche, ou noms des cartes arrivés du réseau) garde le clavier sur sa flèche,
+    // ou sur l'autre si celle-ci devient inactive en bout de classeur
+    const feuille = (vise) => {
+      const v = main.querySelector("#bdSharedView"); if (!v) return;
+      const avant = vise || (v.contains(document.activeElement) && document.activeElement.matches("button[data-face]") ? document.activeElement.dataset.face : null);
+      v.innerHTML = `<div class="bd-shared-nav">
+          <button type="button" class="btn" data-face="-1" aria-label="Page précédente"${face === 0 ? " disabled" : ""}>‹</button>
+          <span role="status">Page ${face + 1} sur ${f}</span>
+          <button type="button" class="btn" data-face="1" aria-label="Page suivante"${face >= f - 1 ? " disabled" : ""}>›</button></div>
+        <div class="bd-spread" style="--ratio:${nb.cols * 63 / (nb.rows * 88)}">${pageHTML(nb, face, got.states, { readonly: true, ctx: neutre })}</div>`;
+      // button[…] : la page elle-même porte aussi un data-face (son numéro)
+      v.querySelectorAll("button[data-face]").forEach(x => x.onclick = () => {
+        face = Math.max(0, Math.min(f - 1, face + +x.dataset.face)); feuille(x.dataset.face);
+      });
+      if (avant) { const b = v.querySelector(`button[data-face="${avant}"]:not([disabled])`) || v.querySelector("button[data-face]:not([disabled])"); if (b) b.focus(); }
+    };
+    feuille();
+    ensureMeta(nb, () => { if (location.hash.slice(1) === "voir-" + code) feuille(); });   // noms et images des cartes
+    main.querySelector("[data-act=add-shared]").onclick = () => {
+      const b = { ...nb, created: Date.now() };
+      store.save(b);
+      toast("Copie ajoutée à tes classeurs");
+      location.hash = "classeur-" + b.id;
+    };
   }
 
   function moveToOther(b) {
@@ -2167,6 +2331,46 @@
       <span class="bw-money">${s.owned} possédée${s.owned > 1 ? "s" : ""}${s.priced ? ` · valeur actuelle ${eur(s.value)}` : ""}${s.unknownOwned ? ` (${s.unknownOwned} sans estimation)` : ""}${s.missing ? ` · ${s.missing} emplacement${s.missing > 1 ? "s" : ""} réservé${s.missing > 1 ? "s" : ""} pour les manquantes${s.budget ? ` · budget restant ${eur(s.budget)}` : ""}${s.unknownMissing ? ` (${s.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
   }
   // Depuis une extension (bouton ou glisser-déposer) : choisir le classeur, voir l'aperçu, valider
+  // Ranger les cartes possédées qui ne sont dans aucun classeur : liste cochée, choix du classeur
+  // (le premier d'office), « Ajouter » — deux touches depuis « N à ranger ». Nouveau classeur : assistant.
+  function shelveDialog() {
+    const loose = B.shelving(ownedSorted(), store.all()).loose;
+    if (!loose.length) { toast("Toutes tes cartes sont déjà rangées"); return; }
+    const list = store.all();
+    const keep = new Set(loose);
+    let target = (list[0] && list[0].id) || "";
+    const d = showDlg("bd-small bd-shelve", "");
+    const paint = () => {
+      const ids = loose.filter(id => keep.has(id));
+      const b = target ? store.get(target) : null;
+      d.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+        <h2 id="bdDlgTitle">Ranger ${plural(loose.length, "carte")} dans un classeur</h2>
+        <p class="bw-hint">${loose.length > 1 ? "Ces cartes de ta collection ne sont" : "Cette carte de ta collection n'est"} dans aucun classeur.</p>
+        <div class="bs-loose" role="group" aria-label="Cartes à ranger">${loose.map(id => {
+          const m = cardMeta(id);
+          return `<label><input type="checkbox" data-id="${enc(id)}"${keep.has(id) ? " checked" : ""}> ${enc(m.name || id)} <span class="note">${enc(m.set || "")}${m.n ? " · n° " + enc(m.n) : ""}</span></label>`;
+        }).join("")}</div>
+        <h3>Dans quel classeur ?</h3>
+        <div class="bd-choices">${list.map(x => `<button type="button" class="bd-choice" data-target="${enc(x.id)}" aria-pressed="${x.id === target}"><b>${enc(x.name)}</b><span>${B.fitMessage(ids.length, x, { newPage: true })}</span></button>`).join("")}
+          <button type="button" class="bd-choice" data-target="" aria-pressed="${!target}"><b>Un nouveau classeur</b><span>Créé avec ces cartes, en trois étapes.</span></button></div>
+        <p class="bw-split">${b && ids.length ? previewHTML(b, ids, true) : !ids.length ? "Coche au moins une carte." : ""}</p>
+        <div class="bw-foot"><span></span><button type="button" class="btn primary" id="shGo"${ids.length ? "" : " disabled"}>${b ? "Ajouter au classeur" : "Créer un classeur"}</button></div>`;
+      d.querySelector(".close").onclick = () => d.close();
+      d.querySelectorAll(".bs-loose input").forEach(x => x.onchange = () => { if (x.checked) keep.add(x.dataset.id); else keep.delete(x.dataset.id); const id = x.dataset.id; paint(); [...d.querySelectorAll(".bs-loose input")].find(i => i.dataset.id === id)?.focus(); });
+      d.querySelectorAll("[data-target]").forEach(x => x.onclick = () => { target = x.dataset.target; paint(); });
+      d.querySelector("#shGo").onclick = () => {
+        if (!b) { d.close(); openWizard({ content: { ...newContent("pick"), picks: ids } }); return; }
+        const p = B.append(b, ids, { newPage: true });
+        store.save({ ...b, slots: p.slots, sheets: p.sheets });
+        d.close();
+        toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
+        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
+      };
+    };
+    paint();
+  }
+
   async function addSetDialog(setId, binderId) {
     const d = showDlg("bd-small bd-addset", `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`);
     let set;
@@ -2432,12 +2636,13 @@
     const h = decodeURIComponent(location.hash.slice(1));
     if (h === "classeurs") { ui.id = null; renderList(); return true; }
     if (h.startsWith("classeur-")) { openBinder(h.slice(9)); return true; }
+    if (h.startsWith("voir-")) { openShared(h.slice(5)); return true; }
     return false;
   }
   window.addEventListener("hashchange", route);
   let lastWide = wide();
   window.addEventListener("resize", () => { if (wide() !== lastWide) { lastWide = wide(); if (location.hash.startsWith("#classeur-")) render(true); } });
-  if (/^#classeurs?(-|$)/.test(location.hash)) {
+  if (/^#(classeurs?(-|$)|voir-)/.test(location.hash)) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", route, { once: true });
     else route();
   }
@@ -2462,7 +2667,7 @@
   }
   const list = () => store.all().map(b => ({ id: b.id, name: b.name, cols: b.cols, rows: b.rows }));
 
-  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, importPage, list };
+  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog, importPage, list };
   shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();

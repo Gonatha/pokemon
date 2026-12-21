@@ -19,23 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-19 terminée)_
+_(rien — passe du 2026-12-21, 18 h, terminée)_
 
 ## Idées
 
-- [relecteur] Barre du bas mobile : l'ordre visuel (CSS `order`, Scanner au centre) diffère de l'ordre de
-  tabulation (Scanner en dernier). Réordonner le DOM sans déplacer Scanner à droite sur ordinateur.
-- [avocat-utilisateur] « M à ranger » ouvre aujourd'hui la liste des classeurs : ouvrir plutôt la liste de ces
-  cartes, avec « Les ranger dans un classeur ». Accueil sans classeur : une ligne d'invitation visible.
+- [architecte] Sauvegarde : mode « Remplacer » explicite (confirmation, `Cloud.replaceCollection`) et
+  cartes prioritaires (`wantPrefs`) dans l'export.
+- [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
-  classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
+  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
+  aperçu, copie, et feuilletage en lecture seule).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [avocat-utilisateur] Accessibilité, suite : barre du bas avant le contenu dans l'ordre de
-  tabulation. (Alt des images de cartes : vérifié le 2026-12-20, tous présents ; plein écran
-  rempli à l'ouverture.)
 
 ## Fait
 
@@ -45,6 +42,82 @@ _(rien — passe du 2026-12-19 terminée)_
   douteuses attendent une confirmation. « Deux pages sur une photo » **écarté** (78 %, résolution trop faible).
   Suite possible : comparer une case illisible aux cartes de l'extension majoritaire de la page ; valider
   sur de vraies photos de classeurs.
+- [humain] 2026-12-21 : **scanner en continu** (demande d'un utilisateur). Caméra ouverte, cartes reconnues
+  à la suite sans toucher l'écran, avec prix, infos, « Nouvelle ! / Déjà ×n » et un « gling » (Web Audio,
+  aucun fichier). Anti-répétition (une carte gardée devant la caméra n'est annoncée qu'une fois), liste de
+  séance avec valeur totale, ajout carte par carte ou « Tout ajouter ». Vidéo de la séance (caméra + bandeau
+  + son) en MP4/WebM haute qualité, téléchargée ou partagée, jamais envoyée. Logique pure dans `js/live.js`
+  (tests/live.test.js) ; e2e avec fausse caméra Chromium et faux OCR (la vidéo figée sur 1 image a été
+  attrapée par ffprobe puis verrouillée par un test). Suites possibles : micro dans la vidéo (commentaire),
+  choix de la caméra avant/arrière, export de la liste de séance.
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (18 h), PR #64 : feuilleter un classeur reçu par lien
+  SANS le copier (avant : il fallait copier à l'aveugle). Lecture seule, du point de vue du donneur
+  (masque transmis), sans prix ni écriture, flèches ‹ › au clavier. Écartée : l'extension du
+  garde-fou #55 à l'action principale des fenêtres — mesurée par l'avocat, elle ne trouve aucun
+  défaut et donnerait une fausse alerte sur l'inscription (long formulaire, défilement normal).
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h), PR #62 : les deux agents d'accord. Remesuré à
+  390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
+  après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /
+  Envoyer » collée en bas de la fenêtre (les réglages restent dans le flux), et les actions de la
+  proposition ramenées à l'écran après une réponse. Le garde-fou #55 ne voyait pas ce cas (il contrôle
+  la fenêtre, pas ce qui défile dedans). Le « ⚠ » du bouton compte a bien un nom (texte) : écarté.
+- [testeur] Passe du 2026-12-21 (14 h), PR #61 : le test e2e de la PR #50 (« classeur sur
+  téléphone… ») échouait parfois sous charge (repéré par le testeur, aussi sur `main`). Diagnostic
+  ajouté au message d'assertion → boutons détachés (0 × 0) : `evaluateAll` mesurait des éléments
+  remplacés par le redessin d'arrière-plan. Recherche et mesure dans un seul `page.evaluate` :
+  0 échec sur 32 (3 sur 24 avant) ; contrôle négatif toujours rouge.
+- [humain + architecte] Passe du 2026-12-21 (14 h), PR #60 : 1re tranche du « lien de partage d'un classeur »
+  demandé par le propriétaire. Débat : l'avocat proposait « déplacer vers un autre classeur en un
+  geste », mais son parcours comptait autant de touches qu'aujourd'hui (3) — écarté ; il classait
+  le partage en tête de valeur mais le croyait impossible sans SQL. L'architecte a mesuré qu'un
+  classeur de 360 pochettes tient dans un lien de ~1,3 Ko (fragment `#voir-…`, compressé, jamais
+  envoyé à un serveur). Livré : « Partager » joint ce lien au résumé ; l'ouvrir montre un aperçu
+  (format, « N / M cartes » du donneur) et propose « Ajouter une copie à mes classeurs ». Ne voyagent
+  ni le bac, ni le montant investi, ni l'historique ; le lien reçu est traité comme non fiable.
+- [architecte + avocat-utilisateur] Passe du 2026-12-21 (12 h), PR #58 : l'import d'une sauvegarde écrasait
+  quantités, états, prix perso et fiches par ceux du fichier (`Object.assign`) ; la synchro les
+  tamponnait « maintenant » et les propageait à tous les appareils (perte prouvée sous Node). Désormais
+  fusion additive où le local gagne (`importBackup` dans `js/core.js`, testé), compte rendu honnête
+  (« N nouvelles cartes ajoutées, M déjà dans ta collection ») et une ligne d'explication sous
+  « Importer ». Écartés pour l'instant : un mode « Remplacer » (avec confirmation) et l'ajout des
+  cartes prioritaires (`wantPrefs`) à l'export.
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (10 h), PR #56 : débat. L'avocat proposait une liste de
+  souhaits « Mes envies » ; l'architecte un export/import CSV. Constat : la liste de souhaits existe
+  déjà (étoile « prioritaire » de « Ce qu'il me manque », synchronisée, utilisée par les échanges),
+  mais n'était accessible que depuis l'onglet Échanges. Choix : « Je la cherche en priorité » dans la
+  fiche d'une carte manquante + étoile sur sa vignette (`togglePriority` / `isPriority` testés dans
+  `js/core.js`). Écartés : le CSV (aucune demande) et une 2e liste (doublon).
+- [architecte] Passe du 2026-12-21 (8 h), PR #55 : garde-fou générique dans `defauts()`
+  (`tests/e2e/a11y.test.js`) — sur chaque écran, fenêtres, popovers et barres d'action du classeur
+  sont entiers à l'écran et non couverts (seules exceptions : sous une fenêtre modale, et la barre
+  d'actions remplacée par celle de la sélection). Nouvelle étape « carte touchée, vue sans défiler » :
+  le garde-fou repère le défaut de la PR #50 (rouge sur l'ancien `js/binder.js`).
+- [avocat-utilisateur] Passe du 2026-12-21 (8 h), PR #54 : audit mesuré des écrans restants à 390 × 844. Les
+  messages écrits sous le bouton touché tombaient hors de l'écran : erreur d'inscription et de « Mon
+  compte » (`#acMsg`), échec d'envoi d'une proposition (`#sendMsg`), « PDF prêt » / échec de
+  l'impression (`#prNote`). Ils sont amenés à l'écran au plus près. Le toast ne bloque plus les
+  touchers sur la barre du classeur (`pointer-events:none`). L'architecte proposait un garde-fou
+  générique dans `a11y.test.js` : fait dans la foulée.
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #53 : fiche carte sur 390 × 844, après
+  « + » exemplaire, le résumé des doubles naissait sous le bas de la fenêtre (mesuré) ; il est amené à
+  l'écran au plus près (`scrollIntoView({block:"nearest"})`), le « + » reste visible. Le guide des états,
+  long par nature, est laissé tel quel (son début est visible ; on le lit en défilant).
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #52 : audit mesuré à 390 × 844 de « ce qui apparaît après
+  un geste ». Défaut le plus grave : les messages (`toast`) étaient **recouverts par toute fenêtre
+  modale** — une erreur de saisie de prix dans la fiche carte restait invisible. Correctif : popover
+  logé dans la fenêtre ouverte (couche supérieure, non inerte, `role=status`). L'architecte a
+  abandonné l'extraction de `mergeOrdered` (exécutée sur cas limites : aucun bug, aucun gain visible).
+- [avocat-utilisateur] Passe du 2026-12-21 (4 h), PR #50 : sur téléphone (390 × 844), toucher une carte d'un
+  classeur en édition affichait ses actions **hors de l'écran** (barre de sélection à 835 px, sous la
+  navigation). Mesuré, puis corrigé : barre collée en bas comme la barre d'actions, astuce masquée sur
+  mobile. Débat : l'architecte proposait d'extraire `mergeOrdered` vers `js/core.js` ; l'avocat a
+  contesté (aucun gain visible) et la mesure lui a donné raison. Extraction gardée en idée.
+- [avocat-utilisateur] Passe du 2026-12-21 (0 h), PR #48 : « N à ranger » ouvre « Ranger N cartes
+  dans un classeur » (liste cochée, classeur existant choisi d'office, « Ajouter ») : 2 touches au
+  lieu de ≥ 6 mesurées. « Un nouveau classeur » garde l'assistant.
+- [relecteur/architecte] Passe du 2026-12-21 (0 h), PR #47 : la tabulation de la barre de navigation
+  suit l'ordre affiché (Scanner déplacé dans le code, `order` CSS retirés) ; garde-fou en 390 et
+  1280 px.
 - [avocat-utilisateur] Passe du 2026-12-20 (22 h) : échanges vides (« Mes doubles », « Ce qu'il me
   manque ») : texte de débutant qui dit quoi faire et bouton « Ouvrir ma collection » (l'accueil
   est la seule entrée vers les extensions depuis #43). « Prêt à échanger » gardé entre guillemets :
@@ -211,6 +284,11 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Écarté / reporté
 
+- [architecte] Étendre le garde-fou #55 à l'action principale d'une fenêtre : écarté le 2026-12-21
+  après mesure (aucun défaut trouvé ; seule l'inscription, formulaire long, ferait une fausse alerte).
+- [architecte] Extraire `mergeOrdered` / fusion des séries FR-EN vers `js/core.js` : écarté le
+  2026-12-21 — exécutée sur cas limites, aucun bug ; seul défaut cosmétique (élément sans voisin
+  connu placé en tête). À tester le jour où on la modifie.
 - [avocat-utilisateur] Mettre par défaut à l'échange les exemplaires au-delà du 1er —
   reporté (2026-12-19) : changerait le sens de données existantes (`t`) et rendrait publics
   des doubles sans action de l'utilisateur. À rediscuter sous forme de bouton explicite

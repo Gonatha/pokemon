@@ -41,6 +41,7 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `js/print.js`            | Impression des cartes manquantes à taille réelle (mise en page + PDF purs et testés, fenêtre d'options) |
 | `js/binder.js`           | Classeurs virtuels : logique pure testée (format, rangement, redimensionnement sans perte, valorisation, conseils) + pages `#classeurs` / `#classeur-<id>` |
 | `js/multiscan.js`        | Scan d'une page de classeur entière : repérage de la grille, règles de confiance (pur, testé) + relecture en grille et rangement en classeur. Mesures : `docs/scan-page.md` |
+| `js/live.js`             | Scanner en continu : logique pure testée (format/débit/nom de la vidéo, verdict, anti-répétition, bandeau) + mode continu du scanner (son, liste de séance, enregistrement vidéo sur l'appareil) |
 | `js/track.js`            | Journal d'usage anonyme |
 | `config.js`              | Config Supabase (URL + clé anon publique) |
 | `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |
@@ -60,6 +61,9 @@ npm run test:all    # les trois
 
 - `tests/core.test.js` — logique pure (`js/core.js`) ; `tests/binder.test.js` — classeurs (`js/binder.js`) ;
   `tests/multiscan.test.js` — scan de page (`js/multiscan.js`).
+  `tests/live.test.js` — scanner en continu (`js/live.js`).
+- Caméra en e2e : `setup(FAKE_CAMERA)` lance Chromium avec une fausse caméra, et `fakeScanner(page)`
+  remplace Tesseract.js par un faux moteur qui « lit » `window.__ocrText` (voir `tests/e2e/live.test.js`).
 - `tests/contract.test.js` — **garde-fou** : vérifie que `js/cloud.js` appelle bien
   les fonctions/tables/paramètres du schéma SQL. Si tu changes un appel RPC ou le SQL,
   ce test doit rester vert.
@@ -69,8 +73,10 @@ npm run test:all    # les trois
   hors liste blanche. Toute nouvelle table ou fonction SQL doit y passer sans retoucher la
   liste blanche ; l'élargir est une décision de sécurité à justifier dans la PR.
 - `tests/e2e/` — parcours utilisateur réels avec un faux serveur Supabase.
-  `tests/e2e/a11y.test.js` vérifie noms accessibles et `alt` écran par écran : **tout nouvel
-  écran ou dialogue y ajoute son passage** (en 390 px), sinon il échappe au garde-fou.
+  `tests/e2e/a11y.test.js` vérifie noms accessibles, `alt`, et que fenêtres, messages et barres
+  d'action sont **entiers à l'écran et non couverts**, écran par écran : **tout nouvel écran ou
+  dialogue y ajoute son passage** (en 390 px, atteint comme un doigt, sans défilement artificiel),
+  sinon il échappe au garde-fou.
 
 Règle : **toute nouvelle logique dans `js/core.js` vient avec un test**. Si
 PostgreSQL n'est pas disponible localement pour `test:sql`, c'est la CI GitHub
