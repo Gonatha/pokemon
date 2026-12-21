@@ -695,6 +695,7 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .sections>.btn:not(.primary),#moreBtn{border:none;background:none;color:var(--muted)}
 body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)):not(:has(.bl-head)) .sections .btn.home-link,body:has(.tabs) #tradeBtn,body:has(.bd-head) #binderBtn,body:has(.bl-head) #binderBtn,body:has(.cal) #moreBtn,body:has(.explore-ico) #moreBtn,.sections>.btn:not(.primary):hover,#moreBtn:hover,#moreBtn[aria-expanded=true]{
   background:var(--tint);color:var(--ok)}
+/* Ordinateur : Scanner ouvre le groupe de droite (Scanner, Échanges, Plus) ; sur mobile, margin:0 l'annule */
 #scanBtn{margin-left:auto;padding-inline:19px}
 #accountBtn{max-width:18vw;overflow-wrap:anywhere}
 #adminBtn{width:44px;padding:0}
@@ -916,10 +917,8 @@ dialog::backdrop{background:#101714b5}
   .sections>.btn,#moreBtn{display:flex;position:relative;flex-direction:column;gap:4px;
     padding:6px 0;margin:0;font:600 11px/1.3 var(--f-body);min-height:56px}
   :is(.sections>.btn,#moreBtn) .ico{width:22px;height:22px}
-  #scanBtn{order:1}
-  #tradeBtn{order:2}
+  /* L'ordre du code = l'ordre affiché (Collection, Classeurs, Scanner, Échanges, Plus) : la tabulation suit l'écran */
   .sections .more-tools{display:contents}
-  #moreBtn{order:3}
   body:has(#moreBtn[aria-expanded=true])::after{content:"";position:fixed;inset:0;background:#0c151180;z-index:27}
   .settings{position:fixed;top:auto;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;max-height:calc(100vh - 140px);
     border-radius:18px 18px 0 0;padding:18px max(18px,env(safe-area-inset-right)) 18px max(18px,env(safe-area-inset-left));box-shadow:0 -14px 40px #16281f33}
@@ -1053,6 +1052,7 @@ dialog::backdrop{background:#101714b5}
   <nav class="sections" aria-label="Navigation principale">
     <a class="btn home-link" href="./"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 3h15a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4zM8 3v18M12 8h4"/></svg>Collection</a>
     <a class="btn" id="binderBtn" href="#classeurs" title="Mes classeurs : range tes cartes page par page et suis leur valeur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M3 7h4M3 12h4M3 17h4"/></svg>Classeurs</a>
+    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
     <div class="more-tools">
       <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Explorer, calendrier, réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
@@ -1078,7 +1078,6 @@ dialog::backdrop{background:#101714b5}
     <button class="btn" id="menuLegal">Mentions</button>
       </div>
     </div>
-    <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
   </nav>
   <div class="tools">
     <button class="btn" id="accountBtn" hidden>Se connecter</button>

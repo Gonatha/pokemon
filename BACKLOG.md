@@ -23,8 +23,6 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [relecteur] Barre du bas mobile : l'ordre visuel (CSS `order`, Scanner au centre) diffère de l'ordre de
-  tabulation (Scanner en dernier). Réordonner le DOM sans déplacer Scanner à droite sur ordinateur.
 - [avocat-utilisateur] « M à ranger » ouvre aujourd'hui la liste des classeurs : ouvrir plutôt la liste de ces
   cartes, avec « Les ranger dans un classeur ». Accueil sans classeur : une ligne d'invitation visible.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
@@ -33,12 +31,6 @@ _(rien — passe du 2026-12-19 terminée)_
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-- [avocat-utilisateur] Accessibilité, suite : barre du bas avant le contenu dans l'ordre de
-  tabulation. (Alt des images de cartes : vérifié le 2026-12-20, tous présents ; plein écran
-  rempli à l'ouverture.)
-
-## Fait
-
 - [avocat-utilisateur] Passe du 2026-12-20 (22 h) : échanges vides (« Mes doubles », « Ce qu'il me
   manque ») : texte de débutant qui dit quoi faire et bouton « Ouvrir ma collection » (l'accueil
   est la seule entrée vers les extensions depuis #43). « Prêt à échanger » gardé entre guillemets :
