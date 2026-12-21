@@ -35,7 +35,9 @@ async function ouvrir(page){
 }
 
 test("page de classeur : relecture en grille, confirmation d'une case douteuse, ajout et nouveau classeur", async () => {
-  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-002": true } } });
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-002": true }, "pk.binders": {
+    b33: { id: "b33", name: "Grand", cols: 3, rows: 3, sheets: 1, created: 1, updated: 1, slots: [] },
+    b22: { id: "b22", name: "Petit", cols: 2, rows: 2, sheets: 1, created: 2, updated: 2, slots: [] } } } });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   await ouvrir(page);
   await page.locator('.ms-fmt label', { hasText: "2 × 2" }).click();
@@ -46,9 +48,12 @@ test("page de classeur : relecture en grille, confirmation d'une case douteuse, 
   // La case douteuse n'est pas ajoutée d'office
   assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 2 cartes");
   assert.match(await page.locator('[data-ms-cell="1"]').getAttribute("aria-label"), /à vérifier, peut-être Carapuce/);
-  // On la touche, on choisit la bonne carte parmi les propositions
+  // Seuls les classeurs au même format (2 × 2) sont proposés comme destination
+  assert.deepEqual(await page.locator("#msTo option").evaluateAll(l => l.map(o => o.value)), ["", "new", "b22"]);
+  // On la touche, on choisit la bonne carte parmi les propositions ; le focus revient sur la case
   await page.locator('[data-ms-cell="1"]').click();
   await page.locator('.ms-detail [data-ms-pick="1"]').click();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.msCell), "1", "focus clavier rendu à la case");
   assert.match(await page.locator('[data-ms-cell="1"]').getAttribute("aria-label"), /Évoli.*confirmée/);
   assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 3 cartes");
   // Rangement dans un nouveau classeur au même format, la page telle quelle
@@ -61,7 +66,7 @@ test("page de classeur : relecture en grille, confirmation d'une case douteuse, 
   assert.equal(owned["sv02-001"], true);
   assert.equal(owned["sv01-002"], true, "carte déjà possédée : pas d'exemplaire en plus par défaut");
   assert.equal(owned["sv01-003"], undefined, "la mauvaise proposition n'est pas ajoutée");
-  const bs = Object.values(await ls(page, "pk.binders"));
+  const bs = Object.values(await ls(page, "pk.binders")).filter(b => !["b33", "b22"].includes(b.id));
   assert.equal(bs.length, 1);
   assert.deepEqual([bs[0].cols, bs[0].rows], [2, 2]);
   assert.deepEqual(bs[0].slots.slice(0, 4), ["sv01-001", "sv02-001", "sv01-002", null], "même place que sur la photo");
@@ -72,7 +77,7 @@ test("page de classeur : relecture en grille, confirmation d'une case douteuse, 
   await page.locator("#msDup").check();
   await page.locator("#msAdd").click();
   await page.locator(".ms-out .scan-done").waitFor();
-  const b2 = Object.values(await ls(page, "pk.binders"))[0];
+  const b2 = (await ls(page, "pk.binders"))[bs[0].id];
   assert.deepEqual(b2.slots.slice(4, 8), ["sv01-001", null, "sv01-002", null], "2ᵉ page : case douteuse non confirmée laissée vide");
   // « Voir le classeur » ferme le scanner et ouvre le classeur
   await page.locator("#msSee").click();

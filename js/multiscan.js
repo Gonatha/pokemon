@@ -456,7 +456,9 @@
     const d = dlg(), out = d.querySelector(".ms-out");
     if (!out) return;
     const n = M.summary(ms.cells), nAdd = ms.cells.filter((c) => c.add && cardOf(c)).length;
-    const binders = (window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : [];
+    // Seulement les classeurs au même format : la page y est rangée telle quelle, sur une page à elle
+    const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.cols && b.rows === ms.rows);
+    if (ms.to && ms.to !== "new" && !binders.some((b) => b.id === ms.to)) ms.to = "";
     const msg = [n.sure && `${n.sure} reconnue${n.sure > 1 ? "s" : ""}`, n.doubt && `${n.doubt} à vérifier`,
       n.none && `${n.none} non reconnue${n.none > 1 ? "s" : ""}`, n.empty && `${n.empty} pochette${n.empty > 1 ? "s" : ""} vide${n.empty > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const missed = n.none + n.empty >= Math.ceil(ms.cells.length * 2 / 3);
@@ -549,10 +551,16 @@
     const d = dlg();
     if (!d || !d.contains(e.target) || !d.querySelector(".ms")) return;
     const t = e.target.closest("[data-ms-cell]");
-    if (t) { const i = +t.dataset.msCell; ms.sel = ms.sel === i ? -1 : i; renderReview(); if (ms.sel >= 0) d.querySelector(".ms-detail")?.scrollIntoView({ block: "nearest" }); return; }
+    // Après chaque re-rendu, le focus clavier revient sur la case concernée (ou sur le détail ouvert)
+    const back = (i) => d.querySelector(`[data-ms-cell="${i}"]`)?.focus();
+    if (t) {
+      const i = +t.dataset.msCell; ms.sel = ms.sel === i ? -1 : i; renderReview();
+      if (ms.sel >= 0) { const det = d.querySelector(".ms-detail"); det?.scrollIntoView({ block: "nearest" }); det?.querySelector("button, input")?.focus(); } else back(i);
+      return;
+    }
     const p = e.target.closest("[data-ms-pick]");
-    if (p) { const cell = ms.cells[ms.sel]; cell.pick = +p.dataset.msPick; cell.add = true; ms.sel = -1; renderReview(); return; }
-    if (e.target.closest("[data-ms-skip]")) { const cell = ms.cells[ms.sel]; if (cell.add) cell.add = false; ms.sel = -1; renderReview(); }
+    if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; ms.sel = -1; renderReview(); back(i); return; }
+    if (e.target.closest("[data-ms-skip]")) { const i = ms.sel, cell = ms.cells[i]; if (cell.add) cell.add = false; ms.sel = -1; renderReview(); back(i); }
   });
 
   const STYLES = `
