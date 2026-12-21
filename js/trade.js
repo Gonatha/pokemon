@@ -215,6 +215,7 @@
         lines.push("", setCards[sid]?.name || sid);
         list.forEach(w => lines.push(`• ${w.priority ? "★ " : ""}${w.name} (n° ${w.num})`));
       }
+      if(lines.length === 1){ toast("Aucune carte à copier"); return; }   // ex. dernière étoile retirée
       copyText(lines.join("\n"), "Liste copiée");
     };
   }
