@@ -95,6 +95,7 @@
   }
   const savePrefs = patch => { wantPrefs = { ...wantPrefs, ...patch }; LS.set("pk.wantPrefs", wantPrefs); };
 
+  let onlyPrio = false;            // « Mes priorités » : n'afficher que les cartes marquées ☆
   async function renderWantsTab(){
     const seq = begin();
     window.track?.("wants_view");
@@ -109,20 +110,27 @@
     const bySet = new Map();
     wants.forEach(w => { if(!bySet.has(w.set_id)) bySet.set(w.set_id, []); bySet.get(w.set_id).push(w); });
     const prio = wants.filter(w => w.priority).length;
+    if(!prio) onlyPrio = false;
+    const shown = onlyPrio ? wants.filter(w => w.priority) : wants;
+    const shownBySet = new Map();
+    shown.forEach(w => { if(!shownBySet.has(w.set_id)) shownBySet.set(w.set_id, []); shownBySet.get(w.set_id).push(w); });
     let html = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Ce qu'il me manque</h1>
         <div class="sub">Les cartes qu'il te manque dans les extensions où tu as au moins une carte. Touche ☆ pour marquer une carte prioritaire.</div></div>
         <div class="kpis"><div class="kpi"><b>${wants.length}</b><span>cartes recherchées</span></div>
-        <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b>${prio}</b><span>prioritaires</span></div></div></section>
+        <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b id="kPrio">${prio}</b><span>prioritaires</span></div></div></section>
       <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
+        ${prio || onlyPrio ? `<button class="btn" id="prioOnly" aria-pressed="${onlyPrio}">★ Mes priorités (<span id="prioN">${prio}</span>)</button>` : ""}
         ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
     if(!all.length) html += `<div class="empty"><p><b>Tu n'as encore coché aucune carte.</b></p>
       <p>Coche celles que tu possèdes dans une extension : celles qui te manquent pour la compléter apparaîtront ici.</p>
       <a class="btn primary" href="./">Ouvrir ma collection</a></div>`;
     else if(!wants.length && !excluded.size) html += `<div class="empty">Bravo, toutes tes extensions commencées sont complètes ! 🎉</div>`;
     if(failed.length) html += `<div class="error">${failed.length} extension(s) n'ont pas pu être chargées (connexion ?). Elles ne sont pas comptées.</div>`;
-    const many = bySet.size > 3;
-    for(const sid of all.filter(s => !excluded.has(s) && bySet.has(s))){
-      const list = bySet.get(sid);
+    // Vue « Mes priorités » : leur coût estimé (un exemplaire chacune, prix connus seulement)
+    if(onlyPrio) html += `<p class="prio-total" id="prioTotal" role="status"></p>`;
+    const many = !onlyPrio && bySet.size > 3;
+    for(const sid of all.filter(s => !excluded.has(s) && shownBySet.has(s))){
+      const list = shownBySet.get(sid);
       html += `<details class="setgroup"${many ? "" : " open"}><summary class="setgroup-head"><h2>${esc(setCards[sid]?.name || sid)}</h2>
         <span class="pill">${list.length} manquante${list.length > 1 ? "s" : ""}</span>
         <label><input type="checkbox" data-exclude="${esc(sid)}"> ne pas chercher cette extension</label></summary>
@@ -142,11 +150,32 @@
       const id = x.dataset.prio, p = C.togglePriority(wantPrefs, id).priority;
       savePrefs({ priority: p });
       x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
+      wants.forEach(w => { if(w.card_id === id) w.priority = !!p[id]; });
+      const n = wants.filter(w => w.priority).length;   // le compteur suit le geste (il restait figé)
+      const k = m.querySelector("#kPrio"); if(k) k.textContent = n;
+      const pn = m.querySelector("#prioN"); if(pn) pn.textContent = n;
+      if(onlyPrio || (!n !== !prio)) renderWantsTab();     // vue filtrée, ou bouton à faire (dis)paraître
     });
+    const po = m.querySelector("#prioOnly");
+    if(po) po.onclick = () => { onlyPrio = !onlyPrio; renderWantsTab(); };
+    if(onlyPrio){
+      const ids = shown.map(w => w.card_id);
+      const sans = ids.filter(id => refPrice(id) == null);
+      let attente = !!sans.length && navigator.onLine !== false;
+      const total = () => {
+        const el = m.querySelector("#prioTotal"); if(!el || seq !== renderSeq) return;
+        const t = C.priceTotal(ids, refPrice);
+        el.textContent = t.known ? `Environ ${fmtEur(t.total)} pour ${ids.length > 1 ? `tes ${ids.length} cartes prioritaires` : "ta carte prioritaire"}${t.unknown ? ` (prix connu pour ${t.known} sur ${ids.length})` : ""}${attente ? " — chargement des autres prix…" : "."}`
+          : attente ? "Chargement des prix de tes cartes prioritaires…" : "Prix de tes cartes prioritaires inconnus pour l'instant (connexion ?).";
+      };
+      total();
+      // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit
+      if(attente) priceQueue(sans, false, null, () => seq !== renderSeq).finally(() => { attente = false; total(); });
+    }
     const cp = m.querySelector("#copyWants");
     if(cp) cp.onclick = () => {
-      const lines = ["Cartes Pokémon que je recherche :"];
-      for(const [sid, list] of bySet){
+      const lines = [onlyPrio ? "Cartes Pokémon que je recherche en priorité :" : "Cartes Pokémon que je recherche :"];
+      for(const [sid, list] of shownBySet){   // la liste affichée (toutes, ou « Mes priorités »)
         lines.push("", setCards[sid]?.name || sid);
         list.forEach(w => lines.push(`• ${w.priority ? "★ " : ""}${w.name} (n° ${w.num})`));
       }
