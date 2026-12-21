@@ -302,3 +302,5 @@ la galerie et le format étaient devenus inaccessibles, et « tout confirmer » 
 recherche qui n'avait jamais été montrée sur la tuile. **Point de contrôle** : quand un état cache des
 contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie à un contrôle — il doit rester
 atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
+**Corollaire** : quand un réglage reste modifiable alors qu'un résultat calculé avec lui est affiché (format de la page),
+l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.pr`), le nouveau ne vaut que pour la suite.

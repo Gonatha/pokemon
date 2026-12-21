@@ -133,12 +133,17 @@ test("page de classeur : valider une case douteuse en un geste, la suivante s'ou
   await ok.click();
   // La case suivante à vérifier s'ouvre d'elle-même
   assert.equal(await page.locator(".ms-detail .ms-ok").innerText(), "✓ Oui, c'est Carapuce");
+  // Juste après l'enchaînement, un toucher sur « Laisser de côté » est un double toucher : ignoré
+  await page.locator(".ms-detail [data-ms-skip]").evaluate(b => b.click());
+  assert.equal(await page.locator(".ms-detail .ms-ok").innerText(), "✓ Oui, c'est Carapuce", "double toucher ignoré");
+  await page.waitForTimeout(500);   // un vrai choix, après avoir regardé
   await page.locator(".ms-detail [data-ms-skip]").click();
   // La case laissée de côté se voit comme telle
   assert.match(await page.locator('[data-ms-cell="1"]').getAttribute("aria-label"), /laissée de côté/);
   // Puis la case non reconnue (recherche) : focus sur le panneau, pas sur le champ (le clavier masquerait la photo)
   await page.locator(".ms-detail #msQ").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.classList.contains("ms-detail")), true);
+  await page.waitForTimeout(500);
   await page.locator(".ms-detail [data-ms-skip]").click();
   assert.equal(await page.locator(".ms-detail").count(), 0);
   assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 2 cartes");
@@ -164,11 +169,15 @@ test("page de classeur : après un résultat, réessayer reste possible (échec 
   // Galerie et format restent atteignables sous la grille
   for(const sel of ['[data-ms-shoot="cam"]', '[data-ms-shoot="file"]', "[data-ms-fmt]"])
     assert.equal(await page.locator(sel).isVisible(), true, sel);
-  assert.equal(await page.locator("[data-ms-fmt]").innerText(), "Format : 3 × 3 · changer");
+  assert.equal(await page.locator("[data-ms-fmt]").innerText(), "Format de la prochaine photo : 3 × 3 · changer");
   await page.locator("[data-ms-fmt]").click();
   assert.equal(await page.locator(".ms-fmt").isVisible(), true, "les formats réapparaissent");
   await page.locator('.ms-fmt label', { hasText: "2 × 2" }).click();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.msFormat"))), "2x2", "nouveau format retenu");
+  // La page déjà lue garde SON format : grille 3 colonnes, classeur 3 × 3, et rangement « tel quel »
+  assert.equal(await page.locator(".ms-grid").evaluate(g => getComputedStyle(g).getPropertyValue("--cols").trim()), "3");
+  assert.match(await page.locator('#msTo option[value="new"]').innerText(), /3 × 3/);
+  assert.equal(await page.locator("[data-ms-fmt]").innerText(), "Format de la prochaine photo : 2 × 2 · changer");
   // La photo suivante échoue (hors ligne) : le message s'affiche ET on peut réessayer tout de suite
   await page.evaluate(() => { window.MultiScan.analyze = async () => { throw Object.assign(new Error("pas de connexion internet"), { offline: true }); }; });
   await page.locator("#msFile").setInputFiles(PHOTO);

@@ -372,7 +372,8 @@
   }
 
   /* ---------- Interface ---------- */
-  const ms = { cols: 3, rows: 3, cells: [], sel: -1, busy: false, to: "", dup: false };
+  // cols/rows : format choisi pour la PROCHAINE photo ; pc/pr : format de la page affichée (grille, classeur)
+  const ms = { cols: 3, rows: 3, pc: 3, pr: 3, cells: [], sel: -1, busy: false, to: "", dup: false };
   const dlg = () => document.getElementById("scanDlg");
   const fmtKey = (f) => `${f.cols}x${f.rows}`;
   const cardOf = (cell) => (cell.pick >= 0 ? cell.cands[cell.pick] : null);
@@ -402,7 +403,8 @@
     d.querySelector(".close").onclick = () => (typeof closeScanner === "function" ? closeScanner() : d.close());
     d.querySelector("#msBack").onclick = () => openScanner();
     d.querySelectorAll("input[name=msFmt]").forEach((i) => { i.onchange = () => {
-      const [c, r] = i.value.split("x").map(Number); ms.cols = c; ms.rows = r; LS.set("pk.msFormat", i.value); }; });
+      const [c, r] = i.value.split("x").map(Number); ms.cols = c; ms.rows = r; LS.set("pk.msFormat", i.value);
+      d.querySelectorAll("[data-ms-fmt]").forEach((b) => { b.textContent = `Format de la prochaine photo : ${c} × ${r} · changer`; }); }; });
     d.querySelector("#msShoot").onclick = () => d.querySelector("#msCam").click();
     d.querySelector("#msPick").onclick = () => d.querySelector("#msFile").click();
     d.querySelector("#msCam").onchange = onPhoto;
@@ -421,11 +423,13 @@
     const url = URL.createObjectURL(f);
     try {
       const img = new Image(); img.src = url; await img.decode();
-      const res = await api.analyze(img, ms.cols, ms.rows, (k, n) => {
+      const fc = ms.cols, fr = ms.rows;   // figé : un changement de format pendant la lecture vaut pour la photo suivante
+      const res = await api.analyze(img, fc, fr, (k, n) => {
         const p = d.querySelector("#msProg"), b = d.querySelector("#msBar");
         if (p) p.textContent = `Lecture des cartes : ${k} / ${n}`;
         if (b) { b.max = n; b.value = k; }
       });
+      ms.pc = fc; ms.pr = fr;
       ms.cells = res.cells.map((c) => {
         const st = M.cellState(c);
         return { ...c, pick: c.cands && c.cands.length ? 0 : -1, add: st === "sure" };
@@ -444,7 +448,7 @@
   const againHTML = (primary) => `<div class="ms-acts ms-again">
       <button type="button" class="btn${primary ? " primary" : ""}" data-ms-shoot="cam">${primary ? "Scanner la page suivante" : "Prendre une autre photo"}</button>
       <button type="button" class="btn" data-ms-shoot="file">Choisir dans la galerie</button>
-      <button type="button" class="btn" data-ms-fmt>Format : ${ms.cols} × ${ms.rows} · changer</button>
+      <button type="button" class="btn" data-ms-fmt>Format de la prochaine photo : ${ms.cols} × ${ms.rows} · changer</button>
     </div>`;
   function tileHTML(cell, i) {
     const st = M.cellState(cell), c = cardOf(cell), on = !!(cell.add && c);
@@ -471,26 +475,26 @@
     const shown = (c) => pending(c) && c.pick >= 0 && !!c.cands[c.pick];
     const nConf = ms.cells.filter(shown).length;
     // Seulement les classeurs au même format : la page y est rangée telle quelle, sur une page à elle
-    const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.cols && b.rows === ms.rows);
+    const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.pc && b.rows === ms.pr);
     if (ms.to && ms.to !== "new" && !binders.some((b) => b.id === ms.to)) ms.to = "";
     const msg = [n.sure && `${n.sure} reconnue${n.sure > 1 ? "s" : ""}`, n.doubt && `${n.doubt} à vérifier`,
       n.none && `${n.none} non reconnue${n.none > 1 ? "s" : ""}`, n.empty && `${n.empty} pochette${n.empty > 1 ? "s" : ""} vide${n.empty > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const missed = n.none + n.empty >= Math.ceil(ms.cells.length * 2 / 3);
     // Le panneau de vérification s'insère juste sous la rangée de la case touchée
-    const rowEnd = ms.sel >= 0 ? Math.min(ms.cells.length, (Math.floor(ms.sel / ms.cols) + 1) * ms.cols) - 1 : -1;
+    const rowEnd = ms.sel >= 0 ? Math.min(ms.cells.length, (Math.floor(ms.sel / ms.pc) + 1) * ms.pc) - 1 : -1;
     const grid = ms.cells.map((c, i) => tileHTML(c, i) + (i === rowEnd ? detailHTML(ms.cells[ms.sel]) : "")).join("");
     out.innerHTML = `
       <p class="ms-sum">${esc(msg)}</p>
-      ${missed ? `<p class="sub ms-warn">Peu de cartes reconnues : la page est-elle entière sur la photo, à plat, sans reflet, et le format (${ms.cols} × ${ms.rows}) est-il le bon ?</p>` : ""}
+      ${missed ? `<p class="sub ms-warn">Peu de cartes reconnues : la page est-elle entière sur la photo, à plat, sans reflet, et le format (${ms.pc} × ${ms.pr}) est-il le bon ?</p>` : ""}
       ${nConf ? `<p class="ms-help">Les cases <b>?</b> montrent ta photo et le nom proposé. Touche-en une pour comparer${nConf > 1 ? ", ou confirme-les toutes si les noms sont bons" : ""}.</p>
         <button type="button" class="btn ms-all" id="msAll">✓ ${nConf > 1 ? `Les ${nConf} propositions sont bonnes` : "La proposition est bonne"}</button>` : ""}
-      <div class="ms-grid" style="--cols:${ms.cols}">${grid}</div>
+      <div class="ms-grid" style="--cols:${ms.pc}">${grid}</div>
       <div class="ms-foot">
         <label class="ms-opt"><input type="checkbox" id="msDup"${ms.dup ? " checked" : ""}> Compter un exemplaire de plus pour les cartes que j'ai déjà</label>
         <label class="ms-opt ms-to">Ranger dans
           <select id="msTo" class="btn">
             <option value="">— ne pas ranger —</option>
-            <option value="new"${ms.to === "new" ? " selected" : ""}>Un nouveau classeur (${ms.cols} × ${ms.rows})</option>
+            <option value="new"${ms.to === "new" ? " selected" : ""}>Un nouveau classeur (${ms.pc} × ${ms.pr})</option>
             ${binders.map((b) => `<option value="${esc(b.id)}"${ms.to === b.id ? " selected" : ""}>${esc(b.name)} (nouvelle page)</option>`).join("")}
           </select></label>
         <div class="ms-acts">
@@ -560,7 +564,7 @@
     }
     let where = "";
     if (ms.to && window.BinderUI && window.BinderUI.importPage) {
-      const r = window.BinderUI.importPage(M.pageSlots(ms.cells), { to: ms.to === "new" ? null : ms.to, cols: ms.cols, rows: ms.rows });
+      const r = window.BinderUI.importPage(M.pageSlots(ms.cells), { to: ms.to === "new" ? null : ms.to, cols: ms.pc, rows: ms.pr });
       if (r) { ms.to = r.id; where = ` · rangées dans « ${r.name} »`; }
     }
     const kept = picked.length - added;
@@ -596,7 +600,7 @@
     const t = e.target.closest("[data-ms-cell]");
     if (t) { const i = +t.dataset.msCell; if (ms.sel === i) { select(-1); d.querySelector(`[data-ms-cell="${i}"]`)?.focus(); } else select(i); return; }
     const p = e.target.closest("[data-ms-pick]");
-    if (p && Date.now() < (ms.armed || 0)) return;
+    if ((p || e.target.closest("[data-ms-skip]")) && Date.now() < (ms.armed || 0)) return;
     if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; cell.skip = false; next(i); return; }
     const sh = e.target.closest("[data-ms-shoot]");
     if (sh) { d.querySelector(sh.dataset.msShoot === "cam" ? "#msCam" : "#msFile").click(); return; }
