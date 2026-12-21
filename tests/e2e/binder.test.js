@@ -464,7 +464,7 @@ test("classeur reçu par lien : on le feuillette sans le copier, du point de vue
   const B = require("../../js/binder.js");
   const b = B.normalize({ id: "b1", name: "Recto verso", cols: 2, rows: 2, sheets: 2, duplex: true,
     slots: ["sv01-001", "sv01-004", null, null, "sv01-002", null, null, null, null, null, null, null, "sv01-003"] });
-  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001")))); 
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
   // Le lecteur possède sv01-004 : peu importe, on voit ce que le DONNEUR a
   const page = await openApp(env.browser, env.url, { hash: "voir-" + code, storage: { "pk.owned": { "sv01-004": true } } });
   await page.setViewportSize({ width: 390, height: 844 });

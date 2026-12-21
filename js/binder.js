@@ -2212,7 +2212,7 @@
       <h1 id="bdSharedTitle">Classeur partagé : ${enc(nb.name)}</h1>
       <p>${enc(B.formatLine(nb.cols, nb.rows))} · ${plural(nb.sheets, "feuille")}${nb.duplex ? " recto verso" : ""}</p>
       <p><b>${got.owned}</b> / ${plural(got.cards, "carte")} dans la collection de la personne qui le partage.</p>
-      <p class="sub">Ajoutes-en une copie pour le feuilleter : tu verras ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
+      <p class="sub">Feuillette-le ci-dessous. Ajoutes-en une copie pour voir ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
       <div class="bd-shared-act"><button type="button" class="btn primary" data-act="add-shared">Ajouter une copie à mes classeurs</button>
         <a class="btn" href="#classeurs">Plus tard</a></div>
       <div class="bd-shared-view" id="bdSharedView"></div>
