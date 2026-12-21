@@ -141,7 +141,7 @@ test("accessibilité : scan d'une page de classeur (formats, relecture en grille
     await aller();
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
-  assert.ok((await cibleOk(page, ".ms-tile, .ms-fmt label, #msAdd")).every(Boolean), "cibles tactiles de 44 px");
+  assert.ok((await cibleOk(page, ".ms-tile, #msAdd, .ms-detail .ms-ok, #msAll, .ms-detail [data-ms-skip], .ms-detail .scan-alts button, [data-ms-shoot], [data-ms-fmt]")).every(Boolean), "cibles tactiles de 44 px");
   await page.close();
 });
 

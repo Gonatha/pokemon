@@ -293,3 +293,12 @@ invariant de `CLAUDE.md`.
   vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
   produirait vraiment un effet visible (ici la page 2, pas la 1).
 - Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### Un contrôle masqué par un état doit rester atteignable (scan de page, relecture PR #68)
+
+Pour faire de la place, la relecture repliait la consigne, les formats et les boutons photo (classe `has-res`).
+Le relecteur a trouvé trois culs-de-sac : un échec de la 2ᵉ photo laissait l'utilisateur sans « Réessayer »,
+la galerie et le format étaient devenus inaccessibles, et « tout confirmer » validait une carte trouvée par
+recherche qui n'avait jamais été montrée sur la tuile. **Point de contrôle** : quand un état cache des
+contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie à un contrôle — il doit rester
+atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
