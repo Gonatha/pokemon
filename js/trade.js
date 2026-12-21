@@ -96,9 +96,10 @@
   const savePrefs = patch => { wantPrefs = { ...wantPrefs, ...patch }; LS.set("pk.wantPrefs", wantPrefs); };
 
   let onlyPrio = false;            // « Mes priorités » : n'afficher que les cartes marquées ☆
-  async function renderWantsTab(){
+  const enCharge = new Set();      // prix des prioritaires déjà demandés (pas de requête en double)
+  async function renderWantsTab(opts = {}){
     const seq = begin();
-    window.track?.("wants_view");
+    if(!opts.filtre) window.track?.("wants_view");   // basculer le filtre n'est pas une nouvelle visite
     main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
     const all = C.startedSets(collection(), []);
     const { setCards, failed } = await loadSets(all, (d, n) => {
@@ -119,7 +120,7 @@
         <div class="kpis"><div class="kpi"><b>${wants.length}</b><span>cartes recherchées</span></div>
         <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b id="kPrio">${prio}</b><span>prioritaires</span></div></div></section>
       <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
-        ${prio || onlyPrio ? `<button class="btn" id="prioOnly" aria-pressed="${onlyPrio}">★ Mes priorités (<span id="prioN">${prio}</span>)</button>` : ""}
+        ${wants.length ? `<button class="btn" id="prioOnly" aria-pressed="${onlyPrio}"${prio ? "" : " hidden"}>★ Mes priorités (<span id="prioN">${prio}</span>)</button>` : ""}
         ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
     if(!all.length) html += `<div class="empty"><p><b>Tu n'as encore coché aucune carte.</b></p>
       <p>Coche celles que tu possèdes dans une extension : celles qui te manquent pour la compléter apparaîtront ici.</p>
@@ -151,26 +152,46 @@
       savePrefs({ priority: p });
       x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
       wants.forEach(w => { if(w.card_id === id) w.priority = !!p[id]; });
+      // Tout se met à jour SUR PLACE : un nouveau rendu ramènerait en haut, replierait les extensions
+      // et perdrait le focus (relecteur et testeur, PR #70)
       const n = wants.filter(w => w.priority).length;   // le compteur suit le geste (il restait figé)
       const k = m.querySelector("#kPrio"); if(k) k.textContent = n;
       const pn = m.querySelector("#prioN"); if(pn) pn.textContent = n;
-      if(onlyPrio || (!n !== !prio)) renderWantsTab();     // vue filtrée, ou bouton à faire (dis)paraître
+      const po = m.querySelector("#prioOnly"); if(po && !onlyPrio) po.hidden = !n;
+      if(onlyPrio && !p[id]){
+        // Vue filtrée : la carte retirée sort de la vue ; le clavier passe à l'étoile suivante (ou au filtre)
+        const tuiles = [...m.querySelectorAll("[data-prio]")], i = tuiles.indexOf(x);
+        const suite = tuiles[i + 1] || tuiles[i - 1] || m.querySelector("#prioOnly");
+        const groupe = x.closest("details.setgroup");
+        x.closest(".card")?.remove();
+        if(groupe && !groupe.querySelector("[data-prio]")) groupe.remove();
+        ids.splice(ids.indexOf(id), 1);
+        total();
+        if(suite) suite.focus();
+      }
     });
     const po = m.querySelector("#prioOnly");
-    if(po) po.onclick = () => { onlyPrio = !onlyPrio; renderWantsTab(); };
+    if(po) po.onclick = async () => { onlyPrio = !onlyPrio; await renderWantsTab({ filtre: true }); main().querySelector("#prioOnly")?.focus(); };
+    const ids = shown.filter(w => w.priority).map(w => w.card_id);
+    let total = () => {};
     if(onlyPrio){
-      const ids = shown.map(w => w.card_id);
-      const sans = ids.filter(id => refPrice(id) == null);
+      const sans = ids.filter(id => refPrice(id) == null && !enCharge.has(id));
       let attente = !!sans.length && navigator.onLine !== false;
-      const total = () => {
+      total = () => {
         const el = m.querySelector("#prioTotal"); if(!el || seq !== renderSeq) return;
+        if(!ids.length){ el.textContent = "Plus aucune carte prioritaire : touche « Mes priorités » pour revoir toute la liste."; return; }
         const t = C.priceTotal(ids, refPrice);
         el.textContent = t.known ? `Environ ${fmtEur(t.total)} pour ${ids.length > 1 ? `tes ${ids.length} cartes prioritaires` : "ta carte prioritaire"}${t.unknown ? ` (prix connu pour ${t.known} sur ${ids.length})` : ""}${attente ? " — chargement des autres prix…" : "."}`
           : attente ? "Chargement des prix de tes cartes prioritaires…" : "Prix de tes cartes prioritaires inconnus pour l'instant (connexion ?).";
       };
       total();
       // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit
-      if(attente) priceQueue(sans, false, null, () => seq !== renderSeq).finally(() => { attente = false; total(); });
+      // On s'arrête aussi en quittant les échanges (sinon la file continuait ailleurs)
+      if(attente){
+        sans.forEach(id => enCharge.add(id));
+        priceQueue(sans, false, null, () => seq !== renderSeq || view !== "trades")
+          .finally(() => { sans.forEach(id => enCharge.delete(id)); attente = false; total(); });
+      }
     }
     const cp = m.querySelector("#copyWants");
     if(cp) cp.onclick = () => {

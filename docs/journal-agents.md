@@ -313,3 +313,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : un déploiement Pages en échec se relance par un NOUVEAU run
   (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
   jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.
+
+### 2026-12-21 — [relecteur + testeur] Un geste qui redessine tout ramène en haut
+- Contexte : PR #70 (« Mes priorités »). Pour faire apparaître le filtre à la 1re étoile, le gestionnaire
+  relançait `renderWantsTab()` : retour en haut de page, extensions repliées, focus perdu — au milieu
+  d'une liste de 20 000 px. Les tests étaient verts : une seule extension, une page qui ne défile pas.
+  NO-GO et ROUGE indépendants, chiffres à l'appui (défilement 1583 → 0).
+- Leçon : un geste met à jour SUR PLACE ce qu'il change (compteur, bouton masqué, carte retirée) ;
+  un rendu complet est réservé aux changements de vue explicites, et y garde le focus. Le test qui le
+  prouve replie une section et fait défiler avant le geste.
+- Action : mise à jour sur place, test « on reste où on est » (rouge avant) ; règle au relecteur.
