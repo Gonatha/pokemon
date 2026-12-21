@@ -106,6 +106,8 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   const pages = [
     ["extension", async () => page.locator('.card[data-id="sv01-001"]').waitFor()],
     ["fiche carte", async () => { await page.locator('[data-open="sv01-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); }],
+    ["fiche carte, marquée prioritaire (message affiché)", async () => {
+      await page.locator("#dlgPrio").click(); await page.locator('#dlgPrio[aria-pressed="true"]').waitFor(); await page.locator("#toast").waitFor(); }],
     ["échanges", async () => { await page.locator("#dlg .close").click(); await page.evaluate(() => { location.hash = "echanges"; }); await page.locator("h1", { hasText: "Mes cartes à échanger" }).waitFor(); }],
     ["scanner", async () => { await page.locator("#scanBtn").click(); await page.locator("#scanQ").waitFor(); }],
   ];
@@ -246,5 +248,7 @@ test("accessibilité : cibles tactiles de 44 px dans la fiche carte (mobile)", a
   assert.deepEqual(icones, icones.map(() => true), "zone tactile des icônes ≥ 44 px");
   const h = await page.locator("#dlg label.own").evaluate(e => e.offsetHeight);   // hors transformations
   assert.ok(h >= 44, `« Je possède cette carte » : ${h} px`);
+  const hp = await page.locator("#dlgPrio").evaluate(e => e.offsetHeight);
+  assert.ok(hp >= 44, `« Je la cherche en priorité » : ${hp} px`);
   await page.close();
 });

@@ -139,8 +139,7 @@
     m.querySelectorAll("[data-exclude]").forEach(x => x.onchange = () => { savePrefs({ excluded: [...excluded, x.dataset.exclude] }); renderWantsTab(); });
     m.querySelectorAll("[data-include]").forEach(x => x.onclick = () => { savePrefs({ excluded: [...excluded].filter(s => s !== x.dataset.include) }); renderWantsTab(); });
     m.querySelectorAll("[data-prio]").forEach(x => x.onclick = () => {
-      const id = x.dataset.prio, p = { ...(wantPrefs.priority || {}) };
-      if(p[id]) delete p[id]; else p[id] = true;
+      const id = x.dataset.prio, p = C.togglePriority(wantPrefs, id).priority;
       savePrefs({ priority: p });
       x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
     });
