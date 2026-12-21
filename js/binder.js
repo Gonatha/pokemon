@@ -2146,8 +2146,10 @@
     const s = B.stats(B.allCards(b), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
     const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
-    if (navigator.share) navigator.share({ title: b.name, text, url }).catch(() => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast("Lien copié : colle-le où tu veux"), () => toast(text));
+    // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
+    const note = "il montre les cartes du classeur et celles que tu possèdes";
+    if (navigator.share) navigator.share({ title: b.name, text, url }).then(() => toast(`Lien partagé : ${note}`), () => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast(`Lien copié : ${note}`), () => toast(text));
     else toast(text);
   }
 

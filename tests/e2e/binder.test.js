@@ -414,6 +414,7 @@ test("partage par lien : aperçu sur un autre appareil, copie ajoutée, lien ab�
   await page.locator('.bd-tools [data-act="share"]').click();
   const partage = await page.waitForFunction(() => window.__partage).then(h => h.jsonValue());
   assert.match(partage.text, /^Mon Kanto — 1\/2 cartes/);
+  assert.match(await page.locator("#toast").innerText(), /montre les cartes du classeur et celles que tu possèdes/, "ce que révèle le lien est annoncé");
   const lien = new URL(partage.url);
   assert.match(lien.hash, /^#voir-z[A-Za-z0-9_-]+$/, "lien compressé, en base64url");
   assert.ok(!lien.hash.includes("99"), "le montant investi ne voyage pas");
