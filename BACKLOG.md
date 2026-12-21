@@ -19,11 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (18 h) : feuilleter un classeur reçu par lien
-  SANS le copier (avant : il fallait copier à l'aveugle). Lecture seule, du point de vue du donneur
-  (masque transmis), sans prix ni écriture, flèches ‹ › au clavier. Écartée : l'extension du
-  garde-fou #55 à l'action principale des fenêtres — mesurée par l'avocat, elle ne trouve aucun
-  défaut et donnerait une fausse alerte sur l'inscription (long formulaire, défilement normal).
+_(rien — passe du 2026-12-21, 18 h, terminée)_
 
 ## Idées
 
@@ -40,6 +36,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (18 h), PR #64 : feuilleter un classeur reçu par lien
+  SANS le copier (avant : il fallait copier à l'aveugle). Lecture seule, du point de vue du donneur
+  (masque transmis), sans prix ni écriture, flèches ‹ › au clavier. Écartée : l'extension du
+  garde-fou #55 à l'action principale des fenêtres — mesurée par l'avocat, elle ne trouve aucun
+  défaut et donnerait une fausse alerte sur l'inscription (long formulaire, défilement normal).
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h), PR #62 : les deux agents d'accord. Remesuré à
   390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
   après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /

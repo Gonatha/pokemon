@@ -47,6 +47,8 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Élément déplacé dans un conteneur ?** Si un diff loge un nœud partagé (toast, popover…) dans une
   fenêtre ou une liste, cherche qui réécrit ce conteneur (`innerHTML =`) : le nœud y serait détruit
   (leçon de la PR #52).
+- **Sélecteur `[data-…]` seul ?** Qualifie-le (`button[data-face]`) ou limite-le à un conteneur : le
+  même attribut peut vivre dans du HTML rendu ailleurs (leçon de la PR #64).
 
 ## Ce que tu produis
 
