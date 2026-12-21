@@ -1088,3 +1088,36 @@ test("carte prioritaire depuis la fiche : étoile sur la vignette, reprise dans 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtement", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 5, c: "NM", t: 1 } }, "pk.custom": { "sv01-001": 10 } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Vieille sauvegarde : la carte 001 y était en 1 exemplaire « PL » à 3 €, la 002 en plus
+  const vieille = { app: "cardfolio", version: 1, date: "2026-01-01", owned: ["sv01-001", "sv01-002"],
+    details: { "sv01-002": meta("sv01-002", "Salamèche") }, customPrices: { "sv01-001": 3 },
+    items: { "sv01-001": { q: 1, c: "PL", t: 0 }, "sv01-002": { q: 2, c: "EX", t: 0 } } };
+  const importer = async contenu => {
+    await page.click("#moreBtn");
+    assert.match(await page.locator(".menu-note").innerText(), /sans rien retirer ni modifier/);
+    await page.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(contenu)) });
+    await page.locator("#toast").waitFor();
+    return page.locator("#toast").innerText();
+  };
+  assert.equal(await importer(vieille), "1 nouvelle carte ajoutée, 1 déjà dans ta collection");
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 5, c: "NM", t: 1 }, "exemplaires locaux intacts");
+  assert.equal((await ls(page, "pk.custom"))["sv01-001"], 10, "prix perso local intact");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true });
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], { q: 2, c: "EX", t: 0 }, "nouvelle carte avec ses exemplaires");
+  await page.locator('.card.owned[data-id="sv01-002"]').waitFor();
+  // Réimporter : rien de nouveau, et on le dit
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  assert.equal(await importer(vieille), "Rien de nouveau : tout était déjà dans ta collection");
+  // Un fichier qui n'est pas une sauvegarde ne touche à rien
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  assert.equal(await importer({ hello: 1 }), "Ce fichier n'est pas une sauvegarde du classeur");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
