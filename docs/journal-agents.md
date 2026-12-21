@@ -329,3 +329,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   l'on rebasculait le filtre pendant le chargement. Corrigé : promesses en cours partagées (Map),
   file arrêtée seulement en quittant l'onglet ; tests rouges sur la version précédente. Une assertion
   creuse (`|Δ| <= y`, vraie à 0) remplacée par un témoin posé sur le DOM.
+
+### 2026-12-21 — [testeur] Vert en local, rouge en CI : la mesure regardait `scrollY`
+- Contexte : PR #70, test « on reste où on est ». En CI, `scrollY` valait 459 au lieu de 450 après
+  la 1re étoile ; structure et focus intacts. Le filtre apparu au-dessus gagnait quelques pixels
+  avec les polices de la CI, et Chromium compensait le défilement (scroll anchoring) pour garder
+  l'étoile en place. Rien n'avait bougé pour l'utilisateur ; le test mesurait un indicateur indirect.
+- Leçon : mesurer ce que voit l'utilisateur (position à l'écran de l'élément touché), à égalité
+  stricte ; vérifier la nouvelle mesure par un contrôle négatif (ancienne version : 404 → 1519 px)
+  et le diagnostic par une expérience (avec `overflow-anchor:none`, le test redevient rouge).
+- Action : mesure corrigée ; règle ajoutée à `.claude/agents/testeur.md`.

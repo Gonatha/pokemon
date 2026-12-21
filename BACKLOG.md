@@ -19,13 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (22 h) : d'accord tous les deux. Mesuré par
-  l'avocat : toucher ☆ laissait le compteur « prioritaires » figé ; les étoiles se perdaient dans une
-  liste de 20 000 px. Livré : compteur qui suit le geste, filtre « ★ Mes priorités (N) », coût estimé
-  (« Environ X € … prix connu pour n sur N » ; un prix inconnu n'est jamais compté 0 — `priceTotal`
-  testé), seuls les prix manquants chargés, « Copier la liste » copie la vue affichée. Écarté par
-  l'architecte : la langue par exemplaire seule (aucun prix par langue ; tableau parallèle désaligné
-  par `addCopy`, vérifié sous Node).
+_(rien — passe du 2026-12-21, 22 h, terminée)_
 
 ## Idées
 
@@ -39,6 +33,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (22 h), PR #70 : d'accord tous les deux. Mesuré par
+  l'avocat : toucher ☆ laissait le compteur « prioritaires » figé ; les étoiles se perdaient dans une
+  liste de 20 000 px. Livré : compteur qui suit le geste, filtre « ★ Mes priorités (N) », coût estimé
+  (« Environ X € … prix connu pour n sur N » ; un prix inconnu n'est jamais compté 0 — `priceTotal`
+  testé), seuls les prix manquants chargés, « Copier la liste » copie la vue affichée. Écarté par
+  l'architecte : la langue par exemplaire seule (aucun prix par langue ; tableau parallèle désaligné
+  par `addCopy`, vérifié sous Node).
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h), PR #69 : la sauvegarde exportée ne contenait pas
   les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
   les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
