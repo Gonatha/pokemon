@@ -923,11 +923,14 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
   await page.locator("#myPrice").fill("-1");
   await page.locator("#myPriceSave").click();
   await page.locator("#toast").waitFor();
-  // Le message est au premier plan : rien (ni la fenêtre modale) ne le recouvre
-  const vu = await page.locator("#toast").evaluate(t => {
-    const r = t.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { texte: t.textContent, devant: t.contains(e), dansEcran: r.top >= 0 && r.bottom <= innerHeight, fenetre: !!document.querySelector("dialog[open]") };
-  });
+  // Le message est au premier plan : rien (ni la fenêtre modale) ne le recouvre. Il laisse passer les touchers
+  // (pointer-events:none) : on le rend « touchable » le temps de la mesure, sinon elementFromPoint l'ignore.
+  const auPremierPlan = t => { t.style.pointerEvents = "auto"; const r = t.getBoundingClientRect();
+    const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = ""; return t.contains(e); };
+  const vu = await page.locator("#toast").evaluate((t, f) => {
+    const r = t.getBoundingClientRect(), devant = eval(f)(t);
+    return { texte: t.textContent, devant, dansEcran: r.top >= 0 && r.bottom <= innerHeight, fenetre: !!document.querySelector("dialog[open]") };
+  }, auPremierPlan.toString());
   assert.deepEqual(vu, { texte: "Entre un prix en euros, par exemple 4.50", devant: true, dansEcran: true, fenetre: true });
   assert.equal(await page.locator("#toast").getAttribute("role"), "status", "annoncé aux lecteurs d'écran");
   // Il disparaît toujours tout seul
@@ -941,10 +944,9 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
   await page.locator("#dlg .close").click();
   await page.locator("dialog[open]").waitFor({ state: "detached" });
   await page.evaluate(() => toast("Hors fenêtre"));
-  assert.deepEqual(await page.locator("#toast").evaluate(t => {
-    const r = t.getBoundingClientRect();
-    return [t.parentNode === document.body, t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
-  }), [true, true]);
+  assert.deepEqual(await page.locator("#toast").evaluate((t, f) => [t.parentNode === document.body, eval(f)(t)], auPremierPlan.toString()), [true, true]);
+  // … et il laisse passer les touchers vers ce qu'il recouvre (barre du classeur, boutons)
+  assert.equal(await page.locator("#toast").evaluate(t => getComputedStyle(t).pointerEvents), "none");
   // Rouvrir la fiche puis se tromper encore : le message s'affiche toujours, sans erreur
   await page.locator('[data-open="sv01-001"]').first().click();
   await page.locator("#myPrice").waitFor({ state: "attached" });
@@ -975,6 +977,74 @@ test("fiche carte sur téléphone : ajouter un exemplaire montre le résumé des
     assert.equal(await vu("#mCopies .copies-head"), true, `résumé visible après ${n} exemplaires`);
     assert.equal(await vu('#mine [data-step="q"][data-d="1"]'), true, "le bouton « + » reste à portée");
   }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Message d'état écrit sous le bouton touché, dans une fenêtre : sur téléphone il doit apparaître à l'écran.
+// Le bouton est d'abord amené tout en bas de l'écran (l'utilisateur a défilé juste assez pour le toucher).
+async function toucherEnBas(page, sel){
+  await page.locator(sel).evaluate(el => el.scrollIntoView({ block: "end" }));
+  await page.locator(sel).click();
+}
+const aLEcran = (page, sel) => page.locator(sel).evaluate(el => {
+  const r = el.getBoundingClientRect(), d = el.closest("dialog")?.getBoundingClientRect();
+  // 1 px de marge : arrondis sous-pixel au bord de la fenêtre
+  return r.height > 0 && r.top >= Math.max(0, d ? d.top : 0) - 1 && r.bottom <= Math.min(innerHeight, d ? d.bottom : innerHeight) + 1;
+});
+
+test("messages sous le bouton touché, sur téléphone : inscription, échange, impression", async () => {
+  const BOB2 = "bbbbbbbb-0000-0000-0000-000000000002";
+  // 1. Inscription : mots de passe différents
+  let fake = new FakeServer();
+  let page = await openApp(env.browser, env.url, { fake });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#accountBtn").click();
+  await page.locator("[data-mode=signup]").click();
+  await page.fill("[name=first_name]", "A"); await page.fill("[name=last_name]", "B"); await page.fill("[name=birth_date]", "2000-01-01");
+  await page.fill("[name=pseudo]", "Zed_1"); await page.fill("[name=email]", "z@x.test");
+  await page.fill("[name=password]", "abcdefgh"); await page.fill("[name=password2]", "autrechose");
+  await toucherEnBas(page, "#authForm button[type=submit]");
+  await page.waitForFunction(() => /pas identiques/.test(document.querySelector("#acMsg")?.textContent));
+  assert.equal(await aLEcran(page, "#acMsg"), true, "erreur d'inscription visible");
+  assert.equal(await aLEcran(page, "#authForm button[type=submit]"), true, "le bouton reste visible");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // 2. Échange : l'envoi échoue
+  fake = new FakeServer();
+  fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB2, "b@x.test");
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" }); fake.setProfile(BOB2, { pseudo: "Bob", visibility: "public" });
+  // Deux cartes de chaque côté : la fenêtre dépasse l'écran et défile (cas mesuré)
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(BOB2, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(BOB2, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  const meta = (id, name) => ({ setId: "sv01", name, n: id.slice(5), img: null, setName: "Écarlate et Violet" });
+  page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+  await page.locator("#propose").click();
+  await page.locator("#bal .pill").waitFor();
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => { if(m === "proposeTrade") throw new Error("network down"); return orig(me, m, a); };
+  await toucherEnBas(page, "#sendBtn");
+  await page.waitForFunction(() => { const m = document.querySelector("#sendMsg"); return m && m.textContent && m.textContent !== "Envoi…"; });
+  assert.equal(await aLEcran(page, "#sendMsg"), true, "erreur d'envoi visible");
+  assert.equal(await aLEcran(page, "#sendBtn"), true, "le bouton reste visible");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // 3. Impression des manquantes : « PDF prêt »
+  page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#printMissing").click();
+  await page.locator("#prPdf").waitFor();
+  await toucherEnBas(page, "#prPdf");
+  await page.waitForFunction(() => /PDF prêt|échoué/.test(document.querySelector("#prNote")?.textContent));
+  assert.equal(await aLEcran(page, "#prNote"), true, "message d'impression visible");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

@@ -417,7 +417,7 @@ html:has(#viewer[open]){overflow:hidden}
    (sinon elle le recouvrait : une erreur de saisie dans la fiche carte restait invisible).
    inset/margin/border : on neutralise le centrage par défaut des popovers. */
 .toast{position:fixed;inset:auto auto calc(16px + env(safe-area-inset-bottom)) 50%;margin:0;border:0;transform:translateX(-50%);background:var(--fg);color:var(--bg);
-  padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow)}
+  padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow);pointer-events:none}   /* ne bloque pas les touchers dessous */
 
 @media (max-width:860px){
   .sethead{padding:12px 14px;gap:8px 14px;border-radius:12px}
