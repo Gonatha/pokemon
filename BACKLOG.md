@@ -19,12 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (10 h) : débat. L'avocat proposait une liste de
-  souhaits « Mes envies » ; l'architecte un export/import CSV. Constat : la liste de souhaits existe
-  déjà (étoile « prioritaire » de « Ce qu'il me manque », synchronisée, utilisée par les échanges),
-  mais n'était accessible que depuis l'onglet Échanges. Choix : « Je la cherche en priorité » dans la
-  fiche d'une carte manquante + étoile sur sa vignette (`togglePriority` / `isPriority` testés dans
-  `js/core.js`). Écartés : le CSV (aucune demande) et une 2e liste (doublon).
+_(rien — passe du 2026-12-21, 10 h, terminée)_
 
 ## Idées
 
@@ -44,6 +39,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (10 h), PR #56 : débat. L'avocat proposait une liste de
+  souhaits « Mes envies » ; l'architecte un export/import CSV. Constat : la liste de souhaits existe
+  déjà (étoile « prioritaire » de « Ce qu'il me manque », synchronisée, utilisée par les échanges),
+  mais n'était accessible que depuis l'onglet Échanges. Choix : « Je la cherche en priorité » dans la
+  fiche d'une carte manquante + étoile sur sa vignette (`togglePriority` / `isPriority` testés dans
+  `js/core.js`). Écartés : le CSV (aucune demande) et une 2e liste (doublon).
 - [architecte] Passe du 2026-12-21 (8 h), PR #55 : garde-fou générique dans `defauts()`
   (`tests/e2e/a11y.test.js`) — sur chaque écran, fenêtres, popovers et barres d'action du classeur
   sont entiers à l'écran et non couverts (seules exceptions : sous une fenêtre modale, et la barre

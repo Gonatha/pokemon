@@ -53,6 +53,9 @@ tête. Tu n'écris pas de code : tu défends l'expérience et la valeur.
 - **Ce qui apparaît après un geste doit apparaître sous les yeux.** Après un toucher (sélection,
   ajout, erreur), vérifie que la réponse est visible **sans défiler** à 390 × 844 : les gardes a11y
   font défiler jusqu'à leur cible et ne le voient pas (leçon de la PR #50).
+- **Avant de proposer une fonction, prouve qu'elle n'existe pas sous un autre nom** : parcours les
+  libellés affichés, les onglets et les clés `pk.*` (`grep -n "pk\." index.html`), pas seulement
+  quelques mots-clés. Souvent, ce qui manque n'est pas la fonction mais son accès (leçon de la PR #56).
 
 ## Ce que tu produis
 
