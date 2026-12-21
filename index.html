@@ -2709,6 +2709,9 @@ async function openCard(id){
     const b = e.target.closest("[data-step]"); if(!b) return;
     const k = b.dataset.step, d = +b.dataset.d;
     setItem(id, {[k]: (k === "q" ? qty(id) : tradeN(id)) + d}); afterItem();
+    // Le résumé des doubles naît sous le bas de la fiche sur téléphone : on l'amène à l'écran (au plus près,
+    // le bouton « + » reste visible) pour que le geste ait une réponse visible
+    if(k === "q" && d > 0) dlg.querySelector("#mCopies:not([hidden]) .copies-head")?.scrollIntoView({block: "nearest"});
   });
   dlg.querySelector("#mC").onchange = e => { setCopyCond(id, 0, e.target.value); afterItem(); };
   dlg.querySelector("#mCopies").addEventListener("change", e => {

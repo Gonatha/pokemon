@@ -955,3 +955,26 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("fiche carte sur téléphone : ajouter un exemplaire montre le résumé des doubles à l'écran", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  const plus = page.locator('#mine [data-step="q"][data-d="1"]');
+  await plus.waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  // Entier dans la partie visible de la fiche (et de l'écran), sans que l'utilisateur ait défilé
+  const vu = sel => page.locator(sel).evaluate(el => {
+    const r = el.getBoundingClientRect(), d = el.closest("dialog").getBoundingClientRect();
+    return r.top >= Math.max(0, d.top) && r.bottom <= Math.min(innerHeight, d.bottom);
+  });
+  for(const n of [2, 3]){
+    await plus.click();
+    await page.locator("#mCopies .copies-head").waitFor();
+    assert.match(await page.locator("#mCopies .copies-head").innerText(), new RegExp(`${n - 1} double`));
+    assert.equal(await vu("#mCopies .copies-head"), true, `résumé visible après ${n} exemplaires`);
+    assert.equal(await vu('#mine [data-step="q"][data-d="1"]'), true, "le bouton « + » reste à portée");
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
