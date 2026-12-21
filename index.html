@@ -1302,18 +1302,21 @@ async function getJSON(path, cacheKey, maxAge){
   return d;
 }
 
+// Le message suit la fenêtre modale ouverte : popover (couche supérieure, donc au-dessus d'elle) logé
+// DANS la fenêtre, sinon il est inerte (jamais annoncé par un lecteur d'écran). On garde une référence :
+// une fenêtre qui se redessine (innerHTML) le détache, une fenêtre qui se ferme l'emporterait — un
+// observateur le reloge alors. Navigateur sans popover : simple affichage, comme avant.
+const toastEl = () => toast.el || (toast.el = $("#toast"));
+function placerToast(){
+  const t = toastEl(); if(!t || !t.showPopover) return;
+  const hote = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if(t.parentNode !== hote){ try{ t.hidePopover(); }catch{} hote.append(t); }
+  if(!t.hidden && !t.matches(":popover-open")){ try{ t.showPopover(); }catch{} }
+}
+new MutationObserver(placerToast).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 function toast(msg){
-  const t = $("#toast");
-  // Popover dans la couche supérieure : au-dessus de la fenêtre modale ouverte. On le loge DANS cette
-  // fenêtre, sinon il est inerte (jamais annoncé par un lecteur d'écran). Refermer puis rouvrir le
-  // remet au premier plan. Navigateur sans popover : simple affichage, comme avant.
-  if(t.showPopover){
-    try{ t.hidePopover(); }catch{}
-    const hote = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
-    if(t.parentNode !== hote) hote.append(t);
-  }
-  t.textContent = msg; t.hidden = false;
-  if(t.showPopover){ try{ t.showPopover(); }catch{} }
+  const t = toastEl(); t.textContent = msg; t.hidden = false;
+  if(t.showPopover){ try{ t.hidePopover(); }catch{} placerToast(); }   // rouvrir : repasse au premier plan
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
 }
 

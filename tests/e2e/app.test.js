@@ -932,6 +932,11 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
   assert.equal(await page.locator("#toast").getAttribute("role"), "status", "annoncé aux lecteurs d'écran");
   // Il disparaît toujours tout seul
   await page.locator("#toast").waitFor({ state: "hidden" });
+  // La fiche se redessine (autre carte) : le message survit et reste devant
+  await page.evaluate(() => toast("Pendant la fiche"));
+  await page.evaluate(() => openCard("sv01-001"));   // réécrit la fenêtre (innerHTML), attendu jusqu'au bout
+  await page.locator("#myPrice").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#toast").evaluate(t => t.isConnected && t.matches(":popover-open") && !!t.closest("dialog[open]")), true, "relogé après réécriture");
   // Fenêtre refermée : le message suivant revient sur la page, visible lui aussi
   await page.locator("#dlg .close").click();
   await page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -940,6 +945,13 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
     const r = t.getBoundingClientRect();
     return [t.parentNode === document.body, t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
   }), [true, true]);
+  // Rouvrir la fiche puis se tromper encore : le message s'affiche toujours, sans erreur
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#myPrice").waitFor({ state: "attached" });
+  await page.evaluate(() => { document.querySelector("#myPrice").closest("details").open = true; });
+  await page.locator("#myPrice").fill("-3");
+  await page.locator("#myPriceSave").click();
+  assert.equal(await page.locator("#toast").evaluate(t => t.checkVisibility() && !!t.closest("dialog[open]") && t.textContent), "Entre un prix en euros, par exemple 4.50");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
