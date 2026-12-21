@@ -459,3 +459,38 @@ test("partage par lien : aperçu sur un autre appareil, copie ajoutée, lien ab�
   assert.deepEqual(autre.errors, []);
   await autre.context().close();
 });
+
+test("classeur reçu par lien : on le feuillette sans le copier, du point de vue du donneur", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Recto verso", cols: 2, rows: 2, sheets: 2, duplex: true,
+    slots: ["sv01-001", "sv01-004", null, null, "sv01-002", null, null, null, null, null, null, null, "sv01-003"] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  // Le lecteur possède sv01-004 : peu importe, on voit ce que le DONNEUR a
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code, storage: { "pk.owned": { "sv01-004": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#bdSharedView .bd-page").waitFor();
+  const poches = () => page.locator("#bdSharedView .bd-pocket[data-id]").evaluateAll(l => l.map(p => [p.dataset.id, p.classList.contains("own"), p.getAttribute("role")]));
+  assert.deepEqual(await poches(), [["sv01-001", true, "img"], ["sv01-004", false, "img"]], "page 1 : état du donneur, en lecture seule");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 1 sur 4");
+  assert.equal(await page.locator('button[data-face="-1"]').isDisabled(), true);
+  // Page suivante, au clavier : le focus reste sur la flèche utilisable
+  await page.locator('button[data-face="1"]').focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 2 sur 4");
+  assert.deepEqual(await poches(), [["sv01-002", false, "img"]]);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.face), "1", "le clavier reste sur « Page suivante »");
+  // Toucher la page ne la tourne pas : seules les flèches le font (la page porte aussi un data-face)
+  await page.locator("#bdSharedView .bd-page").click();
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 2 sur 4");
+  // En bout de classeur, le clavier passe sur la flèche encore utilisable
+  await page.locator('button[data-face="1"]').focus();
+  await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#bdSharedView [role=status]").innerText(), "Page 4 sur 4");
+  assert.deepEqual(await poches(), [["sv01-003", false, "img"]]);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.face), "-1", "focus reporté sur « Page précédente »");
+  // Rien n'est écrit tant qu'on ne demande pas de copie
+  assert.deepEqual(await ls(page, "pk.binders") || {}, {});
+  assert.equal(await page.locator(".bd-pocket[tabindex]").count(), 0, "pas de pochette actionnable");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

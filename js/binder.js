@@ -619,8 +619,14 @@
     return { v: SHARE_V, n: n.name, c: n.cols, r: n.rows, s: n.sheets, d: n.duplex ? 1 : 0,
       k: n.color, bg: n.bg, p: n.pattern, pb: n.pageBg, cv: safeCard(n.cover) ? n.cover : null, slots, o };
   }
+  // États des pochettes d'un classeur reçu, du point de vue du DONNEUR (masque « 1 » = possédée) :
+  // même forme que slotStates, sans rien lire de la collection de celui qui regarde.
+  function sharedStates(slots, mask) {
+    const m = typeof mask === "string" ? mask : "";
+    return (Array.isArray(slots) ? slots : []).map((id, i) => (id ? { id, own: m[i] === "1", copy: m[i] === "1" ? 0 : -1 } : null));
+  }
   // Classeur reçu par un lien : réparé, sous un identifiant neuf ; null si le lien n'en est pas un.
-  // owned : cartes que le DONNEUR possède (pour l'aperçu), cards : cartes rangées.
+  // owned : cartes que le DONNEUR possède (pour l'aperçu), cards : cartes rangées, states : de quoi feuilleter.
   function fromShare(data, id) {
     if (!data || typeof data !== "object" || data.v !== SHARE_V || !Array.isArray(data.slots)) return null;
     if (data.slots.length > MAX_SHEETS * 2 * MAX_COLS * MAX_ROWS) return null;
@@ -632,7 +638,7 @@
     const o = typeof data.o === "string" ? data.o : "";
     let cards = 0, owned = 0;
     slots.forEach((x, i) => { if (x) { cards++; if (o[i] === "1") owned++; } });
-    return { binder: b, cards, owned };
+    return { binder: b, cards, owned, states: sharedStates(b.slots, o.slice(0, slots.length)) };
   }
   // base64url (RFC 4648 §5, sans remplissage), sans dépendance : navigateur et Node
   const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -674,7 +680,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -988,6 +994,9 @@
 .bd-shared h1{font:700 22px var(--f-display);margin:0 0 8px;overflow-wrap:anywhere}
 .bd-shared-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .bd-shared-act .btn{min-height:44px;display:inline-flex;align-items:center}
+.bd-shared-view{margin-top:18px}
+.bd-shared-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:10px;font-size:14px}
+.bd-shared-nav .btn{min-width:44px;min-height:44px;font-size:20px}
 .bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 .bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
@@ -1165,12 +1174,12 @@
   /* ---------- Rendu d'une pochette ---------- */
   function pocketHTML(id, state, k, opts) {
     const o = opts || {};
-    if (!id) return `<div class="bd-pocket empty${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" aria-label="Pochette vide"></div>`;
+    if (!id) return `<div class="bd-pocket empty${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}"${o.readonly ? ` role="img"` : ""} aria-label="Pochette vide"></div>`;
     const m = cardMeta(id);
     const own = state && state.own;
     const img = thumbHTML(id, m.img, m.name) || "";
     return `<div class="bd-pocket ${own ? "own" : "miss"}${o.sel && o.sel.has(k) ? " sel" : ""}" data-slot="${k}" data-id="${enc(id)}"
-      role="button" tabindex="0" aria-label="${enc(m.name)}${own ? "" : " (manquante)"}" title="${enc(m.name)}${m.n ? " · n° " + enc(m.n) : ""}${own ? "" : " — manquante"}">
+      ${o.readonly ? `role="img"` : `role="button" tabindex="0"`} aria-label="${enc(m.name)}${own ? "" : " (manquante)"}" title="${enc(m.name)}${m.n ? " · n° " + enc(m.n) : ""}${own ? "" : " — manquante"}">
       <span class="bd-ph">${enc(m.name)}<small>${m.n ? "n° " + enc(m.n) : ""}</small></span>${img}${own ? "" : `<span class="bd-miss">Manquante</span>`}</div>`;
   }
   function pageHTML(b, face, states, opts) {
@@ -1178,7 +1187,7 @@
     const n = B.perFace(b);
     const ids = b.slots.slice(face * n, (face + 1) * n);
     const st = states.slice(face * n, (face + 1) * n);
-    const ps = B.stats(ids, ctx, st);
+    const ps = B.stats(ids, o.ctx || ctx, st);   // o.ctx : classeur reçu, sans les prix de celui qui regarde
     const pockets = ids.map((id, i) => pocketHTML(id, st[i], face * n + i, o)).join("");
     const unk = ps.unknownOwned ? ` · ${ps.unknownOwned} sans estimation` : "";
     return `<section class="bd-page${patternClass(b)}" data-face="${face}" style="${innerStyle(b, face)};--cols:${b.cols};--rows:${b.rows}">
@@ -2203,10 +2212,32 @@
       <h1 id="bdSharedTitle">Classeur partagé : ${enc(nb.name)}</h1>
       <p>${enc(B.formatLine(nb.cols, nb.rows))} · ${plural(nb.sheets, "feuille")}${nb.duplex ? " recto verso" : ""}</p>
       <p><b>${got.owned}</b> / ${plural(got.cards, "carte")} dans la collection de la personne qui le partage.</p>
-      <p class="sub">Ajoutes-en une copie pour le feuilleter : tu verras ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
+      <p class="sub">Feuillette-le ci-dessous. Ajoutes-en une copie pour voir ce que <b>toi</b> tu as déjà, et ce qu'il te manque. Ta collection ne change pas.</p>
       <div class="bd-shared-act"><button type="button" class="btn primary" data-act="add-shared">Ajouter une copie à mes classeurs</button>
         <a class="btn" href="#classeurs">Plus tard</a></div>
+      <div class="bd-shared-view" id="bdSharedView"></div>
     </section>`;
+    // Feuilleter sans copier : lecture seule, du point de vue du donneur ; rien n'est écrit, aucun prix
+    const neutre = { price: () => null, qty: () => 0 }, f = B.faces(nb);
+    let face = 0;
+    // Tout redessin (flèche, ou noms des cartes arrivés du réseau) garde le clavier sur sa flèche,
+    // ou sur l'autre si celle-ci devient inactive en bout de classeur
+    const feuille = (vise) => {
+      const v = main.querySelector("#bdSharedView"); if (!v) return;
+      const avant = vise || (v.contains(document.activeElement) && document.activeElement.matches("button[data-face]") ? document.activeElement.dataset.face : null);
+      v.innerHTML = `<div class="bd-shared-nav">
+          <button type="button" class="btn" data-face="-1" aria-label="Page précédente"${face === 0 ? " disabled" : ""}>‹</button>
+          <span role="status">Page ${face + 1} sur ${f}</span>
+          <button type="button" class="btn" data-face="1" aria-label="Page suivante"${face >= f - 1 ? " disabled" : ""}>›</button></div>
+        <div class="bd-spread" style="--ratio:${nb.cols * 63 / (nb.rows * 88)}">${pageHTML(nb, face, got.states, { readonly: true, ctx: neutre })}</div>`;
+      // button[…] : la page elle-même porte aussi un data-face (son numéro)
+      v.querySelectorAll("button[data-face]").forEach(x => x.onclick = () => {
+        face = Math.max(0, Math.min(f - 1, face + +x.dataset.face)); feuille(x.dataset.face);
+      });
+      if (avant) { const b = v.querySelector(`button[data-face="${avant}"]:not([disabled])`) || v.querySelector("button[data-face]:not([disabled])"); if (b) b.focus(); }
+    };
+    feuille();
+    ensureMeta(nb, () => { if (location.hash.slice(1) === "voir-" + code) feuille(); });   // noms et images des cartes
     main.querySelector("[data-act=add-shared]").onclick = () => {
       const b = { ...nb, created: Date.now() };
       store.save(b);
