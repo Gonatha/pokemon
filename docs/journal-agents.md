@@ -23,6 +23,17 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [avocat-utilisateur] Un choix posé sous la grille est un choix invisible
+- Contexte : premier essai du scan de page sur une vraie photo par l'humain : 8 propositions justes sur 9,
+  mais il n'a pas trouvé comment valider les 4 cases « à vérifier ». Le choix s'ouvrait sous toute la
+  grille (hors de l'écran sur téléphone) et aucun bouton ne disait « c'est la bonne ». Les tests e2e
+  passaient : ils cliquaient au bon endroit sans vérifier que c'était visible.
+- Leçon : une action qui suit un geste doit apparaître à côté de ce geste, avec un verbe explicite ; une
+  relecture en série doit enchaîner d'elle-même. Tester qu'un bouton est à l'écran, pas seulement qu'il existe.
+- Action : panneau de vérification inséré sous la rangée touchée (photo / proposition côte à côte,
+  « Oui, c'est … »), case suivante ouverte d'office, « Les N propositions sont bonnes » ; test e2e en 390 px
+  qui vérifie que « Oui » est à l'écran et reçoit le focus.
+
 ### 2026-12-21 — [équipe] Un script de mise à jour a effacé le titre « ## Fait » du backlog
 - Contexte : pour retirer une idée de `BACKLOG.md`, le script coupait « jusqu'à la puce suivante ».
   L'idée retirée étant la dernière de sa section (PR #47), la puce suivante était déjà sous « ## Fait » :
@@ -282,6 +293,17 @@ invariant de `CLAUDE.md`.
   vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
   produirait vraiment un effet visible (ici la page 2, pas la 1).
 - Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### Un contrôle masqué par un état doit rester atteignable (scan de page, relecture PR #68)
+
+Pour faire de la place, la relecture repliait la consigne, les formats et les boutons photo (classe `has-res`).
+Le relecteur a trouvé trois culs-de-sac : un échec de la 2ᵉ photo laissait l'utilisateur sans « Réessayer »,
+la galerie et le format étaient devenus inaccessibles, et « tout confirmer » validait une carte trouvée par
+recherche qui n'avait jamais été montrée sur la tuile. **Point de contrôle** : quand un état cache des
+contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie à un contrôle — il doit rester
+atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
+**Corollaire** : quand un réglage reste modifiable alors qu'un résultat calculé avec lui est affiché (format de la page),
+l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.pr`), le nouveau ne vaut que pour la suite.
 
 ### 2026-12-21 — [architecte] Un déploiement Pages ne se « relance » pas
 - Contexte : le déploiement de `main` (#67, autre session) a échoué une première fois sur un incident
