@@ -391,13 +391,14 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
     dlg.addEventListener("close", () => { token = {}; }, { once: true });
 
     // Message sous les boutons : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
-    const note = t => { const m = $("#prNote"); if (!m) return; m.textContent = t; m.scrollIntoView({ block: "nearest" }); };
+    // (progression : on ne défile qu'au premier pas, pour ne pas ramener de force qui fait défiler ailleurs)
+    const note = (t, defiler = true) => { const m = $("#prNote"); if (!m) return; m.textContent = t; if (defiler) m.scrollIntoView({ block: "nearest" }); };
     async function prepare() {
       const o = opts(), key = JSON.stringify([o.mark, o.gray]);
       if (cache && cache.key === key) return { o, rendered: cache.rendered };
       const mine = token = {};
       const rendered = await renderAll(cards, env, o,
-        (k, n) => { note(`Préparation des cartes… ${k}/${n}`); }, () => mine === token && dlg.open);
+        (k, n) => { note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open);
       if (!rendered) return null;
       cache = { key, rendered };
       return { o, rendered };
