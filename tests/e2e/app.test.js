@@ -1240,11 +1240,14 @@ test("étoile « prioritaire » : on reste où on est (défilement, extensions r
   await page.locator('[data-prio="sv02-002"]').waitFor();
   // L'utilisateur replie la 1re extension, puis descend jusqu'à une carte de la 2e
   await page.locator("details.setgroup").first().evaluate(d => { d.open = false; });
-  const etat = () => page.evaluate(() => ({ y: Math.round(scrollY), ouvertes: [...document.querySelectorAll("details.setgroup")].map(d => d.open),
+  // « Rien n'a bougé » vu par l'utilisateur : l'étoile touchée reste au même endroit DE L'ÉCRAN (le
+  // navigateur peut compenser le défilement si la rangée du filtre change de hauteur : vu en CI, +9 px)
+  const etat = () => page.evaluate(() => ({ ecran: Math.round(document.querySelector('[data-prio="sv02-002"]').getBoundingClientRect().top),
+    ouvertes: [...document.querySelectorAll("details.setgroup")].map(d => d.open),
     focus: document.activeElement?.dataset?.prio || document.activeElement?.id || document.activeElement?.tagName }));
   await page.locator('[data-prio="sv02-002"]').evaluate(el => el.scrollIntoView({ block: "end" }));
   const avant = await etat();
-  assert.ok(avant.y > 0, "la page a défilé");
+  assert.ok(await page.evaluate(() => scrollY) > 0, "la page a défilé");
   await page.locator('[data-prio="sv02-002"]').focus();
   await page.keyboard.press("Enter");   // 1re étoile : le filtre « Mes priorités » apparaît
   await page.locator("#prioOnly:not([hidden])").waitFor();
