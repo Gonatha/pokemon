@@ -19,12 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h) : les deux agents d'accord. Remesuré à
-  390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
-  après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /
-  Envoyer » collée en bas de la fenêtre (les réglages restent dans le flux), et les actions de la
-  proposition ramenées à l'écran après une réponse. Le garde-fou #55 ne voyait pas ce cas (il contrôle
-  la fenêtre, pas ce qui défile dedans). Le « ⚠ » du bouton compte a bien un nom (texte) : écarté.
+_(rien — passe du 2026-12-21, 16 h, terminée)_
 
 ## Idées
 
@@ -45,6 +40,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h), PR #62 : les deux agents d'accord. Remesuré à
+  390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
+  après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /
+  Envoyer » collée en bas de la fenêtre (les réglages restent dans le flux), et les actions de la
+  proposition ramenées à l'écran après une réponse. Le garde-fou #55 ne voyait pas ce cas (il contrôle
+  la fenêtre, pas ce qui défile dedans). Le « ⚠ » du bouton compte a bien un nom (texte) : écarté.
 - [testeur] Passe du 2026-12-21 (14 h), PR #61 : le test e2e de la PR #50 (« classeur sur
   téléphone… ») échouait parfois sous charge (repéré par le testeur, aussi sur `main`). Diagnostic
   ajouté au message d'assertion → boutons détachés (0 × 0) : `evaluateAll` mesurait des éléments
