@@ -19,13 +19,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte + avocat-utilisateur] Passe du 2026-12-21 (12 h) : l'import d'une sauvegarde écrasait
-  quantités, états, prix perso et fiches par ceux du fichier (`Object.assign`) ; la synchro les
-  tamponnait « maintenant » et les propageait à tous les appareils (perte prouvée sous Node). Désormais
-  fusion additive où le local gagne (`importBackup` dans `js/core.js`, testé), compte rendu honnête
-  (« N nouvelles cartes ajoutées, M déjà dans ta collection ») et une ligne d'explication sous
-  « Importer ». Écartés pour l'instant : un mode « Remplacer » (avec confirmation) et l'ajout des
-  cartes prioritaires (`wantPrefs`) à l'export.
+_(rien — passe du 2026-12-21, 12 h, terminée)_
 
 ## Idées
 
@@ -44,6 +38,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-21 (12 h), PR #58 : l'import d'une sauvegarde écrasait
+  quantités, états, prix perso et fiches par ceux du fichier (`Object.assign`) ; la synchro les
+  tamponnait « maintenant » et les propageait à tous les appareils (perte prouvée sous Node). Désormais
+  fusion additive où le local gagne (`importBackup` dans `js/core.js`, testé), compte rendu honnête
+  (« N nouvelles cartes ajoutées, M déjà dans ta collection ») et une ligne d'explication sous
+  « Importer ». Écartés pour l'instant : un mode « Remplacer » (avec confirmation) et l'ajout des
+  cartes prioritaires (`wantPrefs`) à l'export.
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (10 h), PR #56 : débat. L'avocat proposait une liste de
   souhaits « Mes envies » ; l'architecte un export/import CSV. Constat : la liste de souhaits existe
   déjà (étoile « prioritaire » de « Ce qu'il me manque », synchronisée, utilisée par les échanges),
