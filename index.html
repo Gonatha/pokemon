@@ -413,7 +413,10 @@ html:has(#viewer[open]){overflow:hidden}
 }
 
 
-.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);
+/* popover : le message passe dans la couche supérieure, au-dessus d'une fenêtre modale ouverte
+   (sinon elle le recouvrait : une erreur de saisie dans la fiche carte restait invisible).
+   inset/margin/border : on neutralise le centrage par défaut des popovers. */
+.toast{position:fixed;inset:auto auto calc(16px + env(safe-area-inset-bottom)) 50%;margin:0;border:0;transform:translateX(-50%);background:var(--fg);color:var(--bg);
   padding:9px 16px;border-radius:9px;font-weight:500;z-index:50;box-shadow:var(--shadow)}
 
 @media (max-width:860px){
@@ -1136,7 +1139,7 @@ dialog::backdrop{background:#101714b5}
 </dialog>
 <dialog id="scanDlg" aria-label="Scanner une carte"></dialog>
 <dialog id="composer" aria-label="Proposer un échange"></dialog>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" popover="manual" role="status" hidden></div>
 
 <script src="config.js"></script>
 <script src="js/core.js"></script>
@@ -1299,9 +1302,22 @@ async function getJSON(path, cacheKey, maxAge){
   return d;
 }
 
+// Le message suit la fenêtre modale ouverte : popover (couche supérieure, donc au-dessus d'elle) logé
+// DANS la fenêtre, sinon il est inerte (jamais annoncé par un lecteur d'écran). On garde une référence :
+// une fenêtre qui se redessine (innerHTML) le détache, une fenêtre qui se ferme l'emporterait — un
+// observateur le reloge alors. Navigateur sans popover : simple affichage, comme avant.
+const toastEl = () => toast.el || (toast.el = $("#toast"));
+function placerToast(){
+  const t = toastEl(); if(!t || !t.showPopover) return;
+  const hote = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if(t.parentNode !== hote){ try{ t.hidePopover(); }catch{} hote.append(t); }
+  if(!t.hidden && !t.matches(":popover-open")){ try{ t.showPopover(); }catch{} }
+}
+new MutationObserver(placerToast).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 function toast(msg){
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200);
+  const t = toastEl(); t.textContent = msg; t.hidden = false;
+  if(t.showPopover){ try{ t.hidePopover(); }catch{} placerToast(); }   // rouvrir : repasse au premier plan
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
 }
 
 /* ================= Prix ================= */
