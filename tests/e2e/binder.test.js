@@ -379,3 +379,27 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("classeur sur téléphone : toucher une carte montre ses actions à l'écran, sans défiler", async () => {
+  const b = { id: "b1", name: "Test", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-001", "sv01-004", null, null, null, null, null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true, "sv01-004": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.bd-bar [data-act="edit"]').click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.bd-pocket[data-slot="0"]').click();
+  await page.locator(".bd-selbar").waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  // Chaque action est entière dans l'écran et réellement touchable (pas sous la navigation du bas)
+  const visibles = () => page.locator(".bd-selbar button").evaluateAll(l => l.map(el => {
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return [el.dataset.act, r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))];
+  }));
+  assert.deepEqual(await visibles(), [["sel-place", true], ["sel-tray", true], ["sel-move", true], ["sel-remove", true], ["sel-clear", true]]);
+  // Pareil en mode « Déplacer » : l'annulation reste à portée
+  await page.locator("[data-act=sel-place]").click();
+  await page.locator(".bd-selbar.placing").waitFor();
+  assert.deepEqual(await visibles(), [["sel-place-cancel", true]]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
