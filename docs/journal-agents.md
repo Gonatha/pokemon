@@ -23,6 +23,14 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [équipe] Dans `js/binder.js`, `CSS` n'est pas l'objet du navigateur
+- Contexte : `CSS.escape(...)` dans un nouveau dialogue a planté (« CSS.escape is not a function ») :
+  `js/binder.js` déclare `const CSS = STYLES` (sa feuille de style), qui masque `window.CSS` dans
+  tout le module. Vu par l'e2e grâce à `page.errors`.
+- Leçon : dans `binder.js`, ne pas utiliser `CSS.*` ; comparer `dataset` en JS plutôt que de
+  construire un sélecteur échappé. Toujours vérifier `page.errors` en e2e.
+- Action : consigné ici.
+
 ### 2026-12-20 — [équipe] Un doublon de navigation est un défaut de modèle mental
 - Contexte : l'humain trouvait l'onglet « Collection » de trop et « collection / classeurs » ambigus.
   Mesuré : 7 boutons en bas sur mobile, l'accueil « Collection » répétait le tiroir « Extensions ».

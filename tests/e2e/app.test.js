@@ -894,8 +894,13 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   // Possédées → rangées : sv01-003 (non possédée) ne compte pas, le bac compte comme rangé
   assert.equal(await page.locator("#gShelved").innerText(), "2");
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 1 à ranger");
-  // Le lien mène aux classeurs, dont le résumé donne les mêmes chiffres
+  // « 1 à ranger » ouvre le rangement de cette carte (avec le classeur existant proposé)…
   await page.locator("#gShelf").click();
+  await page.locator(".bd-shelve h2", { hasText: "Ranger 1 carte dans un classeur" }).waitFor();
+  assert.deepEqual(await page.locator(".bd-shelve .bs-loose input").evaluateAll(l => l.map(i => i.dataset.id)), ["sv01-004"]);
+  await page.locator(".bd-shelve .close").click();
+  // … et la page des classeurs donne les mêmes chiffres dans son résumé
+  await page.locator("#binderBtn").click();
   await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
   assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
   await page.evaluate(() => { binders = {}; updateShelved(); });

@@ -926,6 +926,8 @@
 .pat-diagonales{background-image:repeating-linear-gradient(45deg,#00000010 0 2px,transparent 2px 10px)!important}
 /* Dialogues du classeur */
 .bd-choices{display:grid;gap:8px;margin:12px 0}
+.bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
 .bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--accent)}
 .bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
@@ -1156,7 +1158,7 @@
   }
   function bindSummary(root) {
     const shelve = root.querySelector("[data-act=shelve]");
-    if (shelve) shelve.onclick = () => openWizard({ content: { ...newContent("pick"), picks: B.shelving(ownedSorted(), store.all()).loose } });
+    if (shelve) shelve.onclick = () => shelveDialog();
   }
   // Remet le résumé à jour sans redessiner la page (extensions chargées, prix arrivés…) ;
   // rien ne bouge si les chiffres n'ont pas changé, pour ne pas perdre le focus.
@@ -2167,6 +2169,46 @@
       <span class="bw-money">${s.owned} possédée${s.owned > 1 ? "s" : ""}${s.priced ? ` · valeur actuelle ${eur(s.value)}` : ""}${s.unknownOwned ? ` (${s.unknownOwned} sans estimation)` : ""}${s.missing ? ` · ${s.missing} emplacement${s.missing > 1 ? "s" : ""} réservé${s.missing > 1 ? "s" : ""} pour les manquantes${s.budget ? ` · budget restant ${eur(s.budget)}` : ""}${s.unknownMissing ? ` (${s.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
   }
   // Depuis une extension (bouton ou glisser-déposer) : choisir le classeur, voir l'aperçu, valider
+  // Ranger les cartes possédées qui ne sont dans aucun classeur : liste cochée, choix du classeur
+  // (le premier d'office), « Ajouter » — deux touches depuis « N à ranger ». Nouveau classeur : assistant.
+  function shelveDialog() {
+    const loose = B.shelving(ownedSorted(), store.all()).loose;
+    if (!loose.length) { toast("Toutes tes cartes sont déjà rangées"); return; }
+    const list = store.all();
+    const keep = new Set(loose);
+    let target = (list[0] && list[0].id) || "";
+    const d = showDlg("bd-small bd-shelve", "");
+    const paint = () => {
+      const ids = loose.filter(id => keep.has(id));
+      const b = target ? store.get(target) : null;
+      d.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
+        <h2 id="bdDlgTitle">Ranger ${plural(loose.length, "carte")} dans un classeur</h2>
+        <p class="bw-hint">${loose.length > 1 ? "Ces cartes de ta collection ne sont" : "Cette carte de ta collection n'est"} dans aucun classeur.</p>
+        <div class="bs-loose" role="group" aria-label="Cartes à ranger">${loose.map(id => {
+          const m = cardMeta(id);
+          return `<label><input type="checkbox" data-id="${enc(id)}"${keep.has(id) ? " checked" : ""}> ${enc(m.name || id)} <span class="note">${enc(m.set || "")}${m.n ? " · n° " + enc(m.n) : ""}</span></label>`;
+        }).join("")}</div>
+        <h3>Dans quel classeur ?</h3>
+        <div class="bd-choices">${list.map(x => `<button type="button" class="bd-choice" data-target="${enc(x.id)}" aria-pressed="${x.id === target}"><b>${enc(x.name)}</b><span>${B.fitMessage(ids.length, x, { newPage: true })}</span></button>`).join("")}
+          <button type="button" class="bd-choice" data-target="" aria-pressed="${!target}"><b>Un nouveau classeur</b><span>Créé avec ces cartes, en trois étapes.</span></button></div>
+        <p class="bw-split">${b && ids.length ? previewHTML(b, ids, true) : !ids.length ? "Coche au moins une carte." : ""}</p>
+        <div class="bw-foot"><span></span><button type="button" class="btn primary" id="shGo"${ids.length ? "" : " disabled"}>${b ? "Ajouter au classeur" : "Créer un classeur"}</button></div>`;
+      d.querySelector(".close").onclick = () => d.close();
+      d.querySelectorAll(".bs-loose input").forEach(x => x.onchange = () => { if (x.checked) keep.add(x.dataset.id); else keep.delete(x.dataset.id); const id = x.dataset.id; paint(); [...d.querySelectorAll(".bs-loose input")].find(i => i.dataset.id === id)?.focus(); });
+      d.querySelectorAll("[data-target]").forEach(x => x.onclick = () => { target = x.dataset.target; paint(); });
+      d.querySelector("#shGo").onclick = () => {
+        if (!b) { d.close(); openWizard({ content: { ...newContent("pick"), picks: ids } }); return; }
+        const p = B.append(b, ids, { newPage: true });
+        store.save({ ...b, slots: p.slots, sheets: p.sheets });
+        d.close();
+        toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
+        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
+      };
+    };
+    paint();
+  }
+
   async function addSetDialog(setId, binderId) {
     const d = showDlg("bd-small bd-addset", `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`);
     let set;
@@ -2447,7 +2489,7 @@
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
   }
 
-  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard };
+  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog };
   shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();

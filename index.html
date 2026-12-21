@@ -2780,6 +2780,8 @@ function updateShelved(){
   box.hidden = !n;
   $("#gShelved").textContent = shelved.toLocaleString("fr-FR");
   $("#gShelvedTxt").textContent = "en classeur" + (loose ? ` · ${loose.toLocaleString("fr-FR")} à ranger` : "");
+  // « N à ranger » : ouvre directement le rangement de ces cartes (sinon, la page des classeurs)
+  box.onclick = loose && window.BinderUI?.shelve ? e => { e.preventDefault(); BinderUI.shelve(); } : null;
   box.title = !list.length ? "Crée un classeur pour ranger tes cartes page par page"
     : loose ? `${loose} carte${loose > 1 ? "s" : ""} possédée${loose > 1 ? "s" : ""} dans aucun classeur` : "Toutes tes cartes sont rangées";
 }
