@@ -452,22 +452,29 @@
       <span class="ms-cap" aria-hidden="true">${cap}</span>
     </button>`;
   }
+  // Cases encore à régler (à vérifier ou à identifier, ni confirmées ni laissées de côté)
+  const pending = (c) => { const st = M.cellState(c); return (st === "doubt" || st === "none") && !c.add && !c.skip; };
   function renderReview() {
     const d = dlg(), out = d.querySelector(".ms-out");
     if (!out) return;
+    d.querySelector(".ms")?.classList.add("has-res");   // consigne et formats repliés : la grille passe en haut
     const n = M.summary(ms.cells), nAdd = ms.cells.filter((c) => c.add && cardOf(c)).length;
+    const nConf = ms.cells.filter((c) => pending(c) && c.cands.length).length;
     // Seulement les classeurs au même format : la page y est rangée telle quelle, sur une page à elle
     const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.cols && b.rows === ms.rows);
     if (ms.to && ms.to !== "new" && !binders.some((b) => b.id === ms.to)) ms.to = "";
     const msg = [n.sure && `${n.sure} reconnue${n.sure > 1 ? "s" : ""}`, n.doubt && `${n.doubt} à vérifier`,
       n.none && `${n.none} non reconnue${n.none > 1 ? "s" : ""}`, n.empty && `${n.empty} pochette${n.empty > 1 ? "s" : ""} vide${n.empty > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const missed = n.none + n.empty >= Math.ceil(ms.cells.length * 2 / 3);
+    // Le panneau de vérification s'insère juste sous la rangée de la case touchée
+    const rowEnd = ms.sel >= 0 ? Math.min(ms.cells.length, (Math.floor(ms.sel / ms.cols) + 1) * ms.cols) - 1 : -1;
+    const grid = ms.cells.map((c, i) => tileHTML(c, i) + (i === rowEnd ? detailHTML(ms.cells[ms.sel]) : "")).join("");
     out.innerHTML = `
       <p class="ms-sum">${esc(msg)}</p>
       ${missed ? `<p class="sub ms-warn">Peu de cartes reconnues : la page est-elle entière sur la photo, à plat, sans reflet, et le format (${ms.cols} × ${ms.rows}) est-il le bon ?</p>` : ""}
-      ${n.doubt || n.none ? `<p class="sub">Touche une case marquée <b>?</b> ou <b>…</b> pour choisir la bonne carte.</p>` : ""}
-      <div class="ms-grid" style="--cols:${ms.cols}">${ms.cells.map(tileHTML).join("")}</div>
-      <div class="ms-detail"></div>
+      ${nConf ? `<p class="ms-help">Les cases <b>?</b> montrent ta photo et le nom proposé. Touche-en une pour comparer, ou confirme-les toutes si les noms sont bons.</p>
+        <button type="button" class="btn ms-all" id="msAll">✓ Les ${nConf} propositions sont bonnes</button>` : ""}
+      <div class="ms-grid" style="--cols:${ms.cols}">${grid}</div>
       <div class="ms-foot">
         <label class="ms-opt"><input type="checkbox" id="msDup"${ms.dup ? " checked" : ""}> Compter un exemplaire de plus pour les cartes que j'ai déjà</label>
         <label class="ms-opt ms-to">Ranger dans
@@ -485,25 +492,38 @@
     out.querySelector("#msTo").onchange = (e) => { ms.to = e.target.value; };
     out.querySelector("#msAdd").onclick = addAll;
     out.querySelector("#msAgain").onclick = () => d.querySelector("#msCam").click();
-    if (ms.sel >= 0) renderDetail();
+    const all = out.querySelector("#msAll");
+    if (all) all.onclick = () => {
+      ms.cells.forEach((c) => { if (pending(c) && c.cands.length) { c.pick = c.pick >= 0 ? c.pick : 0; c.add = true; } });
+      ms.sel = -1; renderReview(); out.querySelector("#msAdd")?.focus();
+    };
+    const f = out.querySelector("#msSearch");
+    if (f) f.onsubmit = onSearch;
   }
-  function renderDetail() {
-    const d = dlg(), box = d.querySelector(".ms-detail"), cell = ms.cells[ms.sel];
-    if (!box || !cell) return;
-    box.innerHTML = `<div class="ms-det">
-      ${cell.thumb ? `<img class="ms-photo" src="${esc(cell.thumb)}" alt="Ta photo de la case">` : ""}
-      <div class="ms-det-r">
-        <p class="sub" style="margin:0 0 6px">Ligne ${cell.r + 1}, case ${cell.c + 1} : ${cell.cands.length ? "quelle carte est-ce ?" : "aucune carte trouvée, cherche-la :"}</p>
-        ${cell.cands.length ? `<div class="scan-alts">${cell.cands.map((o, k) => `<button type="button" data-ms-pick="${k}" aria-pressed="${cell.add && cell.pick === k}"
-            title="${esc(o.name)} · ${esc(setLabel(o))} n° ${esc(o.localId)}">
+  // Panneau de vérification d'une case : ta photo et la carte proposée côte à côte, « Oui, c'est elle »,
+  // les autres possibilités, la recherche, « Laisser de côté »
+  function detailHTML(cell) {
+    if (!cell) return "";
+    const prop = cell.cands[cell.pick >= 0 ? cell.pick : 0];
+    const others = cell.cands.map((o, k) => [o, k]).filter(([o]) => o !== prop);
+    const im = prop && imgOf(prop.id, prop.image);
+    return `<div class="ms-detail" role="group" aria-label="Vérifier la ligne ${cell.r + 1}, case ${cell.c + 1}">
+      <div class="ms-cmp">
+        <figure>${cell.thumb ? `<img src="${esc(cell.thumb)}" alt="Ta photo de la case">` : ""}<figcaption>Ta photo</figcaption></figure>
+        ${prop ? `<figure>${im ? `<img src="${esc(im.s)}" alt="${esc(prop.name)}" onerror="this.style.visibility='hidden'">` : ""}
+          <figcaption><b>${esc(prop.name)}</b><br>${esc(setLabel(prop))} · n° ${esc(prop.localId)}</figcaption></figure>`
+          : `<p class="ms-none">Aucune carte trouvée pour cette case. Cherche-la par son numéro ou son nom.</p>`}
+      </div>
+      ${prop ? `<button type="button" class="btn primary ms-ok" data-ms-pick="${cell.cands.indexOf(prop)}">✓ Oui, c'est ${esc(prop.name)}</button>` : ""}
+      ${others.length ? `<p class="ms-help">Ce n'est pas elle ? Autres possibilités :</p>
+        <div class="scan-alts">${others.map(([o, k]) => `<button type="button" data-ms-pick="${k}" title="${esc(o.name)} · ${esc(setLabel(o))} n° ${esc(o.localId)}">
           ${imgOf(o.id, o.image) ? `<img src="${esc(imgOf(o.id, o.image).s)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}${esc(o.name)}<br>${esc(setLabel(o))} · ${esc(o.localId)}</button>`).join("")}</div>` : ""}
-        <form class="scan-manual" id="msSearch">
-          <input class="btn" id="msQ" placeholder="N° (ex. 025/165) ou nom" autocomplete="off" aria-label="Numéro ou nom de la carte de cette case">
-          <button class="btn" type="submit">Chercher</button>
-        </form>
-        <button type="button" class="btn" data-ms-skip>${cell.add ? "Ne pas ajouter cette case" : "Laisser cette case de côté"}</button>
-      </div></div>`;
-    box.querySelector("#msSearch").onsubmit = onSearch;
+      <form class="scan-manual" id="msSearch">
+        <input class="btn" id="msQ" placeholder="N° (ex. 025/165) ou nom" autocomplete="off" aria-label="Chercher la carte de cette case par son numéro ou son nom">
+        <button class="btn" type="submit">Chercher</button>
+      </form>
+      <button type="button" class="btn" data-ms-skip>${cell.add ? "Ne pas ajouter cette carte" : "Laisser cette case de côté"}</button>
+    </div>`;
   }
   async function onSearch(e) {
     e.preventDefault();
@@ -515,8 +535,8 @@
     try {
       const cands = await findCards({ nums, nameText });
       if (!cands.length) { toast(`Aucune carte trouvée pour « ${q} »`); return; }
-      cell.cands = cands; cell.pick = -1; cell.add = false;
-      renderReview();
+      cell.cands = cands; cell.pick = -1; cell.add = false; cell.skip = false;
+      renderReview(); dlg().querySelector(".ms-ok")?.focus();
     } catch (err) { toast(isNetError(err) ? "Pas de connexion pour chercher cette carte" : "Recherche impossible pour le moment"); }
   }
   function addAll() {
@@ -547,20 +567,30 @@
     if (see) see.onclick = () => dlg().close();
     ms.cells = [];
   }
+  // Ouvre le panneau d'une case (ou le ferme) et place le focus dedans
+  function select(i) {
+    const d = dlg();
+    ms.sel = i; renderReview();
+    if (i < 0) return;
+    const det = d.querySelector(".ms-detail");
+    det?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    (det?.querySelector(".ms-ok") || det?.querySelector("#msQ"))?.focus();
+  }
+  // Après un choix : la case suivante encore à régler s'ouvre d'elle-même ; sinon, retour sur la case
+  function next(from) {
+    const k = ms.cells.findIndex((c, j) => j > from && pending(c));
+    const j = k >= 0 ? k : ms.cells.findIndex(pending);
+    if (j >= 0) select(j);
+    else { select(-1); dlg().querySelector(`[data-ms-cell="${from}"]`)?.focus(); }
+  }
   document.addEventListener("click", (e) => {
     const d = dlg();
     if (!d || !d.contains(e.target) || !d.querySelector(".ms")) return;
     const t = e.target.closest("[data-ms-cell]");
-    // Après chaque re-rendu, le focus clavier revient sur la case concernée (ou sur le détail ouvert)
-    const back = (i) => d.querySelector(`[data-ms-cell="${i}"]`)?.focus();
-    if (t) {
-      const i = +t.dataset.msCell; ms.sel = ms.sel === i ? -1 : i; renderReview();
-      if (ms.sel >= 0) { const det = d.querySelector(".ms-detail"); det?.scrollIntoView({ block: "nearest" }); det?.querySelector("button, input")?.focus(); } else back(i);
-      return;
-    }
+    if (t) { const i = +t.dataset.msCell; if (ms.sel === i) { select(-1); d.querySelector(`[data-ms-cell="${i}"]`)?.focus(); } else select(i); return; }
     const p = e.target.closest("[data-ms-pick]");
-    if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; ms.sel = -1; renderReview(); back(i); return; }
-    if (e.target.closest("[data-ms-skip]")) { const i = ms.sel, cell = ms.cells[i]; if (cell.add) cell.add = false; ms.sel = -1; renderReview(); back(i); }
+    if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; cell.skip = false; next(i); return; }
+    if (e.target.closest("[data-ms-skip]")) { const i = ms.sel, cell = ms.cells[i]; cell.add = false; cell.skip = true; next(i); }
   });
 
   const STYLES = `
@@ -572,7 +602,7 @@
 .ms .ms-fmt input:checked+span{border-color:var(--accent,#ae321f);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--accent,#ae321f)}
 .ms .ms-fmt input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
 .ms progress{width:100%;height:8px}
-.ms-sum{margin:0;font-weight:700}
+.ms-sum{margin:0;font-weight:700;font-size:17px}
 .ms-warn{color:var(--warn,#9a5b00)}
 .ms-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px}
 .ms-tile{position:relative;padding:0;border:3px solid var(--line);border-radius:10px;background:var(--slot);overflow:hidden;cursor:pointer;color:inherit;font:inherit;display:block;min-height:44px}
@@ -582,15 +612,22 @@
 .ms-tile.st-none:not(.on){border-style:dashed}
 .ms-tile.st-empty{opacity:.55}
 .ms-tile.sel{outline:3px solid var(--ink,#111);outline-offset:1px}
-.ms-badge{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--gold);color:#111}
+.ms-badge{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 1px 3px rgba(0,0,0,.4);background:var(--gold);color:#111}
 .ms-tile.on .ms-badge{background:var(--ok);color:#fff}
 .ms-tile.st-none:not(.on) .ms-badge{background:var(--surface);color:var(--muted)}
-.ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);color:#fff;font-size:11px;line-height:1.2;padding:3px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ms-cap small{display:block;opacity:.85;font-size:10px}
-.ms-det{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px}
-.ms-photo{width:100%;border-radius:6px;display:block}
-.ms-det-r{display:flex;flex-direction:column;gap:8px;min-width:0}
-.ms-det .scan-alts button[aria-pressed=true]{border-color:var(--ok)}
+.ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:600;line-height:1.25;padding:4px 6px;text-align:left;overflow-wrap:anywhere}
+.ms-cap small{display:block;font-size:12px;font-weight:400}
+.ms-detail{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;border:2px solid var(--ink,#111);border-radius:14px;padding:12px;background:var(--surface)}
+.ms-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ms-cmp figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.ms-cmp img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:8px;display:block;background:var(--slot)}
+.ms-cmp figcaption{font-size:14px;line-height:1.3}
+.ms-none{margin:0;font-size:15px;align-self:center}
+.ms-ok{min-height:52px;font-size:17px}
+.ms-help{margin:0;font-size:15px;line-height:1.4}
+.ms-all{min-height:48px;font-weight:700;border-color:var(--ok);color:var(--ok)}
+.ms-detail .scan-alts button{width:88px;font-size:12px}
+.ms.has-res>div:first-of-type .sub,.ms.has-res .ms-fmt,.ms.has-res>.scan-tools{display:none}
 .ms-foot{display:flex;flex-direction:column;gap:10px}
 .ms-opt{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px}
 .ms-opt input[type=checkbox]{width:22px;height:22px;flex:none}

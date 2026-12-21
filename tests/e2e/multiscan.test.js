@@ -101,3 +101,47 @@ test("page de classeur : « Ajouter » désactivé sans carte retenue ; retour a
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+test("page de classeur : valider une case douteuse en un geste, la suivante s'ouvre seule ; « tout confirmer »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await ouvrir(page);
+  const deux = [
+    { r: 0, c: 0, cands: [card("sv01-001", "Pikachu", "001", { sure: false })] },
+    { r: 0, c: 1, cands: [card("sv01-003", "Carapuce", "003", { sure: false })] },
+    { r: 1, c: 0, cands: [card("sv01-002", "Salamèche", "002", { sure: true })] },
+    { r: 1, c: 1, cands: [] },
+  ];
+  await page.evaluate(cells => { window.MultiScan.analyze = async () => ({ cells: JSON.parse(JSON.stringify(cells)) }); }, deux);
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator(".ms-grid").waitFor();
+  // Consigne et formats repliés une fois la photo lue : la grille est en haut
+  assert.equal(await page.locator(".ms-fmt").isVisible(), false);
+  // Panneau sous la case touchée : ta photo et la proposition côte à côte, « Oui, c'est Pikachu »
+  await page.locator('[data-ms-cell="0"]').click();
+  const ok = page.locator(".ms-detail .ms-ok");
+  assert.equal(await ok.innerText(), "✓ Oui, c'est Pikachu");
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("ms-ok")), true, "focus sur « Oui »");
+  assert.ok(await ok.isVisible() && (await ok.boundingBox()).y < 844, "le bouton est à l'écran, pas sous la grille");
+  await ok.click();
+  // La case suivante à vérifier s'ouvre d'elle-même
+  assert.equal(await page.locator(".ms-detail .ms-ok").innerText(), "✓ Oui, c'est Carapuce");
+  await page.locator(".ms-detail [data-ms-skip]").click();
+  // Puis la case non reconnue (recherche), et plus rien ensuite
+  await page.locator(".ms-detail #msQ").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "msQ");
+  await page.locator(".ms-detail [data-ms-skip]").click();
+  assert.equal(await page.locator(".ms-detail").count(), 0);
+  assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 2 cartes");
+  // « Les N propositions sont bonnes » : ne reste que Carapuce, laissée de côté → plus de bouton
+  assert.equal(await page.locator("#msAll").count(), 0);
+  // Nouvelle photo : confirmer d'un coup toutes les propositions douteuses
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator("#msAll").waitFor();
+  assert.equal(await page.locator("#msAll").innerText(), "✓ Les 2 propositions sont bonnes");
+  await page.locator("#msAll").click();
+  assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 3 cartes");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
