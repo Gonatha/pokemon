@@ -836,3 +836,12 @@ test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro 
   C.stampChanges(local, { ...local, prefs: { wantPrefs: avecNeuf.coll.wantPrefs } }, stamps, 9);
   assert.deepEqual(Object.keys(stamps), ["#wantPrefs"]);
 });
+test("priceTotal : un prix inconnu n'est jamais compté comme 0 ; arrondi au centime", () => {
+  const prix = { a: 1.1, b: 2.2, c: null, d: 0, e: NaN, f: -3, g: "4", h: 0.335 };
+  assert.deepEqual(C.priceTotal(["a", "b"], id => prix[id]), { total: 3.3, known: 2, unknown: 0 }, "pas d'erreur de flottant (3.3000000000000003)");
+  assert.deepEqual(C.priceTotal(["a", "c", "d", "e", "f", "g", "zz"], id => prix[id]), { total: 1.1, known: 1, unknown: 6 });
+  assert.deepEqual(C.priceTotal(["h", "h"], id => prix[id]), { total: 0.68, known: 2, unknown: 0 }, "chaque prix arrondi au centime");
+  assert.deepEqual(C.priceTotal([], id => prix[id]), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal("pas une liste", id => 1), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal(["a"], null), { total: 0, known: 0, unknown: 1 });
+});

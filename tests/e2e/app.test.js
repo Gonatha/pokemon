@@ -1189,3 +1189,109 @@ test("sauvegarde : les cartes prioritaires et extensions masquées voyagent avec
   assert.deepEqual(neuf.errors, []);
   await neuf.context().close();
 });
+
+test("« Mes priorités » : compteur qui suit l'étoile, vue filtrée, coût estimé, liste copiée", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-prio="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  assert.equal(await page.locator("#prioOnly").isHidden(), true, "pas de filtre visible sans carte prioritaire");
+  await page.locator('[data-prio="sv01-004"]').click();
+  assert.equal(await page.locator("#kPrio").innerText(), "1", "le compteur suit le geste");
+  await page.locator('[data-prio="sv01-002"]').click();
+  assert.equal(await page.locator("#kPrio").innerText(), "2");
+  // Vue « Mes priorités »
+  await page.locator("#prioOnly").click();
+  assert.equal(await page.locator("#prioOnly").getAttribute("aria-pressed"), "true");
+  assert.deepEqual((await page.locator("[data-prio]").evaluateAll(l => l.map(x => x.dataset.prio))).sort(), ["sv01-002", "sv01-004"]);
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 32,00\s€ pour tes 2 cartes prioritaires\.$/);
+  // La liste copiée est celle qu'on voit
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: t => { window.__copie = t; return Promise.resolve(); } } }));
+  await page.locator("#copyWants").click();
+  const copie = await page.waitForFunction(() => window.__copie).then(h => h.jsonValue());
+  assert.match(copie, /^Cartes Pokémon que je recherche en priorité :/);
+  assert.ok(copie.includes("Dracaufeu ex") && copie.includes("Salamèche") && !copie.includes("Carapuce"), copie);
+  // Retirer une étoile dans la vue : la carte en sort, le total suit, la liste copiée aussi
+  await page.locator('[data-prio="sv01-002"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 1);
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 30,00\s€ pour ta carte prioritaire\.$/);
+  assert.equal(await page.locator("details.setgroup .pill").first().innerText(), "1 manquante", "la pastille du groupe suit (2 → 1)");
+  await page.evaluate(() => { window.__copie = null; });
+  await page.locator("#copyWants").click();
+  const copie2 = await page.waitForFunction(() => window.__copie).then(h => h.jsonValue());
+  assert.ok(copie2.includes("Dracaufeu ex") && !copie2.includes("Salamèche"), copie2);
+  // Dernière étoile retirée : la vue le dit (sans tout redessiner) ; le filtre ramène à la liste complète
+  await page.locator('[data-prio="sv01-004"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 0);
+  assert.match(await page.locator("#prioTotal").innerText(), /^Plus aucune carte prioritaire/);
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 3);
+  assert.equal(await page.locator("#prioOnly").isHidden(), true, "plus d'étoile : filtre masqué");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("étoile « prioritaire » : on reste où on est (défilement, extensions repliées, focus)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true, "sv02-001": true } } });
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.locator('[data-prio="sv02-002"]').waitFor();
+  // L'utilisateur replie la 1re extension, puis descend jusqu'à une carte de la 2e
+  await page.locator("details.setgroup").first().evaluate(d => { d.open = false; });
+  // « Rien n'a bougé » vu par l'utilisateur : l'étoile touchée reste au même endroit DE L'ÉCRAN (le
+  // navigateur peut compenser le défilement si la rangée du filtre change de hauteur : vu en CI, +9 px)
+  const etat = () => page.evaluate(() => ({ ecran: Math.round(document.querySelector('[data-prio="sv02-002"]').getBoundingClientRect().top),
+    ouvertes: [...document.querySelectorAll("details.setgroup")].map(d => d.open),
+    focus: document.activeElement?.dataset?.prio || document.activeElement?.id || document.activeElement?.tagName }));
+  await page.locator('[data-prio="sv02-002"]').evaluate(el => el.scrollIntoView({ block: "end" }));
+  const avant = await etat();
+  assert.ok(await page.evaluate(() => scrollY) > 0, "la page a défilé");
+  await page.locator('[data-prio="sv02-002"]').focus();
+  await page.keyboard.press("Enter");   // 1re étoile : le filtre « Mes priorités » apparaît
+  await page.locator("#prioOnly:not([hidden])").waitFor();
+  assert.deepEqual(await etat(), { ...avant, focus: "sv02-002" }, "rien n'a bougé, le clavier est resté sur l'étoile");
+  assert.equal(await page.locator("#kPrio").innerText(), "1");
+  // Retirer la dernière étoile : idem, et le filtre disparaît
+  await page.keyboard.press("Enter");
+  await page.locator("#prioOnly").waitFor({ state: "hidden" });
+  assert.deepEqual(await etat(), { ...avant, focus: "sv02-002" });
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  // Dans la vue filtrée, retirer une étoile retire la carte sur place, sans tout redessiner
+  for(const id of ["sv02-002", "sv01-004"]) await page.locator(`[data-prio="${id}"]`).evaluate(el => el.click());
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "prioOnly", "le clavier reste sur le filtre");
+  // Témoin posé sur la vue : s'il survit, rien n'a été redessiné (donc ni retour en haut ni repli)
+  await page.locator("#prioTotal").evaluate(el => { el.dataset.temoin = "1"; });
+  await page.locator('[data-prio="sv01-004"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-prio="sv01-004"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-prio]").count(), 1);
+  assert.equal(await page.locator("#prioTotal").getAttribute("data-temoin"), "1", "mise à jour sur place, sans nouveau rendu");
+  assert.deepEqual(await page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect();
+    return [a.dataset.prio, r.top >= 0 && r.bottom <= innerHeight]; }), ["sv02-002", true], "le clavier passe à l'étoile restante, à l'écran");
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 12,00\s€ pour ta carte prioritaire\.$/);
+  assert.equal(await page.locator("#kPrio").innerText(), "1");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Mes priorités » : rebasculer le filtre pendant le chargement des prix ne bloque pas le total", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.wantPrefs": { priority: { "sv01-002": true, "sv01-004": true } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Prix lents : la vue est redessinée pendant que la file charge
+  await page.route(/\/cards\/sv01-00[24]/, async r => { await new Promise(ok => setTimeout(ok, 700)); await r.fallback(); });
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.match(await page.locator("#prioTotal").innerText(), /Chargement/);
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => /^Environ 32,00/.test(document.querySelector("#prioTotal")?.textContent || ""), null, { timeout: 10000 });
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 32,00\s€ pour tes 2 cartes prioritaires\.$/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

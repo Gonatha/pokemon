@@ -288,6 +288,17 @@
     return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
   }
 
+  // Coût d'une liste de cartes (un exemplaire chacune) : un prix inconnu n'est JAMAIS compté comme 0.
+  // priceOf(id) → prix en euros, ou null/undefined/NaN/≤ 0 si inconnu. Total arrondi au centime.
+  function priceTotal(ids, priceOf) {
+    let cents = 0, known = 0, unknown = 0;
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const p = typeof priceOf === "function" ? priceOf(id) : null;
+      if (typeof p === "number" && Number.isFinite(p) && p > 0) { cents += Math.round(p * 100); known++; } else unknown++;
+    }
+    return { total: cents / 100, known, unknown };
+  }
+
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
   // togglePriority renvoie de NOUVELLES préférences (rien n'est muté) ; on = true/false force l'état,
   // sinon on bascule. Un identifiant vide ou dangereux (« __proto__ »…) ne change rien.
@@ -824,7 +835,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

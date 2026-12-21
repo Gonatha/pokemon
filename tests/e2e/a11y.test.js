@@ -238,6 +238,13 @@ test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tac
   const b = await page.locator("button.star").first().boundingBox();
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 - 12);
   await page.locator('button.star[aria-pressed="true"]').first().waitFor();
+  // Vue « Mes priorités » (filtre + coût estimé), atteinte comme un doigt depuis le haut
+  await page.locator("#prioOnly").waitFor();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "vue « Mes priorités »");
+  assert.deepEqual(await cibleOk(page, "#prioOnly"), [true], "filtre de 44 px");
   await page.close();
 });
 

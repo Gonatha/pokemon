@@ -19,16 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h) : la sauvegarde exportée ne contenait pas
-  les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
-  les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
-  exclusions : l'avocat voulait l'union, l'architecte les ignorer (exclure retire des cartes
-  recherchées) → reprises seulement sur un appareil sans aucune préférence (le cas « nouveau
-  téléphone »). Écartés : mode « Remplacer » (écraserait tous les appareils) et coût des prioritaires.
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (22 h) : d'accord tous les deux. Mesuré par
+  l'avocat : toucher ☆ laissait le compteur « prioritaires » figé ; les étoiles se perdaient dans une
+  liste de 20 000 px. Livré : compteur qui suit le geste, filtre « ★ Mes priorités (N) », coût estimé
+  (« Environ X € … prix connu pour n sur N » ; un prix inconnu n'est jamais compté 0 — `priceTotal`
+  testé), seuls les prix manquants chargés, « Copier la liste » copie la vue affichée. Écarté par
+  l'architecte : la langue par exemplaire seule (aucun prix par langue ; tableau parallèle désaligné
+  par `addCopy`, vérifié sous Node).
 
 ## Idées
 
-- [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -39,6 +39,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h), PR #69 : la sauvegarde exportée ne contenait pas
+  les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
+  les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
+  exclusions : l'avocat voulait l'union, l'architecte les ignorer (exclure retire des cartes
+  recherchées) → reprises seulement sur un appareil sans aucune préférence (le cas « nouveau
+  téléphone »). Écartés : mode « Remplacer » (écraserait tous les appareils) et coût des prioritaires.
 - [humain] 2026-12-21 : scanner une **page de classeur entière** (2 × 2, 3 × 3, 4 × 3) et la ranger telle
   quelle dans un classeur. Embarqué seulement après mesure sur des cartes jamais vues (`docs/scan-page.md`) :
   86–94 % de cartes justes sur une page bien photographiée, 0 erreur présentée comme sûre ; les cases

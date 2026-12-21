@@ -49,6 +49,11 @@ parte en Pull Request. Tu es sceptique par métier.
   (leçon de la PR #52).
 - **Sélecteur `[data-…]` seul ?** Qualifie-le (`button[data-face]`) ou limite-le à un conteneur : le
   même attribut peut vivre dans du HTML rendu ailleurs (leçon de la PR #64).
+- **Un geste relance tout le rendu ?** (`render…()` dans un gestionnaire de clic) Vérifie qu'il préserve
+  défilement, sections dépliées et focus — sinon mise à jour sur place. Un test e2e à une seule section
+  ne le voit pas : il en faut plusieurs, et une page qui défile (leçon de la PR #70). Et à l'inverse :
+  une mise à jour sur place doit tenir à jour TOUS les consommateurs des données du rendu (copie,
+  compteurs, pastilles, chargements en cours) — le rendu complet le faisait gratuitement.
 
 ## Ce que tu produis
 
