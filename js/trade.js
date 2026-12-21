@@ -412,7 +412,9 @@
         <div class="row">
           <label class="note">Écart accepté <select class="btn" id="tol">${[0.05, 0.1, 0.2, 0.3].map(t => `<option value="${t}"${t === tolerance ? " selected" : ""}>${t * 100} %</option>`).join("")}</select></label>
           <button class="btn" id="autoBtn">⚖ Équilibrer automatiquement</button>
-          <span style="flex:1"></span>
+        </div>
+        <!-- Collée en bas de la fenêtre : sur téléphone, l'action principale était sous l'écran à l'ouverture -->
+        <div class="row compose-act">
           <button class="btn" id="cancelBtn">Annuler</button>
           <button class="btn primary" id="sendBtn">Envoyer la proposition</button>
         </div>
@@ -539,7 +541,11 @@
       }
       await loadTrades();
     }catch(e){ toast(Cloud.errText(e)); }
-    if(Trade.tab === "propositions") renderProposals();
+    if(Trade.tab === "propositions"){
+      await renderProposals();
+      // Ses actions redessinées (ex. « Échange fait » après « Accepter ») restent sous les yeux
+      main().querySelector(`.trade[data-trade="${CSS.escape(id)}"] .trade-acts`)?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   // Contre-proposition : on repart des listes actuelles du partenaire si elles sont visibles,

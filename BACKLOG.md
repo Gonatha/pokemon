@@ -19,20 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [testeur] Passe du 2026-12-21 (14 h), 2e évolution : le test e2e de la PR #50 (« classeur sur
-  téléphone… ») échouait parfois sous charge (repéré par le testeur, aussi sur `main`). Diagnostic
-  ajouté au message d'assertion → boutons détachés (0 × 0) : `evaluateAll` mesurait des éléments
-  remplacés par le redessin d'arrière-plan. Recherche et mesure dans un seul `page.evaluate` :
-  0 échec sur 32 (3 sur 24 avant) ; contrôle négatif toujours rouge.
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h) : les deux agents d'accord. Remesuré à
+  390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
+  après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /
+  Envoyer » collée en bas de la fenêtre (les réglages restent dans le flux), et les actions de la
+  proposition ramenées à l'écran après une réponse. Le garde-fou #55 ne voyait pas ce cas (il contrôle
+  la fenêtre, pas ce qui défile dedans). Le « ⚠ » du bouton compte a bien un nom (texte) : écarté.
 
 ## Idées
 
 - [architecte] Sauvegarde : mode « Remplacer » explicite (confirmation, `Cloud.replaceCollection`) et
   cartes prioritaires (`wantPrefs`) dans l'export.
 - [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
-- [avocat-utilisateur] Mesuré à 390 × 844, restes de l'audit : à l'ouverture du composeur d'échange,
-  « Envoyer la proposition » est sous le bas de l'écran ; après « Accepter », « Échange fait » aussi ;
-  le bouton compte en erreur de synchro (« ⚠ ») n'a pas de nom accessible hors de la fenêtre.
+- [architecte] Garde-fou #55 : contrôler aussi l'action principale (`.btn.primary`) d'une fenêtre
+  ouverte — visible sans défiler DANS la fenêtre. À mesurer d'abord (formulaires longs : inscription).
+- [architecte] Feuilleter un classeur reçu par lien sans le copier : `fromShare` expose le masque du
+  donneur, `pageHTML` rendu sans `store` ni `render()`, ‹ › locaux (~60 lignes, plan de la passe 16 h).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -43,6 +45,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [testeur] Passe du 2026-12-21 (14 h), PR #61 : le test e2e de la PR #50 (« classeur sur
+  téléphone… ») échouait parfois sous charge (repéré par le testeur, aussi sur `main`). Diagnostic
+  ajouté au message d'assertion → boutons détachés (0 × 0) : `evaluateAll` mesurait des éléments
+  remplacés par le redessin d'arrière-plan. Recherche et mesure dans un seul `page.evaluate` :
+  0 échec sur 32 (3 sur 24 avant) ; contrôle négatif toujours rouge.
 - [humain + architecte] Passe du 2026-12-21 (14 h), PR #60 : 1re tranche du « lien de partage d'un classeur »
   demandé par le propriétaire. Débat : l'avocat proposait « déplacer vers un autre classeur en un
   geste », mais son parcours comptait autant de touches qu'aujourd'hui (3) — écarté ; il classait

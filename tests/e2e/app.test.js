@@ -1121,3 +1121,48 @@ test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtemen
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("échanges sur téléphone : « Envoyer la proposition » visible dès l'ouverture, « Échange fait » visible après « Accepter »", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB, "b@x.test");
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" }); fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  // Deux cartes de chaque côté : le composeur dépasse l'écran (cas mesuré : bouton à 823–867 px sur 844)
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(BOB, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(BOB, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  // Entier à l'écran, dans la partie visible de sa fenêtre, et rien au-dessus (recherche + mesure atomiques)
+  const touchable = (page, sel) => page.evaluate(sel => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.querySelector(sel); if(!el) return ok("absent");
+    const r = el.getBoundingClientRect(), d = el.closest("dialog")?.getBoundingClientRect();
+    const haut = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const dedans = r.top >= Math.max(0, d ? d.top : 0) - 1 && r.bottom <= Math.min(innerHeight, d ? d.bottom : innerHeight) + 1;
+    ok(dedans && el.contains(haut) ? true : `top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} / ${innerHeight}, dessus : ${haut ? haut.outerHTML.slice(0, 60) : "rien"}`);
+  }))), sel);
+
+  const alice = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+  await alice.locator("#propose").click();
+  await alice.locator("#bal .pill").waitFor();
+  await alice.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
+  assert.equal(await alice.evaluate(() => { const d = document.querySelector("#composer"); return d.scrollHeight > d.clientHeight && d.scrollTop === 0; }), true,
+    "la fenêtre dépasse l'écran et n'a pas défilé");
+  assert.equal(await touchable(alice, "#sendBtn"), true, "« Envoyer la proposition » visible sans défiler");
+  await alice.locator("#sendBtn").click();
+  await alice.locator("#composer").waitFor({ state: "hidden" });
+  assert.deepEqual(alice.errors, []);
+  await alice.context().close();
+
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "echanges/propositions", storage: {
+    "pk.owned": { "sv01-003": true, "sv01-004": true }, "pk.items": { "sv01-003": { q: 2, c: "", t: 1 }, "sv01-004": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-003": meta("sv01-003", "Carapuce"), "sv01-004": meta("sv01-004", "Dracaufeu ex") } } });
+  await bob.setViewportSize({ width: 390, height: 844 });
+  await bob.locator('.trade [data-act="accept"]').click();
+  await bob.locator('.trade [data-act="done"]').waitFor();
+  assert.equal(await touchable(bob, '.trade [data-act="done"]'), true, "« Échange fait » visible sans défiler");
+  assert.deepEqual(bob.errors, []);
+  await bob.context().close();
+});
