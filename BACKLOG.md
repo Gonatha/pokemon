@@ -19,7 +19,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-19 terminée)_
+- [avocat-utilisateur] Passe du 2026-12-21 (4 h) : sur téléphone (390 × 844), toucher une carte d'un
+  classeur en édition affichait ses actions **hors de l'écran** (barre de sélection à 835 px, sous la
+  navigation). Mesuré, puis corrigé : barre collée en bas comme la barre d'actions, astuce masquée sur
+  mobile. Débat : l'architecte proposait d'extraire `mergeOrdered` vers `js/core.js` ; l'avocat a
+  contesté (aucun gain visible) et la mesure lui a donné raison. Extraction gardée en idée.
 
 ## Idées
 
@@ -27,6 +31,8 @@ _(rien — passe du 2026-12-19 terminée)_
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
+- [architecte] Prochaine extraction proposée : `mergeOrdered` + fusion des séries FR/EN de `loadSeries`
+  (`index.html`) vers `js/core.js`, avec tests figés (vide, voisin absent, doublons, `skip`, non-mutation).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 

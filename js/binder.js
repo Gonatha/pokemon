@@ -892,7 +892,10 @@
 .bd-tcard.pick{outline:3px solid var(--accent);outline-offset:1px;transform:translateY(-3px)}
 .bd-tcard.lifted{opacity:.35}
 .bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
-.bd-selbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;background:var(--tint);width:fit-content;max-width:100%}
+/* Collée en bas comme la barre d'actions (et par-dessus elle) : sur mobile, toucher une carte doit montrer
+   ses actions sans faire défiler — sinon elles apparaissaient sous la navigation, hors de l'écran */
+.bd-selbar{position:sticky;bottom:10px;z-index:6;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;
+  background:linear-gradient(var(--tint),var(--tint)),var(--surface);border:1px solid var(--line);box-shadow:0 8px 24px #18241d26;width:fit-content;max-width:100%}
 .bd-selbar.placing{outline:2px dashed var(--ok);outline-offset:2px}
 .bd-hint{color:var(--muted);font-size:12px}
 /* Mode édition */
@@ -986,7 +989,9 @@
   .bd-nav{width:34px;height:34px;font-size:20px}
   .bd-page{width:100%;padding:8px 8px 4px}
   .bd-grid{gap:4px}
-  .bd-bar{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .bd-bar,.bd-selbar{bottom:calc(78px + env(safe-area-inset-bottom))}
+  /* Le bouton « Déplacer » se suffit : l'astuce (redite de l'aide sous le classeur) libère une ligne */
+  .bd-selbar:not(.placing) .bd-hint{display:none}
   /* Texte masqué à l'œil mais lu par les lecteurs d'écran (display:none retirait le nom du bouton) */
   .bd-bar .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
   .bd-bar .btn .ico{margin:0}
