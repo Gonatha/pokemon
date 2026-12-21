@@ -3533,6 +3533,7 @@ function openScanner(){
       <div class="scan-out" aria-live="polite"></div>
       <div class="scan-tools">
         <button type="button" class="btn" id="scanPhoto">Choisir une photo</button>
+        <button type="button" class="btn" id="scanPage">Page de classeur</button>
         <input type="file" id="scanFile" accept="image/*" capture="environment" hidden>
       </div>
       <form class="scan-manual" id="scanForm">
@@ -3544,6 +3545,8 @@ function openScanner(){
   sdlg.querySelector(".close").onclick = closeScanner;
   sdlg.querySelector("#scanPhoto").onclick = () => sdlg.querySelector("#scanFile").click();
   sdlg.querySelector("#scanFile").onchange = onScanPhoto;
+  // Plusieurs cartes d'un coup : une page de classeur entière (js/multiscan.js)
+  sdlg.querySelector("#scanPage").onclick = () => window.MultiScan?.open();
   sdlg.querySelector("#scanForm").onsubmit = onScanManual;
   window.LiveScan?.attach();   // bouton « Mode continu » (js/live.js)
   if(!sdlg.open) sdlg.showModal();
@@ -3740,6 +3743,7 @@ if(LS.get("pk.scanUsed")){
 <script src="js/calendar.js"></script>
 <script src="js/print.js"></script>
 <script src="js/binder.js"></script>
+<script src="js/multiscan.js"></script>
 <script src="js/live.js"></script>
 </body>
 </html>

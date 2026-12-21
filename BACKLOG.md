@@ -36,6 +36,12 @@ _(rien — passe du 2026-12-21, 18 h, terminée)_
 
 ## Fait
 
+- [humain] 2026-12-21 : scanner une **page de classeur entière** (2 × 2, 3 × 3, 4 × 3) et la ranger telle
+  quelle dans un classeur. Embarqué seulement après mesure sur des cartes jamais vues (`docs/scan-page.md`) :
+  86–94 % de cartes justes sur une page bien photographiée, 0 erreur présentée comme sûre ; les cases
+  douteuses attendent une confirmation. « Deux pages sur une photo » **écarté** (78 %, résolution trop faible).
+  Suite possible : comparer une case illisible aux cartes de l'extension majoritaire de la page ; valider
+  sur de vraies photos de classeurs.
 - [humain] 2026-12-21 : **scanner en continu** (demande d'un utilisateur). Caméra ouverte, cartes reconnues
   à la suite sans toucher l'écran, avec prix, infos, « Nouvelle ! / Déjà ×n » et un « gling » (Web Audio,
   aucun fichier). Anti-répétition (une carte gardée devant la caméra n'est annoncée qu'une fois), liste de

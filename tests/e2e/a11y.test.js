@@ -120,6 +120,31 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   await page.close();
 });
 
+test("accessibilité : scan d'une page de classeur (formats, relecture en grille, détail d'une case) sur mobile", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.binders": { b1: { id: "b1", name: "Test", cols: 3, rows: 3, sheets: 1, created: 1, updated: 1, slots: [] } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("non"), { name: "NotFoundError" }));
+    const c = (id, name, n, sure) => ({ id, name, localId: n, setId: id.split("-")[0], image: null, score: 90, vis: .8, sure });
+    window.MultiScan.analyze = async () => ({ cells: [
+      { r: 0, c: 0, cands: [c("sv01-001", "Pikachu", "001", true)] }, { r: 0, c: 1, cands: [c("sv01-003", "Carapuce", "003", false), c("sv02-001", "Évoli", "001")] },
+      { r: 0, c: 2, cands: [] }, { r: 1, c: 0, blank: true, cands: [] }, { r: 1, c: 1, cands: [c("sv01-002", "Salamèche", "002", true)] },
+      { r: 1, c: 2, cands: [] }, { r: 2, c: 0, cands: [] }, { r: 2, c: 1, cands: [] }, { r: 2, c: 2, cands: [] }] });
+  });
+  const ecrans = [
+    ["page de classeur : choix du format", async () => { await page.locator("#scanBtn").click(); await page.locator("#scanPage").click(); await page.locator(".ms-fmt").waitFor(); }],
+    ["relecture en grille", async () => { await page.locator("#msFile").setInputFiles(require("node:path").resolve(__dirname, "../../icons/icon-192.png")); await page.locator(".ms-grid").waitFor(); }],
+    ["détail d'une case", async () => { await page.locator('[data-ms-cell="1"]').click(); await page.locator("#msQ").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  assert.ok((await cibleOk(page, ".ms-tile, .ms-fmt label, #msAdd")).every(Boolean), "cibles tactiles de 44 px");
+  await page.close();
+});
+
 test("accessibilité : accueil Collection, menu « Plus » et résumé des classeurs sur mobile", async () => {
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
   const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-004": true }, "pk.binders": { b1: b } } });

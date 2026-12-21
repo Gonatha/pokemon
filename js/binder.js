@@ -2652,7 +2652,22 @@
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
   }
 
-  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog };
+  // Scan d'une page de classeur (js/multiscan.js) : range la page telle quelle (pochettes vides comprises),
+  // dans un nouveau classeur au même format ou sur une nouvelle page d'un classeur existant.
+  function importPage(slots, o) {
+    const ids = (slots || []).map(s => (typeof s === "string" && s ? s : null));
+    if (!ids.some(Boolean)) return null;
+    let b = o && o.to ? store.get(o.to) : null;
+    if (b) { const p = B.append(b, ids, { newPage: true }); b = { ...b, slots: p.slots, sheets: p.sheets }; }
+    else b = B.create({ cols: o.cols, rows: o.rows, sheets: 1, autoFit: true, content: ids, source: { kind: "pick" },
+      name: `Scan du ${new Date().toLocaleDateString("fr-FR")}` });
+    store.save(b);
+    refresh();
+    return { id: b.id, name: b.name };
+  }
+  const list = () => store.all().map(b => ({ id: b.id, name: b.name, cols: b.cols, rows: b.rows }));
+
+  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog, importPage, list };
   shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();
