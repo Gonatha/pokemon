@@ -252,3 +252,13 @@ invariant de `CLAUDE.md`.
   migration) passe par une fonction **pure** de `js/core.js`, testée **avec `stampChanges`** pour
   prouver que rien de local n'est retamponné ; et il calcule tout avant d'écrire.
 - Action : `importBackup` ; règle ajoutée à `.claude/agents/architecte.md`.
+
+### 2026-12-21 — [testeur] Un test « instable » qui mesurait des fantômes
+- Contexte : le test e2e de la PR #50 échouait une fois sur 16 environ, sous charge, y compris sur
+  `main`. Non reproduit en 28 essais. Plutôt que de deviner, le message d'assertion a été enrichi
+  (position, défilement, élément au-dessus) : à la première occurrence, tous les boutons mesuraient
+  0 × 0 — détachés. `locator.evaluateAll` résout les éléments, puis le redessin d'arrière-plan du
+  classeur (prix) les remplace avant la mesure.
+- Leçon : la géométrie se mesure dans un seul `page.evaluate` (recherche et mesure atomiques) ;
+  un échec intermittent se traque en instrumentant l'assertion, pas en relançant.
+- Action : PR #61 ; règle ajoutée à `.claude/agents/testeur.md`.
