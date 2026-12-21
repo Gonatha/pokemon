@@ -243,6 +243,34 @@
     return [...sets].sort();
   }
 
+  // Import d'une sauvegarde (fichier exporté, sans tampons) : FUSION ADDITIVE où la collection locale gagne.
+  // Une sauvegarde est une photo non datée : rien ne prouve qu'elle est plus récente que l'appareil, et ce
+  // qu'elle écraserait serait ensuite tamponné « maintenant » et propagé à tous les appareils par la synchro.
+  //  - carte absente en local : ajoutée, avec ses exemplaires, sa fiche et son prix perso ;
+  //  - carte déjà possédée : ses valeurs locales sont gardées, seuls les manques sont complétés ;
+  //  - rien n'est jamais retiré ni modifié. Rien n'est muté. Erreur « format » si ce n'est pas une sauvegarde.
+  const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const okId = id => typeof id === "string" && id.length > 0 && id.length <= 80 && id !== "__proto__" && id !== "constructor" && id !== "prototype";
+  function importBackup(local, backup) {
+    if (!isObj(backup) || !Array.isArray(backup.owned)) throw new Error("format");
+    const L = local || {};
+    const out = { owned: { ...(L.owned || {}) }, items: { ...(L.items || {}) }, custom: { ...(L.custom || {}) }, ownedMeta: { ...(L.ownedMeta || {}) } };
+    const bItems = isObj(backup.items) ? backup.items : {}, bMeta = isObj(backup.details) ? backup.details : {};
+    const bCustom = isObj(backup.customPrices) ? backup.customPrices : {};
+    let added = 0, kept = 0;
+    for (const id of new Set(backup.owned.filter(okId))) {
+      if (out.owned[id]) kept++; else { out.owned[id] = true; added++; }
+      if (!hasOwn(out.items, id) && hasOwn(bItems, id) && isObj(bItems[id])) out.items[id] = normalizeItem(bItems[id]);
+      if (!hasOwn(out.ownedMeta, id) && hasOwn(bMeta, id) && isObj(bMeta[id])) out.ownedMeta[id] = { ...bMeta[id] };
+    }
+    for (const id of Object.keys(bCustom)) {
+      const v = bCustom[id];
+      if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) out.custom[id] = v;
+    }
+    return { coll: out, report: { added, kept } };
+  }
+
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
   // togglePriority renvoie de NOUVELLES préférences (rien n'est muté) ; on = true/false force l'état,
   // sinon on bascule. Un identifiant vide ou dangereux (« __proto__ »…) ne change rien.
@@ -779,7 +807,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

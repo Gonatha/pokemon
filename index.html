@@ -718,6 +718,7 @@ body:not(:has(.tabs)):not(:has(.cal)):not(:has(.explore-ico)):not(:has(.bd-head)
 .menu-link:hover{background:var(--surface-2)}
 .menu-link .ico{color:var(--ok)}
 .menu-link small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.menu-note{grid-column:1/-1;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
 .menu-sep{grid-column:1/-1;margin:6px 0 -2px;padding-top:12px;border-top:1px solid var(--line);font:700 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 /* Collection = accueil + pages d'extension ; la liste latérale n'accompagne que les pages d'extension.
    Le bandeau « Ma collection » ne s'affiche que sur l'accueil (les autres pages ont leurs propres chiffres). */
@@ -1081,6 +1082,7 @@ dialog::backdrop{background:#101714b5}
     <button class="btn" id="exportBtn">Exporter</button>
     <button class="btn" id="importBtn">Importer</button>
     <input type="file" id="importFile" accept="application/json" hidden>
+    <p class="menu-note">Importer ajoute les cartes du fichier, sans rien retirer ni modifier.</p>
     <button class="btn primary" id="installBtn" hidden>⬇ Installer l'app</button>
     <button class="btn" id="menuLegal">Mentions</button>
       </div>
@@ -2958,16 +2960,17 @@ $("#importFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if(!f) return;
   try{
     const d = JSON.parse(await f.text());
-    if(!Array.isArray(d.owned)) throw new Error("format");
-    d.owned.forEach(id => owned[id] = true);
-    Object.assign(ownedMeta, d.details || {});
-    if(d.customPrices){ Object.assign(custom, d.customPrices); LS.set("pk.custom", custom); }
-    if(d.items){ Object.assign(items, d.items); LS.set("pk.items", items); }
+    // Fusion sans perte : ce qui est déjà sur l'appareil n'est jamais écrasé (voir importBackup)
+    const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta }, d), report = res.report;
+    ({ owned, items, custom, ownedMeta } = res.coll);
+    LS.set("pk.custom", custom); LS.set("pk.items", items);
     if(d.binders && window.CardfolioBinder){ binders = CardfolioBinder.importBinders(binders, d.binders).binders; LS.set("pk.binders", binders); }
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
-    toast(`${d.owned.length} cartes importées`);
-    window.track?.("import", { cards: d.owned.length });
+    const { added, kept } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
+    toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${pl(kept, "déjà dans ta collection", "déjà dans ta collection")}` : ""}`
+      : "Rien de nouveau : tout était déjà dans ta collection");
+    window.track?.("import", { cards: added });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
 });

@@ -19,13 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 10 h, terminée)_
+- [architecte + avocat-utilisateur] Passe du 2026-12-21 (12 h) : l'import d'une sauvegarde écrasait
+  quantités, états, prix perso et fiches par ceux du fichier (`Object.assign`) ; la synchro les
+  tamponnait « maintenant » et les propageait à tous les appareils (perte prouvée sous Node). Désormais
+  fusion additive où le local gagne (`importBackup` dans `js/core.js`, testé), compte rendu honnête
+  (« N nouvelles cartes ajoutées, M déjà dans ta collection ») et une ligne d'explication sous
+  « Importer ». Écartés pour l'instant : un mode « Remplacer » (avec confirmation) et l'ajout des
+  cartes prioritaires (`wantPrefs`) à l'export.
 
 ## Idées
 
-- [architecte] L'import JSON (`index.html`, `#importFile`) écrase `items` / `custom` par `Object.assign`,
-  sans tampon ni fusion : une vieille sauvegarde peut écraser des changements récents (et la synchro ne
-  voit pas l'import). Piste : passer par `mergeCollections` + `stampChanges`.
+- [architecte] Sauvegarde : mode « Remplacer » explicite (confirmation, `Cloud.replaceCollection`) et
+  cartes prioritaires (`wantPrefs`) dans l'export.
 - [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [avocat-utilisateur] Mesuré à 390 × 844, restes de l'audit : à l'ouverture du composeur d'échange,
   « Envoyer la proposition » est sous le bas de l'écran ; après « Accepter », « Échange fait » aussi ;
