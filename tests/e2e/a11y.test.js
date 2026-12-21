@@ -30,7 +30,24 @@ function defauts(page){
     const sansNom = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button]')]
       .filter(el => vu(el) && !nom(el)).map(court);
     const sansAlt = [...document.querySelectorAll("img")].filter(el => vu(el) && !el.hasAttribute("alt")).map(court);
-    return { sansNom, sansAlt };
+    // Ce qui répond à un geste (fenêtre, message, barre de sélection ou d'actions) est entier dans l'écran
+    // et rien ne le recouvre — sinon l'utilisateur ne voit pas la réponse (PR #50, #52, #53, #54).
+    // Le toast laisse passer les touchers : on le rend touchable le temps de la mesure.
+    // Une fenêtre modale ouverte recouvre la page par nature : on ne contrôle alors qu'elle, son contenu et les popovers.
+    const modale = [...document.querySelectorAll("dialog:modal")].pop();
+    const horsEcran = [...document.querySelectorAll("dialog[open], :popover-open, .bd-selbar, .bd-bar")].filter(vu)
+      .filter(el => !modale || modale.contains(el) || el.matches(":popover-open")).filter(el => {
+      const pe = el.style.pointerEvents; el.style.pointerEvents = "auto";
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(r.height / 2, 20);
+      const dedans = r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+      const haut = document.elementFromPoint(x, y);
+      // Seule exception voulue : pendant une sélection, sa barre remplace la barre d'actions du classeur (PR #50)
+      const remplacee = el.matches(".bd-bar") && !!haut?.closest(".bd-selbar");
+      const libre = !!haut && (el.contains(haut) || haut.contains(el) || remplacee);
+      el.style.pointerEvents = pe;
+      return !(dedans && libre);
+    }).map(court);
+    return { sansNom, sansAlt, horsEcran };
   });
 }
 // La zone réellement cliquable (pseudo-éléments compris) couvre au moins 44 × 44 px autour du centre
@@ -50,7 +67,7 @@ test("accessibilité : dialogue « Ranger … dans un classeur » (mobile)", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#gShelf").click();
   await page.locator(".bd-shelve").waitFor();
-  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] });
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] });
   await page.close();
 });
 
@@ -79,7 +96,7 @@ test("accessibilité : accueil du premier lancement (aucune carte)", async () =>
   const page = await openApp(env.browser, env.url, {});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".start").waitFor();
-  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] });
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] });
   await page.close();
 });
 
@@ -94,7 +111,7 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   ];
   for(const [nomPage, aller] of pages){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomPage);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomPage);
   }
   await page.close();
 });
@@ -114,7 +131,7 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.deepEqual(await cibleOk(page, "#binderBtn, #moreBtn, .bs [data-act=shelve]"), [true, true, true], "cibles tactiles de 44 px");
   await page.close();
@@ -144,8 +161,13 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
       assert.equal(await page.locator('.bd-bar [data-act="fill"]').ariaSnapshot(), '- button "Remplir automatiquement"', "le libellé court n'entre pas dans le nom");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "pas de défilement horizontal");
     }],
+    // Comme un doigt : on touche une carte visible en haut de page, sans rien faire défiler ensuite
+    // (un clic Playwright sur une action l'amène d'abord à l'écran, et masquerait le défaut de la PR #50)
+    ["carte touchée, vue sans défiler", async () => {
+      await page.evaluate(() => scrollTo(0, 0)); await page.locator(".bd-pocket[data-id]").first().click();
+      await page.locator(".bd-selbar").waitFor(); }],
     ["déplacement au toucher en cours", async () => {
-      await page.locator(".bd-pocket[data-id]").first().click(); await page.locator("[data-act=sel-place]").click();
+      await page.locator("[data-act=sel-place]").click();
       await page.locator(".bd-selbar.placing").waitFor(); }],
     ["déplacement annulé", async () => { await page.locator("[data-act=sel-place-cancel]").click(); await page.locator("[data-act=sel-clear]").click(); }],
     ["bac « Mis de côté » garni", async () => {
@@ -154,7 +176,7 @@ test("accessibilité : classeurs (liste, création en 3 étapes, lecture, éditi
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, nomEcran);
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   // La barre du classeur n'affiche que des icônes sur mobile : leur nom reste celui du libellé
   const noms = await page.locator(".bd-bar button").evaluateAll(l => l.map(b => b.textContent.replace(/\s+/g, " ").trim()));
@@ -178,7 +200,7 @@ test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tac
   const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("button.star").first().waitFor();
-  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] }, "écran « ce qu'il me manque »");
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "écran « ce qu'il me manque »");
   const etoiles = await cibleOk(page, "button.star");
   assert.ok(etoiles.length >= 1);
   assert.deepEqual(etoiles, etoiles.map(() => true), "zone tactile des étoiles ≥ 44 px");

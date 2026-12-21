@@ -19,18 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-21 (8 h) : audit mesuré des écrans restants à 390 × 844. Les
-  messages écrits sous le bouton touché tombaient hors de l'écran : erreur d'inscription et de « Mon
-  compte » (`#acMsg`), échec d'envoi d'une proposition (`#sendMsg`), « PDF prêt » / échec de
-  l'impression (`#prNote`). Ils sont amenés à l'écran au plus près. Le toast ne bloque plus les
-  touchers sur la barre du classeur (`pointer-events:none`). L'architecte proposait un garde-fou
-  générique dans `a11y.test.js` : gardé en idée (prochaine évolution).
+- [architecte] Passe du 2026-12-21 (8 h), 2e évolution : garde-fou générique dans `defauts()`
+  (`tests/e2e/a11y.test.js`) — sur chaque écran, fenêtres, popovers et barres d'action du classeur
+  sont entiers à l'écran et non couverts (seules exceptions : sous une fenêtre modale, et la barre
+  d'actions remplacée par celle de la sélection). Nouvelle étape « carte touchée, vue sans défiler » :
+  le garde-fou repère le défaut de la PR #50 (rouge sur l'ancien `js/binder.js`).
 
 ## Idées
 
-- [architecte] Garde-fou générique dans `defauts()` (`tests/e2e/a11y.test.js`) : sur chaque écran, tout
-  `dialog[open]` / `:popover-open` (et les barres collantes, listées par sélecteur) est dans l'écran et
-  non couvert. Prototype sans faux positif (passe du 2026-12-21, 8 h).
 - [avocat-utilisateur] Mesuré à 390 × 844, restes de l'audit : à l'ouverture du composeur d'échange,
   « Envoyer la proposition » est sous le bas de l'écran ; après « Accepter », « Échange fait » aussi ;
   le bouton compte en erreur de synchro (« ⚠ ») n'a pas de nom accessible hors de la fenêtre.
@@ -43,6 +39,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-21 (8 h), PR #54 : audit mesuré des écrans restants à 390 × 844. Les
+  messages écrits sous le bouton touché tombaient hors de l'écran : erreur d'inscription et de « Mon
+  compte » (`#acMsg`), échec d'envoi d'une proposition (`#sendMsg`), « PDF prêt » / échec de
+  l'impression (`#prNote`). Ils sont amenés à l'écran au plus près. Le toast ne bloque plus les
+  touchers sur la barre du classeur (`pointer-events:none`). L'architecte proposait un garde-fou
+  générique dans `a11y.test.js` : fait dans la foulée.
 - [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #53 : fiche carte sur 390 × 844, après
   « + » exemplaire, le résumé des doubles naissait sous le bas de la fenêtre (mesuré) ; il est amené à
   l'écran au plus près (`scrollIntoView({block:"nearest"})`), le « + » reste visible. Le guide des états,

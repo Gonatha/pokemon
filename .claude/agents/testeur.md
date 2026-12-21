@@ -61,6 +61,9 @@ npm run test:all    # tout
 - **Composant à états** (coché, ouvert, survolé, thème clair/sombre) : teste chaque état dans
   chaque thème. Un défaut qui ne touche qu'un état reste invisible si tu ne mesures que l'état
   affiché par défaut.
+- **Un clic Playwright fait défiler jusqu'à sa cible** : il cache tout défaut « hors de l'écran ».
+  Pour vérifier ce que voit l'utilisateur, place l'écran comme lui (`scrollTo`, ou cible tout en bas
+  avec `scrollIntoView({block:"end"})`) puis mesure sans nouveau clic (leçon des PR #50 à #55).
 - En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
   asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
 

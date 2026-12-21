@@ -221,3 +221,14 @@ invariant de `CLAUDE.md`.
   Autre piège : `elementFromPoint` ignore les éléments inertes (hors d'une fenêtre modale) —
   un test « au premier plan » le révèle, une capture d'écran non.
 - Action : référence durable + `MutationObserver` qui reloge le toast ; test étendu à ce cycle.
+
+### 2026-12-21 — [architecte + testeur] Quatre défauts « hors de l'écran », un seul garde-fou
+- Contexte : PR #50, #52, #53, #54 ont corrigé, un par un, des réponses à un geste invisibles sur
+  téléphone (barre, message, résumé, erreurs). `a11y.test.js` passait sur ces écrans : chaque clic
+  Playwright fait d'abord défiler jusqu'à sa cible, donc l'écran mesuré n'était jamais celui de
+  l'utilisateur. Le garde-fou générique a d'abord donné deux faux positifs (barre d'actions sous la
+  barre de sélection, voulu ; page sous une fenêtre modale, normal).
+- Leçon : corriger une famille de défauts en ajoutant le contrôle au garde-fou partagé, pas test par
+  test ; atteindre l'écran comme un doigt (sans défilement artificiel) ; prouver le garde-fou par un
+  contrôle négatif sur un défaut réel déjà corrigé (ici l'ancien `js/binder.js` de #50).
+- Action : `defauts()` renvoie aussi `horsEcran` ; règle dans `CLAUDE.md` et `.claude/agents/testeur.md`.
