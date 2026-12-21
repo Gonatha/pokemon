@@ -196,3 +196,15 @@ invariant de `CLAUDE.md`.
   l'ancien (`grep -n "b\.slots"`) et décider pour chacune s'il faut aussi lire le nouveau.
 - Action : passage par `allCards(b)` partout où l'on parle des cartes du classeur (les pages
   restent sur `slots`) ; tests unitaires ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### 2026-12-21 — [avocat-utilisateur + architecte] Une mesure tranche le débat
+- Contexte : l'architecte proposait une extraction vers `js/core.js` ; l'avocat la contestait
+  et soupçonnait la barre de sélection des classeurs sur mobile, sans l'avoir mesurée. Mesure
+  à 390 × 844 : la barre apparaissait à 835 px, sous la navigation fixe — toucher une carte ne
+  montrait aucune action. Les tests a11y passaient : ils font défiler jusqu'à la cible
+  (`scrollIntoView`), donc ne voient pas ce qui naît hors de l'écran.
+- Leçon : un élément qui apparaît **en réponse à un geste** (barre, bandeau, message) doit être
+  visible à l'endroit où le geste a eu lieu, sans défiler ; un test qui défile vers sa cible ne
+  le prouve pas. Quand deux agents divergent, mesurer avant d'arbitrer.
+- Action : PR #50 (barre collée en bas, test « entière à l'écran et touchable » sans
+  défilement, rouge sans le correctif) ; règle ajoutée à `.claude/agents/avocat-utilisateur.md`.

@@ -50,6 +50,9 @@ tête. Tu n'écris pas de code : tu défends l'expérience et la valeur.
   se touche par tout le label ; une boîte animée (mise à l'échelle) se mesure avec
   `offsetHeight` ou après l'animation ; le texte `aria-hidden` ne compte pas dans un nom
   accessible. Distingue « mesuré » de « supposé » dans ton rapport.
+- **Ce qui apparaît après un geste doit apparaître sous les yeux.** Après un toucher (sélection,
+  ajout, erreur), vérifie que la réponse est visible **sans défiler** à 390 × 844 : les gardes a11y
+  font défiler jusqu'à leur cible et ne le voient pas (leçon de la PR #50).
 
 ## Ce que tu produis
 
