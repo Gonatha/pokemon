@@ -29,6 +29,15 @@ _(rien — passe du 2026-12-19 terminée)_
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
+
+## Fait
+
+- [avocat-utilisateur] Passe du 2026-12-21 (0 h), PR #48 : « N à ranger » ouvre « Ranger N cartes
+  dans un classeur » (liste cochée, classeur existant choisi d'office, « Ajouter ») : 2 touches au
+  lieu de ≥ 6 mesurées. « Un nouveau classeur » garde l'assistant.
+- [relecteur/architecte] Passe du 2026-12-21 (0 h), PR #47 : la tabulation de la barre de navigation
+  suit l'ordre affiché (Scanner déplacé dans le code, `order` CSS retirés) ; garde-fou en 390 et
+  1280 px.
 - [avocat-utilisateur] Passe du 2026-12-20 (22 h) : échanges vides (« Mes doubles », « Ce qu'il me
   manque ») : texte de débutant qui dit quoi faire et bouton « Ouvrir ma collection » (l'accueil
   est la seule entrée vers les extensions depuis #43). « Prêt à échanger » gardé entre guillemets :

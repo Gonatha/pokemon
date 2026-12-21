@@ -23,6 +23,16 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [équipe] Un script de mise à jour a effacé le titre « ## Fait » du backlog
+- Contexte : pour retirer une idée de `BACKLOG.md`, le script coupait « jusqu'à la puce suivante ».
+  L'idée retirée étant la dernière de sa section (PR #47), la puce suivante était déjà sous « ## Fait » :
+  le titre est parti avec. Les ajouts suivants, qui cherchaient ce titre, n'ont rien écrit, sans
+  erreur (#47 et #48 absents du backlog). Repéré à la relecture de la passe suivante.
+- Leçon : une édition automatique d'un fichier structuré doit échouer bruyamment quand son ancre
+  manque, et ne jamais couper au-delà de sa section. La mémoire partagée mérite un test.
+- Action : `tests/backlog.test.js` (sections présentes, uniques, dans l'ordre ; puces « [agent] »),
+  rouge sur le backlog cassé ; backlog réparé, entrées #47 et #48 rétablies.
+
 ### 2026-12-21 — [équipe] Dans `js/binder.js`, `CSS` n'est pas l'objet du navigateur
 - Contexte : `CSS.escape(...)` dans un nouveau dialogue a planté (« CSS.escape is not a function ») :
   `js/binder.js` déclare `const CSS = STYLES` (sa feuille de style), qui masque `window.CSS` dans
