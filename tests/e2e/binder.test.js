@@ -74,6 +74,38 @@ test("créer un classeur en trois étapes : format à la souris, extension compl
   await page.context().close();
 });
 
+test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
+  const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null, null, null, null, null] };
+  const owned = { "sv01-001": true, "sv01-002": true, "sv01-003": true, "sv01-004": true };
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": owned, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const raccourci = page.locator("#gShelf");
+  await raccourci.waitFor();
+  assert.match(await raccourci.innerText(), /3 à ranger/);
+  // 1re touche : la liste de ces cartes, toutes cochées, le classeur existant choisi d'office
+  await raccourci.click();
+  const d = page.locator(".bd-shelve");
+  await d.waitFor();
+  assert.match(await d.locator("h2").innerText(), /Ranger 3 cartes dans un classeur/);
+  assert.equal(await d.locator(".bs-loose input:checked").count(), 3);
+  assert.equal(await d.locator('[data-target="b1"]').getAttribute("aria-pressed"), "true");
+  // On en décoche une (elle restera à ranger)
+  await d.locator('.bs-loose input[data-id="sv01-004"]').uncheck();
+  // 2e touche : ajouter
+  await d.locator("#shGo").click();
+  await page.waitForFunction(() => location.hash === "#classeur-b1");
+  const slots = (await first(page)).slots;
+  assert.deepEqual(slots.filter(Boolean).sort(), ["sv01-001", "sv01-002", "sv01-003"]);
+  assert.deepEqual(await ls(page, "pk.owned"), owned, "la collection n'est pas touchée");
+  // Il en reste une à ranger
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#gShelf").waitFor();
+  assert.match(await page.locator("#gShelf").innerText(), /1 à ranger/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("déplacer au doigt, sans glisser : toucher la carte, « Déplacer », toucher la pochette d'arrivée", async () => {
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", "sv01-002", "sv01-003", "sv01-004", null, null, null, null] };
@@ -333,8 +365,14 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   assert.equal(await page.locator("[data-act=new]").count(), 1);
   assert.equal(await page.locator(".overview").isVisible(), false);
   assert.equal(await page.locator("aside.side").isVisible(), false, "pas de liste d'extensions à côté des classeurs");
-  // « Les ranger » ouvre la création d'un classeur avec les cartes pas encore rangées déjà choisies
+  // « Les ranger » ouvre le rangement des cartes pas encore rangées ; « Un nouveau classeur » ouvre
+  // la création d'un classeur avec ces cartes déjà choisies
   await bs.locator("[data-act=shelve]").click();
+  const d = page.locator(".bd-shelve");
+  await d.waitFor();
+  assert.deepEqual(await d.locator(".bs-loose input").evaluateAll(l => l.map(i => i.dataset.id)), ["sv01-004"]);
+  await d.locator('[data-target=""]').click();
+  await d.locator("#shGo").click();
   await page.locator('#bwFoot [data-go="2"]').click();
   assert.equal(await page.locator('.bw-kind[data-kind="pick"]').getAttribute("aria-pressed"), "true");
   assert.deepEqual((await page.locator('.bw-pick[aria-pressed="true"]').evaluateAll(l => l.map(e => e.dataset.pick))).sort(), ["sv01-004"]);

@@ -43,6 +43,17 @@ function cibleOk(page, sel){
   }), sel);
 }
 
+test("accessibilité : dialogue « Ranger … dans un classeur » (mobile)", async () => {
+  const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null, null, null, null, null] };
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#gShelf").click();
+  await page.locator(".bd-shelve").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [] });
+  await page.close();
+});
+
 test("accessibilité : dans la barre de navigation, la tabulation suit l'ordre affiché (mobile et ordinateur)", async () => {
   for(const [largeur, hauteur] of [[390, 844], [1280, 800]]){
     const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });

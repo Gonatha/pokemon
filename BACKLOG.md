@@ -23,8 +23,6 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Idées
 
-- [avocat-utilisateur] « M à ranger » ouvre aujourd'hui la liste des classeurs : ouvrir plutôt la liste de ces
-  cartes, avec « Les ranger dans un classeur ». Accueil sans classeur : une ligne d'invitation visible.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
