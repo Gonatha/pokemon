@@ -19,13 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-21 (6 h), 2e évolution : fiche carte sur 390 × 844, après
-  « + » exemplaire, le résumé des doubles naissait sous le bas de la fenêtre (mesuré) ; il est amené à
-  l'écran au plus près (`scrollIntoView({block:"nearest"})`), le « + » reste visible. Le guide des états,
-  long par nature, est laissé tel quel (son début est visible ; on le lit en défilant).
+- [avocat-utilisateur] Passe du 2026-12-21 (8 h) : audit mesuré des écrans restants à 390 × 844. Les
+  messages écrits sous le bouton touché tombaient hors de l'écran : erreur d'inscription et de « Mon
+  compte » (`#acMsg`), échec d'envoi d'une proposition (`#sendMsg`), « PDF prêt » / échec de
+  l'impression (`#prNote`). Ils sont amenés à l'écran au plus près. Le toast ne bloque plus les
+  touchers sur la barre du classeur (`pointer-events:none`). L'architecte proposait un garde-fou
+  générique dans `a11y.test.js` : gardé en idée (prochaine évolution).
 
 ## Idées
 
+- [architecte] Garde-fou générique dans `defauts()` (`tests/e2e/a11y.test.js`) : sur chaque écran, tout
+  `dialog[open]` / `:popover-open` (et les barres collantes, listées par sélecteur) est dans l'écran et
+  non couvert. Prototype sans faux positif (passe du 2026-12-21, 8 h).
+- [avocat-utilisateur] Mesuré à 390 × 844, restes de l'audit : à l'ouverture du composeur d'échange,
+  « Envoyer la proposition » est sous le bas de l'écran ; après « Accepter », « Échange fait » aussi ;
+  le bouton compte en erreur de synchro (« ⚠ ») n'a pas de nom accessible hors de la fenêtre.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -35,6 +43,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #53 : fiche carte sur 390 × 844, après
+  « + » exemplaire, le résumé des doubles naissait sous le bas de la fenêtre (mesuré) ; il est amené à
+  l'écran au plus près (`scrollIntoView({block:"nearest"})`), le « + » reste visible. Le guide des états,
+  long par nature, est laissé tel quel (son début est visible ; on le lit en défilant).
 - [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #52 : audit mesuré à 390 × 844 de « ce qui apparaît après
   un geste ». Défaut le plus grave : les messages (`toast`) étaient **recouverts par toute fenêtre
   modale** — une erreur de saisie de prix dans la fiche carte restait invisible. Correctif : popover

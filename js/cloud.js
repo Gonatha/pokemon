@@ -425,7 +425,9 @@
     if(!dlg.open) dlg.showModal();
     return dlg;
   }
-  const say = t => { const m = dlg.querySelector("#acMsg"); if(m) m.textContent = t; };
+  // Le message naît en bas de la fenêtre : sur téléphone il tombait hors de l'écran, sous le bouton touché.
+  // On l'amène à l'écran au plus près (le bouton reste visible juste au-dessus).
+  const say = t => { const m = dlg.querySelector("#acMsg"); if(m){ m.textContent = t; if(t) m.scrollIntoView({ block: "nearest" }); } };
   // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle
   async function busy(form, fn){
     const btn = form.querySelector("button[type=submit]");

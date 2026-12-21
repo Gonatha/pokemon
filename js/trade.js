@@ -449,7 +449,9 @@
     dlg.querySelector("#sendBtn").onclick = async e => {
       const btn = e.currentTarget, msg = dlg.querySelector("#sendMsg");
       const strip = c => ({ card_id: c.card_id, name: c.name, set_name: c.set_name, set_id: c.set_id, num: c.num, img: safeImg(c.img), cond: c.cond || "", value: c.value });
-      btn.disabled = true; msg.textContent = "Envoi…";
+      // Message sous le bouton : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
+      const dire = t => { msg.textContent = t; msg.scrollIntoView({ block: "nearest" }); };
+      btn.disabled = true; dire("Envoi…");
       try{
         await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
         await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
@@ -461,7 +463,7 @@
         await loadTrades().catch(() => {});
         location.hash = "echanges/propositions";
         if(Trade.tab === "propositions") renderProposals();
-      }catch(err){ msg.textContent = Cloud.errText(err); btn.disabled = false; }
+      }catch(err){ dire(Cloud.errText(err)); btn.disabled = false; }
     };
   }
   Trade.openComposer = openComposer;
