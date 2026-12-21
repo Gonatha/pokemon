@@ -242,3 +242,13 @@ invariant de `CLAUDE.md`.
 - Leçon : chercher une fonction par son **concept** (libellés affichés, onglets, clés `pk.*`, noms
   de champs), pas par quelques mots-clés ; souvent le manque n'est pas la fonction mais son accès.
 - Action : règle ajoutée à `.claude/agents/avocat-utilisateur.md`.
+
+### 2026-12-21 — [architecte] Une écriture locale est une écriture sur tous les appareils
+- Contexte : PR #58. L'import d'une sauvegarde faisait `Object.assign` sur `items` / `custom` /
+  `ownedMeta`. Chaque `LS.set` d'une clé synchronisée déclenche `stampChanges` : les vieilles valeurs
+  du fichier étaient tamponnées « maintenant », gagnaient la fusion et écrasaient les récentes sur
+  tous les appareils. Le défaut existait depuis l'origine ; aucun test ne couvrait l'import.
+- Leçon : tout chemin qui écrit en masse des données venues d'ailleurs (import, restauration,
+  migration) passe par une fonction **pure** de `js/core.js`, testée **avec `stampChanges`** pour
+  prouver que rien de local n'est retamponné ; et il calcule tout avant d'écrire.
+- Action : `importBackup` ; règle ajoutée à `.claude/agents/architecte.md`.

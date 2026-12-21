@@ -44,6 +44,9 @@ vanilla, hors-ligne d'abord — voir `CLAUDE.md`).
   `gh api repos/Gonatha/pokemon/pulls/<n>/files` donne un `patch` par fichier : deux PR qui
   touchent `index.html` à 2 000 lignes d'écart ne se gênent pas. Seule la ligne `VERSION` de
   `sw.js` entre presque toujours en conflit : on garde la plus haute.
+- **Écriture en masse venue d'ailleurs (import, restauration, migration) ?** Elle passe par une
+  fonction pure de `js/core.js`, testée avec `stampChanges` : toute clé synchronisée écrite est
+  tamponnée « maintenant » et part sur tous les appareils (leçon de la PR #58).
 
 ## Ce que tu produis
 
