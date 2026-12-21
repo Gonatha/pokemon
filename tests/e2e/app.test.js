@@ -1166,3 +1166,26 @@ test("échanges sur téléphone : « Envoyer la proposition » visible dès l'ou
   assert.deepEqual(bob.errors, []);
   await bob.context().close();
 });
+
+test("sauvegarde : les cartes prioritaires et extensions masquées voyagent avec elle", async () => {
+  const prefs = { priority: { "sv01-002": true }, excluded: ["sv02"] };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.wantPrefs": prefs } });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.click("#moreBtn");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#exportBtn").click()]);
+  const fichier = JSON.parse(require("node:fs").readFileSync(await dl.path(), "utf8"));
+  assert.deepEqual(fichier.wantPrefs, prefs, "exportées");
+  await page.context().close();
+
+  // Nouveau téléphone : tout revient, et le message le dit
+  const neuf = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await neuf.locator('.card[data-id="sv01-001"]').waitFor();
+  await neuf.click("#moreBtn");
+  await neuf.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fichier)) });
+  await neuf.locator("#toast").waitFor();
+  assert.equal(await neuf.locator("#toast").innerText(), "1 nouvelle carte ajoutée ; 1 carte prioritaire récupérée, 1 extension masquée récupérée");
+  assert.deepEqual(await ls(neuf, "pk.wantPrefs"), prefs);
+  await neuf.locator('.card[data-id="sv01-002"] .tag.prio').waitFor();   // l'étoile réapparaît sur la vignette
+  assert.deepEqual(neuf.errors, []);
+  await neuf.context().close();
+});

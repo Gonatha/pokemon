@@ -765,17 +765,17 @@ test("importBackup : une vieille sauvegarde n'écrase rien de local (quantité, 
   assert.deepEqual(coll.items["s1-3"], { q: 2, c: "EX", t: 1 });
   assert.equal(coll.custom["s1-3"], 7);
   assert.equal(coll.ownedMeta["s1-2"].name, "B");
-  assert.deepEqual(report, { added: 2, kept: 1 });
+  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0 });
 });
 test("importBackup : complète une carte possédée sans exemplaires détaillés ; idempotent ; sans mutation", () => {
   const local = Object.freeze({ owned: Object.freeze({ "s1-3": true }), items: Object.freeze({}), custom: Object.freeze({}), ownedMeta: Object.freeze({}) });
   const b = SAUVEGARDE();
   const r1 = C.importBackup(local, b);
   assert.deepEqual(r1.coll.items["s1-3"], { q: 2, c: "EX", t: 1 }, "manque complété");
-  assert.deepEqual(r1.report, { added: 2, kept: 1 });
+  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0 });
   const r2 = C.importBackup(r1.coll, b);
   assert.deepEqual(r2.coll, r1.coll, "importer deux fois ne change rien");
-  assert.deepEqual(r2.report, { added: 0, kept: 3 });
+  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0 });
   assert.deepEqual(b, SAUVEGARDE(), "la sauvegarde n'est pas modifiée");
 });
 test("importBackup : fichiers invalides et entrées dangereuses", () => {
@@ -788,7 +788,7 @@ test("importBackup : fichiers invalides et entrées dangereuses", () => {
   assert.deepEqual(coll.items["s1-1"], { q: 1, c: "", t: 0 }, "exemplaires nettoyés");
   assert.equal(hasOwn(coll.ownedMeta, "s1-1"), false, "fiche invalide ignorée");
   assert.deepEqual(coll.custom, { "s1-4": 2.5 }, "seuls les prix numériques positifs");
-  assert.deepEqual(report, { added: 1, kept: 0 });
+  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0 });
   assert.equal({}.q, undefined, "aucune pollution du prototype");
 });
 test("importBackup + stampChanges : seuls les ajouts et compléments sont tamponnés (rien de local ne repart vers le cloud)", () => {
@@ -799,4 +799,40 @@ test("importBackup + stampChanges : seuls les ajouts et compléments sont tampon
   // s1-2, s1-3 ajoutées (+ fiches et prix) ; fiche de s1-1 complétée (absente en local)
   assert.deepEqual(Object.keys(stamps).sort(), ["$s1-3", "@s1-1", "@s1-2", "@s1-3", "s1-2", "s1-3"]);
   assert.equal(hasOwn(stamps, "s1-1") || hasOwn(stamps, "$s1-1"), false, "exemplaires et prix locaux non retamponnés");
+});
+test("importBackup : cartes prioritaires ajoutées, exclusions reprises seulement sur un appareil vierge", () => {
+  const b = { ...SAUVEGARDE(), wantPrefs: { priority: { "s2-1": true, "s2-2": true }, excluded: ["s7", "s8"] } };
+  // Appareil déjà réglé : étoiles en plus, exclusions du fichier ignorées (elles retireraient des cartes recherchées)
+  const regle = { owned: {}, items: {}, custom: {}, ownedMeta: {}, wantPrefs: { priority: { "s2-1": true, "s3-3": true }, excluded: ["s9"] } };
+  const r1 = C.importBackup(regle, b);
+  assert.deepEqual(Object.keys(r1.coll.wantPrefs.priority), ["s2-1", "s3-3", "s2-2"], "local d'abord, nouvelle étoile ensuite");
+  assert.deepEqual(r1.coll.wantPrefs.excluded, ["s9"]);
+  assert.deepEqual([r1.report.prio, r1.report.excl], [1, 0]);
+  assert.deepEqual(regle.wantPrefs.priority, { "s2-1": true, "s3-3": true }, "entrée non mutée");
+  // Nouveau téléphone : tout revient
+  const r2 = C.importBackup({}, b);
+  assert.deepEqual(r2.coll.wantPrefs, { priority: { "s2-1": true, "s2-2": true }, excluded: ["s7", "s8"] });
+  assert.deepEqual([r2.report.prio, r2.report.excl], [2, 2]);
+  // Sauvegarde ancienne, sans wantPrefs : les préférences locales sont rendues telles quelles (même objet)
+  const r3 = C.importBackup(regle, SAUVEGARDE());
+  assert.equal(r3.coll.wantPrefs, regle.wantPrefs);
+  assert.deepEqual([r3.report.prio, r3.report.excl], [0, 0]);
+});
+test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro posé pour rien", () => {
+  const b = JSON.parse('{"owned":[],"wantPrefs":{"priority":{"__proto__":true,"s1-1":"oui","s1-2":1,"s1-3":true,"":true},"excluded":["__proto__",42,"s5","s5"]}}');
+  const r = C.importBackup({}, b);
+  assert.deepEqual(r.coll.wantPrefs, { priority: { "s1-3": true }, excluded: ["s5"] });
+  assert.equal({}.polluted, undefined);
+  for (const bad of [{ owned: [], wantPrefs: "x" }, { owned: [], wantPrefs: { priority: [], excluded: "s1" } }]) {
+    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0 });
+  }
+  // Rien de nouveau : `#wantPrefs` n'est pas retamponné (sinon il serait propagé et écraserait l'autre appareil)
+  const local = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "s1-3": true } } } };
+  const sansNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-3": true } } });
+  const stamps = {};
+  C.stampChanges(local, { ...local, prefs: { wantPrefs: sansNeuf.coll.wantPrefs } }, stamps, 9);
+  assert.deepEqual(stamps, {});
+  const avecNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-4": true } } });
+  C.stampChanges(local, { ...local, prefs: { wantPrefs: avecNeuf.coll.wantPrefs } }, stamps, 9);
+  assert.deepEqual(Object.keys(stamps), ["#wantPrefs"]);
 });

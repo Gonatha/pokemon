@@ -2947,7 +2947,7 @@ function openValueHistory(){
 
 /* ================= Sauvegarde ================= */
 $("#exportBtn").addEventListener("click", () => {
-  const data = {app:"classeur-pokemon", version:1, date:new Date().toISOString(), owned:Object.keys(owned), details:ownedMeta, customPrices:custom, items, binders};
+  const data = {app:"classeur-pokemon", version:1, date:new Date().toISOString(), owned:Object.keys(owned), details:ownedMeta, customPrices:custom, items, binders, wantPrefs};
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2964,15 +2964,18 @@ $("#importFile").addEventListener("change", async e => {
     const d = JSON.parse(await f.text());
     // Fusion sans perte : ce qui est déjà sur l'appareil n'est jamais écrasé (voir importBackup)
     // Tout est calculé d'abord (une erreur n'écrit rien), puis écrit d'un bloc
-    const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta }, d), report = res.report;
+    const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta, wantPrefs }, d), report = res.report;
     const nouveauxClasseurs = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders).binders : null;
     ({ owned, items, custom, ownedMeta } = res.coll);
     if(nouveauxClasseurs){ binders = nouveauxClasseurs; LS.set("pk.binders", binders); }
+    if(report.prio || report.excl){ wantPrefs = res.coll.wantPrefs; LS.set("pk.wantPrefs", wantPrefs); }
     LS.set("pk.custom", custom); LS.set("pk.items", items); LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     updateGlobal(); renderSide(); if(current) renderSet(); else if(view === "trades") renderTrades();
-    const { added, kept } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
-    toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${kept} déjà dans ta collection` : ""}`
-      : "Rien de nouveau : tout était déjà dans ta collection");
+    const { added, kept, prio, excl } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
+    const prefs = [prio && pl(prio, "carte prioritaire récupérée", "cartes prioritaires récupérées"),
+      excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées")].filter(Boolean).join(", ");
+    toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${kept} déjà dans ta collection` : ""}${prefs ? ` ; ${prefs}` : ""}`
+      : prefs ? `Cartes déjà là ; ${prefs}` : "Rien de nouveau : tout était déjà dans ta collection");
     window.track?.("import", { cards: added });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";

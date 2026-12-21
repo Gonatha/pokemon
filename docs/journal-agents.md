@@ -304,3 +304,12 @@ contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie
 atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
 **Corollaire** : quand un réglage reste modifiable alors qu'un résultat calculé avec lui est affiché (format de la page),
 l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.pr`), le nouveau ne vaut que pour la suite.
+
+### 2026-12-21 — [architecte] Un déploiement Pages ne se « relance » pas
+- Contexte : le déploiement de `main` (#67, autre session) a échoué une première fois sur un incident
+  passager de l'API GitHub ; le job a été relancé (« Re-run ») : nouvel échec, « Multiple artifacts
+  named github-pages… count is 2 » — la relance ré-uploade l'artefact dans le même run. Un nouveau
+  déclenchement (`workflow_dispatch`) a réussi. Les tests, eux, étaient verts.
+- Leçon : un déploiement Pages en échec se relance par un NOUVEAU run
+  (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
+  jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.
