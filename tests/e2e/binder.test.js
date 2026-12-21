@@ -403,3 +403,44 @@ test("classeur sur téléphone : toucher une carte montre ses actions à l'écra
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("partage par lien : aperçu sur un autre appareil, copie ajoutée, lien abîmé refusé", async () => {
+  const b = { id: "b1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, invested: 99,
+    slots: ["sv01-001", "sv01-004", null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.bd-tools [data-act="share"]').waitFor();
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: d => { window.__partage = d; return Promise.resolve(); } }));
+  await page.locator('.bd-tools [data-act="share"]').click();
+  const partage = await page.waitForFunction(() => window.__partage).then(h => h.jsonValue());
+  assert.match(partage.text, /^Mon Kanto — 1\/2 cartes/);
+  const lien = new URL(partage.url);
+  assert.match(lien.hash, /^#voir-z[A-Za-z0-9_-]+$/, "lien compressé, en base64url");
+  assert.ok(!lien.hash.includes("99"), "le montant investi ne voyage pas");
+  await page.context().close();
+
+  // Un autre appareil, sans rien : aperçu puis copie
+  const autre = await openApp(env.browser, env.url, { hash: lien.hash.slice(1), storage: { "pk.owned": { "sv01-004": true } } });
+  await autre.setViewportSize({ width: 390, height: 844 });
+  await autre.locator("#bdSharedTitle").waitFor();
+  assert.equal(await autre.locator("#bdSharedTitle").innerText(), "Classeur partagé : Mon Kanto");
+  assert.match(await autre.locator(".bd-shared").innerText(), /1 \/ 2 cartes dans la collection de la personne qui le partage/);
+  assert.deepEqual(await ls(autre, "pk.binders") || {}, {}, "rien n'est ajouté sans le demander");
+  await autre.locator("[data-act=add-shared]").click();
+  await autre.locator(".bd-pocket[data-id]").first().waitFor();
+  const recus = Object.values(await ls(autre, "pk.binders"));
+  assert.equal(recus.length, 1);
+  assert.notEqual(recus[0].id, "b1", "identifiant neuf");
+  assert.deepEqual([recus[0].name, recus[0].cols, recus[0].rows, recus[0].slots], ["Mon Kanto", 2, 2, ["sv01-001", "sv01-004", null, null]]);
+  assert.equal(recus[0].invested, null);
+  assert.equal(await autre.evaluate(() => location.hash), "#classeur-" + recus[0].id);
+  assert.deepEqual(autre.errors, []);
+
+  // Lien abîmé : un message clair, rien d'ajouté
+  await autre.evaluate(() => { location.hash = "voir-zAAAA"; });
+  await autre.locator(".error[role=alert]").waitFor();
+  assert.match(await autre.locator(".error[role=alert]").innerText(), /incomplet ou abîmé/);
+  assert.equal(Object.keys(await ls(autre, "pk.binders")).length, 1);
+  assert.deepEqual(autre.errors, []);
+  await autre.context().close();
+});

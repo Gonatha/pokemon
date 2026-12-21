@@ -399,3 +399,57 @@ test("cartes rangées : possédées présentes dans au moins un classeur, le res
   assert.deepEqual(B.shelved({}, [a]), { owned: 0, shelved: 0, loose: 0 });
   assert.deepEqual(B.shelved(null, [null, { slots: [], tray: undefined }]), { owned: 0, shelved: 0, loose: 0 });
 });
+
+/* ---------------- Lien de partage ---------------- */
+const zlib = require("node:zlib");
+test("partage : aller-retour du format, des couleurs et des cartes, sans données privées", () => {
+  const b = B.normalize({ id: "b1", name: "Mon Kanto", cols: 3, rows: 3, sheets: 2, duplex: true, color: "#123456", pattern: B.PATTERNS[0],
+    pageBg: { 0: "#abcdef" }, cover: "sv01-001", invested: 120, tray: ["sv01-009"], created: 5, updated: 9,
+    slots: ["sv01-001", null, "sv01-003", ...Array(10).fill(null)] });
+  const d = B.shareData(b, id => id === "sv01-001");
+  assert.equal(d.o, "100", "le donneur possède la 1re carte seulement");
+  assert.deepEqual(d.slots, ["sv01-001", null, "sv01-003"], "pochettes vides de fin retirées");
+  const json = JSON.stringify(d);
+  for (const prive of ["invested", "120", "sv01-009", "\"b1\"", "created"]) assert.ok(!json.includes(prive), `rien de privé : ${prive}`);
+  const r = B.fromShare(JSON.parse(json), "neuf1");
+  assert.equal(r.binder.id, "neuf1", "identifiant neuf");
+  assert.deepEqual([r.binder.name, r.binder.cols, r.binder.rows, r.binder.sheets, r.binder.duplex, r.binder.color, r.binder.pattern, r.binder.cover],
+    ["Mon Kanto", 3, 3, 2, true, "#123456", B.PATTERNS[0], "sv01-001"]);
+  assert.deepEqual(r.binder.pageBg, { 0: "#abcdef" });
+  assert.deepEqual(r.binder.slots.slice(0, 3), ["sv01-001", null, "sv01-003"]);
+  assert.equal(r.binder.slots.length, B.capacity(r.binder));
+  assert.deepEqual([r.binder.tray, r.binder.invested], [[], null]);
+  assert.deepEqual([r.cards, r.owned], [2, 1]);
+});
+test("partage : un lien piégé ou abîmé est refusé ou nettoyé", () => {
+  for (const bad of [null, "x", [], {}, { v: 2, slots: [] }, { v: 1, slots: "a" }]) assert.equal(B.fromShare(bad, "neuf1"), null, JSON.stringify(bad));
+  assert.equal(B.fromShare({ v: 1, slots: [] }, "__proto__"), null, "identifiant réservé");
+  assert.equal(B.fromShare({ v: 1, slots: Array(B.MAX_SHEETS * 2 * B.MAX_COLS * B.MAX_ROWS + 1).fill(null) }, "neuf1"), null, "trop de pochettes");
+  const r = B.fromShare(JSON.parse('{"v":1,"n":"<img src=x onerror=alert(1)>' + "x".repeat(200) + '","c":99,"r":-4,"s":1e9,"k":"red;background:url(x)","bg":"javascript:alert(1)",' +
+    '"p":"inconnu","pb":{"__proto__":"#fff","0":"url(x)"},"cv":"../../etc","slots":["sv01-001","<b>",42,{"a":1},"a b"],"o":"11111","__proto__":{"pollue":1}}'), "neuf1");
+  assert.equal(r.binder.name.length, 60, "nom tronqué (l'affichage l'échappe)");
+  assert.deepEqual([r.binder.cols, r.binder.rows], [B.MAX_COLS, 1], "dimensions bornées");
+  assert.ok(r.binder.sheets <= B.MAX_SHEETS);
+  assert.deepEqual([r.binder.color, r.binder.bg, r.binder.pattern, r.binder.cover], ["#ae321f", null, null, null], "couleurs et motif sûrs");
+  assert.deepEqual(r.binder.pageBg, {});
+  assert.deepEqual(r.binder.slots.filter(Boolean), ["sv01-001"], "seuls des identifiants de carte");
+  assert.deepEqual([r.cards, r.owned], [1, 1]);
+  assert.equal({}.pollue, undefined, "aucune pollution du prototype");
+});
+test("partage : base64url conforme, et un classeur de 360 pochettes tient dans un lien court", () => {
+  const enc = new TextEncoder();
+  for (const t of ["", "f", "fo", "foo", "foob", "fooba", "foobar", "é€🎴"]) {
+    const e = B.toB64u(enc.encode(t));
+    assert.equal(e, Buffer.from(t).toString("base64url"));
+    assert.equal(new TextDecoder().decode(B.fromB64u(e)), t);
+  }
+  for (const bad of ["a", "ab=c", "a+b/", "abcde", 42]) assert.equal(B.fromB64u(bad), null, String(bad));
+  const ids = Array.from({ length: 360 }, (_, i) => `sv${String(1 + (i % 9)).padStart(2, "0")}-${String(i + 1).padStart(3, "0")}`);
+  const b = B.normalize({ id: "b1", name: "Grand", cols: 3, rows: 3, sheets: 20, duplex: true, slots: ids });
+  const json = JSON.stringify(B.shareData(b, () => true));
+  const lien = "z" + B.toB64u(zlib.deflateRawSync(json));
+  assert.ok(lien.length < 2000, `lien de ${lien.length} caractères`);
+  const r = B.fromShare(JSON.parse(zlib.inflateRawSync(B.fromB64u(lien.slice(1))).toString()), "neuf1");
+  assert.deepEqual(r.binder.slots, ids);
+  assert.deepEqual([r.cards, r.owned], [360, 360]);
+});
