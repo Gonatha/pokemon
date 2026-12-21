@@ -263,6 +263,10 @@ test("accessibilité : aperçu d'un classeur reçu par lien (mobile)", async () 
   await page.locator("#bdSharedTitle").waitFor();
   assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "aperçu");
   assert.deepEqual(await cibleOk(page, ".bd-shared-act .btn"), [true, true], "cibles de 44 px");
+  await page.locator("#bdSharedView .bd-page").waitFor();
+  assert.deepEqual(await cibleOk(page, ".bd-shared-nav .btn"), [true, true], "flèches de 44 px");
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "classeur reçu, feuilleté");
   await page.close();
 });
 

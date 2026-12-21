@@ -19,22 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 16 h, terminée)_
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (18 h) : feuilleter un classeur reçu par lien
+  SANS le copier (avant : il fallait copier à l'aveugle). Lecture seule, du point de vue du donneur
+  (masque transmis), sans prix ni écriture, flèches ‹ › au clavier. Écartée : l'extension du
+  garde-fou #55 à l'action principale des fenêtres — mesurée par l'avocat, elle ne trouve aucun
+  défaut et donnerait une fausse alerte sur l'inscription (long formulaire, défilement normal).
 
 ## Idées
 
 - [architecte] Sauvegarde : mode « Remplacer » explicite (confirmation, `Cloud.replaceCollection`) et
   cartes prioritaires (`wantPrefs`) dans l'export.
 - [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
-- [architecte] Garde-fou #55 : contrôler aussi l'action principale (`.btn.primary`) d'une fenêtre
-  ouverte — visible sans défiler DANS la fenêtre. À mesurer d'abord (formulaires longs : inscription).
-- [architecte] Feuilleter un classeur reçu par lien sans le copier : `fromShare` expose le masque du
-  donneur, `pageHTML` rendu sans `store` ni `render()`, ‹ › locaux (~60 lignes, plan de la passe 16 h).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
-  aperçu et copie ; reste : le feuilleter sans en faire une copie).
+  aperçu, copie, et feuilletage en lecture seule).
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 
@@ -269,6 +269,8 @@ _(rien — passe du 2026-12-21, 16 h, terminée)_
 
 ## Écarté / reporté
 
+- [architecte] Étendre le garde-fou #55 à l'action principale d'une fenêtre : écarté le 2026-12-21
+  après mesure (aucun défaut trouvé ; seule l'inscription, formulaire long, ferait une fausse alerte).
 - [architecte] Extraire `mergeOrdered` / fusion des séries FR-EN vers `js/core.js` : écarté le
   2026-12-21 — exécutée sur cas limites, aucun bug ; seul défaut cosmétique (élément sans voisin
   connu placé en tête). À tester le jour où on la modifie.
