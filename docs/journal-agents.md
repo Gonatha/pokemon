@@ -322,4 +322,10 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : un geste met à jour SUR PLACE ce qu'il change (compteur, bouton masqué, carte retirée) ;
   un rendu complet est réservé aux changements de vue explicites, et y garde le focus. Le test qui le
   prouve replie une section et fait défiler avant le geste.
+- Second NO-GO / ROUGE : la mise à jour sur place oubliait d'autres lecteurs des mêmes données —
+  « Copier la liste » copiait encore la carte retirée, la pastille du groupe restait figée, et un
+  anti-doublon des prix (ids « en cours » simplement ignorés) bloquait le total sur « inconnus » si
+  l'on rebasculait le filtre pendant le chargement. Corrigé : promesses en cours partagées (Map),
+  file arrêtée seulement en quittant l'onglet ; tests rouges sur la version précédente. Une assertion
+  creuse (`|Δ| <= y`, vraie à 0) remplacée par un témoin posé sur le DOM.
 - Action : mise à jour sur place, test « on reste où on est » (rouge avant) ; règle au relecteur.

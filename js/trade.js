@@ -96,7 +96,9 @@
   const savePrefs = patch => { wantPrefs = { ...wantPrefs, ...patch }; LS.set("pk.wantPrefs", wantPrefs); };
 
   let onlyPrio = false;            // « Mes priorités » : n'afficher que les cartes marquées ☆
-  const enCharge = new Set();      // prix des prioritaires déjà demandés (pas de requête en double)
+  // Prix des prioritaires en cours de chargement : id → promesse de la file qui le charge. Une vue
+  // redessinée attend ces promesses au lieu de redemander (pas de doublon) ou d'abandonner (relecteur, PR #70)
+  const enCharge = new Map();
   async function renderWantsTab(opts = {}){
     const seq = begin();
     if(!opts.filtre) window.track?.("wants_view");   // basculer le filtre n'est pas une nouvelle visite
@@ -164,7 +166,9 @@
         const suite = tuiles[i + 1] || tuiles[i - 1] || m.querySelector("#prioOnly");
         const groupe = x.closest("details.setgroup");
         x.closest(".card")?.remove();
-        if(groupe && !groupe.querySelector("[data-prio]")) groupe.remove();
+        const reste = groupe ? groupe.querySelectorAll("[data-prio]").length : 0;
+        if(groupe && !reste) groupe.remove();
+        else if(groupe){ const pill = groupe.querySelector(".setgroup-head .pill"); if(pill) pill.textContent = `${reste} manquante${reste > 1 ? "s" : ""}`; }
         ids.splice(ids.indexOf(id), 1);
         total();
         if(suite) suite.focus();
@@ -175,8 +179,7 @@
     const ids = shown.filter(w => w.priority).map(w => w.card_id);
     let total = () => {};
     if(onlyPrio){
-      const sans = ids.filter(id => refPrice(id) == null && !enCharge.has(id));
-      let attente = !!sans.length && navigator.onLine !== false;
+      let attente = false;
       total = () => {
         const el = m.querySelector("#prioTotal"); if(!el || seq !== renderSeq) return;
         if(!ids.length){ el.textContent = "Plus aucune carte prioritaire : touche « Mes priorités » pour revoir toute la liste."; return; }
@@ -184,19 +187,31 @@
         el.textContent = t.known ? `Environ ${fmtEur(t.total)} pour ${ids.length > 1 ? `tes ${ids.length} cartes prioritaires` : "ta carte prioritaire"}${t.unknown ? ` (prix connu pour ${t.known} sur ${ids.length})` : ""}${attente ? " — chargement des autres prix…" : "."}`
           : attente ? "Chargement des prix de tes cartes prioritaires…" : "Prix de tes cartes prioritaires inconnus pour l'instant (connexion ?).";
       };
-      total();
-      // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit
-      // On s'arrête aussi en quittant les échanges (sinon la file continuait ailleurs)
-      if(attente){
-        sans.forEach(id => enCharge.add(id));
-        priceQueue(sans, false, null, () => seq !== renderSeq || view !== "trades")
-          .finally(() => { sans.forEach(id => enCharge.delete(id)); attente = false; total(); });
-      }
+      // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit. La file ne s'arrête qu'en
+      // quittant l'onglet (pas quand la vue est redessinée) ; une 2e tentative reprend ce qui manque encore.
+      const charger = tour => {
+        if(seq !== renderSeq) return;
+        const manque = ids.filter(id => refPrice(id) == null);
+        attente = !!manque.length && navigator.onLine !== false && tour < 2;
+        total();
+        if(!attente) return;
+        const neufs = manque.filter(id => !enCharge.has(id));
+        if(neufs.length){
+          const pr = priceQueue(neufs, false, null, () => view !== "trades" || Trade.tab !== "manque")
+            .finally(() => neufs.forEach(id => { if(enCharge.get(id) === pr) enCharge.delete(id); }));
+          neufs.forEach(id => enCharge.set(id, pr));
+        }
+        Promise.allSettled([...new Set(manque.map(id => enCharge.get(id)).filter(Boolean))]).then(() => charger(tour + 1));
+      };
+      charger(0);
     }
     const cp = m.querySelector("#copyWants");
     if(cp) cp.onclick = () => {
       const lines = [onlyPrio ? "Cartes Pokémon que je recherche en priorité :" : "Cartes Pokémon que je recherche :"];
-      for(const [sid, list] of shownBySet){   // la liste affichée (toutes, ou « Mes priorités »)
+      // La liste affichée, À JOUR des étoiles retirées sur place (toutes, ou « Mes priorités »)
+      for(const [sid, all] of shownBySet){
+        const list = onlyPrio ? all.filter(w => w.priority) : all;
+        if(!list.length) continue;
         lines.push("", setCards[sid]?.name || sid);
         list.forEach(w => lines.push(`• ${w.priority ? "★ " : ""}${w.name} (n° ${w.num})`));
       }
