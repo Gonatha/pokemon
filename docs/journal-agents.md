@@ -208,3 +208,16 @@ invariant de `CLAUDE.md`.
   le prouve pas. Quand deux agents divergent, mesurer avant d'arbitrer.
 - Action : PR #50 (barre collée en bas, test « entière à l'écran et touchable » sans
   défilement, rouge sans le correctif) ; règle ajoutée à `.claude/agents/avocat-utilisateur.md`.
+
+### 2026-12-21 — [relecteur + testeur] Un nœud déplacé dans une fenêtre meurt avec son `innerHTML`
+- Contexte : PR #52. Pour passer devant une fenêtre modale sans être inerte, le message (toast)
+  a été logé dans le `dialog[open]`. Mais la fiche se redessine par `dlg.innerHTML = …` : le
+  toast était détruit, `$("#toast")` valait `null`, et tout message suivant levait une exception.
+  Le premier test ne le voyait pas (aucune réécriture entre deux messages). NO-GO et ROUGE,
+  indépendamment, au premier passage.
+- Leçon : avant de déplacer un élément partagé dans un conteneur, chercher qui réécrit ce
+  conteneur (`grep -n "innerHTML ="`) ; garder une référence plutôt qu'un `getElementById`, et
+  tester le cycle complet (afficher → redessiner → fermer → rouvrir → réafficher).
+  Autre piège : `elementFromPoint` ignore les éléments inertes (hors d'une fenêtre modale) —
+  un test « au premier plan » le révèle, une capture d'écran non.
+- Action : référence durable + `MutationObserver` qui reloge le toast ; test étendu à ce cycle.

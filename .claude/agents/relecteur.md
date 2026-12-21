@@ -44,6 +44,9 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Nouvel endroit où vivent des données** (ex. le bac `tray` d'un classeur à côté de
   `slots`) ? `grep` toutes les lectures de l'ancien et vérifie que chacune tient compte du
   nouveau, ou qu'elle a une raison de l'ignorer. Un oubli fausse la valeur ou les images.
+- **Élément déplacé dans un conteneur ?** Si un diff loge un nœud partagé (toast, popover…) dans une
+  fenêtre ou une liste, cherche qui réécrit ce conteneur (`innerHTML =`) : le nœud y serait détruit
+  (leçon de la PR #52).
 
 ## Ce que tu produis
 

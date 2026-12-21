@@ -19,11 +19,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-21 (6 h) : audit mesuré à 390 × 844 de « ce qui apparaît après
-  un geste ». Défaut le plus grave : les messages (`toast`) étaient **recouverts par toute fenêtre
-  modale** — une erreur de saisie de prix dans la fiche carte restait invisible. Correctif : popover
-  logé dans la fenêtre ouverte (couche supérieure, non inerte, `role=status`). L'architecte a
-  abandonné l'extraction de `mergeOrdered` (exécutée sur cas limites : aucun bug, aucun gain visible).
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h), 2e évolution : fiche carte sur 390 × 844, après
+  « + » exemplaire, le résumé des doubles naissait sous le bas de la fenêtre (mesuré) ; il est amené à
+  l'écran au plus près (`scrollIntoView({block:"nearest"})`), le « + » reste visible. Le guide des états,
+  long par nature, est laissé tel quel (son début est visible ; on le lit en défilant).
 
 ## Idées
 
@@ -31,14 +30,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
   classeur ») ; lien de partage public d'un classeur (aujourd'hui : résumé texte).
-- [avocat-utilisateur] Fiche carte sur 390 × 844 : après « + » exemplaire, le résumé des doubles
-  (`#mCopies`) et le guide des états (`.cond-guide`) apparaissent sous le bas de la fenêtre, sans
-  défilement automatique (mesuré). Piste : `scrollIntoView({block:"nearest"})` après le geste.
 - [architecte] Extraire progressivement la logique métier encore dans `index.html`
   vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-21 (6 h), PR #52 : audit mesuré à 390 × 844 de « ce qui apparaît après
+  un geste ». Défaut le plus grave : les messages (`toast`) étaient **recouverts par toute fenêtre
+  modale** — une erreur de saisie de prix dans la fiche carte restait invisible. Correctif : popover
+  logé dans la fenêtre ouverte (couche supérieure, non inerte, `role=status`). L'architecte a
+  abandonné l'extraction de `mergeOrdered` (exécutée sur cas limites : aucun bug, aucun gain visible).
 - [avocat-utilisateur] Passe du 2026-12-21 (4 h), PR #50 : sur téléphone (390 × 844), toucher une carte d'un
   classeur en édition affichait ses actions **hors de l'écran** (barre de sélection à 835 px, sous la
   navigation). Mesuré, puis corrigé : barre collée en bas comme la barre d'actions, astuce masquée sur
