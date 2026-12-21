@@ -35,7 +35,9 @@ const API_METHODS = ["session", "signIn", "signUp", "resetPassword", "updatePass
 //  fake   : FakeServer partagé (absent → app sans synchro cloud)
 //  user   : identifiant de l'utilisateur connecté (absent → visiteur sans compte)
 //  storage: contenu initial du localStorage
-async function openApp(browser, baseUrl, { fake, user, storage, hash = "" } = {}){
+//  prepare: async (context) => …, appelé avant le chargement de la page (ex. routes propres à un test,
+//           prioritaires sur celles d'ici car déclarées après)
+async function openApp(browser, baseUrl, { fake, user, storage, hash = "", prepare } = {}){
   const context = await browser.newContext({ serviceWorkers: "block", locale: "fr-FR" });
   await context.route("https://api.tcgdex.net/**", route => {
     const body = tcgdex(route.request().url());
@@ -67,6 +69,7 @@ async function openApp(browser, baseUrl, { fake, user, storage, hash = "" } = {}
       window.CARDFOLIO_TEST_API = api;
     }, API_METHODS);
   }
+  if(prepare) await prepare(context);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -75,11 +78,38 @@ async function openApp(browser, baseUrl, { fake, user, storage, hash = "" } = {}
   return page;
 }
 
-async function setup(){
+// launch : options de lancement de Chromium (ex. fausse caméra pour le scanner)
+async function setup(launch){
   const { srv, url } = await startStatic();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launch);
   return { url, browser, async close(){ await browser.close(); srv.close(); } };
 }
+// Chromium avec une fausse caméra (mire animée), autorisée sans question
+const FAKE_CAMERA = { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] };
+// Faux moteur de lecture de texte (à la place de Tesseract.js, servi par jsDelivr) : chaque lecture
+// renvoie le texte de window.__ocrText, le « x/y » placé comme un vrai mot. Compte aussi les notes
+// jouées (window.__notes) pour vérifier le « gling ».
+async function fakeScanner(page){
+  await page.route("https://cdn.jsdelivr.net/npm/tesseract.js*/**", route => route.fulfill({ status: 200, contentType: "text/javascript", body: `
+    window.__ocrText = window.__ocrText || "";
+    window.Tesseract = { createWorker: async () => ({
+      setParameters: async () => {},
+      terminate: async () => {},
+      recognize: async () => {
+        await new Promise(r => setTimeout(r, 30));
+        const text = window.__ocrText || "";
+        const words = text.split(/\s+/).filter(Boolean).map((w, i) => ({ text: w, bbox: { x0: 20 + i * 90, y0: 20, x1: 100 + i * 90, y1: 44 } }));
+        return { data: { text, blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } };
+      },
+    }) };` }));
+  await page.evaluate(() => {
+    window.__notes = 0;
+    const AC = window.AudioContext;
+    const orig = AC.prototype.createOscillator;
+    AC.prototype.createOscillator = function(){ window.__notes++; return orig.call(this); };
+  });
+}
+
 const ls = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), key);
 
-module.exports = { setup, openApp, ls };
+module.exports = { setup, openApp, ls, FAKE_CAMERA, fakeScanner };

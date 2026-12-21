@@ -3,7 +3,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { setup, openApp } = require("./helpers");
+const { setup, openApp, FAKE_CAMERA, fakeScanner } = require("./helpers");
+const { tcgdex } = require("./fixtures");
 
 let env;
 test.before(async () => { env = await setup(); });
@@ -294,4 +295,35 @@ test("accessibilité : composeur d'échange et propositions (mobile)", async () 
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   await page.close();
+});
+
+test("accessibilité : scanner en continu (carte reconnue, liste, enregistrement, vidéo prête) sur mobile", async () => {
+  // Fausse caméra : un autre navigateur. Extensions à la taille de vraies (un total « /4 » n'est pas lu).
+  const cam = await setup(FAKE_CAMERA);
+  const page = await openApp(cam.browser, cam.url, { hash: "set-sv01", prepare: ctx => ctx.route("https://api.tcgdex.net/v2/*/series/sv", route => {
+    const body = tcgdex(route.request().url());
+    body.sets.forEach(s => { s.cardCount = { total: 165, official: 165 }; });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await fakeScanner(page);
+  const ecrans = [
+    ["mode continu, en attente", async () => {
+      await page.locator("#scanBtn").click(); await page.locator("#scanLive").click(); await page.locator(".live-panel").waitFor(); }],
+    ["carte reconnue, filmée", async () => {
+      await page.locator("[data-live-rec]").click();
+      await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+      await page.locator(".live-hud").getByText("Pikachu").waitFor({ timeout: 15000 });
+      await page.locator(".ls-list li").first().waitFor(); }],
+    ["vidéo prête", async () => { await page.locator("[data-live-stop]").click(); await page.locator(".live-ready").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, [data-live-dl], [data-live-sound], [data-live-off]")).every(Boolean), "cibles tactiles de 44 px");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  await cam.close();
 });

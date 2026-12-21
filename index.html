@@ -3516,7 +3516,7 @@ function markScanned(c){
 }
 
 // --- Interface ---
-const scan = {stream:null, timer:0, busy:false, paused:false, cands:[], added:0, votes:{}, tries:0};
+const scan = {stream:null, timer:0, busy:false, paused:false, cands:[], added:0, votes:{}, tries:0, live:false};
 const sdlg = $("#scanDlg");
 function scanStatus(msg){ const m = sdlg.querySelector(".scan-msg"); if(m) m.textContent = msg; }
 function stopCamera(){
@@ -3541,10 +3541,11 @@ function openScanner(){
       </form>
       <p class="scan-done" id="scanDone" hidden></p>
     </div>`;
-  sdlg.querySelector(".close").onclick = () => sdlg.close();
+  sdlg.querySelector(".close").onclick = closeScanner;
   sdlg.querySelector("#scanPhoto").onclick = () => sdlg.querySelector("#scanFile").click();
   sdlg.querySelector("#scanFile").onchange = onScanPhoto;
   sdlg.querySelector("#scanForm").onsubmit = onScanManual;
+  window.LiveScan?.attach();   // bouton « Mode continu » (js/live.js)
   if(!sdlg.open) sdlg.showModal();
   startCamera();
   getOCR().catch(() => scanStatus("Impossible de charger la lecture de texte : vérifie ta connexion internet."));
@@ -3601,6 +3602,16 @@ async function scanTick(){
         // Résultat net, ou même carte trouvée sur deux images : on le propose. Sinon on relit une image.
         const top = cands[0], clear = cands.length < 2 || top.score - cands[1].score >= 30;
         scan.votes[top.id] = (scan.votes[top.id] || 0) + 1; scan.tries++;
+        // Mode continu (js/live.js) : la carte est annoncée sans arrêter la caméra, seulement si le
+        // résultat est sûr — personne ne confirme chaque carte, l'ajout se choisit ensuite dans la liste
+        if(scan.live && window.LiveScan){
+          if(CardfolioLive.verdict(cands, scan.votes) === "hit"){ scan.votes = {}; scan.tries = 0; LiveScan.hit(top); }
+          else {
+            if(scan.tries >= 6){ scan.votes = {}; scan.tries = 0; }
+            scanStatus(`N° lu : ${r.nums[0].raw} — vérification…`);
+          }
+          return;
+        }
         if(clear || scan.votes[top.id] >= 2 || scan.tries >= 4){
           scan.votes = {}; scan.tries = 0;
           frame.classList.add("hit"); showCands(cands, r.nums[0].raw); return;
@@ -3692,8 +3703,11 @@ function resumeScan(){
   scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
   if(scan.stream){ scanStatus("Cadre la carte suivante…"); scheduleScan(900); }
 }
+// Fermeture du scanner : le mode continu peut la retenir (vidéo en cours ou pas encore enregistrée)
+function closeScanner(){ if(!window.LiveScan?.beforeClose()) sdlg.close(); }
+sdlg.addEventListener("cancel", e => { if(window.LiveScan?.beforeClose()) e.preventDefault(); });
 sdlg.addEventListener("click", e => {
-  if(e.target === sdlg){ sdlg.close(); return; }
+  if(e.target === sdlg){ closeScanner(); return; }
   const ok = e.target.closest("[data-scan-ok]");
   if(ok){
     const c = scan.cands[+ok.dataset.scanOk];
@@ -3708,7 +3722,7 @@ sdlg.addEventListener("click", e => {
   const pk = e.target.closest("[data-scan-pick]");
   if(pk) renderCand(+pk.dataset.scanPick);
 });
-sdlg.addEventListener("close", () => { stopCamera(); scan.paused = true; });
+sdlg.addEventListener("close", () => { window.LiveScan?.closed(); stopCamera(); scan.paused = true; });
 $("#scanBtn").addEventListener("click", openScanner);
 $("#scanBtn").addEventListener("pointerdown", () => { getOCR().catch(() => {}); }, {once:true});
 // Déjà utilisé le scanner : on prépare le moteur en arrière-plan, il sera prêt à l'ouverture
@@ -3726,5 +3740,6 @@ if(LS.get("pk.scanUsed")){
 <script src="js/calendar.js"></script>
 <script src="js/print.js"></script>
 <script src="js/binder.js"></script>
+<script src="js/live.js"></script>
 </body>
 </html>

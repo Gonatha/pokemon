@@ -40,6 +40,14 @@ _(rien — passe du 2026-12-21, 16 h, terminée)_
 
 ## Fait
 
+- [humain] 2026-12-21 : **scanner en continu** (demande d'un utilisateur). Caméra ouverte, cartes reconnues
+  à la suite sans toucher l'écran, avec prix, infos, « Nouvelle ! / Déjà ×n » et un « gling » (Web Audio,
+  aucun fichier). Anti-répétition (une carte gardée devant la caméra n'est annoncée qu'une fois), liste de
+  séance avec valeur totale, ajout carte par carte ou « Tout ajouter ». Vidéo de la séance (caméra + bandeau
+  + son) en MP4/WebM haute qualité, téléchargée ou partagée, jamais envoyée. Logique pure dans `js/live.js`
+  (tests/live.test.js) ; e2e avec fausse caméra Chromium et faux OCR (la vidéo figée sur 1 image a été
+  attrapée par ffprobe puis verrouillée par un test). Suites possibles : micro dans la vidéo (commentaire),
+  choix de la caméra avant/arrière, export de la liste de séance.
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (16 h), PR #62 : les deux agents d'accord. Remesuré à
   390 × 844 : à l'ouverture du composeur d'échange, « Envoyer la proposition » était coupé (823–867 px) ;
   après « Accepter », « Échange fait » était sous l'écran (847 px). Corrigé : rangée « Annuler /
