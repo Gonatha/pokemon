@@ -712,3 +712,34 @@ test("historique : borné, robuste aux données abîmées, jour local", () => {
   const z = C.recordValue(null, "2026-01-01", { "a-1": [2, 0], "a-2": [-3, 1] }, "avg30");
   assert.deepEqual(z.cur.cards, { "a-2": [null, 1] });
 });
+
+/* ---------------- Cartes prioritaires ---------------- */
+test("togglePriority : bascule, force, ne mute rien et garde les autres préférences", () => {
+  const prefs = Object.freeze({ excluded: ["s9"], priority: Object.freeze({ "s1-2": true }) });
+  const a = C.togglePriority(prefs, "s1-5");
+  assert.deepEqual(a, { excluded: ["s9"], priority: { "s1-2": true, "s1-5": true } });
+  assert.deepEqual(prefs.priority, { "s1-2": true }, "l'entrée n'est pas modifiée");
+  const b = C.togglePriority(a, "s1-5");
+  assert.deepEqual(b.priority, { "s1-2": true }, "deuxième appui : retirée");
+  assert.deepEqual(C.togglePriority(a, "s1-5", true).priority, a.priority, "forcer à vrai : inchangé");
+  assert.deepEqual(C.togglePriority(prefs, "s1-7", false).priority, { "s1-2": true }, "forcer à faux une absente : inchangé");
+  assert.equal(C.isPriority(a, "s1-5"), true);
+  assert.equal(C.isPriority(b, "s1-5"), false);
+});
+test("togglePriority : préférences absentes, identifiants invalides ou dangereux", () => {
+  assert.deepEqual(C.togglePriority(undefined, "s1-1"), { priority: { "s1-1": true } });
+  assert.deepEqual(C.togglePriority(null, "s1-1"), { priority: { "s1-1": true } });
+  for(const bad of ["", null, 42, "__proto__", "constructor", "prototype"]){
+    assert.deepEqual(C.togglePriority({ priority: {} }, bad), { priority: {} }, String(bad));
+  }
+  assert.equal(C.isPriority({ priority: {} }, "toString"), false, "pas de clé héritée");
+  assert.equal(C.isPriority(undefined, "s1-1"), false);
+  assert.equal(Object.prototype.polluted, undefined);
+});
+test("togglePriority + computeWants : une carte marquée ressort prioritaire, plus après retrait", () => {
+  const coll = { owned: { "s1-1": true }, ownedMeta: { "s1-1": meta("A", "s1", "1") }, items: {}, custom: {} };
+  const setCards = { s1: { name: "S1", cards: [{ id: "s1-1", name: "A", localId: "1" }, { id: "s1-2", name: "B", localId: "2" }] } };
+  const on = C.togglePriority({}, "s1-2");
+  assert.deepEqual(C.computeWants(coll, setCards, on).map(w => [w.card_id, w.priority]), [["s1-2", true]]);
+  assert.deepEqual(C.computeWants(coll, setCards, C.togglePriority(on, "s1-2")).map(w => [w.card_id, w.priority]), [["s1-2", false]]);
+});

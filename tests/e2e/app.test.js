@@ -1048,3 +1048,43 @@ test("messages sous le bouton touché, sur téléphone : inscription, échange, 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("carte prioritaire depuis la fiche : étoile sur la vignette, reprise dans « Ce qu'il me manque »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Carte possédée : rien à prioriser
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlg .price-main").waitFor();
+  assert.equal(await page.locator("#dlgPrio").isHidden(), true, "pas de bouton pour une carte possédée");
+  await page.locator("#dlg .close").click();
+  // Carte manquante : un appui la marque
+  await page.locator('[data-open="sv01-002"]').first().click();
+  const b = page.locator("#dlgPrio");
+  await b.waitFor();
+  assert.equal(await b.getAttribute("aria-pressed"), "false");
+  await b.click();
+  assert.equal(await b.getAttribute("aria-pressed"), "true");
+  assert.match(await page.locator("#toast").innerText(), /Carte prioritaire/);
+  assert.deepEqual((await ls(page, "pk.wantPrefs")).priority, { "sv01-002": true }, "préférence enregistrée (et donc synchronisée)");
+  await page.locator("#dlg .close").click();
+  assert.equal(await page.locator('.card[data-id="sv01-002"] .tag.prio').count(), 1, "étoile sur la vignette");
+  assert.equal(await page.locator('.card[data-id="sv01-003"] .tag.prio').count(), 0);
+  // Même préférence que l'étoile de « Ce qu'il me manque »
+  await page.evaluate(() => { location.hash = "echanges/manque"; });
+  await page.locator('[data-prio="sv01-002"]').waitFor();
+  assert.equal(await page.locator('[data-prio="sv01-002"]').getAttribute("aria-pressed"), "true");
+  await page.locator('[data-prio="sv01-002"]').click();   // retirée ici…
+  assert.deepEqual((await ls(page, "pk.wantPrefs")).priority, {});
+  // … donc plus d'étoile dans l'extension, et le bouton de la fiche est relâché
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.equal(await page.locator('.card[data-id="sv01-002"] .tag.prio').count(), 0);
+  await page.locator('[data-open="sv01-002"]').first().click();
+  assert.equal(await page.locator("#dlgPrio").getAttribute("aria-pressed"), "false");
+  // L'avoir enfin : le bouton disparaît
+  await page.locator("#dlgPrio").click();
+  await page.locator("#dlgOwn").check();
+  assert.equal(await page.locator("#dlgPrio").isHidden(), true, "carte obtenue : plus de bouton");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

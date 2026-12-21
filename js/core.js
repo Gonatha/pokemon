@@ -243,6 +243,18 @@
     return [...sets].sort();
   }
 
+  // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
+  // togglePriority renvoie de NOUVELLES préférences (rien n'est muté) ; on = true/false force l'état,
+  // sinon on bascule. Un identifiant vide ou dangereux (« __proto__ »…) ne change rien.
+  const isPriority = (prefs, id) => !!(prefs && prefs.priority && Object.prototype.hasOwnProperty.call(prefs.priority, id) && prefs.priority[id]);
+  function togglePriority(prefs, id, on) {
+    const base = prefs && typeof prefs === "object" ? prefs : {};
+    if (typeof id !== "string" || !id || id === "__proto__" || id === "constructor" || id === "prototype") return base;
+    const p = { ...(base.priority || {}) }, veut = on == null ? !isPriority(base, id) : !!on;
+    if (veut) p[id] = true; else delete p[id];
+    return { ...base, priority: p };
+  }
+
   // Cartes manquantes dans les extensions commencées.
   // setCards : { setId: { name, cards:[{id, name, localId, image}] } } (extensions déjà chargées)
   function computeWants(collection, setCards, prefs) {
@@ -767,7 +779,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

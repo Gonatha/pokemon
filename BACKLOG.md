@@ -19,14 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-21 (8 h), 2e évolution : garde-fou générique dans `defauts()`
-  (`tests/e2e/a11y.test.js`) — sur chaque écran, fenêtres, popovers et barres d'action du classeur
-  sont entiers à l'écran et non couverts (seules exceptions : sous une fenêtre modale, et la barre
-  d'actions remplacée par celle de la sélection). Nouvelle étape « carte touchée, vue sans défiler » :
-  le garde-fou repère le défaut de la PR #50 (rouge sur l'ancien `js/binder.js`).
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (10 h) : débat. L'avocat proposait une liste de
+  souhaits « Mes envies » ; l'architecte un export/import CSV. Constat : la liste de souhaits existe
+  déjà (étoile « prioritaire » de « Ce qu'il me manque », synchronisée, utilisée par les échanges),
+  mais n'était accessible que depuis l'onglet Échanges. Choix : « Je la cherche en priorité » dans la
+  fiche d'une carte manquante + étoile sur sa vignette (`togglePriority` / `isPriority` testés dans
+  `js/core.js`). Écartés : le CSV (aucune demande) et une 2e liste (doublon).
 
 ## Idées
 
+- [architecte] L'import JSON (`index.html`, `#importFile`) écrase `items` / `custom` par `Object.assign`,
+  sans tampon ni fusion : une vieille sauvegarde peut écraser des changements récents (et la synchro ne
+  voit pas l'import). Piste : passer par `mergeCollections` + `stampChanges`.
+- [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [avocat-utilisateur] Mesuré à 390 × 844, restes de l'audit : à l'ouverture du composeur d'échange,
   « Envoyer la proposition » est sous le bas de l'écran ; après « Accepter », « Échange fait » aussi ;
   le bouton compte en erreur de synchro (« ⚠ ») n'a pas de nom accessible hors de la fenêtre.
@@ -39,6 +44,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-21 (8 h), PR #55 : garde-fou générique dans `defauts()`
+  (`tests/e2e/a11y.test.js`) — sur chaque écran, fenêtres, popovers et barres d'action du classeur
+  sont entiers à l'écran et non couverts (seules exceptions : sous une fenêtre modale, et la barre
+  d'actions remplacée par celle de la sélection). Nouvelle étape « carte touchée, vue sans défiler » :
+  le garde-fou repère le défaut de la PR #50 (rouge sur l'ancien `js/binder.js`).
 - [avocat-utilisateur] Passe du 2026-12-21 (8 h), PR #54 : audit mesuré des écrans restants à 390 × 844. Les
   messages écrits sous le bouton touché tombaient hors de l'écran : erreur d'inscription et de « Mon
   compte » (`#acMsg`), échec d'envoi d'une proposition (`#sendMsg`), « PDF prêt » / échec de

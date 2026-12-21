@@ -179,6 +179,10 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .card .pic .badge-owned{display:none}
 .tags{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap}
 .tag{background:var(--fg);color:var(--bg);border-radius:6px;padding:1px 6px;font:700 11px/1.5 var(--f-mono)}
+.tag.prio{background:var(--gold);color:#000}
+.prio-toggle{display:flex;align-items:center;gap:6px;margin-top:8px;min-height:44px}
+.prio-toggle .ico-star{font-size:17px;line-height:1}
+.prio-toggle[aria-pressed="true"]{border-color:color-mix(in srgb,var(--gold) 70%,#000);background:color-mix(in srgb,var(--gold) 18%,var(--surface))}
 .tag.trade{background:var(--gold);color:#1a1300}
 .fb-badge{position:absolute;right:6px;bottom:6px;background:rgba(23,30,27,.9);color:#fff;border-radius:5px;padding:0 5px;font:700 10px/1.6 var(--f-mono);letter-spacing:.04em;cursor:help}
 .sub-badge{position:absolute;top:6px;left:6px;background:var(--gold);color:#1a1300;border-radius:5px;padding:0 6px;font:700 10px/1.6 var(--f-display);letter-spacing:.02em}
@@ -2090,7 +2094,8 @@ function priceHTML(id){
 }
 
 function tagsHTML(id){
-  if(!owned[id]) return "";
+  // Carte manquante marquée prioritaire (fiche carte ou « Ce qu'il me manque ») : une étoile sur la vignette
+  if(!owned[id]) return CardfolioCore.isPriority(wantPrefs, id) ? `<span class="tags"><span class="tag prio" title="Carte prioritaire">★</span></span>` : "";
   const q = qty(id), t = tradeN(id), cs = copyConds(id);
   const tags = [];
   if(q > 1) tags.push(`<span class="tag" title="${q} exemplaires">×${q}</span>`);
@@ -2616,6 +2621,7 @@ async function openCard(id){
         <h2>${esc(card.name || c.name)}${pokemonIcons(card)}</h2>
         <div class="sub">${esc(setName)} · n° ${esc(c.localId)}${card.rarity ? " · " + esc(card.rarity) : ""}${card.illustrator ? ` · illustration <span class="nowrap">${esc(card.illustrator)}${illustratorIcon(card.illustrator)}</span>` : ""}</div>
         <label class="own" style="font-size:14px;padding:6px 14px 6px 10px"><input type="checkbox" id="dlgOwn"${owned[id] ? " checked" : ""}>Je possède cette carte</label>
+        <button type="button" class="btn prio-toggle" id="dlgPrio" aria-pressed="${CardfolioCore.isPriority(wantPrefs, id)}"${owned[id] ? " hidden" : ""}><span class="ico-star" aria-hidden="true">${CardfolioCore.isPriority(wantPrefs, id) ? "★" : "☆"}</span>Je la cherche en priorité</button>
         <div class="mine" id="mine"${owned[id] ? "" : " hidden"}>
           <div class="mine-row"><span>Exemplaires<small>combien tu en as</small></span>
             <span class="stepper"><button type="button" data-step="q" data-d="-1" aria-label="Un de moins">−</button><output id="mQ"></output><button type="button" data-step="q" data-d="1" aria-label="Un de plus">+</button></span></div>
@@ -2660,6 +2666,7 @@ async function openCard(id){
   const syncMine = () => {
     const box = dlg.querySelector("#mine"); if(!box) return;
     box.hidden = !owned[id];
+    const pb = dlg.querySelector("#dlgPrio"); if(pb) pb.hidden = !!owned[id];   // n'a de sens que pour une carte manquante
     const q = qty(id) || 1, t = tradeN(id);
     dlg.querySelector("#mQ").textContent = q;
     dlg.querySelector("#mT").textContent = t;
@@ -2731,6 +2738,15 @@ async function openCard(id){
     detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC input:checked")?.focus();
   });
   dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
+  // Carte manquante prioritaire : même préférence que l'étoile de « Ce qu'il me manque » (synchronisée,
+  // et mise en avant dans les échanges proposés)
+  dlg.querySelector("#dlgPrio").onclick = e => {
+    wantPrefs = CardfolioCore.togglePriority(wantPrefs, id); LS.set("pk.wantPrefs", wantPrefs);
+    const on = CardfolioCore.isPriority(wantPrefs, id), b = e.currentTarget;
+    b.setAttribute("aria-pressed", on); b.querySelector(".ico-star").textContent = on ? "★" : "☆";
+    refreshCardEl(id);
+    toast(on ? "Carte prioritaire : elle passe en tête de tes recherches d'échange" : "Retirée des cartes prioritaires");
+  };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
   dlg.querySelector("#myPriceSave").onclick = () => {
     const v = parseFloat(String(dlg.querySelector("#myPrice").value).replace(",", "."));
