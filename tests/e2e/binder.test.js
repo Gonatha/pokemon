@@ -391,15 +391,29 @@ test("classeur sur téléphone : toucher une carte montre ses actions à l'écra
   await page.locator(".bd-selbar").waitFor();
   await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))));
   // Chaque action est entière dans l'écran et réellement touchable (pas sous la navigation du bas)
-  const visibles = () => page.locator(".bd-selbar button").evaluateAll(l => l.map(el => {
-    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    return [el.dataset.act, r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))];
-  }));
-  assert.deepEqual(await visibles(), [["sel-place", true], ["sel-tray", true], ["sel-move", true], ["sel-remove", true], ["sel-clear", true]]);
+  // Mesure après stabilisation (deux images + animations finies) ; en cas d'échec, le message dit
+  // où était le bouton et ce qui le recouvrait.
+  const posee = () => page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() =>
+    Promise.all(document.getAnimations().map(x => x.finished.catch(() => {}))).then(ok)))));
+  const visibles = async () => {
+    await posee();
+    // Recherche ET mesure dans un même evaluate : un redessin d'arrière-plan (prix) remplace les boutons
+    // entre la résolution d'un locator et sa mesure (boutons détachés, 0 × 0 — vu sous charge)
+    const mes = await page.evaluate(() => [...document.querySelectorAll(".bd-selbar button")].map(el => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, haut = document.elementFromPoint(x, y);
+      return { act: el.dataset.act, ok: r.top >= 0 && r.bottom <= innerHeight && el.contains(haut),
+        info: `top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} / ${innerHeight}, scrollY ${Math.round(scrollY)}, dessus : ${haut ? haut.outerHTML.slice(0, 80) : "rien"}` };
+    }));
+    const ko = mes.filter(m => !m.ok).map(m => `${m.act} — ${m.info}`).join(" | ");
+    return { etat: mes.map(m => [m.act, m.ok]), ko };
+  };
+  let v = await visibles();
+  assert.deepEqual(v.etat, [["sel-place", true], ["sel-tray", true], ["sel-move", true], ["sel-remove", true], ["sel-clear", true]], v.ko);
   // Pareil en mode « Déplacer » : l'annulation reste à portée
   await page.locator("[data-act=sel-place]").click();
   await page.locator(".bd-selbar.placing").waitFor();
-  assert.deepEqual(await visibles(), [["sel-place-cancel", true]]);
+  v = await visibles();
+  assert.deepEqual(v.etat, [["sel-place-cancel", true]], v.ko);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

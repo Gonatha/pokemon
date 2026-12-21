@@ -19,14 +19,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [humain + architecte] Passe du 2026-12-21 (14 h) : 1re tranche du « lien de partage d'un classeur »
-  demandé par le propriétaire. Débat : l'avocat proposait « déplacer vers un autre classeur en un
-  geste », mais son parcours comptait autant de touches qu'aujourd'hui (3) — écarté ; il classait
-  le partage en tête de valeur mais le croyait impossible sans SQL. L'architecte a mesuré qu'un
-  classeur de 360 pochettes tient dans un lien de ~1,3 Ko (fragment `#voir-…`, compressé, jamais
-  envoyé à un serveur). Livré : « Partager » joint ce lien au résumé ; l'ouvrir montre un aperçu
-  (format, « N / M cartes » du donneur) et propose « Ajouter une copie à mes classeurs ». Ne voyagent
-  ni le bac, ni le montant investi, ni l'historique ; le lien reçu est traité comme non fiable.
+- [testeur] Passe du 2026-12-21 (14 h), 2e évolution : le test e2e de la PR #50 (« classeur sur
+  téléphone… ») échouait parfois sous charge (repéré par le testeur, aussi sur `main`). Diagnostic
+  ajouté au message d'assertion → boutons détachés (0 × 0) : `evaluateAll` mesurait des éléments
+  remplacés par le redessin d'arrière-plan. Recherche et mesure dans un seul `page.evaluate` :
+  0 échec sur 32 (3 sur 24 avant) ; contrôle négatif toujours rouge.
 
 ## Idées
 
@@ -46,6 +43,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [humain + architecte] Passe du 2026-12-21 (14 h), PR #60 : 1re tranche du « lien de partage d'un classeur »
+  demandé par le propriétaire. Débat : l'avocat proposait « déplacer vers un autre classeur en un
+  geste », mais son parcours comptait autant de touches qu'aujourd'hui (3) — écarté ; il classait
+  le partage en tête de valeur mais le croyait impossible sans SQL. L'architecte a mesuré qu'un
+  classeur de 360 pochettes tient dans un lien de ~1,3 Ko (fragment `#voir-…`, compressé, jamais
+  envoyé à un serveur). Livré : « Partager » joint ce lien au résumé ; l'ouvrir montre un aperçu
+  (format, « N / M cartes » du donneur) et propose « Ajouter une copie à mes classeurs ». Ne voyagent
+  ni le bac, ni le montant investi, ni l'historique ; le lien reçu est traité comme non fiable.
 - [architecte + avocat-utilisateur] Passe du 2026-12-21 (12 h), PR #58 : l'import d'une sauvegarde écrasait
   quantités, états, prix perso et fiches par ceux du fichier (`Object.assign`) ; la synchro les
   tamponnait « maintenant » et les propageait à tous les appareils (perte prouvée sous Node). Désormais
