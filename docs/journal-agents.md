@@ -232,3 +232,13 @@ invariant de `CLAUDE.md`.
   test ; atteindre l'écran comme un doigt (sans défilement artificiel) ; prouver le garde-fou par un
   contrôle négatif sur un défaut réel déjà corrigé (ici l'ancien `js/binder.js` de #50).
 - Action : `defauts()` renvoie aussi `horsEcran` ; règle dans `CLAUDE.md` et `.claude/agents/testeur.md`.
+
+### 2026-12-21 — [avocat-utilisateur] Une « nouvelle » fonction qui existait déjà
+- Contexte : l'avocat proposait une liste de souhaits « Mes envies », vérifiée par `grep` de « wish »,
+  « souhait », « favori » : rien. Elle existait pourtant sous un autre nom — l'étoile « prioritaire »
+  de « Ce qu'il me manque » (`wantPrefs.priority`, synchronisée, utilisée par les échanges). Une 2e
+  liste aurait fait doublon et dispersé les données. Le vrai manque : l'étoile n'était posable que
+  depuis l'onglet Échanges (PR #56 : bouton dans la fiche carte, étoile sur la vignette).
+- Leçon : chercher une fonction par son **concept** (libellés affichés, onglets, clés `pk.*`, noms
+  de champs), pas par quelques mots-clés ; souvent le manque n'est pas la fonction mais son accès.
+- Action : règle ajoutée à `.claude/agents/avocat-utilisateur.md`.
