@@ -19,12 +19,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 18 h, terminée)_
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h) : la sauvegarde exportée ne contenait pas
+  les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
+  les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
+  exclusions : l'avocat voulait l'union, l'architecte les ignorer (exclure retire des cartes
+  recherchées) → reprises seulement sur un appareil sans aucune préférence (le cas « nouveau
+  téléphone »). Écartés : mode « Remplacer » (écraserait tous les appareils) et coût des prioritaires.
 
 ## Idées
 
-- [architecte] Sauvegarde : mode « Remplacer » explicite (confirmation, `Cloud.replaceCollection`) et
-  cartes prioritaires (`wantPrefs`) dans l'export.
 - [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
@@ -284,6 +287,8 @@ _(rien — passe du 2026-12-21, 18 h, terminée)_
 
 ## Écarté / reporté
 
+- [architecte] Sauvegarde, mode « Remplacer » : écarté le 2026-12-21 — passerait par
+  `Cloud.replaceCollection` et écraserait tous les appareils ; la fusion sans perte suffit.
 - [architecte] Étendre le garde-fou #55 à l'action principale d'une fenêtre : écarté le 2026-12-21
   après mesure (aucun défaut trouvé ; seule l'inscription, formulaire long, ferait une fausse alerte).
 - [architecte] Extraire `mergeOrdered` / fusion des séries FR-EN vers `js/core.js` : écarté le

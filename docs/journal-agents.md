@@ -282,3 +282,12 @@ invariant de `CLAUDE.md`.
   vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
   produirait vraiment un effet visible (ici la page 2, pas la 1).
 - Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### 2026-12-21 — [architecte] Un déploiement Pages ne se « relance » pas
+- Contexte : le déploiement de `main` (#67, autre session) a échoué une première fois sur un incident
+  passager de l'API GitHub ; le job a été relancé (« Re-run ») : nouvel échec, « Multiple artifacts
+  named github-pages… count is 2 » — la relance ré-uploade l'artefact dans le même run. Un nouveau
+  déclenchement (`workflow_dispatch`) a réussi. Les tests, eux, étaient verts.
+- Leçon : un déploiement Pages en échec se relance par un NOUVEAU run
+  (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
+  jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.

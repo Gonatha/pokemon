@@ -249,6 +249,10 @@
   //  - carte absente en local : ajoutée, avec ses exemplaires, sa fiche et son prix perso ;
   //  - carte déjà possédée : ses valeurs locales sont gardées, seuls les manques sont complétés ;
   //  - rien n'est jamais retiré ni modifié. Rien n'est muté. Erreur « format » si ce n'est pas une sauvegarde.
+  //  - cartes prioritaires (wantPrefs.priority) : celles du fichier s'ajoutent à celles de l'appareil ;
+  //  - extensions « ne pas chercher » (wantPrefs.excluded) : reprises SEULEMENT sur un appareil qui n'a
+  //    encore aucune préférence (nouveau téléphone) ; sinon ignorées — exclure retirerait des cartes
+  //    de la liste des recherchées.
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const okId = id => typeof id === "string" && id.length > 0 && id.length <= 80 && id !== "__proto__" && id !== "constructor" && id !== "prototype";
@@ -268,7 +272,20 @@
       const v = bCustom[id];
       if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) out.custom[id] = v;
     }
-    return { coll: out, report: { added, kept } };
+    // Préférences de recherche : l'objet local est gardé tel quel s'il n'y a rien à ajouter
+    // (sinon `stampChanges` le retamponnerait et le propagerait pour rien)
+    const lw = isObj(L.wantPrefs) ? L.wantPrefs : {}, bw = isObj(backup.wantPrefs) ? backup.wantPrefs : {};
+    const lp = isObj(lw.priority) ? lw.priority : {}, bp = isObj(bw.priority) ? bw.priority : {};
+    const nouvelles = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
+    const vierge = !Object.keys(lp).length && !(Array.isArray(lw.excluded) && lw.excluded.length);
+    const excl = vierge && Array.isArray(bw.excluded) ? [...new Set(bw.excluded.filter(okId))] : [];
+    out.wantPrefs = lw;
+    if (nouvelles.length || excl.length) {
+      out.wantPrefs = { ...lw };
+      if (nouvelles.length) { const p = { ...lp }; nouvelles.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
+      if (excl.length) out.wantPrefs.excluded = excl;
+    }
+    return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
   }
 
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
