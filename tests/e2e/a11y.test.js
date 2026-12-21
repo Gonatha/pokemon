@@ -264,3 +264,33 @@ test("accessibilité : aperçu d'un classeur reçu par lien (mobile)", async () 
   assert.deepEqual(await cibleOk(page, ".bd-shared-act .btn"), [true, true], "cibles de 44 px");
   await page.close();
 });
+
+test("accessibilité : composeur d'échange et propositions (mobile)", async () => {
+  const { FakeServer } = require("./fake-server");
+  const A = "aaaaaaaa-0000-0000-0000-000000000001", Bo = "bbbbbbbb-0000-0000-0000-000000000002";
+  const meta = (id, name) => ({ setId: "sv01", name, n: id.slice(5), img: null, setName: "Écarlate et Violet" });
+  const fake = new FakeServer();
+  fake.addUser(A, "a@x.test"); fake.addUser(Bo, "b@x.test");
+  fake.setProfile(A, { pseudo: "Alice", visibility: "public" }); fake.setProfile(Bo, { pseudo: "Bob", visibility: "public" });
+  fake.offers.set(A, [{ card_id: "sv01-001", name: "Pikachu" }, { card_id: "sv01-002", name: "Salamèche" }]);
+  fake.wants.set(A, [{ card_id: "sv01-003" }, { card_id: "sv01-004" }]);
+  fake.offers.set(Bo, [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-004", name: "Dracaufeu ex" }]);
+  fake.wants.set(Bo, [{ card_id: "sv01-001" }, { card_id: "sv01-002" }]);
+  const page = await openApp(env.browser, env.url, { fake, user: A, hash: "echanges/partenaires", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 }, "sv01-002": { q: 2, c: "", t: 1 } },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ecrans = [
+    ["composeur d'échange", async () => {
+      await page.locator(".people li", { hasText: "Bob" }).locator("a", { hasText: "Voir" }).click();
+      await page.locator("#propose").click(); await page.locator("#bal .pill").waitFor();
+      await page.evaluate(() => Promise.all(document.getAnimations().map(x => x.finished.catch(() => {})))); }],
+    ["mes propositions", async () => {
+      await page.locator("#sendBtn").click(); await page.locator(".trade").first().waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  await page.close();
+});
