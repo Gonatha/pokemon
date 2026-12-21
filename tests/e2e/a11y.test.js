@@ -32,6 +32,7 @@ function defauts(page){
     const sansAlt = [...document.querySelectorAll("img")].filter(el => vu(el) && !el.hasAttribute("alt")).map(court);
     // Ce qui répond à un geste (fenêtre, message, barre de sélection ou d'actions) est entier dans l'écran
     // et rien ne le recouvre — sinon l'utilisateur ne voit pas la réponse (PR #50, #52, #53, #54).
+    // LIMITE : on contrôle la fenêtre, pas ce qui défile À L'INTÉRIEUR (ex. son bouton principal, PR #62).
     // Le toast laisse passer les touchers : on le rend touchable le temps de la mesure.
     // Une fenêtre modale ouverte recouvre la page par nature : on ne contrôle alors qu'elle, son contenu et les popovers.
     const modale = [...document.querySelectorAll("dialog:modal")].pop();

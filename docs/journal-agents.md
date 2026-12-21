@@ -262,3 +262,13 @@ invariant de `CLAUDE.md`.
 - Leçon : la géométrie se mesure dans un seul `page.evaluate` (recherche et mesure atomiques) ;
   un échec intermittent se traque en instrumentant l'assertion, pas en relançant.
 - Action : PR #61 ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-21 — [avocat-utilisateur] Le garde-fou générique a un angle mort
+- Contexte : PR #62. Le garde-fou « hors de l'écran » (#55) passait sur le composeur d'échange :
+  la fenêtre était bien entière à l'écran… mais son action principale, au bas de son contenu qui
+  défile, était coupée (823–867 px sur 844). De même « Échange fait », redessiné sous l'écran.
+  Deux défauts notés au backlog depuis l'audit du matin, jamais remesurés depuis.
+- Leçon : un garde-fou générique rassure à tort sur ce qu'il ne regarde pas — en écrire la limite
+  à côté de lui, et remesurer un défaut connu avant de le croire couvert.
+- Action : correctif + tests e2e (rouges sans chacun des deux correctifs) ; extension du
+  garde-fou à l'action principale d'une fenêtre notée au backlog, à mesurer d'abord.
