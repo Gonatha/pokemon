@@ -67,8 +67,10 @@ npm run test:all    # les trois
   hors liste blanche. Toute nouvelle table ou fonction SQL doit y passer sans retoucher la
   liste blanche ; l'élargir est une décision de sécurité à justifier dans la PR.
 - `tests/e2e/` — parcours utilisateur réels avec un faux serveur Supabase.
-  `tests/e2e/a11y.test.js` vérifie noms accessibles et `alt` écran par écran : **tout nouvel
-  écran ou dialogue y ajoute son passage** (en 390 px), sinon il échappe au garde-fou.
+  `tests/e2e/a11y.test.js` vérifie noms accessibles, `alt`, et que fenêtres, messages et barres
+  d'action sont **entiers à l'écran et non couverts**, écran par écran : **tout nouvel écran ou
+  dialogue y ajoute son passage** (en 390 px, atteint comme un doigt, sans défilement artificiel),
+  sinon il échappe au garde-fou.
 
 Règle : **toute nouvelle logique dans `js/core.js` vient avec un test**. Si
 PostgreSQL n'est pas disponible localement pour `test:sql`, c'est la CI GitHub
