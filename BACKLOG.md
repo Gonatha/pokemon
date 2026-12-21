@@ -39,6 +39,12 @@ _(rien — passe du 2026-12-19 terminée)_
 
 ## Fait
 
+- [humain] 2026-12-21 : scanner une **page de classeur entière** (2 × 2, 3 × 3, 4 × 3) et la ranger telle
+  quelle dans un classeur. Embarqué seulement après mesure sur des cartes jamais vues (`docs/scan-page.md`) :
+  86–94 % de cartes justes sur une page bien photographiée, 0 erreur présentée comme sûre ; les cases
+  douteuses attendent une confirmation. « Deux pages sur une photo » **écarté** (78 %, résolution trop faible).
+  Suite possible : comparer une case illisible aux cartes de l'extension majoritaire de la page ; valider
+  sur de vraies photos de classeurs.
 - [avocat-utilisateur] Passe du 2026-12-20 (22 h) : échanges vides (« Mes doubles », « Ce qu'il me
   manque ») : texte de débutant qui dit quoi faire et bouton « Ouvrir ma collection » (l'accueil
   est la seule entrée vers les extensions depuis #43). « Prêt à échanger » gardé entre guillemets :
