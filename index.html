@@ -1355,14 +1355,28 @@ const fmtEur = v => v == null || isNaN(v) ? "—" : v.toLocaleString("fr-FR",{st
 const fmtUsd = v => v == null || isNaN(v) ? "—" : v.toLocaleString("fr-FR",{style:"currency",currency:"USD",minimumFractionDigits:2});
 const T = (fr, en) => lang === "fr" ? fr : en;
 
-async function getJSON(path, cacheKey, maxAge){
-  if(cacheKey){
-    const c = LS.get(cacheKey);
-    if(c && Date.now() - c.t < maxAge) return c.d;
+// Copie de l'appareil d'abord si elle est récente. Sinon on demande au réseau ; s'il ne répond pas
+// (hors ligne, panne ou surcharge du serveur, réseau si lent qu'il ne répond pas en 5 s), la copie de
+// l'appareil sert, même ancienne : hors ligne d'abord. Un 404 (n'existe pas dans cette langue) n'est
+// pas une panne : il reste une erreur (repli anglais).
+const PASSAGER = new Set([408, 429]);
+// `facultatif` : un complément dont on peut se passer (ex. l'anglais d'une extension déjà chargée en
+// français) — abandonné au bout du délai même sans copie, au lieu de bloquer l'affichage.
+async function getJSON(path, cacheKey, maxAge, { facultatif = false } = {}){
+  const c = cacheKey ? LS.get(cacheKey) : null, copie = c && typeof c === "object" && "d" in c;
+  if(copie && Date.now() - c.t < maxAge) return c.d;
+  let r, d;
+  // Sans copie, on attend autant qu'il faut (rien d'autre à montrer) ; avec une copie, pas plus de 5 s
+  // (l'ouverture d'une extension enchaîne 4 appels : 20 s au pire sur un réseau qui ne répond pas)
+  const delai = (copie || facultatif) && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : undefined;
+  try{ r = await fetch(API + path, delai); }
+  catch(e){ if(copie) return c.d; throw e; }
+  if(!r.ok){
+    if(copie && (r.status >= 500 || PASSAGER.has(r.status))) return c.d;
+    throw new Error("HTTP " + r.status + " sur " + path);
   }
-  const r = await fetch(API + path);
-  if(!r.ok) throw new Error("HTTP " + r.status + " sur " + path);
-  const d = await r.json();
+  try{ d = await r.json(); }
+  catch(e){ if(copie) return c.d; throw e; }
   if(cacheKey) LS.set(cacheKey, {t:Date.now(), d});
   return d;
 }
@@ -1841,7 +1855,7 @@ async function fetchSet(id){
   // voire extension entière absente)
   if(lang !== "en"){
     let en = null;
-    try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY); }
+    try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY, { facultatif: !!set }); }
     catch(e){ if(!set) throw e; }
     if(!set) set = {...en, cards:en.cards.map(c => ({...c, en:true}))};
     else if(en){

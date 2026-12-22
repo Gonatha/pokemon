@@ -11,12 +11,12 @@
 */
 "use strict";
 
-const VERSION = "v1.20.1";
+const VERSION = "v1.20.2";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
 const IMAGES = "images-v2";
-const API    = `api-${VERSION}`;
+const API    = `api-${VERSION}`;   // versionné : borne l'âge de ce que sert « cache d'abord » (prix)
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
 const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
 

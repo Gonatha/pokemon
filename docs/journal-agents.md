@@ -450,3 +450,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Coordination : une autre session avait une PR de refonte ouverte (#78) sur les mêmes fichiers ;
   l'évolution prévue sur l'en-tête d'extension a été reportée, et le diff limité à des lignes que
   #78 ne touche pas (vérifié sur son diff).
+
+### 2026-12-22 — [relecteur + testeur] Hors ligne d'abord : ce qu'on garde plus longtemps, on peut le servir à tort
+- Contexte : PR hors ligne. `getJSON` sert désormais la copie de l'appareil quand le réseau manque. Pour
+  aller plus loin, le cache API du service worker avait pris un nom fixe ; NO-GO du relecteur : en ligne,
+  sa stratégie « cache d'abord » servait des réponses (prix) vieilles de mois, que `getJSON` retamponnait
+  comme fraîches. Les e2e ne le voyaient pas : ils bloquent le service worker. Retour au nom versionné.
+- Le testeur a trouvé le cas « réseau qui ne répond jamais » (ni réponse ni refus) : attente infinie
+  malgré la copie. Délai de 5 s quand une copie existe, et pour un complément facultatif (l'anglais
+  d'une extension déjà chargée) — sinon c'est lui qui bloquait.
+- Deux de mes tests ne discriminaient pas : un borné trop large (4 appels enchaînés × délai), un « 404 »
+  vérifié par une clé écrite dans les deux cas. Corrigés, chacun rouge sans son correctif.
+- Leçon : allonger la vie d'une donnée → vérifier qui la relit EN LIGNE et comme quoi ; tester le réseau
+  « pendu », pas seulement « coupé » ; un contrôle négatif par branche du correctif.
