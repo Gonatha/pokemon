@@ -2264,10 +2264,11 @@ function setOwned(id, val){
   } else {
     const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, id);
     ({ owned, items, ownedMeta } = r.coll); LS.set("pk.items", items);
+    retiredCards.delete(id);   // une ancienne entrée ne doit jamais ressurgir (relecteur et testeur, PR #74)
     if(r.stash){
       retiredCards.set(id, r.stash);
-      const ailleurs = filter === "owned" || filter === "trade";   // la carte va disparaître de la grille
-      toast(`Carte retirée. Recoche-la${ailleurs ? " (filtre « Il me manque »)" : ""} pour retrouver ses détails : ${detailsTxt(r.stash.item)}.`, 9000);
+      const ailleurs = view === "set" && (filter === "owned" || filter === "trade");   // elle quitte la grille
+      toast(`Carte retirée. Recoche-la${ailleurs ? " (filtre « Il me manque »)" : ""} pendant cette séance pour retrouver ses détails : ${detailsTxt(r.stash.item)}.`, 9000);
     }
   }
   LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
@@ -2308,7 +2309,7 @@ $("#main").addEventListener("click", async e => {
       const prev = checkAllUndo; checkAllUndo = null;
       if(prev){
         // Une carte recochée entre-temps garde ce qu'on lui a donné depuis
-        for(const [id, v] of Object.entries(prev)){ if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
+        for(const [id, v] of Object.entries(prev)){ retiredCards.delete(id); if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
         LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
         renderSet(); updateGlobal(); renderSide();
         toast(`${Object.keys(prev).length} carte${Object.keys(prev).length > 1 ? "s" : ""} remise${Object.keys(prev).length > 1 ? "s" : ""}`);

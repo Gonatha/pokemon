@@ -56,6 +56,9 @@ parte en Pull Request. Tu es sceptique par métier.
   compteurs, pastilles, chargements en cours) — le rendu complet le faisait gratuitement.
 - **Confirmation en deux touchers ?** Elle doit exécuter exactement ce qu'elle a annoncé : mémoriser
   l'action et la liste, se désarmer si elles changent, ignorer le double toucher (leçon de la PR #73).
+- **Mémoire d'annulation ou de restauration ?** Liste TOUS les chemins qui cochent, décochent, annulent
+  ou remplacent la donnée, et vérifie que chacun met la mémoire à jour (ou la purge) : une entrée
+  oubliée fait ressusciter des données périmées (leçon de la PR #74).
 
 ## Ce que tu produis
 
