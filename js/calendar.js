@@ -480,7 +480,7 @@ body:has(.cal) .overview{display:none}
 .cal-years{display:flex;flex-wrap:wrap;gap:2px}
 .cal-years button{border:0;background:none;border-radius:7px;padding:7px 10px;font-weight:500;color:var(--muted);min-height:36px;font-variant-numeric:tabular-nums}
 .cal-years button:hover{background:var(--surface-2);color:var(--fg)}
-.cal-years .cal-now{color:var(--accent)}
+.cal-years .cal-now{color:var(--ok)}
 .cal-cols{display:grid;grid-template-columns:1fr 80px 1fr;padding:22px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
 .cal-cols span{display:flex;align-items:center}
 .cal-cols span:first-child{justify-content:flex-end}

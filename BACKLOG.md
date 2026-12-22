@@ -19,23 +19,38 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [designer-ux] 2026-12-22 : lot 1 de l'audit UX (`docs/ux/audit.md`), **en attente de l'accord du propriétaire**
-  (`design-validé`). À décider ensuite : les 4 questions de la section 5 de l'audit (recherche unique, sens du rouge,
-  place de « Ce qu'il me manque », résumé des classeurs).
+- [designer-ux] 2026-12-22 : refonte UX (`docs/ux/audit.md`), PR #78, **en attente de l'accord du propriétaire**
+  (`design-validé`). Lot 1, puis ses trois choix : recherche unique, vert = choisi, résumé des classeurs réduit
+  (`docs/ux/decisions.md`). « Ce qu'il me manque » reste sous Échanges.
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h) : la sauvegarde exportée ne contenait pas
-  les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
-  les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
-  exclusions : l'avocat voulait l'union, l'architecte les ignorer (exclure retire des cartes
-  recherchées) → reprises seulement sur un appareil sans aucune préférence (le cas « nouveau
-  téléphone »). Écartés : mode « Remplacer » (écraserait tous les appareils) et coût des prioritaires.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h). Désaccord : l'avocat veut rendre visibles
+  les cases « Je l'ai » à l'ouverture d'une extension (mesuré, 198 cartes, 390 × 844 : 1re case à
+  920–964 px, barre du bas à 775 ; en-tête 69–315, filtres et actions 329–572). L'architecte a reproduit
+  une perte SILENCIEUSE et définitive sans compte : deux onglets ouverts (ex. un lien partagé ouvert à
+  côté) — cocher 001 dans B puis 002 dans A → `pk.owned` = {002} ; aucun écouteur `storage`, chaque
+  onglet réécrit la clé entière depuis sa mémoire. Tranché : la perte de données d'abord. Livré : à
+  l'événement `storage` d'une clé de la collection (ou des tampons), relecture de tout sans rien
+  réécrire, mémoire de restauration vidée, nouveau rendu ; avec un compte, `Cloud.reloadLocal` reprend
+  les tampons de l'autre onglet sans retamponner ni envoyer. NO-GO puis ROUGE au 1er tour (relecteur et
+  testeur, indépendamment) : « Annuler » d'un classeur effaçait ce que l'autre onglet y avait rangé ; un
+  classeur supprimé ailleurs laissait une page morte (erreurs JS) ; la fiche d'un partenaire était
+  remplacée par la liste. Corrigé par un point d'entrée unique `collectionReplaced` (aussi pour la
+  synchro, qui avait les mêmes trous) : mémoires des classeurs purgées, fenêtre de classeur fermée avec
+  un message, retour à la liste si le classeur n'existe plus, fiche carte ouverte redessinée, fiche
+  partenaire laissée telle quelle. Hors périmètre : la recherche perd le focus à la relecture ;
+  « Annuler (N cartes décochées) » disparaît (sans danger) ; retour par le cache avant/arrière.
 
 ## Idées
 
-- [designer-ux] Lots 2 à 4 de l'audit : un seul style de choix et 7 tailles de texte (C15, C25), retour à sa place dans
+- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
   la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
 - [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
+- [relecteur] Suite « collection remplacée » (passe 6 h) : 1) l'import d'une sauvegarde ne passe pas par
+  `collectionReplaced`, et `importBinders` écrase un classeur de même identifiant (le commentaire dit
+  « jamais écrasé ») — un « Annuler » gardé peut revenir par-dessus ; 2) renommage d'un classeur en
+  cours pendant une relecture : le `blur` appelle `done(true)` → TypeError si supprimé ailleurs, ancien
+  nom réécrit si renommé ailleurs (garde `x &&` + comparaison au nom d'origine) ; 3) `showDialog`
+  (`js/cloud.js`) devrait retirer `dlg.dataset.card`.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -46,6 +61,56 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #76 : sur l'accueil, « Dracaufeu » répondait
+  « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
+  champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :
+  suffixes ex/V/VMAX/VSTAR/GX et « Méga » ignorés, rien sous 2 lettres ni pour un nombre, début de mot
+  seulement, annoncé aux lecteurs d'écran, nouvel essai si la liste n'a pas pu se charger),
+  un toucher ouvre ses cartes sans retaper. Sur téléphone, le champ monte en haut au toucher (le
+  clavier cachait la suite). Écartés : un moteur de recherche de toutes les cartes (dresseurs,
+  énergies), et (a)/(b) de l'avocat (case « Je l'ai » à 920 px, recherche loin au-dessus) — restent en idées.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #75. Désaccord : l'architecte veut d'abord
+  fermer une perte de données (stockage plein + synchro), l'avocat veut la recherche d'un Pokémon depuis
+  l'accueil (« Dracaufeu » → « Aucune extension trouvée », mesuré). Tranché : la perte de données
+  d'abord (silencieuse, et elle efface la carte jusque dans le cloud ; reproduite sous Node puis en e2e),
+  la recherche ensuite dans la même passe. Vérifié par l'architecte : DEUX chemins enregistraient
+  `pk.stamps` sans la donnée — `stampNow` (une écriture réussie plus tard date aussi la clé qui a échoué)
+  et `applyLocal` (carte reçue d'un autre appareil). Livré : `stampsToPersist` (`js/core.js`, testé) —
+  une entrée restée ancienne sur l'appareil garde son ancien tampon enregistré, la mémoire et le cloud
+  gardent le neuf ; au rechargement le cloud gagne. Repli limité aux clés en échec (`LS.failed`).
+  Hors périmètre : plusieurs onglets ; une modification jamais écrite ni envoyée reste perdue (le
+  message « mémoire pleine » le dit déjà).
+- [avocat-utilisateur + architecte] Passe du 2026-12-22 (2 h), PR #74 : décocher UNE carte effaçait ses exemplaires,
+  états et échange sans retour. D'accord tous les deux : mémoire de SESSION (jamais enregistrée) —
+  recocher la carte rétablit ses détails (`retireCard`/`restoreCard`, purs et testés), message
+  seulement s'il y en avait, avec où la retrouver si elle quitte le filtre. Écartés par l'avocat : une
+  confirmation (friction à chaque retrait voulu ; mesuré : le défilement ne décoche pas) et un bouton
+  « Annuler ». Mémoire vidée dès que la collection est remplacée (synchro, import) ; un scan ou
+  « Tout cocher » ne restaurent pas.
+- [avocat-utilisateur] Passe du 2026-12-22 (0 h), PR #73 : « Tout cocher » décochait en silence
+  toutes les cartes affichées quand elles étaient déjà toutes cochées (mesuré : 20 → 0 d'un toucher,
+  filtre « Je l'ai »). Le bouton dit maintenant « Tout décocher », demande confirmation (comme pour
+  cocher), puis propose « Annuler » 10 s, qui remet exactement exemplaires, états et fiches.
+- [architecte] Passe du 2026-12-22 (0 h), PR #72 : deux pertes de données mesurées ce cycle. 1) L'architecte :
+  les caches réseau (`pk.set.*`, `pk.prices`) jamais purgés saturent le localStorage vers 35
+  extensions ; ensuite la collection ne s'enregistre plus, sans un mot (vide au rechargement).
+  Corrigé : `safeSet` (`js/core.js`, testé) libère les caches — jamais les données de
+  l'utilisateur — et réessaie ; sinon un message le dit. 2) L'avocat : « Tout cocher » décoche en
+  silence tout ce qui est affiché quand tout est déjà coché, et décocher une carte efface ses
+  exemplaires sans retour possible → évolution suivante (confirmation + « Annuler »).
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (22 h), PR #70 : d'accord tous les deux. Mesuré par
+  l'avocat : toucher ☆ laissait le compteur « prioritaires » figé ; les étoiles se perdaient dans une
+  liste de 20 000 px. Livré : compteur qui suit le geste, filtre « ★ Mes priorités (N) », coût estimé
+  (« Environ X € … prix connu pour n sur N » ; un prix inconnu n'est jamais compté 0 — `priceTotal`
+  testé), seuls les prix manquants chargés, « Copier la liste » copie la vue affichée. Écarté par
+  l'architecte : la langue par exemplaire seule (aucun prix par langue ; tableau parallèle désaligné
+  par `addCopy`, vérifié sous Node).
+- [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h), PR #69 : la sauvegarde exportée ne contenait pas
+  les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
+  les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
+  exclusions : l'avocat voulait l'union, l'architecte les ignorer (exclure retire des cartes
+  recherchées) → reprises seulement sur un appareil sans aucune préférence (le cas « nouveau
+  téléphone »). Écartés : mode « Remplacer » (écraserait tous les appareils) et coût des prioritaires.
 - [humain] 2026-12-21 : scanner une **page de classeur entière** (2 × 2, 3 × 3, 4 × 3) et la ranger telle
   quelle dans un classeur. Embarqué seulement après mesure sur des cartes jamais vues (`docs/scan-page.md`) :
   86–94 % de cartes justes sur une page bien photographiée, 0 erreur présentée comme sûre ; les cases

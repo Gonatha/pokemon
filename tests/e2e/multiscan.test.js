@@ -12,6 +12,12 @@ test.before(async () => { env = await setup(); });
 test.after(async () => { await env.close(); });
 
 const PHOTO = path.resolve(__dirname, "../../icons/icon-192.png");
+// L'élément est entier dans la fenêtre et c'est bien lui qu'un doigt toucherait en son centre
+const entierVisible = (page, sel) => page.locator(sel).evaluate(el => {
+  const r = el.getBoundingClientRect();
+  const dedans = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  return dedans && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+});
 const card = (id, name, localId, extra) => ({ id, name, localId, setId: id.split("-")[0], image: null, score: 100, vis: .8, ...extra });
 // Page 2 × 2 : une sûre, une à vérifier (mauvaise proposition en 1ʳᵉ position), une déjà possédée, une vide
 const PAGE = [
@@ -98,6 +104,122 @@ test("page de classeur : « Ajouter » désactivé sans carte retenue ; retour a
   assert.match(await page.locator(".ms-warn").innerText(), /Peu de cartes reconnues/);
   await page.locator("#msBack").click();
   await page.locator("#scanQ").waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("page de classeur : valider une case douteuse en un geste, la suivante s'ouvre seule ; « tout confirmer »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await ouvrir(page);
+  const deux = [
+    { r: 0, c: 0, cands: [card("sv01-001", "Pikachu", "001", { sure: false })] },
+    { r: 0, c: 1, cands: [card("sv01-003", "Carapuce", "003", { sure: false })] },
+    { r: 1, c: 0, cands: [card("sv01-002", "Salamèche", "002", { sure: true })] },
+    { r: 1, c: 1, cands: [] },
+  ];
+  await page.evaluate(cells => { window.MultiScan.analyze = async () => ({ cells: JSON.parse(JSON.stringify(cells)) }); }, deux);
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator(".ms-grid").waitFor();
+  // Consigne et formats repliés une fois la photo lue : la grille est en haut
+  assert.equal(await page.locator(".ms-fmt").isVisible(), false);
+  // Panneau sous la case touchée : ta photo et la proposition côte à côte, « Oui, c'est Pikachu »
+  await page.locator('[data-ms-cell="0"]').click();
+  const ok = page.locator(".ms-detail .ms-ok");
+  assert.equal(await ok.innerText(), "✓ Oui, c'est Pikachu");
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("ms-ok")), true, "focus sur « Oui »");
+  assert.equal(await entierVisible(page, ".ms-detail .ms-ok"), true, "« Oui » entier à l'écran et non couvert, pas sous la grille");
+  await ok.click();
+  // La case suivante à vérifier s'ouvre d'elle-même
+  assert.equal(await page.locator(".ms-detail .ms-ok").innerText(), "✓ Oui, c'est Carapuce");
+  // Juste après l'enchaînement, un toucher sur « Laisser de côté » est un double toucher : ignoré
+  await page.locator(".ms-detail [data-ms-skip]").evaluate(b => b.click());
+  assert.equal(await page.locator(".ms-detail .ms-ok").innerText(), "✓ Oui, c'est Carapuce", "double toucher ignoré");
+  await page.waitForTimeout(500);   // un vrai choix, après avoir regardé
+  await page.locator(".ms-detail [data-ms-skip]").click();
+  // La case laissée de côté se voit comme telle
+  assert.match(await page.locator('[data-ms-cell="1"]').getAttribute("aria-label"), /laissée de côté/);
+  // Puis la case non reconnue (recherche) : focus sur le panneau, pas sur le champ (le clavier masquerait la photo)
+  await page.locator(".ms-detail #msQ").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("ms-detail")), true);
+  await page.waitForTimeout(500);
+  await page.locator(".ms-detail [data-ms-skip]").click();
+  assert.equal(await page.locator(".ms-detail").count(), 0);
+  assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 2 cartes");
+  // « Les N propositions sont bonnes » : ne reste que Carapuce, laissée de côté → plus de bouton
+  assert.equal(await page.locator("#msAll").count(), 0);
+  // Nouvelle photo : confirmer d'un coup toutes les propositions douteuses
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator("#msAll").waitFor();
+  assert.equal(await page.locator("#msAll").innerText(), "✓ Les 2 propositions sont bonnes");
+  await page.locator("#msAll").click();
+  assert.equal(await page.locator("#msAdd").innerText(), "Ajouter 3 cartes");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("page de classeur : après un résultat, réessayer reste possible (échec de la 2ᵉ photo, galerie, format)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await ouvrir(page);
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator(".ms-grid").waitFor();
+  // Galerie et format restent atteignables sous la grille
+  for(const sel of ['[data-ms-shoot="cam"]', '[data-ms-shoot="file"]', "[data-ms-fmt]"])
+    assert.equal(await page.locator(sel).isVisible(), true, sel);
+  assert.equal(await page.locator("[data-ms-fmt]").innerText(), "Format de la prochaine photo : 3 × 3 · changer");
+  await page.locator("[data-ms-fmt]").click();
+  assert.equal(await page.locator(".ms-fmt").isVisible(), true, "les formats réapparaissent");
+  await page.locator('.ms-fmt label', { hasText: "2 × 2" }).click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.msFormat"))), "2x2", "nouveau format retenu");
+  // La page déjà lue garde SON format : grille 3 colonnes, classeur 3 × 3, et rangement « tel quel »
+  assert.equal(await page.locator(".ms-grid").evaluate(g => getComputedStyle(g).getPropertyValue("--cols").trim()), "3");
+  assert.match(await page.locator('#msTo option[value="new"]').innerText(), /3 × 3/);
+  assert.equal(await page.locator("[data-ms-fmt]").innerText(), "Format de la prochaine photo : 2 × 2 · changer");
+  // La photo suivante échoue (hors ligne) : le message s'affiche ET on peut réessayer tout de suite
+  await page.evaluate(() => { window.MultiScan.analyze = async () => { throw Object.assign(new Error("pas de connexion internet"), { offline: true }); }; });
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.getByText("pas de connexion pour retrouver les cartes").waitFor();
+  assert.equal(await page.locator("#msShoot").isVisible(), true, "« Prendre la page en photo » visible après l'échec");
+  assert.equal(await page.locator("#msPick").isVisible(), true, "« Choisir une photo » visible après l'échec");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("page de classeur : « tout confirmer » ignore une recherche non choisie ; double toucher sans effet", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await ouvrir(page);
+  const cells = [
+    { r: 0, c: 0, cands: [card("sv01-001", "Pikachu", "001", { sure: false })] },
+    { r: 0, c: 1, cands: [card("sv01-003", "Carapuce", "003", { sure: false })] },
+    { r: 1, c: 0, cands: [] },
+    { r: 1, c: 1, cands: [card("sv01-002", "Salamèche", "002", { sure: true })] },
+  ];
+  await page.evaluate(c => { window.MultiScan.analyze = async () => ({ cells: JSON.parse(JSON.stringify(c)) }); }, cells);
+  await page.locator("#msFile").setInputFiles(PHOTO);
+  await page.locator(".ms-grid").waitFor();
+  // Double toucher sur « Oui » : la 1ʳᵉ case est confirmée, pas la suivante qui apparaît au même endroit
+  await page.locator('[data-ms-cell="0"]').click();
+  await page.locator(".ms-detail .ms-ok").evaluate(b => { b.click(); document.querySelector(".ms-detail .ms-ok").click(); });
+  assert.match(await page.locator('[data-ms-cell="0"]').getAttribute("aria-label"), /Pikachu.*confirmée/);
+  assert.match(await page.locator('[data-ms-cell="1"]').getAttribute("aria-label"), /à vérifier/, "Carapuce pas confirmée par le double toucher");
+  // Case non reconnue : on cherche « Évoli », puis on referme sans choisir
+  await page.locator('[data-ms-cell="2"]').click();
+  await page.locator(".ms-detail #msQ").fill("Évoli");
+  await page.locator(".ms-detail #msQ").press("Enter");
+  await page.locator(".ms-detail .ms-ok", { hasText: "Évoli" }).waitFor();
+  await page.locator('[data-ms-cell="2"]').click();
+  // « Tout confirmer » ne compte que Carapuce (proposée sur sa tuile), pas Évoli (jamais montrée)
+  assert.equal(await page.locator("#msAll").innerText(), "✓ La proposition est bonne");
+  await page.locator("#msAll").click();
+  assert.match(await page.locator('[data-ms-cell="2"]').getAttribute("aria-label"), /à identifier/);
+  const owned = Object.keys(await page.evaluate(() => {
+    document.querySelector("#msAdd").click(); return JSON.parse(localStorage.getItem("pk.owned") || "{}"); }));
+  assert.deepEqual(owned.sort(), ["sv01-001", "sv01-002", "sv01-003"]);
   assert.deepEqual(page.errors, []);
   await page.close();
 });

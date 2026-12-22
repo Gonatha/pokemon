@@ -10,7 +10,7 @@ Trois barrières, de la plus automatique à la plus humaine.
 
 ## 1. Le budget
 
-13 écrans × 3 tailles (téléphone 390 px, petit téléphone 360 px, ordinateur 1280 px), avec une collection de
+14 écrans × 3 tailles (téléphone 390 px, petit téléphone 360 px, ordinateur 1280 px), avec une collection de
 démonstration et un faux catalogue (polices du système : les hauteurs diffèrent un peu des captures) : mêmes chiffres à chaque passage, sans réseau. On mesure le débordement horizontal,
 les cibles tactiles sous 24 et 44 px, les textes sous 12 px, les contrastes insuffisants, le nombre de tailles
 de police, et la hauteur à parcourir avant le premier contenu utile.

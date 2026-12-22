@@ -51,6 +51,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 img{max-width:100%}
 [hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:6px 12px;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -130,7 +131,7 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:none;padding:6px 12px;font-weight:500}
-.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.seg button[aria-pressed="true"]{background:var(--tint);color:var(--ok);font-weight:600}
 .filters input[type=search]{flex:1;min-width:160px;max-width:280px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface)}
 .progress-note{font-size:12px;color:var(--muted)}
 
@@ -304,7 +305,7 @@ dialog::backdrop{background:rgba(12,21,17,.65)}
 .dlg h3{font:700 12px var(--f-display);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 2px}
 .close{position:absolute;top:10px;right:10px;border:0;background:var(--surface-2);border-radius:50%;width:34px;height:34px;font-size:18px}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.links a{color:var(--accent);font-weight:600}
+.links a{color:var(--ok);font-weight:600}
 .updated{font-size:12px;color:var(--muted)}
 
 /* ---------- Grande carte interactive (fiche) ---------- */
@@ -485,7 +486,7 @@ footer.legal a{color:var(--muted)}
 .tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{padding:8px 12px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600;text-decoration:none;white-space:nowrap}
-.tabs a[aria-current="page"]{color:var(--fg);border-bottom-color:var(--accent)}
+.tabs a[aria-current="page"]{color:var(--ok);border-bottom-color:var(--ok)}
 .tabs a .inbox{margin-left:4px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0;box-shadow:var(--shadow)}
 .panel h2{font:800 18px var(--f-display);margin:0 0 8px}
@@ -509,7 +510,8 @@ footer.legal a{color:var(--muted)}
 .authform .note{font-weight:400}
 .formgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .authtabs{display:flex;gap:6px;margin:8px 0}
-.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
+.authtabs [aria-selected=true]{background:var(--tint);border-color:var(--ok);color:var(--ok)}
+.linkbtn{background:none;border:0;padding:0;color:var(--ok);text-decoration:underline;cursor:pointer;font:inherit}
 .syncstate{font-size:12px;opacity:.85}
 .syncstate.s-ok{color:var(--ok)} .syncstate.s-error{color:var(--accent)} .syncstate.s-offline{color:var(--muted)}
 .syncstate.s-syncing,.syncstate.s-pending{display:inline-block;animation:spin 1.2s linear infinite}
@@ -545,6 +547,8 @@ footer.legal a{color:var(--muted)}
 .trade-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #composer{max-width:min(980px,calc(100vw - 16px))}
 .compose{padding:18px;display:flex;flex-direction:column;gap:12px}
+.prio-total{margin:0 0 12px;font-weight:600}
+#prioOnly[aria-pressed="true"]{background:var(--tint);border-color:var(--ok);color:var(--fg);font-weight:700}
 .compose-act{position:sticky;bottom:0;z-index:1;justify-content:flex-end;margin:0 -18px;padding:10px 18px;background:var(--surface);border-top:1px solid var(--line)}
 .compose h2{margin:0 40px 0 0;font:800 22px/1.2 var(--f-display)}
 .pick{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:46vh;overflow-y:auto}
@@ -818,6 +822,19 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .home-find .find-set{flex:1 1 320px;max-width:520px;margin:0}
 .home-find .side-search{font-size:15px;background:var(--surface)}
 .home-explore{font-size:14px;color:var(--muted);text-decoration:none}
+.home-find{scroll-margin-top:90px} @media(max-width:860px){.home-find{scroll-margin-top:12px}}
+#homeCards:not([hidden])+#allSets .empty{border:0;background:none;padding:4px 0 16px}
+.home-poke{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--muted)}
+.home-poke ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.home-poke .chip{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ok);font-weight:600;text-decoration:none}
+.home-poke .chip:hover{text-decoration:underline}
+.home-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px;margin:0 0 20px}
+#homeCards h3{margin:4px 0 10px;font:700 16px var(--f-display)} #homeCards h3 small{color:var(--muted);font:500 13px var(--f-body)}
+.home-cards button{display:grid;gap:3px;align-content:start;border:0;background:none;padding:0;text-align:left;color:inherit;cursor:pointer;min-width:0}
+.hc-img{display:block;aspect-ratio:63/88;border-radius:7px;background:var(--slot);overflow:hidden;margin-bottom:3px}
+.hc-img img{width:100%;height:100%;object-fit:cover;display:block}
+.home-cards b{font-size:13px;font-weight:600;overflow-wrap:anywhere} .home-cards small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .home-explore b{color:var(--ok);font-weight:600}
 .home-explore:hover b{text-decoration:underline}
 #allSets{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -863,7 +880,7 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .kpi+.kpi{padding-left:16px;border-left:1px solid var(--line)}
 .seg{border-radius:10px;padding:3px;gap:2px}
 .seg button{color:var(--muted);border-radius:7px;font-weight:600}
-.seg button[aria-pressed=true]{color:var(--surface);background:var(--fg)}
+.seg button[aria-pressed=true]{color:var(--ok);background:var(--tint)}
 .filters input[type=search]{border-radius:12px}
 .filters{margin:22px 0;gap:10px}
 /* Actions occasionnelles d'une extension : rangées dans un seul bouton */
@@ -890,7 +907,7 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .card .price{white-space:normal}
 .card:not(:has(input[data-own])) .cnum{grid-row:1}
 .card .pslot{display:flex;align-items:center;padding:0 3px;min-height:30px}
-.price button{min-height:44px;margin-block:-7px;text-decoration:none;color:var(--accent);font-weight:600;font-size:13px}
+.price button{min-height:44px;margin-block:-7px;text-decoration:none;color:var(--ok);font-weight:600;font-size:13px}
 .price button::first-letter{text-transform:uppercase}
 .price button:hover{text-decoration:underline}
 .card .own{font-size:14px}
@@ -1182,7 +1199,7 @@ document.addEventListener("focusin", e => {
 // Menu « Actions » d'une extension : se ferme au dehors, avec Échap, ou quand une action ouvre une fenêtre
 document.addEventListener("click", e => {
   const m = document.querySelector(".acts[open]");
-  if(m && (!m.contains(e.target) || e.target.closest("#addToBinder, #printMissing"))) m.open = false;
+  if(m && (!e.target.closest(".acts") || e.target.closest("#addToBinder, #printMissing"))) m.open = false;
 });
 document.addEventListener("keydown", e => {
   const m = e.key === "Escape" && document.querySelector(".acts[open]");
@@ -1208,11 +1225,28 @@ const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", 
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  // Stockage plein : les caches réseau cèdent leur place aux données de l'utilisateur (safeSet).
+  // Si une donnée de l'utilisateur ne passe toujours pas, on le dit — avant, elle était perdue sans un mot.
+  // Une donnée de la collection qui ne s'enregistre pas ne déclenche PAS la synchro : sinon son tampon
+  // pourrait être gardé sans elle, et au rechargement la version locale (sans la carte) écraserait le cloud.
+  // Clés de la collection dont la dernière écriture a échoué : la synchro n'enregistre pas de tampon neuf
+  // pour une donnée restée ancienne sur l'appareil (CardfolioCore.stampsToPersist).
+  failed: new Set(),
   set(k, v){
-    try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.warn("stockage plein", e); }
+    let ok = false;
+    try{ ok = CardfolioCore.safeSet(localStorage, k, JSON.stringify(v)); }catch(e){ ok = false; }
+    if(!ok){ if(SYNC_KEYS.has(k)){ LS.failed.add(k); storageFull(); } return false; }
+    if(LS.failed.delete(k)) LS.failed.healed = true;   // la synchro réenregistrera alors ses tampons
     if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
+    return true;
   }
 };
+function storageFull(){
+  if(Date.now() - (storageFull.t || 0) < 60000) return;   // une fois par minute au plus
+  storageFull.t = Date.now();
+  console.warn("stockage plein : une donnée n'a pas pu être enregistrée");
+  setTimeout(() => { try{ toast("Mémoire de l'appareil pleine : ta dernière modification n'est pas enregistrée. Exporte une sauvegarde (menu « Plus »).", 9000); }catch(e){} }, 0);
+}
 const DAY = 86400000;
 let lang = LS.get("pk.lang", "fr");
 let owned = LS.get("pk.owned", {});          // { cardId: true }
@@ -1345,10 +1379,10 @@ function placerToast(){
   if(!t.hidden && !t.matches(":popover-open")){ try{ t.showPopover(); }catch{} }
 }
 new MutationObserver(placerToast).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
-function toast(msg){
+function toast(msg, duree = 2200){   // durée : plus longue pour un message important à lire
   const t = toastEl(); t.textContent = msg; t.hidden = false;
   if(t.showPopover){ try{ t.hidePopover(); }catch{} placerToast(); }   // rouvrir : repasse au premier plan
-  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, duree);
 }
 
 /* ================= Prix ================= */
@@ -1570,12 +1604,28 @@ function renderShelves(shelves, sets){
       <section class="shelf all-sets" aria-labelledby="allSetsTitle">
         <h2 id="allSetsTitle">Toutes les extensions</h2>
         <div class="home-find">
-          <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
+          <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" placeholder="Extension, Pokémon, carte…" aria-label="Chercher une extension, un Pokémon ou une carte"></label>
           <a class="home-explore" href="#explorer">Un Pokémon ou un illustrateur ? <b>Explorer toutes les cartes</b></a>
+          <span class="sr" id="homePokeSr" role="status"></span>
+          <div class="home-poke" id="homePoke" hidden><span id="homePokeT">Voir toutes les cartes :</span><ul aria-labelledby="homePokeT"></ul></div>
         </div>
+        <section id="homeCards" aria-labelledby="homeCardsT" hidden><h3 id="homeCardsT"></h3><div class="home-cards"></div></section>
         <div id="allSets"></div>
       </section>`;
-    $("#homeQ").addEventListener("input", renderAllSets);
+    $("#homeCards").addEventListener("click", e => {
+      const b = e.target.closest("[data-carte]"); if(!b) return;
+      // La fiche s'ouvre dans l'extension de la carte : la cocher l'enregistre avec sa vraie extension
+      const sid = idSet(b.dataset.carte); openAfter = b.dataset.carte;
+      location.hash = "set-" + encodeURIComponent(PARENT_OF[sid] || sid);
+    });
+    $("#homeQ").addEventListener("input", () => { renderHomePoke(); renderAllSets(); renderHomeCards(); });
+    // Sur téléphone, le clavier cache le bas de l'écran : le champ monte en haut, pour que les
+    // propositions et les extensions trouvées restent visibles au-dessus du clavier.
+    $("#homeQ").addEventListener("focus", () => {
+      // Seulement si le champ est bas dans l'écran (pas à chaque retour dans l'app)
+      const f = $(".home-find");
+      if(matchMedia("(max-width:860px)").matches && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
+    });
   }
   // Premier lancement (aucune carte) : dire quoi faire, avec deux actions directes
   const firstSet = sets.find(x => !x.n)?.set;
@@ -1607,7 +1657,58 @@ function renderShelves(shelves, sets){
       </div>
     </a>`;
   }).join("")}</div>`;
+  renderHomePoke();   // langue changée : noms des pastilles dans la nouvelle langue
   renderAllSets();
+}
+// Un nom de Pokémon tapé dans « Chercher une extension » (« Dracaufeu ») : on propose ses cartes,
+// juste sous le champ, au lieu de laisser croire qu'elles sont introuvables.
+function renderHomePoke(){
+  const box = $("#homePoke");
+  if(!box) return;
+  const text = $("#homeQ")?.value || "";
+  const hints = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 3);
+  // Liste des Pokémon pas chargée (réseau coupé au démarrage) : nouvel essai à la saisie
+  if(!pokeNamesList.length && text.trim()) pokeNamesReady().then(l => {
+    if(Array.isArray(l) && l.length && !pokeNamesList.length){ pokeNamesList = l; renderHomePoke(); }
+  });
+  box.hidden = !hints.length;
+  $(".home-explore").hidden = !!hints.length;   // le lien générique cède la place
+  box.querySelector("ul").innerHTML = hints.map(x => `<li><a class="chip" href="#${esc(CardfolioCore.exploreHash({kind:"pokemon", dexId:x.dexId}))}"
+    aria-label="Voir les cartes ${/^[aeiouyàâéèêëîïôöûü]/i.test(x.name) ? "d’" : "de "}${esc(x.name)}">${esc(x.name)}</a></li>`).join("");
+  // Annoncé aux lecteurs d'écran (la zone « status » existe toujours, elle n'est jamais masquée)
+  const sr = $("#homePokeSr"), say = hints.length ? `Pokémon : ${hints.map(x => x.name).join(", ")}` : "";
+  if(sr.textContent !== say) sr.textContent = say;
+}
+// Les cartes dont le nom correspond, dans le même champ que les extensions
+let homeCardsTimer = 0, openAfter = null;   // openAfter : fiche à ouvrir une fois son extension affichée
+function renderHomeCards(){
+  const box = $("#homeCards"), text = $("#homeQ").value.trim();
+  clearTimeout(homeCardsTimer);
+  const cacher = () => { box.hidden = true; box.querySelector("div").innerHTML = ""; };
+  if((text.match(/\p{L}/gu) || []).length < 3) return cacher();
+  homeCardsTimer = setTimeout(async () => {
+    // Le nom exact du Pokémon retrouve ses accents (« evoli » → « Évoli »)
+    const poke = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 1)[0];
+    const noms = [...new Set([text, poke?.name].filter(Boolean))];
+    let list = [], horsLigne = false;
+    try{ list = (await Promise.all(noms.map(n => searchCards("name", n)))).flat(); }catch(e){ horsLigne = isNetError(e); }
+    if(!box.isConnected || $("#homeQ").value.trim() !== text) return;   // la saisie a changé entre-temps
+    const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);
+    if(!r.total && !horsLigne) return cacher();
+    box.hidden = false;
+    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
+    box.querySelector("div").innerHTML = r.cards.map(c => {
+      const im = imgOf(c.id, c.image), ext = briefSet(idSet(c.id))?.name || idSet(c.id);
+      return `<button type="button" data-carte="${esc(c.id)}" aria-label="${esc(`${c.name}, ${ext}, n° ${c.localId}${owned[c.id] ? ", je l'ai" : ""}`)}">
+        <span class="hc-img">${im ? `<img src="${esc(im.s)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span><b>${esc(c.name)}</b><small>${esc(ext)} · ${esc(c.localId)}</small></button>`;
+    }).join("");
+    // Des extensions correspondent ? Elles restent en premier ; sinon les cartes passent devant
+    const sets = $("#allSets");
+    if(sets.querySelector(".setlink")) sets.after(box); else sets.before(box);
+    // Champ en bas de l'écran (ordinateur) : il monte, sinon les cartes trouvées naîtraient hors de vue
+    const f = $(".home-find");
+    if(document.activeElement === $("#homeQ") && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
+  }, 300);
 }
 function renderAllSets(){
   const box = $("#allSets");
@@ -1781,6 +1882,8 @@ async function openSet(id){
     renderSet();
     renderSide();
     window.scrollTo({top:0});
+    if(openAfter && set.cards.some(c => c.id === openAfter)) openCard(openAfter);
+    openAfter = null;
     autoPriceSet(set);
   }catch(e){
     main.innerHTML = `<div class="error">Impossible de charger cette extension (${esc(e.message)}).</div>`;
@@ -1855,7 +1958,7 @@ async function findPokemon(text){
 let pokeNames = null;
 const pokeNamesReady = () => pokeNames || (pokeNames = fetch("data/pokemon-names.json").then(r => r.ok ? r.json() : []).catch(() => { pokeNames = null; return []; }));
 let pokeNamesList = [];
-pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; });
+pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; if(typeof renderHomePoke === "function") renderHomePoke(); });
 function pokemonNameOf(dexId){
   const x = pokeNamesList.find(e => e[0] === dexId);
   return x ? (lang === "en" ? x[2] || x[1] : x[1]) : null;
@@ -1993,6 +2096,9 @@ function setStats(){
 function renderSet(){
   const s = current, st = setStats(), v = !!s.virtual;
   if(!v && sortBy === "recent") sortBy = "num";
+  // Une action du menu qui redessine la page (« Tout décocher » → « Annuler ») le laisse ouvert
+  const ouvert = !!document.querySelector(`.acts[open]`) && $("#main").dataset.set === s.id;
+  $("#main").dataset.set = s.id;
   const nSets = v ? new Set(s.cards.map(c => c.set.id)).size : 0;
   const head = v ? `<span class="explore-ico">${EXPLORE_ICO[s.q.kind]}</span>
       <div style="min-width:0">
@@ -2030,11 +2136,11 @@ function renderSet(){
         <option value="price"${sortBy==="price"?" selected":""}>Tri : prix décroissant</option>
         <option value="name"${sortBy==="name"?" selected":""}>Tri : nom</option>
       </select>
-      <details class="acts">
+      <details class="acts"${ouvert ? " open" : ""}>
         <summary class="btn"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>Actions</span></summary>
         <div class="acts-pop">
       <button class="btn" id="loadPrices"${setPricing === s ? " disabled" : ""}>${setPricing === s ? "Prix…" : st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
-      <button class="btn" id="checkAll">Tout cocher</button>
+      <button class="btn" id="checkAll">${visibleCards().every(c => owned[c.id]) && visibleCards().length ? "Tout décocher" : "Tout cocher"}</button>
       ${v ? "" : `<button class="btn" id="addToBinder" title="Range cette extension dans un de tes classeurs">Ajouter au classeur</button>`}
       <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
@@ -2222,6 +2328,7 @@ function renderGrid(){
   }).join("");
   g.innerHTML = list.length ? html : query.trim() ? `<div class="empty" style="grid-column:1/-1"><p>Aucune carte ne correspond à « ${esc(query.trim())} »${filter === "all" ? "" : " avec ce filtre"}.</p><button type="button" class="btn" id="clearQ">Effacer la recherche</button></div>` :
     `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? (current.virtual ? "Tu n'as encore aucune de ces cartes." : "Tu n'as encore coché aucune carte de cette extension.") : filter === "missing" ? (current.virtual ? "Bravo, tu les as toutes !" : "Bravo, l'extension est complète !") : filter === "trade" ? (current.virtual ? "Aucune de ces cartes" : "Aucune carte de cette extension") + " n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
+  syncCheckAll();   // le libellé suit le filtre (« Je l'ai » : tout est coché)
 }
 
 // Total partiel : on le dit tant que des prix manquent
@@ -2236,6 +2343,27 @@ function refreshKpis(){
   $("#kBar").style.width = (st.total ? st.n / st.total * 100 : 0) + "%";
   $("#pnote").textContent = `${st.priced}/${st.total} prix chargés`;
   const pm = $("#printMissing"); if(pm) pm.hidden = st.n >= st.total;
+  syncCheckAll();
+}
+let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temps de pouvoir « Annuler »
+// Le bouton annonce ce qu'il va faire : quand tout ce qui est affiché est déjà coché, il DÉCOCHE
+// (avant, il disait « Tout cocher » et retirait d'un toucher toutes les cartes affichées)
+// Une confirmation en cours est DÉSARMÉE dès que la liste affichée ou l'action change (filtre, recherche,
+// carte cochée…) : elle portait sur autre chose (relecteur et testeur : « cocher 18 » confirmé devenait
+// « décocher 1 »). Un simple rafraîchissement (prix chargés) la laisse armée.
+let checkAllArm = null;   // { sens: "on"|"off", ids: "…" } : ce que la confirmation a annoncé
+// Ce que « Tout cocher » ferait maintenant (liste triée : le tri par prix la réordonne sans la changer)
+const checkAllPlan = list => ({ sens: list.every(c => owned[c.id]) ? "off" : "on", ids: list.map(c => c.id).sort().join(",") });
+function syncCheckAll(){
+  const b = $("#checkAll"); if(!b || b.dataset.undo) return;
+  if(b.dataset.confirm){
+    // Un simple rafraîchissement (prix chargés…) ne désarme pas : seule une liste ou une action changée
+    const p = checkAllPlan(visibleCards());
+    if(checkAllArm && p.sens === checkAllArm.sens && p.ids === checkAllArm.ids) return;
+    delete b.dataset.confirm; checkAllArm = null;
+  }
+  const list = visibleCards();
+  b.textContent = list.length && list.every(c => owned[c.id]) ? "Tout décocher" : "Tout cocher";
 }
 
 // Redessine une carte de la grille après un changement
@@ -2254,10 +2382,28 @@ function refreshCardPrice(id){
   if(el) el.innerHTML = priceHTML(id);
 }
 
+// Détails des cartes décochées pendant cette session (id → stash de retireCard) : recocher une carte la
+// rétablit avec ses exemplaires, états et échange. Jamais enregistrés : vidés au rechargement, et dès
+// que la collection est remplacée (synchro, import), pour ne rien ressusciter de périmé.
+const retiredCards = new Map();
+const detailsTxt = it => [it.q > 1 && `${it.q} exemplaires`, it.t > 0 && `${it.t} à l'échange`, it.c && `état ${CONDS_SHORT[it.c] || it.c}`].filter(Boolean).join(", ");
 function setOwned(id, val){
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
-  if(val){ owned[id] = true; const c = current?.cards.find(x => x.id === id); if(c) ownedMeta[id] = metaFrom(c, c.set || current); }
-  else { delete owned[id]; delete ownedMeta[id]; delete items[id]; LS.set("pk.items", items); }
+  if(val){
+    const c = current?.cards.find(x => x.id === id);
+    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, retiredCards.get(id), c ? metaFrom(c, c.set || current) : null);
+    ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id);
+    if(r.restored){ LS.set("pk.items", items); toast(`Détails retrouvés : ${detailsTxt(r.restored)}.`); }
+  } else {
+    const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, id);
+    ({ owned, items, ownedMeta } = r.coll); LS.set("pk.items", items);
+    retiredCards.delete(id);   // une ancienne entrée ne doit jamais ressurgir (relecteur et testeur, PR #74)
+    if(r.stash){
+      retiredCards.set(id, r.stash);
+      const ailleurs = view === "set" && (filter === "owned" || filter === "trade");   // elle quitte la grille
+      toast(`Carte retirée. Recoche-la${ailleurs ? " (filtre « Il me manque »)" : ""} pendant cette séance pour retrouver ses détails : ${detailsTxt(r.stash.item)}.`, 9000);
+    }
+  }
   LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   refreshCardEl(id);
   if(val){
@@ -2267,17 +2413,10 @@ function setOwned(id, val){
   refreshKpis(); updateGlobal(); renderSide();
 }
 
-// Une carte détaillée (doubles, état, offre d'échange) ne se décoche pas par mégarde : tout serait effacé
-function hasDetails(id){ return qty(id) > 1 || copyConds(id).some(Boolean) || tradeN(id) > 0; }
-function toggleOwned(id, box){
-  if(!box.checked && owned[id] && hasDetails(id)
-    && !confirm("Retirer cette carte de ta collection ? Ses exemplaires, leur état et ton offre d'échange seront effacés.")){ box.checked = true; return; }
-  setOwned(id, box.checked);
-}
 
 /* ================= Événements de la zone principale ================= */
 $("#main").addEventListener("change", e => {
-  if(e.target.matches("input[data-own]")) toggleOwned(e.target.dataset.own, e.target);
+  if(e.target.matches("input[data-own]")) setOwned(e.target.dataset.own, e.target.checked);
   if(e.target.id === "sort"){ sortBy = e.target.value; renderGrid(); }
 });
 $("#main").addEventListener("input", e => {
@@ -2299,17 +2438,56 @@ $("#main").addEventListener("click", async e => {
   if(e.target.id === "keepOffline") keepOffline(e.target);
   if(e.target.id === "printMissing") printMissing();
   if(e.target.id === "checkAll"){
-    const list = visibleCards(); const allOwned = list.every(c => owned[c.id]);
-    if(!list.length) return;
-    if(allOwned && !confirm(`Retirer ces ${list.length} cartes de ta collection ? Leurs exemplaires, états et offres d'échange seront effacés.`)) return;
-    if(!allOwned && !e.target.dataset.confirm){
-      e.target.dataset.confirm = 1; e.target.textContent = `Confirmer (${list.length} cartes)`;
-      setTimeout(() => { if(e.target.isConnected){ delete e.target.dataset.confirm; e.target.textContent = "Tout cocher"; } }, 3500);
+    const b = e.target;
+    // « Annuler » juste après avoir tout décoché : on remet exactement ce qui a été retiré
+    if(b.dataset.undo){
+      const prev = checkAllUndo; checkAllUndo = null;
+      if(prev){
+        // Une carte recochée entre-temps garde ce qu'on lui a donné depuis
+        for(const [id, v] of Object.entries(prev)){ retiredCards.delete(id); if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
+        LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
+        renderSet(); updateGlobal(); renderSide();
+        toast(`${Object.keys(prev).length} carte${Object.keys(prev).length > 1 ? "s" : ""} remise${Object.keys(prev).length > 1 ? "s" : ""}`);
+      }
       return;
     }
-    list.forEach(c => { if(allOwned){ delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; } else if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); } });
+    const list = visibleCards();
+    if(!list.length){ toast("Aucune carte affichée"); return; }
+    const allOwned = list.every(c => owned[c.id]);
+    const arm = checkAllPlan(list);
+    // Cocher comme décocher en lot demandent une confirmation (avant : décocher partait d'un toucher).
+    // Elle ne vaut que pour l'action et la liste annoncées ; un double toucher (< 400 ms) ne la valide pas.
+    const meme = !!b.dataset.confirm && !!checkAllArm && checkAllArm.sens === arm.sens && checkAllArm.ids === arm.ids;
+    if(meme && Date.now() - checkAllArm.t <= 400) return;   // double toucher : ignoré
+    if(!meme){
+      b.dataset.confirm = 1; checkAllArm = { ...arm, t: Date.now() };
+      b.textContent = allOwned ? `Confirmer : décocher ${list.length} carte${list.length > 1 ? "s" : ""}` : `Confirmer (${list.length} carte${list.length > 1 ? "s" : ""})`;
+      const t0 = checkAllArm.t;
+      setTimeout(() => { if(b.isConnected && b.dataset.confirm && checkAllArm && checkAllArm.t === t0){ delete b.dataset.confirm; checkAllArm = null; syncCheckAll(); } }, 3500);
+      return;
+    }
+    checkAllArm = null;
+    if(allOwned){
+      const retire = {};
+      list.forEach(c => {
+        retire[c.id] = { meta: ownedMeta[c.id], item: items[c.id] };
+        const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, c.id);
+        ({ owned, items, ownedMeta } = r.coll);
+        if(r.stash) retiredCards.set(c.id, r.stash); else retiredCards.delete(c.id);
+      });
+      checkAllUndo = retire;
+    }
+    else list.forEach(c => { if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); retiredCards.delete(c.id); } });
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
     renderSet(); updateGlobal(); renderSide();
+    if(allOwned){
+      const nb = $("#checkAll"); const n = Object.keys(checkAllUndo).length;
+      if(nb){
+        nb.dataset.undo = 1; nb.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} décochée${n > 1 ? "s" : ""})`;
+        setTimeout(() => { if(nb.isConnected && nb.dataset.undo){ delete nb.dataset.undo; checkAllUndo = null; syncCheckAll(); } }, 10000);
+        nb.focus();
+      }
+    }
   }
 });
 
@@ -2634,6 +2812,7 @@ function showArtwork(dlg, rarity){
 
 async function openCard(id){
   const dlg = $("#dlg");
+  dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
   const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
@@ -2801,7 +2980,7 @@ async function openCard(id){
     if(!e.target.closest("[data-same]")) return;
     detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC input:checked")?.focus();
   });
-  dlg.querySelector("#dlgOwn").onchange = e => { toggleOwned(id, e.target); syncMine(); };
+  dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
   // Carte manquante prioritaire : même préférence que l'étoile de « Ce qu'il me manque » (synchronisée,
   // et mise en avant dans les échanges proposés)
   dlg.querySelector("#dlgPrio").onclick = e => {
@@ -3026,6 +3205,7 @@ $("#importFile").addEventListener("change", async e => {
     // Fusion sans perte : ce qui est déjà sur l'appareil n'est jamais écrasé (voir importBackup)
     // Tout est calculé d'abord (une erreur n'écrit rien), puis écrit d'un bloc
     const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta, wantPrefs }, d), report = res.report;
+    retiredCards.clear();
     const nouveauxClasseurs = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders).binders : null;
     ({ owned, items, custom, ownedMeta } = res.coll);
     if(nouveauxClasseurs){ binders = nouveauxClasseurs; LS.set("pk.binders", binders); }
@@ -3041,6 +3221,43 @@ $("#importFile").addEventListener("change", async e => {
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
 });
+
+/* ================= Plusieurs onglets ================= */
+// Un autre onglet (ou fenêtre) a modifié la collection : on relit tout, sans rien réécrire. Sinon, au
+// prochain geste ici, cet onglet réécrirait sa version entière et effacerait en silence ce qui a été
+// fait là-bas. L'autre onglet a fini toutes ses écritures quand l'événement arrive : on relit l'ensemble.
+let storageReload = 0;
+window.addEventListener("storage", e => {
+  if(e.storageArea !== localStorage) return;
+  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
+  clearTimeout(storageReload);
+  storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
+});
+function reloadFromStorage(){
+  const prev = { owned, items, binders };
+  owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
+  ownedMeta = LS.get("pk.ownedMeta", {}); wantPrefs = LS.get("pk.wantPrefs", {}); binders = LS.get("pk.binders", {});
+  LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
+  window.Cloud?.reloadLocal?.();
+  collectionReplaced(prev);
+}
+// La collection vient d'être remplacée (autre onglet, synchro) : chaque mémoire qui pourrait réécrire
+// l'ancienne version est purgée — y compris celles des modules (« Annuler » d'un classeur…) — puis
+// l'écran est redessiné. Rien n'est écrit ici.
+function collectionReplaced(prev){
+  retiredCards.clear();      // rien de périmé à rétablir en recochant
+  try{ window.BinderUI?.replaced?.(prev.binders); }catch(e){ console.warn(e); }
+  // Fiche ouverte d'une carte qui a changé : redessinée avec ses chiffres à jour
+  const dlg = $("#dlg"), id = dlg.dataset.card, same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if(dlg.open && id && (!!prev.owned[id] !== !!owned[id] || !same(prev.items[id], items[id]))) openCard(id);
+  try{
+    updateGlobal(); renderSide();
+    // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
+    if(view === "trades"){ if(!/^#(u|p)\//.test(location.hash)) renderTrades(); }
+    else if(current) renderSet(); else window.BinderUI?.refresh();
+  }catch(e){}
+}
+$("#dlg").addEventListener("close", () => { delete $("#dlg").dataset.card; });
 
 /* ================= Langue ================= */
 $("#lang").value = lang;
@@ -3563,7 +3780,7 @@ function markScanned(c){
   const id = c.id, st = briefSet(c.setId);
   if(owned[id]) setItem(id, {q:qty(id) + 1});
   else {
-    owned[id] = true;
+    owned[id] = true; retiredCards.delete(id);   // un scan vaut un exemplaire, pas une restauration
     ownedMeta[id] = {name:c.name, set:SUBSETS[c.setId]?.name || st?.name || c.setId, setId:c.setId, n:c.localId, img:c.image || null};
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   }

@@ -23,6 +23,17 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [avocat-utilisateur] Un choix posé sous la grille est un choix invisible
+- Contexte : premier essai du scan de page sur une vraie photo par l'humain : 8 propositions justes sur 9,
+  mais il n'a pas trouvé comment valider les 4 cases « à vérifier ». Le choix s'ouvrait sous toute la
+  grille (hors de l'écran sur téléphone) et aucun bouton ne disait « c'est la bonne ». Les tests e2e
+  passaient : ils cliquaient au bon endroit sans vérifier que c'était visible.
+- Leçon : une action qui suit un geste doit apparaître à côté de ce geste, avec un verbe explicite ; une
+  relecture en série doit enchaîner d'elle-même. Tester qu'un bouton est à l'écran, pas seulement qu'il existe.
+- Action : panneau de vérification inséré sous la rangée touchée (photo / proposition côte à côte,
+  « Oui, c'est … »), case suivante ouverte d'office, « Les N propositions sont bonnes » ; test e2e en 390 px
+  qui vérifie que « Oui » est à l'écran et reçoit le focus.
+
 ### 2026-12-21 — [équipe] Un script de mise à jour a effacé le titre « ## Fait » du backlog
 - Contexte : pour retirer une idée de `BACKLOG.md`, le script coupait « jusqu'à la puce suivante ».
   L'idée retirée étant la dernière de sa section (PR #47), la puce suivante était déjà sous « ## Fait » :
@@ -283,6 +294,17 @@ invariant de `CLAUDE.md`.
   produirait vraiment un effet visible (ici la page 2, pas la 1).
 - Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
 
+### Un contrôle masqué par un état doit rester atteignable (scan de page, relecture PR #68)
+
+Pour faire de la place, la relecture repliait la consigne, les formats et les boutons photo (classe `has-res`).
+Le relecteur a trouvé trois culs-de-sac : un échec de la 2ᵉ photo laissait l'utilisateur sans « Réessayer »,
+la galerie et le format étaient devenus inaccessibles, et « tout confirmer » validait une carte trouvée par
+recherche qui n'avait jamais été montrée sur la tuile. **Point de contrôle** : quand un état cache des
+contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie à un contrôle — il doit rester
+atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
+**Corollaire** : quand un réglage reste modifiable alors qu'un résultat calculé avec lui est affiché (format de la page),
+l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.pr`), le nouveau ne vaut que pour la suite.
+
 ### 2026-12-21 — [architecte] Un déploiement Pages ne se « relance » pas
 - Contexte : le déploiement de `main` (#67, autre session) a échoué une première fois sur un incident
   passager de l'API GitHub ; le job a été relancé (« Re-run ») : nouvel échec, « Multiple artifacts
@@ -292,6 +314,107 @@ invariant de `CLAUDE.md`.
   (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
   jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.
 
+### 2026-12-21 — [relecteur + testeur] Un geste qui redessine tout ramène en haut
+- Contexte : PR #70 (« Mes priorités »). Pour faire apparaître le filtre à la 1re étoile, le gestionnaire
+  relançait `renderWantsTab()` : retour en haut de page, extensions repliées, focus perdu — au milieu
+  d'une liste de 20 000 px. Les tests étaient verts : une seule extension, une page qui ne défile pas.
+  NO-GO et ROUGE indépendants, chiffres à l'appui (défilement 1583 → 0).
+- Leçon : un geste met à jour SUR PLACE ce qu'il change (compteur, bouton masqué, carte retirée) ;
+  un rendu complet est réservé aux changements de vue explicites, et y garde le focus. Le test qui le
+  prouve replie une section et fait défiler avant le geste.
+- Action : mise à jour sur place, test « on reste où on est » (rouge avant) ; règle au relecteur.
+- Second NO-GO / ROUGE : la mise à jour sur place oubliait d'autres lecteurs des mêmes données —
+  « Copier la liste » copiait encore la carte retirée, la pastille du groupe restait figée, et un
+  anti-doublon des prix (ids « en cours » simplement ignorés) bloquait le total sur « inconnus » si
+  l'on rebasculait le filtre pendant le chargement. Corrigé : promesses en cours partagées (Map),
+  file arrêtée seulement en quittant l'onglet ; tests rouges sur la version précédente. Une assertion
+  creuse (`|Δ| <= y`, vraie à 0) remplacée par un témoin posé sur le DOM.
+
+### 2026-12-21 — [testeur] Vert en local, rouge en CI : la mesure regardait `scrollY`
+- Contexte : PR #70, test « on reste où on est ». En CI, `scrollY` valait 459 au lieu de 450 après
+  la 1re étoile ; structure et focus intacts. Le filtre apparu au-dessus gagnait quelques pixels
+  avec les polices de la CI, et Chromium compensait le défilement (scroll anchoring) pour garder
+  l'étoile en place. Rien n'avait bougé pour l'utilisateur ; le test mesurait un indicateur indirect.
+- Leçon : mesurer ce que voit l'utilisateur (position à l'écran de l'élément touché), à égalité
+  stricte ; vérifier la nouvelle mesure par un contrôle négatif (ancienne version : 404 → 1519 px)
+  et le diagnostic par une expérience (avec `overflow-anchor:none`, le test redevient rouge).
+- Action : mesure corrigée ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-22 — [architecte + testeur] Purger pour sauver la collection… sans casser le hors-ligne
+- Contexte : PR « stockage plein ». L'architecte a prouvé qu'après ~35 extensions parcourues, le
+  localStorage saturé n'enregistrait plus la collection (LS.set avalait l'erreur). Premier correctif :
+  purger les caches réseau. Le testeur (ROUGE) a mesuré ce que la purge cassait : les séries purgées,
+  la liste des collections ne s'affichait plus hors ligne ; un cache non écrit lançait une fausse
+  alerte ; le message (2,2 s) était illisible ; et un tampon de synchro pouvait s'écrire sans sa
+  donnée (perte propagée au cloud). Un de mes contrôles était non discriminant (mesuré après un
+  rechargement qui retéléchargeait les séries).
+- Leçon : un remède qui supprime des données doit être testé sur ce qu'il casse (hors-ligne surtout),
+  pas seulement sur ce qu'il sauve ; mesurer l'état juste après le geste, avant tout rechargement.
+- Action : séries jamais purgées, message pour les seules données de la collection (9 s), pas de
+  synchro sur un échec d'écriture ; défaut résiduel de `stampNow` au backlog.
+
+### 2026-12-22 — [relecteur + testeur] Une confirmation ne vaut que pour ce qu'elle annonce
+- Contexte : PR « Tout décocher ». Le 1er correctif ajoutait une confirmation au décochage en lot,
+  mais l'action était recalculée au 2e toucher : annoncé « Confirmer (18 cartes) » (cocher), un
+  changement de filtre, et le toucher suivant DÉCOCHAIT. Liste vide : « décocher 0 carte ». Double
+  toucher : confirmé et exécuté d'un coup. NO-GO et ROUGE indépendants, scénarios à l'appui.
+- Leçon : une confirmation mémorise ce qu'elle a annoncé (action ET liste) ; tout ce qui change la
+  liste la désarme ; un double toucher ne la valide pas ; une liste vide ne propose rien.
+- Action : confirmation liée (sens + identifiants), désarmée au rendu, garde de 400 ms ; « Annuler »
+  ne touche pas une carte recochée entre-temps ; test e2e de ces cas (rouge avant).
+
+### 2026-12-22 — [relecteur + testeur] Une mémoire de restauration qui oublie un chemin ressuscite le passé
+- Contexte : PR #74 (recocher une carte rend ses exemplaires). Deux chemins ne mettaient pas la
+  mémoire de session à jour : « Annuler » de « Tout décocher », et décocher une carte SANS détails
+  (l'ancienne entrée restait). Scénario reproduit par les deux, indépendamment : carte ×3 NM, 1 à
+  l'échange → tout décocher → annuler → ramenée à 1 exemplaire → décochée → recochée : de nouveau ×3
+  et reproposée à l'échange.
+- Leçon : pour toute mémoire d'annulation, faire la liste de chaque chemin qui touche la donnée et
+  tester le pire enchaînement (annuler, modifier, re-retirer), pas seulement l'aller-retour.
+- Action : purge sur ces deux chemins, test « jamais de détails périmés » (rouge avant) ; règle au
+  relecteur. Message : « pendant cette séance » (la mémoire ne survit pas au rechargement).
+
+### 2026-12-22 — [architecte] Un tampon de synchro ne s'enregistre jamais sans sa donnée
+- Contexte : PR #75. Le défaut résiduel noté par la PR stockage plein avait DEUX chemins, pas un :
+  `stampNow` (une écriture réussie plus tard datait aussi la clé en échec) et `applyLocal` (carte
+  reçue d'un autre appareil). L'architecte les a trouvés en relisant tous les écrivains de
+  `pk.stamps`. Le relecteur a ajouté un 3e cas (la donnée finit par s'écrire sans autre changement :
+  son tampon restait ancien) et la forme de collection recopiée à la main entre mémoire et disque.
+- Leçon : pour un invariant « A jamais sans B », lister TOUS les écrivains de A (grep), pas seulement
+  celui qui a révélé le défaut ; et vérifier le chemin de retour (B finit par réussir).
+- Action : `stampsToPersist` (pur), `LS.failed`/`healed`, forme commune `collectionOf` ; 3 e2e
+  rouges avant le correctif sur « toujours dans le cloud après la fusion ».
+
+### 2026-12-22 — [moi] Deux outils de mesure qui mentaient
+- Boucle d'attente de la CI : `--jq '[.check_runs|length, (…)]'` se lit `.check_runs | (length, …)` en
+  jq → erreur à chaque tour, boucle jusqu'au délai (10 min perdues). Écrire `[(.check_runs|length), …]`
+  et tester la boucle une fois à blanc.
+- Visibilité d'une pastille arrondie : sonder ses COINS avec `elementFromPoint` touche le fond
+  (`border-radius` compte au toucher) → faux « recouvert ». Sonder les milieux des bords.
+- Un test de visibilité qui reste vert quand on retire le correctif ne prouve rien : le `click()` de
+  Playwright amène déjà l'élément à l'écran. Mesurer ce que le code garantit (le champ monte en haut
+  au toucher, pour le clavier du téléphone, que Playwright ne simule pas).
+
+### 2026-12-22 — [relecteur + testeur] Remplacer la collection, c'est purger les mémoires de TOUS les modules
+- Contexte : PR « deux onglets ». La relecture de la collection écrite par l'autre onglet purgeait
+  les mémoires d'`index.html` mais pas celles de `js/binder.js` : « Annuler » d'un classeur
+  restaurait un instantané d'avant et effaçait la carte rangée dans l'autre onglet. Classeur supprimé
+  ailleurs : page morte et erreurs JS. Fiche d'un partenaire remplacée par la liste. NO-GO et ROUGE
+  indépendants ; la synchro (`applyLocal`) avait les mêmes trous depuis longtemps.
+- Leçon : un remplacement de la collection a UN point d'entrée (`collectionReplaced`) qui purge
+  toutes les mémoires, modules compris ; tout nouveau chemin de remplacement l'appelle.
+- Action : règle ajoutée au relecteur ; e2e à deux onglets (classeur, fiche, partenaire), chacun rouge
+  sans son correctif.
+
+### 2026-12-22 — [testeur] Deux tests qui ne prouvaient rien, un filtre qui bloquait
+- Le test « deux onglets avec un compte » restait vert sans le correctif : la vérification du cloud
+  toutes les 15 s rattrapait la carte avant les 30 s d'attente. Attente ramenée à 5 s. Règle : quand
+  un mécanisme de secours existe (synchro périodique), l'attente du test doit être plus courte que lui.
+- « La fiche affiche 5 » vérifié par `/5/` sur tout le texte de la fiche : vrai sans le correctif. Viser
+  l'élément exact (`#mQ`).
+- `node --test --test-name-pattern` avec « » et un `.` dans le motif a bloqué le processus (sans
+  sortie, sans fin), correctif en place ou non : écrire des motifs en texte simple.
+
 ### 2026-12-22 — [designer-ux] Ni les chiffres ni les tests ne voient ce que voit l'œil (et l'inverse)
 - Contexte : 65 tests e2e verts, et pourtant des badges étirés sur chaque carte en double (`.trade` s'appliquait à
   `.tag.trade`), un bouton Scanner posé sur son voisin et un menu coupé. Puis, pendant la correction, l'onglet courant a
@@ -300,12 +423,12 @@ invariant de `CLAUDE.md`.
   l'effet visible (couleur calculée, hauteur, position), pas seulement l'attribut qui devrait le produire.
 - Action : harnais UX (budget, captures, accord), `tests/e2e/ux.test.js`, pièges dans `.claude/agents/designer-ux.md`.
 
-### 2026-12-22 — [designer-ux] Une case décochée effaçait trois informations
-- Contexte : « Je l'ai » décoché supprimait aussi exemplaires, état et offre d'échange, sans un mot ; idem pour « Tout cocher »
-  sur une extension complète. Un audit de l'apparence l'a trouvé en suivant le geste jusqu'aux données.
-- Leçon : pour chaque geste réversible à l'écran, vérifier que les données le sont aussi ; sinon, demander, et
-  seulement quand il y a vraiment quelque chose à perdre.
-- Action : `hasDetails` / `toggleOwned`, testés dans `tests/e2e/ux.test.js`.
+### 2026-12-22 — [designer-ux] Deux équipes, un même défaut
+- Contexte : pendant l'audit, la boucle livrait 9 PR dans `main`, dont trois sur les mêmes points (décocher une carte, tout
+  décocher, Pokémon dans la recherche). Sa solution (tout rendre en recochant) valait mieux que ma fenêtre de confirmation.
+- Leçon : relire `origin/main` avant de commencer un lot ET avant de le livrer ; en cas de doublon, garder la solution
+  qui interrompt le moins l'utilisateur et retirer l'autre, plutôt que d'empiler les deux.
+- Action : confirmation retirée, menu « Actions » gardé ouvert pour que « Annuler » reste visible (test e2e).
 
 ### 2026-12-22 — [relecteur] Un contrôle CI ne doit pas s'exécuter depuis le code qu'il juge
 - Contexte : « Accord design » lançait le script de la PR elle-même : une PR pouvait changer le style **et** neutraliser la

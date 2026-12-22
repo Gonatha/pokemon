@@ -11,37 +11,63 @@ test.after(async () => { await env.close(); });
 const DOUBLE = { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 3, c: "NM", t: 1 } } };
 const mobile = async o => { const p = await openApp(env.browser, env.url, o); await p.setViewportSize({ width: 390, height: 844 }); return p; };
 
-test("décocher une carte détaillée (doubles, état, offre) demande confirmation ; une carte simple, non", async () => {
-  const page = await mobile({ hash: "set-sv01", storage: DOUBLE });
-  const messages = []; let reponse = false;
-  page.on("dialog", d => { messages.push(d.message()); return reponse ? d.accept() : d.dismiss(); });
-  const caseGrille = page.locator('input[data-own="sv01-001"]');
-  await caseGrille.click();
-  assert.equal(messages.length, 1);
-  assert.equal(await caseGrille.isChecked(), true, "refus : la case reste cochée");
-  assert.equal((await ls(page, "pk.items"))["sv01-001"].q, 3, "refus : rien n'est perdu");
-  await page.locator('[data-open="sv01-001"]').first().click();
-  await page.locator("#dlgOwn").click();
-  assert.equal(messages.length, 2, "même protection dans la fiche");
-  assert.equal(await page.locator("#dlgOwn").isChecked(), true);
+test("menu « Actions » : il reste ouvert après « Tout décocher », pour montrer « Annuler »", async () => {
+  const page = await mobile({ hash: "set-sv02", storage: { "pk.owned": { "sv02-001": true, "sv02-002": true } } });
+  await page.locator(".acts summary").click();
+  await page.locator("#checkAll").click();
+  await page.waitForTimeout(450);   // un 2e toucher sous 400 ms est ignoré
+  await page.locator("#checkAll").click();
+  assert.deepEqual(await ls(page, "pk.owned"), {});
+  assert.equal(await page.locator("#checkAll").isVisible(), true, "« Annuler » se voit");
+  await page.locator("#checkAll").click();
+  assert.equal(Object.keys(await ls(page, "pk.owned")).length, 2);
+  await page.locator(".sethead h1").click();
+  assert.equal(await page.locator("#checkAll").isVisible(), false, "un toucher au dehors ferme le menu");
+  await page.close();
+});
+
+test("accueil : la recherche trouve aussi les cartes, et ouvre leur fiche dans leur extension", async () => {
+  const page = await mobile({});
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  await page.locator("#homeQ").fill("dracaufeu");
+  const cartes = page.locator("#homeCards [data-carte]");
+  await cartes.first().waitFor();
+  assert.deepEqual(await cartes.evaluateAll(l => l.map(e => e.dataset.carte)), ["sv01-004"]);
+  assert.match(await cartes.first().innerText(), /Dracaufeu[\s\S]*Écarlate et Violet · 004/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "rien ne déborde");
+  await cartes.first().click();
+  await page.locator("#dlgOwn").waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#set-sv01");
+  await page.locator("#dlgOwn").check();
+  assert.equal((await ls(page, "pk.ownedMeta"))["sv01-004"].setId, "sv01", "enregistrée avec sa vraie extension");
   await page.locator("#dlg .close").click();
-  await page.locator('input[data-own="sv01-002"]').click();
-  assert.equal(messages.length, 2, "carte simple : aucune question");
-  assert.equal((await ls(page, "pk.owned"))["sv01-002"], undefined);
-  reponse = true;
-  await caseGrille.click();
-  assert.equal((await ls(page, "pk.owned"))["sv01-001"], undefined, "accord : la carte est retirée");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").fill("zzz");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#homeCards").isVisible(), false);
   assert.deepEqual(page.errors, []);
   await page.close();
 });
 
-test("tout décocher une extension complète demande confirmation", async () => {
-  const page = await mobile({ hash: "set-sv02", storage: { "pk.owned": { "sv02-001": true, "sv02-002": true } } });
-  let vu = 0; page.on("dialog", d => { vu++; return d.dismiss(); });
-  await page.locator(".acts summary").click();
-  await page.locator("#checkAll").click();
-  assert.equal(vu, 1);
-  assert.equal(Object.keys(await ls(page, "pk.owned")).length, 2);
+test("ordinateur : les cartes trouvées par la recherche se voient sans défiler", async () => {
+  const page = await openApp(env.browser, env.url, { storage: DOUBLE });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.locator("#homeQ").click();
+  await page.locator("#homeQ").pressSequentially("pikachu");
+  await page.locator("#homeCards [data-carte]").first().waitFor();
+  const [haut, bas, champ] = await page.evaluate(() => { const c = document.querySelector("#homeCards [data-carte]").getBoundingClientRect(); return [c.top, c.bottom, document.querySelector("#homeQ").getBoundingClientRect().top]; });
+  assert.ok(champ >= 60 && haut > champ && bas <= 600, `champ ${champ}, carte ${haut}–${bas}`);
+  await page.close();
+});
+
+test("un choix sélectionné est vert, jamais de la couleur de l'action principale", async () => {
+  const page = await mobile({ hash: "set-sv01", storage: DOUBLE });
+  const couleur = sel => page.locator(sel).first().evaluate(e => getComputedStyle(e).color);
+  const vert = await page.evaluate(() => { const i = document.createElement("i"); i.style.color = "var(--ok)"; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+  assert.equal(await couleur('.seg [aria-pressed="true"]'), vert);
+  await page.evaluate(() => { location.hash = "calendrier"; });
+  await page.locator(".cal-seg").waitFor();
+  assert.equal(await couleur('.cal-seg [aria-pressed="true"]'), vert);
   await page.close();
 });
 

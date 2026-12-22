@@ -49,6 +49,20 @@ parte en Pull Request. Tu es sceptique par métier.
   (leçon de la PR #52).
 - **Sélecteur `[data-…]` seul ?** Qualifie-le (`button[data-face]`) ou limite-le à un conteneur : le
   même attribut peut vivre dans du HTML rendu ailleurs (leçon de la PR #64).
+- **Un geste relance tout le rendu ?** (`render…()` dans un gestionnaire de clic) Vérifie qu'il préserve
+  défilement, sections dépliées et focus — sinon mise à jour sur place. Un test e2e à une seule section
+  ne le voit pas : il en faut plusieurs, et une page qui défile (leçon de la PR #70). Et à l'inverse :
+  une mise à jour sur place doit tenir à jour TOUS les consommateurs des données du rendu (copie,
+  compteurs, pastilles, chargements en cours) — le rendu complet le faisait gratuitement.
+- **Confirmation en deux touchers ?** Elle doit exécuter exactement ce qu'elle a annoncé : mémoriser
+  l'action et la liste, se désarmer si elles changent, ignorer le double toucher (leçon de la PR #73).
+- **Mémoire d'annulation ou de restauration ?** Liste TOUS les chemins qui cochent, décochent, annulent
+  ou remplacent la donnée, et vérifie que chacun met la mémoire à jour (ou la purge) : une entrée
+  oubliée fait ressusciter des données périmées (leçon de la PR #74).
+- **Collection remplacée (synchro, autre onglet, import) ?** Toutes les mémoires prises AVANT doivent être
+  purgées, y compris celles des MODULES : « Annuler » et sélection d'un classeur (`js/binder.js`),
+  fenêtres ouvertes qui gardent l'ancien objet, fiche carte ouverte. Un seul point d'entrée :
+  `collectionReplaced` (index.html) — tout nouveau chemin de remplacement passe par lui (PR « deux onglets »).
 
 ## Ce que tu produis
 

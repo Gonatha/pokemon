@@ -121,6 +121,10 @@ const MOI = "aaaaaaaa-0000-0000-0000-000000000001";
 const ECRANS = [
   { id: "accueil-vide", nom: "Premier lancement", vide: true, contenu: ".start-actions .btn", aller: pret(".start") },
   { id: "accueil", nom: "Ma collection", contenu: ".album", aller: accueil },
+  { id: "recherche", nom: "Accueil : recherche « dracaufeu »", aller: async page => {
+    await accueil(page); await page.locator("#homeQ").click(); await page.locator("#homeQ").fill("dracaufeu");
+    // Pas de carte dans la recherche d'une version antérieure : les pastilles suffisent
+    await page.locator("#homeCards [data-carte], #homePoke a").first().waitFor(); await page.waitForTimeout(1500); } },
   { id: "extension", nom: "Une extension", hash: "set-sv03.5", contenu: ".grid .card", aller: pret(".grid .card") },
   { id: "fiche", nom: "Fiche d'une carte", hash: "set-sv03.5", aller: async page => {
     await page.locator('[data-open="sv03.5-006"], [data-open="sv03.5-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); } },

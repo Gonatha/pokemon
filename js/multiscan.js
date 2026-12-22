@@ -372,7 +372,8 @@
   }
 
   /* ---------- Interface ---------- */
-  const ms = { cols: 3, rows: 3, cells: [], sel: -1, busy: false, to: "", dup: false };
+  // cols/rows : format choisi pour la PROCHAINE photo ; pc/pr : format de la page affichée (grille, classeur)
+  const ms = { cols: 3, rows: 3, pc: 3, pr: 3, cells: [], sel: -1, busy: false, to: "", dup: false };
   const dlg = () => document.getElementById("scanDlg");
   const fmtKey = (f) => `${f.cols}x${f.rows}`;
   const cardOf = (cell) => (cell.pick >= 0 ? cell.cands[cell.pick] : null);
@@ -402,7 +403,8 @@
     d.querySelector(".close").onclick = () => (typeof closeScanner === "function" ? closeScanner() : d.close());
     d.querySelector("#msBack").onclick = () => openScanner();
     d.querySelectorAll("input[name=msFmt]").forEach((i) => { i.onchange = () => {
-      const [c, r] = i.value.split("x").map(Number); ms.cols = c; ms.rows = r; LS.set("pk.msFormat", i.value); }; });
+      const [c, r] = i.value.split("x").map(Number); ms.cols = c; ms.rows = r; LS.set("pk.msFormat", i.value);
+      d.querySelectorAll("[data-ms-fmt]").forEach((b) => { b.textContent = `Format de la prochaine photo : ${c} × ${r} · changer`; }); }; });
     d.querySelector("#msShoot").onclick = () => d.querySelector("#msCam").click();
     d.querySelector("#msPick").onclick = () => d.querySelector("#msFile").click();
     d.querySelector("#msCam").onchange = onPhoto;
@@ -415,16 +417,19 @@
     if (!f || ms.busy) return;
     const d = dlg(), out = d.querySelector(".ms-out");
     ms.busy = true; ms.sel = -1;
+    d.querySelector(".ms")?.classList.remove("has-res");   // en cas d'échec, on peut réessayer tout de suite
     out.innerHTML = `<div class="loader"><span class="spin"></span><span id="msProg">Repérage des cartes…</span></div>
       <progress id="msBar" max="1" value="0" aria-label="Lecture des cartes"></progress>`;
     const url = URL.createObjectURL(f);
     try {
       const img = new Image(); img.src = url; await img.decode();
-      const res = await api.analyze(img, ms.cols, ms.rows, (k, n) => {
+      const fc = ms.cols, fr = ms.rows;   // figé : un changement de format pendant la lecture vaut pour la photo suivante
+      const res = await api.analyze(img, fc, fr, (k, n) => {
         const p = d.querySelector("#msProg"), b = d.querySelector("#msBar");
         if (p) p.textContent = `Lecture des cartes : ${k} / ${n}`;
         if (b) { b.max = n; b.value = k; }
       });
+      ms.pc = fc; ms.pr = fr;
       ms.cells = res.cells.map((c) => {
         const st = M.cellState(c);
         return { ...c, pick: c.cands && c.cands.length ? 0 : -1, add: st === "sure" };
@@ -439,71 +444,99 @@
   }
   // Case retenue : image de la carte. Case non retenue : la photo elle-même (montrer la carte proposée
   // laisserait croire, d'un coup d'œil, qu'elle est juste).
+  // Après un résultat (consigne et formats repliés) : nouvelle photo, galerie et format restent à portée
+  const againHTML = (primary) => `<div class="ms-acts ms-again">
+      <button type="button" class="btn${primary ? " primary" : ""}" data-ms-shoot="cam">${primary ? "Scanner la page suivante" : "Prendre une autre photo"}</button>
+      <button type="button" class="btn" data-ms-shoot="file">Choisir dans la galerie</button>
+      <button type="button" class="btn" data-ms-fmt>Format de la prochaine photo : ${ms.cols} × ${ms.rows} · changer</button>
+    </div>`;
   function tileHTML(cell, i) {
     const st = M.cellState(cell), c = cardOf(cell), on = !!(cell.add && c);
     const label = st === "empty" ? "pochette vide" : on ? `${c.name}, n° ${c.localId}${st === "sure" ? " — reconnue" : " — confirmée"}`
-      : c ? `à vérifier, peut-être ${c.name} n° ${c.localId}` : "à identifier";
+      : cell.skip ? "laissée de côté, non ajoutée" : c ? `à vérifier, peut-être ${c.name} n° ${c.localId}` : "à identifier";
     const img = on ? (imgOf(c.id, c.image)?.s || cell.thumb) : cell.thumb;
-    const cap = on ? `${esc(c.name)}<small>n° ${esc(c.localId)}</small>` : st === "empty" ? "Vide" : c ? `À vérifier<small>${esc(c.name)} ?</small>` : "À identifier";
-    return `<button type="button" class="ms-tile st-${st}${on ? " on" : ""}${ms.sel === i ? " sel" : ""}" data-ms-cell="${i}"
+    const cap = on ? `${esc(c.name)}<small>n° ${esc(c.localId)}</small>` : st === "empty" ? "Vide" : cell.skip ? "Laissée de côté"
+      : c ? `À vérifier<small>${esc(c.name)} ?</small>` : "À identifier";
+    return `<button type="button" class="ms-tile st-${st}${on ? " on" : ""}${cell.skip && !on ? " skip" : ""}${ms.sel === i ? " sel" : ""}" data-ms-cell="${i}"
         aria-label="Ligne ${cell.r + 1}, case ${cell.c + 1} : ${esc(label)}" aria-pressed="${ms.sel === i}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}
-      ${st === "empty" ? "" : `<span class="ms-badge" aria-hidden="true">${on ? "✓" : c ? "?" : "…"}</span>`}
+      ${st === "empty" ? "" : `<span class="ms-badge" aria-hidden="true">${on ? "✓" : cell.skip ? "–" : c ? "?" : "…"}</span>`}
       <span class="ms-cap" aria-hidden="true">${cap}</span>
     </button>`;
   }
+  // Cases encore à régler (à vérifier ou à identifier, ni confirmées ni laissées de côté)
+  const pending = (c) => { const st = M.cellState(c); return (st === "doubt" || st === "none") && !c.add && !c.skip; };
   function renderReview() {
     const d = dlg(), out = d.querySelector(".ms-out");
     if (!out) return;
+    d.querySelector(".ms")?.classList.add("has-res");   // consigne et formats repliés : la grille passe en haut
     const n = M.summary(ms.cells), nAdd = ms.cells.filter((c) => c.add && cardOf(c)).length;
+    // « Tout confirmer » : seulement les cases dont la tuile montre une proposition (pas une recherche non choisie)
+    const shown = (c) => pending(c) && c.pick >= 0 && !!c.cands[c.pick];
+    const nConf = ms.cells.filter(shown).length;
     // Seulement les classeurs au même format : la page y est rangée telle quelle, sur une page à elle
-    const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.cols && b.rows === ms.rows);
+    const binders = ((window.BinderUI && window.BinderUI.list) ? window.BinderUI.list() : []).filter((b) => b.cols === ms.pc && b.rows === ms.pr);
     if (ms.to && ms.to !== "new" && !binders.some((b) => b.id === ms.to)) ms.to = "";
     const msg = [n.sure && `${n.sure} reconnue${n.sure > 1 ? "s" : ""}`, n.doubt && `${n.doubt} à vérifier`,
       n.none && `${n.none} non reconnue${n.none > 1 ? "s" : ""}`, n.empty && `${n.empty} pochette${n.empty > 1 ? "s" : ""} vide${n.empty > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const missed = n.none + n.empty >= Math.ceil(ms.cells.length * 2 / 3);
+    // Le panneau de vérification s'insère juste sous la rangée de la case touchée
+    const rowEnd = ms.sel >= 0 ? Math.min(ms.cells.length, (Math.floor(ms.sel / ms.pc) + 1) * ms.pc) - 1 : -1;
+    const grid = ms.cells.map((c, i) => tileHTML(c, i) + (i === rowEnd ? detailHTML(ms.cells[ms.sel]) : "")).join("");
     out.innerHTML = `
       <p class="ms-sum">${esc(msg)}</p>
-      ${missed ? `<p class="sub ms-warn">Peu de cartes reconnues : la page est-elle entière sur la photo, à plat, sans reflet, et le format (${ms.cols} × ${ms.rows}) est-il le bon ?</p>` : ""}
-      ${n.doubt || n.none ? `<p class="sub">Touche une case marquée <b>?</b> ou <b>…</b> pour choisir la bonne carte.</p>` : ""}
-      <div class="ms-grid" style="--cols:${ms.cols}">${ms.cells.map(tileHTML).join("")}</div>
-      <div class="ms-detail"></div>
+      ${missed ? `<p class="sub ms-warn">Peu de cartes reconnues : la page est-elle entière sur la photo, à plat, sans reflet, et le format (${ms.pc} × ${ms.pr}) est-il le bon ?</p>` : ""}
+      ${nConf ? `<p class="ms-help">Les cases <b>?</b> montrent ta photo et le nom proposé. Touche-en une pour comparer${nConf > 1 ? ", ou confirme-les toutes si les noms sont bons" : ""}.</p>
+        <button type="button" class="btn ms-all" id="msAll">✓ ${nConf > 1 ? `Les ${nConf} propositions sont bonnes` : "La proposition est bonne"}</button>` : ""}
+      <div class="ms-grid" style="--cols:${ms.pc}">${grid}</div>
       <div class="ms-foot">
         <label class="ms-opt"><input type="checkbox" id="msDup"${ms.dup ? " checked" : ""}> Compter un exemplaire de plus pour les cartes que j'ai déjà</label>
         <label class="ms-opt ms-to">Ranger dans
           <select id="msTo" class="btn">
             <option value="">— ne pas ranger —</option>
-            <option value="new"${ms.to === "new" ? " selected" : ""}>Un nouveau classeur (${ms.cols} × ${ms.rows})</option>
+            <option value="new"${ms.to === "new" ? " selected" : ""}>Un nouveau classeur (${ms.pc} × ${ms.pr})</option>
             ${binders.map((b) => `<option value="${esc(b.id)}"${ms.to === b.id ? " selected" : ""}>${esc(b.name)} (nouvelle page)</option>`).join("")}
           </select></label>
         <div class="ms-acts">
           <button type="button" class="btn primary" id="msAdd"${nAdd ? "" : " disabled"}>Ajouter ${nAdd} carte${nAdd > 1 ? "s" : ""}</button>
-          <button type="button" class="btn" id="msAgain">Autre photo</button>
         </div>
+        ${againHTML(false)}
       </div>`;
     out.querySelector("#msDup").onchange = (e) => { ms.dup = e.target.checked; };
     out.querySelector("#msTo").onchange = (e) => { ms.to = e.target.value; };
     out.querySelector("#msAdd").onclick = addAll;
-    out.querySelector("#msAgain").onclick = () => d.querySelector("#msCam").click();
-    if (ms.sel >= 0) renderDetail();
+    const all = out.querySelector("#msAll");
+    if (all) all.onclick = () => {
+      ms.cells.forEach((c) => { if (shown(c)) c.add = true; });
+      ms.sel = -1; renderReview(); out.querySelector("#msAdd")?.focus();
+    };
+    const f = out.querySelector("#msSearch");
+    if (f) f.onsubmit = onSearch;
   }
-  function renderDetail() {
-    const d = dlg(), box = d.querySelector(".ms-detail"), cell = ms.cells[ms.sel];
-    if (!box || !cell) return;
-    box.innerHTML = `<div class="ms-det">
-      ${cell.thumb ? `<img class="ms-photo" src="${esc(cell.thumb)}" alt="Ta photo de la case">` : ""}
-      <div class="ms-det-r">
-        <p class="sub" style="margin:0 0 6px">Ligne ${cell.r + 1}, case ${cell.c + 1} : ${cell.cands.length ? "quelle carte est-ce ?" : "aucune carte trouvée, cherche-la :"}</p>
-        ${cell.cands.length ? `<div class="scan-alts">${cell.cands.map((o, k) => `<button type="button" data-ms-pick="${k}" aria-pressed="${cell.add && cell.pick === k}"
-            title="${esc(o.name)} · ${esc(setLabel(o))} n° ${esc(o.localId)}">
+  // Panneau de vérification d'une case : ta photo et la carte proposée côte à côte, « Oui, c'est elle »,
+  // les autres possibilités, la recherche, « Laisser de côté »
+  function detailHTML(cell) {
+    if (!cell) return "";
+    const prop = cell.cands[cell.pick >= 0 ? cell.pick : 0];
+    const others = cell.cands.map((o, k) => [o, k]).filter(([o]) => o !== prop);
+    const im = prop && imgOf(prop.id, prop.image);
+    return `<div class="ms-detail" tabindex="-1" role="group" aria-label="Vérifier la ligne ${cell.r + 1}, case ${cell.c + 1}">
+      <div class="ms-cmp">
+        <figure>${cell.thumb ? `<img src="${esc(cell.thumb)}" alt="Ta photo de la case">` : ""}<figcaption>Ta photo</figcaption></figure>
+        ${prop ? `<figure>${im ? `<img src="${esc(im.s)}" alt="${esc(prop.name)}" onerror="this.style.visibility='hidden'">` : ""}
+          <figcaption><b>${esc(prop.name)}</b><br>${esc(setLabel(prop))} · n° ${esc(prop.localId)}</figcaption></figure>`
+          : `<p class="ms-none">Aucune carte trouvée pour cette case. Cherche-la par son numéro ou son nom.</p>`}
+      </div>
+      ${prop ? `<button type="button" class="btn primary ms-ok" data-ms-pick="${cell.cands.indexOf(prop)}">✓ Oui, c'est ${esc(prop.name)}</button>` : ""}
+      ${others.length ? `<p class="ms-help">Ce n'est pas elle ? Autres possibilités :</p>
+        <div class="scan-alts">${others.map(([o, k]) => `<button type="button" data-ms-pick="${k}" title="${esc(o.name)} · ${esc(setLabel(o))} n° ${esc(o.localId)}">
           ${imgOf(o.id, o.image) ? `<img src="${esc(imgOf(o.id, o.image).s)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}${esc(o.name)}<br>${esc(setLabel(o))} · ${esc(o.localId)}</button>`).join("")}</div>` : ""}
-        <form class="scan-manual" id="msSearch">
-          <input class="btn" id="msQ" placeholder="N° (ex. 025/165) ou nom" autocomplete="off" aria-label="Numéro ou nom de la carte de cette case">
-          <button class="btn" type="submit">Chercher</button>
-        </form>
-        <button type="button" class="btn" data-ms-skip>${cell.add ? "Ne pas ajouter cette case" : "Laisser cette case de côté"}</button>
-      </div></div>`;
-    box.querySelector("#msSearch").onsubmit = onSearch;
+      <form class="scan-manual" id="msSearch">
+        <input class="btn" id="msQ" placeholder="N° (ex. 025/165) ou nom" autocomplete="off" aria-label="Chercher la carte de cette case par son numéro ou son nom">
+        <button class="btn" type="submit">Chercher</button>
+      </form>
+      <button type="button" class="btn" data-ms-skip>${cell.add ? "Ne pas ajouter cette carte" : "Laisser cette case de côté"}</button>
+    </div>`;
   }
   async function onSearch(e) {
     e.preventDefault();
@@ -515,8 +548,8 @@
     try {
       const cands = await findCards({ nums, nameText });
       if (!cands.length) { toast(`Aucune carte trouvée pour « ${q} »`); return; }
-      cell.cands = cands; cell.pick = -1; cell.add = false;
-      renderReview();
+      cell.cands = cands; cell.pick = -1; cell.add = false; cell.skip = false;
+      renderReview(); dlg().querySelector(".ms-ok")?.focus();
     } catch (err) { toast(isNetError(err) ? "Pas de connexion pour chercher cette carte" : "Recherche impossible pour le moment"); }
   }
   function addAll() {
@@ -531,36 +564,52 @@
     }
     let where = "";
     if (ms.to && window.BinderUI && window.BinderUI.importPage) {
-      const r = window.BinderUI.importPage(M.pageSlots(ms.cells), { to: ms.to === "new" ? null : ms.to, cols: ms.cols, rows: ms.rows });
+      const r = window.BinderUI.importPage(M.pageSlots(ms.cells), { to: ms.to === "new" ? null : ms.to, cols: ms.pc, rows: ms.pr });
       if (r) { ms.to = r.id; where = ` · rangées dans « ${r.name} »`; }
     }
     const kept = picked.length - added;
     toast(`${added} carte${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""}${kept ? ` (${kept} déjà dans ta collection)` : ""}${where} ✓`);
     const out = dlg().querySelector(".ms-out");
     out.innerHTML = `<p class="scan-done">${added} carte${added > 1 ? "s" : ""} ajoutée${added > 1 ? "s" : ""} à ta collection${kept ? `, ${kept} déjà possédée${kept > 1 ? "s" : ""}` : ""}${esc(where)}.</p>
-      <div class="ms-acts">
-        <button type="button" class="btn primary" id="msNext">Scanner la page suivante</button>
-        ${ms.to ? `<a class="btn" href="#classeur-${esc(ms.to)}" id="msSee">Voir le classeur</a>` : ""}
-      </div>`;
-    out.querySelector("#msNext").onclick = () => dlg().querySelector("#msCam").click();
+      ${againHTML(true)}
+      ${ms.to ? `<div class="ms-acts"><a class="btn" href="#classeur-${esc(ms.to)}" id="msSee">Voir le classeur</a></div>` : ""}`;
     const see = out.querySelector("#msSee");
     if (see) see.onclick = () => dlg().close();
     ms.cells = [];
+  }
+  // Ouvre le panneau d'une case (ou le ferme) et place le focus dedans
+  function select(i) {
+    const d = dlg();
+    ms.sel = i; renderReview();
+    if (i < 0) return;
+    const det = d.querySelector(".ms-detail");
+    det?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    (det?.querySelector(".ms-ok") || det)?.focus();   // jamais le champ de recherche : le clavier masquerait la photo
+  }
+  // Après un choix : la case suivante encore à régler s'ouvre d'elle-même ; sinon, retour sur la case
+  function next(from) {
+    const k = ms.cells.findIndex((c, j) => j > from && pending(c));
+    const j = k >= 0 ? k : ms.cells.findIndex(pending);
+    // Garde contre un double toucher : le « Oui » de la case suivante apparaît souvent au même endroit
+    if (j >= 0) { select(j); ms.armed = Date.now() + 450; }
+    else { select(-1); dlg().querySelector(`[data-ms-cell="${from}"]`)?.focus(); }
   }
   document.addEventListener("click", (e) => {
     const d = dlg();
     if (!d || !d.contains(e.target) || !d.querySelector(".ms")) return;
     const t = e.target.closest("[data-ms-cell]");
-    // Après chaque re-rendu, le focus clavier revient sur la case concernée (ou sur le détail ouvert)
-    const back = (i) => d.querySelector(`[data-ms-cell="${i}"]`)?.focus();
-    if (t) {
-      const i = +t.dataset.msCell; ms.sel = ms.sel === i ? -1 : i; renderReview();
-      if (ms.sel >= 0) { const det = d.querySelector(".ms-detail"); det?.scrollIntoView({ block: "nearest" }); det?.querySelector("button, input")?.focus(); } else back(i);
+    if (t) { const i = +t.dataset.msCell; if (ms.sel === i) { select(-1); d.querySelector(`[data-ms-cell="${i}"]`)?.focus(); } else select(i); return; }
+    const p = e.target.closest("[data-ms-pick]");
+    if ((p || e.target.closest("[data-ms-skip]")) && Date.now() < (ms.armed || 0)) return;
+    if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; cell.skip = false; next(i); return; }
+    const sh = e.target.closest("[data-ms-shoot]");
+    if (sh) { d.querySelector(sh.dataset.msShoot === "cam" ? "#msCam" : "#msFile").click(); return; }
+    if (e.target.closest("[data-ms-fmt]")) {
+      d.querySelector(".ms")?.classList.remove("has-res");
+      const r = d.querySelector("input[name=msFmt]:checked"); r?.scrollIntoView({ block: "center" }); r?.focus();
       return;
     }
-    const p = e.target.closest("[data-ms-pick]");
-    if (p) { const i = ms.sel, cell = ms.cells[i]; cell.pick = +p.dataset.msPick; cell.add = true; ms.sel = -1; renderReview(); back(i); return; }
-    if (e.target.closest("[data-ms-skip]")) { const i = ms.sel, cell = ms.cells[i]; if (cell.add) cell.add = false; ms.sel = -1; renderReview(); back(i); }
+    if (e.target.closest("[data-ms-skip]")) { const i = ms.sel, cell = ms.cells[i]; cell.add = false; cell.skip = true; next(i); }
   });
 
   const STYLES = `
@@ -569,10 +618,10 @@
 .ms .ms-fmt label{position:relative}
 .ms .ms-fmt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .ms .ms-fmt span{display:inline-block;min-width:64px;min-height:44px;line-height:42px;text-align:center;border:2px solid var(--line);border-radius:10px;font-weight:700;background:var(--surface-2)}
-.ms .ms-fmt input:checked+span{border-color:var(--accent,#ae321f);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--accent,#ae321f)}
+.ms .ms-fmt input:checked+span{border-color:var(--ok);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--ok)}
 .ms .ms-fmt input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
 .ms progress{width:100%;height:8px}
-.ms-sum{margin:0;font-weight:700}
+.ms-sum{margin:0;font-weight:700;font-size:17px}
 .ms-warn{color:var(--warn,#9a5b00)}
 .ms-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px}
 .ms-tile{position:relative;padding:0;border:3px solid var(--line);border-radius:10px;background:var(--slot);overflow:hidden;cursor:pointer;color:inherit;font:inherit;display:block;min-height:44px}
@@ -582,15 +631,24 @@
 .ms-tile.st-none:not(.on){border-style:dashed}
 .ms-tile.st-empty{opacity:.55}
 .ms-tile.sel{outline:3px solid var(--ink,#111);outline-offset:1px}
-.ms-badge{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--gold);color:#111}
+.ms-badge{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 1px 3px rgba(0,0,0,.4);background:var(--gold);color:#111}
 .ms-tile.on .ms-badge{background:var(--ok);color:#fff}
 .ms-tile.st-none:not(.on) .ms-badge{background:var(--surface);color:var(--muted)}
-.ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);color:#fff;font-size:11px;line-height:1.2;padding:3px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ms-cap small{display:block;opacity:.85;font-size:10px}
-.ms-det{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px}
-.ms-photo{width:100%;border-radius:6px;display:block}
-.ms-det-r{display:flex;flex-direction:column;gap:8px;min-width:0}
-.ms-det .scan-alts button[aria-pressed=true]{border-color:var(--ok)}
+.ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:600;line-height:1.25;padding:4px 6px;text-align:left;overflow-wrap:anywhere}
+.ms-cap small{display:block;font-size:12px;font-weight:400}
+.ms-detail{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;border:2px solid var(--ink,#111);border-radius:14px;padding:12px;background:var(--surface)}
+.ms-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ms-cmp figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.ms-cmp img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:8px;display:block;background:var(--slot)}
+.ms-cmp figcaption{font-size:14px;line-height:1.3}
+.ms-none{margin:0;font-size:15px;align-self:center}
+.ms-ok{min-height:52px;font-size:17px}
+.ms-help{margin:0;font-size:15px;line-height:1.4}
+.ms-tile.skip{opacity:.6}
+.ms-detail:focus{outline:3px solid var(--gold);outline-offset:2px}
+.ms-all{min-height:48px;font-weight:700;border-color:var(--ok);color:var(--ok)}
+.ms-detail .scan-alts button{width:88px;font-size:12px}
+.ms.has-res>div:first-of-type .sub,.ms.has-res .ms-fmt,.ms.has-res>.scan-tools{display:none}
 .ms-foot{display:flex;flex-direction:column;gap:10px}
 .ms-opt{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px}
 .ms-opt input[type=checkbox]{width:22px;height:22px;flex:none}

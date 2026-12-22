@@ -115,6 +115,19 @@
     out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
     return out;
   }
+  // Tampons à ENREGISTRER sur l'appareil quand une écriture a échoué (stockage plein).
+  // `mem` est la collection en mémoire, `disk` celle réellement enregistrée. Une entrée qui diffère
+  // entre les deux garde son ancien tampon enregistré (ou aucun) : sinon, au rechargement, l'appareil
+  // présenterait l'ancienne version avec un tampon neuf, et à tampon égal le local gagne la fusion —
+  // la carte serait effacée jusque dans le cloud. Les tampons en mémoire (`stamps`) ne changent pas.
+  function stampsToPersist(mem, disk, stamps, diskStamps) {
+    const out = { ...(stamps || {}) }, old = diskStamps || {}, differs = {};
+    stampChanges(disk, mem, differs, 1);
+    for (const k of Object.keys(differs)) {
+      if (typeof old[k] === "number") out[k] = old[k]; else delete out[k];
+    }
+    return out;
+  }
   // Donne un tampon à chaque entrée d'une collection qui n'en a pas (passage à la fusion carte par carte)
   function ensureStamps(collection, ts) {
     const c = normalize(collection), t = ts || c.updatedAt || 0;
@@ -286,6 +299,68 @@
       if (excl.length) out.wantPrefs.excluded = excl;
     }
     return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
+  }
+
+  // Écriture dans un stockage plein (localStorage, ~5 Mo) : les CACHES réseau volumineux (extensions,
+  // illustrateurs, puis prix en dernier) sont libérés pour faire de la place aux données de
+  // l'utilisateur — jamais l'inverse. Une écriture de cache qui échoue ne purge rien.
+  // Les séries (`pk.serie(s).*`) sont des caches mais ne sont PAS purgées : légères, et sans elles la
+  // liste des collections ne s'affiche plus hors ligne (mesuré par le testeur).
+  // storage : { length, key(i), setItem, removeItem }. Renvoie true si l'écriture a réussi.
+  const CACHE_PURGE = [["pk.set.", "pk.illus."], ["pk.prices"]];
+  const matchKey = (k, p) => (p.endsWith(".") ? k.startsWith(p) : k === p);
+  const isCacheKey = (k) => typeof k === "string" && [...CACHE_PURGE.flat(), "pk.serie.", "pk.series."].some((p) => matchKey(k, p));
+  function safeSet(storage, key, text) {
+    const essai = () => { try { storage.setItem(key, text); return true; } catch (e) { return false; } };
+    if (essai()) return true;
+    if (isCacheKey(key)) return false;
+    for (const groupe of CACHE_PURGE) {
+      const cles = [];
+      for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (typeof k === "string" && groupe.some((p) => matchKey(k, p))) cles.push(k); }
+      cles.forEach((k) => { try { storage.removeItem(k); } catch (e) { /* rien */ } });
+      if (essai()) return true;
+    }
+    return false;
+  }
+
+  // Coût d'une liste de cartes (un exemplaire chacune) : un prix inconnu n'est JAMAIS compté comme 0.
+  // priceOf(id) → prix en euros, ou null/undefined/NaN/≤ 0 si inconnu. Total arrondi au centime.
+  function priceTotal(ids, priceOf) {
+    let cents = 0, known = 0, unknown = 0;
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const p = typeof priceOf === "function" ? priceOf(id) : null;
+      if (typeof p === "number" && Number.isFinite(p) && p > 0) { cents += Math.round(p * 100); known++; } else unknown++;
+    }
+    return { total: cents / 100, known, unknown };
+  }
+
+  // Décocher une carte par erreur ne doit pas coûter ses détails : retireCard rend la collection sans
+  // elle ET ce qu'il faut pour la rétablir (stash : exemplaires/états/échange s'il y en avait, fiche) ;
+  // restoreCard la recoche en rétablissant ces détails — sauf si la carte est déjà cochée ou a reçu
+  // d'autres détails depuis (rien n'est écrasé). Rien n'est muté. Le prix perso n'est pas touché.
+  const itemDetails = (item) => {
+    if (!isObj(item)) return null;
+    const it = normalizeItem(item);
+    return it.q > 1 || it.c || it.t > 0 || it.x ? it : null;
+  };
+  function retireCard(coll, id) {
+    const c = coll || {};
+    const owned = { ...(c.owned || {}) }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const item = hasOwn(items, id) ? itemDetails(items[id]) : null;
+    const meta = hasOwn(ownedMeta, id) && isObj(ownedMeta[id]) ? { ...ownedMeta[id] } : null;
+    delete owned[id]; delete items[id]; delete ownedMeta[id];
+    return { coll: { ...c, owned, items, ownedMeta }, stash: item ? { item, meta } : null };
+  }
+  function restoreCard(coll, id, stash, meta) {
+    const c = coll || {};
+    if (c.owned && c.owned[id]) return { coll: c, restored: null };
+    const owned = { ...(c.owned || {}), [id]: true }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const m = isObj(meta) ? meta : stash && isObj(stash.meta) ? stash.meta : null;
+    if (m) ownedMeta[id] = { ...m };
+    const it = stash ? itemDetails(stash.item) : null;
+    const restored = it && !hasOwn(items, id) ? it : null;
+    if (restored) items[id] = restored;
+    return { coll: { ...c, owned, items, ownedMeta }, restored };
   }
 
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
@@ -603,6 +678,17 @@
     if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
     return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
+  // Recherche de l'accueil : un texte tapé pour trouver une extension peut être un Pokémon
+  // (« Dracaufeu », « drac », « Dracaufeu ex »). Propose au plus `max` Pokémon dont un mot du nom
+  // commence par le texte, sans les suffixes de carte (ex, V, VMAX, VSTAR, GX…). Rien sous 2 lettres
+  // ni pour un nombre (un numéro d'extension, pas un Pokémon). « Méga » / « M » en tête sont ignorés aussi.
+  const CARD_SUFFIX = /(?:[\s-]+(?:ex|gx|v|vmax|vstar|v-union|lv\.?\s?x|break|prime|legende|star|δ|delta))+\s*$/i;
+  function pokemonHints(names, text, lang, max) {
+    const q = fold(text).replace(CARD_SUFFIX, "").replace(/^(?:mega[\s-]+|m\s+)/, "").trim();
+    if ((q.match(/\p{L}/gu) || []).length < 2) return [];
+    const word = name => fold(name).split(/[\s\-.'’]+/).some(w => w.startsWith(q)) || fold(name).startsWith(q);
+    return suggestPokemon(names, q, lang, 20).filter(x => word(x.name) || (x.other && word(x.other))).slice(0, max || 3);
+  }
   // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
   // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).
   function bestNameMatch(cards, text) {
@@ -615,6 +701,19 @@
       if (r < bestRank || (r === bestRank && r < 9 && f.length < fold(best.name).length)) { best = c; bestRank = r; }
     }
     return bestRank < 9 ? best : null;
+  }
+  // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
+  // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
+  function rankCardsByName(cards, texts, setRank, max) {
+    const qs = (texts || []).map(fold).filter(Boolean), seen = new Map();
+    for (const c of cards || []) {
+      if (!c || !c.id || seen.has(c.id)) continue;
+      const f = fold(c.name);
+      const r = Math.min(9, ...qs.map(q => f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9));
+      if (r < 9) seen.set(c.id, { c, r, s: setRank(idSet(c.id)) ?? -1 });
+    }
+    const all = [...seen.values()].sort((a, b) => a.r - b.r || b.s - a.s || a.c.id.localeCompare(b.c.id));
+    return { total: all.length, cards: all.slice(0, max).map(x => x.c) };
   }
   // Ordre « classeur » pour des cartes de plusieurs extensions : extension (selon setRank, la plus
   // ancienne d'abord), puis numéro dans l'extension. Les extensions inconnues vont à la fin.
@@ -820,16 +919,16 @@
   }
 
   return {
-    idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
+    idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, bestNameMatch, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

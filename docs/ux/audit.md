@@ -6,7 +6,8 @@ Chaque preuve est qualifiée : **mesuré** (sonde dans l'app, données de démon
 Les numéros de ligne sont ceux du 22 décembre ; sans autre nom de fichier, il s'agit d'`index.html`.
 
 > **Suivi, 22 décembre 2026** — lot 1 réalisé : C1 à C11, C13, C14 (prix cher), C16 à C18, C20, C23, C24 et la case de C19.
-> Restent : C12, C15, C19 (repli), C21, C22, C25. Les numéros de ligne ci-dessous sont ceux d'**avant** le lot 1.
+> Ses décisions sont dans `decisions.md` (section 5 : oui à 1, 2 et 4 ; non à 3) et réalisées avec C15.
+> Restent : C12, C19 (repli), C21, C22, C25. Les numéros de ligne ci-dessous sont ceux d'**avant** le lot 1.
 
 ## 1. Verdict
 

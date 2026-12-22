@@ -5,3 +5,9 @@ Format : date — question — choix — raison.
 
 - 2026-12-22 — Un changement de design peut-il être fusionné automatiquement ? — **Non**, il attend l'accord du
   propriétaire — « une validation avec un vrai harnais pour garder la maîtrise ».
+- 2026-12-22 — La recherche de l'accueil trouve-t-elle aussi les cartes ? — **Oui**, un seul champ.
+- 2026-12-22 — Que veut dire le rouge ? — **L'action principale**, le vert pour ce qui est choisi. Restent rouges les
+  erreurs, les suppressions et les baisses de prix, qui sont des alertes et non des choix.
+- 2026-12-22 — « Ce qu'il me manque » passe-t-il dans Collection ? — **Non**, il reste sous Échanges — « ça donne la
+  possibilité d'aller vite pour l'échange ».
+- 2026-12-22 — Le résumé des classeurs ? — **Réduit** à « N cartes à ranger ».

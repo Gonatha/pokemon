@@ -146,7 +146,7 @@ test("accessibilité : scan d'une page de classeur (formats, relecture en grille
     await aller();
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
-  assert.ok((await cibleOk(page, ".ms-tile, .ms-fmt label, #msAdd")).every(Boolean), "cibles tactiles de 44 px");
+  assert.ok((await cibleOk(page, ".ms-tile, #msAdd, .ms-detail .ms-ok, #msAll, .ms-detail [data-ms-skip], .ms-detail .scan-alts button, [data-ms-shoot], [data-ms-fmt]")).every(Boolean), "cibles tactiles de 44 px");
   await page.close();
 });
 
@@ -158,6 +158,11 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
     ["accueil Collection, séries dépliées", async () => {
       await page.locator("#allSets .hserie").first().waitFor();
       await page.locator("#allSets summary").first().click(); await page.locator("#allSets .setlink").first().waitFor(); }],
+    ["accueil : un Pokémon tapé dans la recherche", async () => {
+      await page.locator("#homeQ").click(); await page.locator("#homeQ").pressSequentially("drac");
+      await page.locator("#homePoke a").first().waitFor(); }],
+    ["accueil : cartes trouvées", async () => {
+      await page.locator("#homeCards [data-carte]").first().waitFor(); await page.locator("#homeCards").scrollIntoViewIfNeeded(); }],
     ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#calBtn").waitFor(); }],
     ["classeurs avec résumé", async () => {
       await page.keyboard.press("Escape"); await page.evaluate(() => { location.hash = "classeurs"; });
@@ -168,6 +173,10 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.deepEqual(await cibleOk(page, "#binderBtn, #moreBtn, .bs [data-act=shelve]"), [true, true, true], "cibles tactiles de 44 px");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").fill("drac");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.ok((await cibleOk(page, "#homePoke a")).every(Boolean), "propositions de Pokémon : 44 px");
   await page.close();
 });
 
@@ -243,6 +252,13 @@ test("accessibilité : étoile « prioritaire » des cartes manquantes, zone tac
   const b = await page.locator("button.star").first().boundingBox();
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 - 12);
   await page.locator('button.star[aria-pressed="true"]').first().waitFor();
+  // Vue « Mes priorités » (filtre + coût estimé), atteinte comme un doigt depuis le haut
+  await page.locator("#prioOnly").waitFor();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "vue « Mes priorités »");
+  assert.deepEqual(await cibleOk(page, "#prioOnly"), [true], "filtre de 44 px");
   await page.close();
 });
 

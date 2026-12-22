@@ -773,6 +773,97 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   await page.context().close();
 });
 
+// Le lien est entier dans l'écran et rien ne le recouvre (barre du bas comprise), mesuré en une fois
+const entierVisible = (page, sel) => page.evaluate(sel => {
+  const el = document.querySelector(sel), r = el.getBoundingClientRect();
+  const dedans = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;   // milieux des bords (pastille arrondie)
+  const pts = [[cx, r.top + 2], [cx, r.bottom - 2], [r.left + r.height / 2, cy], [r.right - r.height / 2, cy]];
+  return dedans && pts.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+}, sel);
+
+test("accueil : taper un Pokémon dans « Chercher une extension » propose ses cartes, juste sous le champ", async () => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  await page.locator("#homeQ").click();   // comme un doigt : le champ vient à l'écran
+  // Le clavier du téléphone (non simulé ici) couvrira le bas de l'écran : le champ monte en haut, sauf si
+  // la page est déjà défilée au maximum (rien en dessous ne pourrait alors être caché par lui).
+  assert.equal(await page.evaluate(() => {
+    const top = document.querySelector(".home-find").getBoundingClientRect().top;
+    return top <= 40 || Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
+  }), true, "le champ monte en haut de l'écran au toucher");
+  await page.locator("#homeQ").pressSequentially("Dracaufeu ex");
+  const lien = page.locator("#homePoke a");
+  await lien.first().waitFor();
+  assert.deepEqual(await lien.allInnerTexts(), ["Dracaufeu"], "le suffixe « ex » est ignoré");
+  assert.equal(await lien.getAttribute("aria-label"), "Voir les cartes de Dracaufeu");
+  assert.equal(await page.locator(".home-explore").isVisible(), false, "le lien générique cède la place");
+  assert.equal(await entierVisible(page, "#homePoke a"), true, "proposition entière à l'écran, sans défiler, non couverte");
+  assert.match(await page.locator("#allSets").innerText(), /Aucune extension trouvée/);
+  await lien.click();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#pokemon-6", "un toucher ouvre ses cartes, sans retaper");
+  // Retour à l'accueil : début de nom → 3 propositions au plus
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").fill("drac");
+  await page.locator("#homePoke a").first().waitFor();
+  const noms = await page.locator("#homePoke a").allInnerTexts();
+  assert.ok(noms.length >= 1 && noms.length <= 3, `au plus 3 propositions (${noms.length})`);
+  assert.equal(noms[0], "Dracaufeu");
+  for(let i = 0; i < noms.length; i++) assert.equal(await entierVisible(page, `#homePoke li:nth-child(${i + 1}) a`), true, `proposition ${i + 1} entière à l'écran`);
+  // Une extension se cherche comme avant ; un nombre ou une seule lettre ne propose aucun Pokémon
+  for(const t of ["Écarlate", "151", "p"]){
+    await page.locator("#homeQ").fill(t);
+    assert.equal(await page.locator("#homePoke").isVisible(), false, `aucune proposition pour « ${t} »`);
+    assert.equal(await page.locator(".home-explore").isVisible(), true, `le lien Explorer reste pour « ${t} »`);
+  }
+  await page.locator("#homeQ").fill("Écarlate");
+  assert.ok(await page.locator("#allSets .setlink").count() > 0, "« Écarlate » filtre les extensions comme avant");
+  assert.equal(await page.locator("#homePokeSr").textContent(), "", "plus rien d'annoncé");
+  // Lecteur d'écran : les propositions sont annoncées ; changer de langue renomme les pastilles
+  await page.locator("#homeQ").fill("dracau");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.equal(await page.locator("#homePokeSr").textContent(), "Pokémon : Dracaufeu");
+  await page.locator("#moreBtn").click();
+  await page.locator("#lang").selectOption("en");
+  await page.locator("#homePoke a", { hasText: "Charizard" }).waitFor();
+  assert.equal(await page.locator("#homeQ").inputValue(), "dracau", "la saisie est gardée");
+  assert.equal(await page.locator("#homePoke a").getAttribute("aria-label"), "Voir les cartes de Charizard");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("accueil : la proposition arrive aussi si la liste des Pokémon se charge après la saisie", async () => {
+  let lacher;
+  const retenue = new Promise(r => { lacher = r; });
+  const page = await openApp(env.browser, env.url, { prepare: ctx => ctx.route(/pokemon-names\.json$/, async route => { await retenue; await route.continue(); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("Évoli");
+  assert.equal(await page.locator("#homePoke").isVisible(), false, "liste pas encore là");
+  lacher();
+  await page.locator("#homePoke a").first().waitFor();
+  assert.deepEqual(await page.locator("#homePoke a").allInnerTexts(), ["Évoli"]);
+  assert.equal(await page.locator("#homePoke a").getAttribute("aria-label"), "Voir les cartes d’Évoli");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("accueil : liste des Pokémon injoignable au démarrage → nouvel essai à la saisie", async () => {
+  let essais = 0;
+  const page = await openApp(env.browser, env.url, { prepare: ctx => ctx.route(/pokemon-names\.json$/, route => (++essais === 1 ? route.abort() : route.continue())) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  await page.waitForFunction(() => pokeNames === null);   // 1er chargement échoué
+  await page.locator("#homeQ").fill("Mew");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.deepEqual(await page.locator("#homePoke a").allInnerTexts(), ["Mew", "Mewtwo"]);
+  assert.equal(essais, 2);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes extensions confondues", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
@@ -903,7 +994,7 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   // … et la page des classeurs donne les mêmes chiffres dans son résumé
   await page.locator("#binderBtn").click();
   await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
-  assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
+  assert.match(await page.locator(".bs").innerText(), /1 carte à ranger/);
   await page.evaluate(() => { binders = {}; updateShelved(); });
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
   // Calendrier : dans le menu « Plus », qui se referme en y allant
@@ -1190,4 +1281,470 @@ test("sauvegarde : les cartes prioritaires et extensions masquées voyagent avec
   await neuf.locator('.card[data-id="sv01-002"] .tag.prio').waitFor();   // l'étoile réapparaît sur la vignette
   assert.deepEqual(neuf.errors, []);
   await neuf.context().close();
+});
+
+test("« Mes priorités » : compteur qui suit l'étoile, vue filtrée, coût estimé, liste copiée", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-prio="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  assert.equal(await page.locator("#prioOnly").isHidden(), true, "pas de filtre visible sans carte prioritaire");
+  await page.locator('[data-prio="sv01-004"]').click();
+  assert.equal(await page.locator("#kPrio").innerText(), "1", "le compteur suit le geste");
+  await page.locator('[data-prio="sv01-002"]').click();
+  assert.equal(await page.locator("#kPrio").innerText(), "2");
+  // Vue « Mes priorités »
+  await page.locator("#prioOnly").click();
+  assert.equal(await page.locator("#prioOnly").getAttribute("aria-pressed"), "true");
+  assert.deepEqual((await page.locator("[data-prio]").evaluateAll(l => l.map(x => x.dataset.prio))).sort(), ["sv01-002", "sv01-004"]);
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 32,00\s€ pour tes 2 cartes prioritaires\.$/);
+  // La liste copiée est celle qu'on voit
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: t => { window.__copie = t; return Promise.resolve(); } } }));
+  await page.locator("#copyWants").click();
+  const copie = await page.waitForFunction(() => window.__copie).then(h => h.jsonValue());
+  assert.match(copie, /^Cartes Pokémon que je recherche en priorité :/);
+  assert.ok(copie.includes("Dracaufeu ex") && copie.includes("Salamèche") && !copie.includes("Carapuce"), copie);
+  // Retirer une étoile dans la vue : la carte en sort, le total suit, la liste copiée aussi
+  await page.locator('[data-prio="sv01-002"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 1);
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 30,00\s€ pour ta carte prioritaire\.$/);
+  assert.equal(await page.locator("details.setgroup .pill").first().innerText(), "1 manquante", "la pastille du groupe suit (2 → 1)");
+  await page.evaluate(() => { window.__copie = null; });
+  await page.locator("#copyWants").click();
+  const copie2 = await page.waitForFunction(() => window.__copie).then(h => h.jsonValue());
+  assert.ok(copie2.includes("Dracaufeu ex") && !copie2.includes("Salamèche"), copie2);
+  // Dernière étoile retirée : la vue le dit (sans tout redessiner) ; le filtre ramène à la liste complète
+  await page.locator('[data-prio="sv01-004"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 0);
+  assert.match(await page.locator("#prioTotal").innerText(), /^Plus aucune carte prioritaire/);
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-prio]").length === 3);
+  assert.equal(await page.locator("#prioOnly").isHidden(), true, "plus d'étoile : filtre masqué");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("étoile « prioritaire » : on reste où on est (défilement, extensions repliées, focus)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true, "sv02-001": true } } });
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.locator('[data-prio="sv02-002"]').waitFor();
+  // L'utilisateur replie la 1re extension, puis descend jusqu'à une carte de la 2e
+  await page.locator("details.setgroup").first().evaluate(d => { d.open = false; });
+  // « Rien n'a bougé » vu par l'utilisateur : l'étoile touchée reste au même endroit DE L'ÉCRAN (le
+  // navigateur peut compenser le défilement si la rangée du filtre change de hauteur : vu en CI, +9 px)
+  const etat = () => page.evaluate(() => ({ ecran: Math.round(document.querySelector('[data-prio="sv02-002"]').getBoundingClientRect().top),
+    ouvertes: [...document.querySelectorAll("details.setgroup")].map(d => d.open),
+    focus: document.activeElement?.dataset?.prio || document.activeElement?.id || document.activeElement?.tagName }));
+  await page.locator('[data-prio="sv02-002"]').evaluate(el => el.scrollIntoView({ block: "end" }));
+  const avant = await etat();
+  assert.ok(await page.evaluate(() => scrollY) > 0, "la page a défilé");
+  await page.locator('[data-prio="sv02-002"]').focus();
+  await page.keyboard.press("Enter");   // 1re étoile : le filtre « Mes priorités » apparaît
+  await page.locator("#prioOnly:not([hidden])").waitFor();
+  assert.deepEqual(await etat(), { ...avant, focus: "sv02-002" }, "rien n'a bougé, le clavier est resté sur l'étoile");
+  assert.equal(await page.locator("#kPrio").innerText(), "1");
+  // Retirer la dernière étoile : idem, et le filtre disparaît
+  await page.keyboard.press("Enter");
+  await page.locator("#prioOnly").waitFor({ state: "hidden" });
+  assert.deepEqual(await etat(), { ...avant, focus: "sv02-002" });
+  assert.equal(await page.locator("#kPrio").innerText(), "0");
+  // Dans la vue filtrée, retirer une étoile retire la carte sur place, sans tout redessiner
+  for(const id of ["sv02-002", "sv01-004"]) await page.locator(`[data-prio="${id}"]`).evaluate(el => el.click());
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "prioOnly", "le clavier reste sur le filtre");
+  // Témoin posé sur la vue : s'il survit, rien n'a été redessiné (donc ni retour en haut ni repli)
+  await page.locator("#prioTotal").evaluate(el => { el.dataset.temoin = "1"; });
+  await page.locator('[data-prio="sv01-004"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-prio="sv01-004"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-prio]").count(), 1);
+  assert.equal(await page.locator("#prioTotal").getAttribute("data-temoin"), "1", "mise à jour sur place, sans nouveau rendu");
+  assert.deepEqual(await page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect();
+    return [a.dataset.prio, r.top >= 0 && r.bottom <= innerHeight]; }), ["sv02-002", true], "le clavier passe à l'étoile restante, à l'écran");
+  await page.waitForFunction(() => /^Environ/.test(document.querySelector("#prioTotal")?.textContent || ""));
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 12,00\s€ pour ta carte prioritaire\.$/);
+  assert.equal(await page.locator("#kPrio").innerText(), "1");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Mes priorités » : rebasculer le filtre pendant le chargement des prix ne bloque pas le total", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.wantPrefs": { priority: { "sv01-002": true, "sv01-004": true } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Prix lents : la vue est redessinée pendant que la file charge
+  await page.route(/\/cards\/sv01-00[24]/, async r => { await new Promise(ok => setTimeout(ok, 700)); await r.fallback(); });
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioTotal").waitFor();
+  assert.match(await page.locator("#prioTotal").innerText(), /Chargement/);
+  await page.locator("#prioOnly").click();
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => /^Environ 32,00/.test(document.querySelector("#prioTotal")?.textContent || ""), null, { timeout: 10000 });
+  assert.match(await page.locator("#prioTotal").innerText(), /^Environ 32,00\s€ pour tes 2 cartes prioritaires\.$/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein : cocher une carte l'enregistre quand même (les caches cèdent la place)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Le cache des extensions parcourues a rempli le stockage de l'appareil (≈ 35 extensions)
+  const caches = await page.evaluate(() => {
+    let n = 0;   // blocs décroissants : plein jusqu'au dernier caractère
+    for(const t of [400000, 20000, 1000, 50, 1]){
+      const bloc = "x".repeat(t);
+      try{ for(;;){ localStorage.setItem("pk.set.fr.faux" + n, bloc); n++; } }catch(e){ /* plus de place pour ce bloc */ }
+    }
+    return n;
+  });
+  assert.ok(caches > 3, `stockage rempli (${caches} blocs)`);
+  const series = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length);
+  assert.ok(series > 0, "séries en cache avant la purge");
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  // Mesuré AVANT de recharger (sinon elles seraient retéléchargées) : la purge n'a pas emporté les séries
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length), series,
+    "les séries restent (liste des collections hors ligne)");
+  await page.reload();
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-002": true }, "la carte cochée a survécu au rechargement");
+  assert.equal(await page.locator('.card[data-id="sv01-002"] input[data-own]').isChecked(), true);
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.set.fr.faux")).length) < caches, "des caches ont été libérés");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein de données à garder : l'échec est dit, pas avalé", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Rien de purgeable : plus aucun cache, le reste est fait d'images de classeur (à garder)
+  await page.evaluate(() => { let n = 0;
+    Object.keys(localStorage).filter(k => CardfolioCore.isCacheKey(k)).forEach(k => localStorage.removeItem(k));
+    for(const t of [400000, 20000, 1000, 50, 1]){ const b = "x".repeat(t); try{ for(;;){ localStorage.setItem("pk.binderImg.faux" + n++, b); } }catch(e){} } });
+  // Simple consultation d'une autre extension : des caches ne s'écrivent pas, ce n'est pas une alerte
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator('.card[data-id="sv02-001"]').waitFor();
+  assert.equal(await page.evaluate(() => storageFull.t || 0), 0, "pas de fausse alerte pour un cache ou un réglage");
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  await page.locator("#toast").waitFor();
+  assert.match(await page.locator("#toast").innerText(), /Mémoire de l'appareil pleine.*Exporte une sauvegarde/);
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg.faux")).length > 0), true, "rien de l'utilisateur n'a été effacé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Stockage plein pour la seule liste des cartes cochées (les autres écritures passent)
+const failOwned = page => page.evaluate(() => {
+  const orig = window.__setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function(k, v){
+    if(k === "pk.owned") throw new DOMException("plein", "QuotaExceededError");
+    return orig.call(this, k, v);
+  };
+});
+
+test("stockage plein + synchro : une carte cochée mais non enregistrée n'est pas effacée du cloud au rechargement", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  // pk.owned échoue, mais pk.ownedMeta (écrite juste après) réussit et déclenche la datation + l'envoi
+  await page.locator('input[data-own="sv01-002"]').click();
+  await page.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  for(let i = 0; i < 50 && !(fake.collections.get(ALICE) || {}).owned?.["sv01-002"]; i++) await new Promise(r => setTimeout(r, 100));
+  assert.equal(fake.collections.get(ALICE).owned["sv01-002"], true, "la carte est partie dans le cloud");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-002"], undefined, "mais pas enregistrée sur l'appareil (stockage plein)");
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-002"], undefined, "pas de tampon neuf enregistré sans sa donnée");
+  await page.reload();   // le stockage redevient disponible
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-002"], true, "toujours dans le cloud après la fusion");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-002"], true, "et revenue sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein + synchro : quand la donnée finit par s'écrire, son tampon s'enregistre aussi", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  await page.locator('input[data-own="sv01-002"]').click();
+  await page.waitForFunction(() => owned["sv01-002"] === true);
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-002"], undefined, "pas de tampon tant que la carte n'est pas enregistrée");
+  // La place revient ; la même liste est réécrite sans autre changement (ex. un import qui n'apporte rien)
+  await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; LS.set("pk.owned", owned); });
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
+  assert.equal((await ls(page, "pk.owned"))["sv01-002"], true);
+  assert.equal(typeof (await ls(page, "pk.stamps"))["sv01-002"], "number", "le tampon de la carte est enfin enregistré");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein + synchro : une carte reçue d'un autre appareil mais non enregistrée n'est pas effacée au rechargement", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  // Un autre appareil coche sv01-003
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t = Date.now();
+  doc.owned["sv01-003"] = true; doc.ownedMeta["sv01-003"] = meta("sv01-003", "Carapuce");
+  doc.stamps["sv01-003"] = t; doc.stamps["@sv01-003"] = t; doc.updatedAt = t;
+  fake.collections.set(ALICE, doc);
+  await page.evaluate(() => Cloud.checkRemote());
+  await page.waitForFunction(() => owned["sv01-003"] === true && Cloud.syncStatus() === "ok");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-003"], undefined, "reçue mais pas enregistrée (stockage plein)");
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-003"], undefined, "pas de tampon enregistré sans la carte");
+  await page.reload();
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-003"], true, "toujours dans le cloud après la fusion");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-003"], true, "et revenue sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Un 2e onglet de la même app (même stockage), comme un lien partagé ouvert à côté
+async function secondOnglet(page, url, hash){
+  const b = await page.context().newPage();
+  b.errors = []; b.on("pageerror", e => b.errors.push(e.message));
+  await b.goto(url + "#" + hash);
+  return b;
+}
+
+test("deux onglets ouverts : ce qui est coché dans l'un n'est pas effacé par l'autre", { timeout: 60000 }, async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await a.locator('input[data-own="sv01-001"]').waitFor();
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  await b.locator('input[data-own="sv01-001"]').click();
+  await a.waitForFunction(() => owned["sv01-001"] === true);   // l'onglet A a relu la collection
+  assert.equal(await a.locator('input[data-own="sv01-001"]').isChecked(), true, "et l'affiche");
+  await a.locator('input[data-own="sv01-002"]').click();
+  assert.deepEqual(Object.keys(await ls(a, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "les deux cartes restent");
+  // Un retrait fait dans B ne ressuscite pas au geste suivant dans A
+  await b.waitForFunction(() => owned["sv01-002"] === true);
+  await b.locator('input[data-own="sv01-002"]').click();
+  await a.waitForFunction(() => !owned["sv01-002"]);
+  await a.locator('input[data-own="sv01-003"]').click();
+  assert.deepEqual(Object.keys(await ls(a, "pk.owned")).sort(), ["sv01-001", "sv01-003"]);
+  // Les exemplaires aussi : quantité changée dans B, carte cochée dans A
+  await b.evaluate(() => { items["sv01-001"] = { q: 3, c: "NM", t: 1 }; LS.set("pk.items", items); });
+  await a.waitForFunction(() => items["sv01-001"]?.q === 3);
+  await a.locator('input[data-own="sv01-004"]').click();
+  assert.deepEqual((await ls(a, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 }, "la quantité saisie dans B survit");
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets ouverts avec un compte : les deux cartes partent dans le cloud, sans retamponner", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const a = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await a.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await b.locator('input[data-own="sv01-001"]').click();
+  // Délai court : la vérification du cloud toutes les 15 s ne doit pas pouvoir faire le travail à sa place
+  await a.waitForFunction(() => owned["sv01-001"] === true, null, { timeout: 5000 });
+  const tB = (await ls(b, "pk.stamps"))["sv01-001"];
+  assert.equal(typeof tB, "number");
+  await a.locator('input[data-own="sv01-002"]').click();
+  for(let i = 0; i < 60 && !(fake.collections.get(ALICE)?.owned?.["sv01-001"] && fake.collections.get(ALICE)?.owned?.["sv01-002"]); i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(Object.keys(fake.collections.get(ALICE).owned).sort(), ["sv01-001", "sv01-002"], "les deux cartes dans le cloud");
+  assert.equal((await ls(a, "pk.stamps"))["sv01-001"], tB, "la carte de B garde la date de B (A ne la retamponne pas)");
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets : « Annuler » d'un classeur n'efface pas ce que l'autre onglet y a rangé ; classeur supprimé ailleurs", { timeout: 60000 }, async () => {
+  const Bdr = require("../../js/binder.js");
+  const cl = Bdr.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Test", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  const a = await openApp(env.browser, env.url, { hash: "classeur-" + cl.id,
+    storage: { "pk.binders": { [cl.id]: cl }, "pk.owned": { "sv01-001": true, "sv01-002": true } } });
+  await a.locator(".bd-pocket").first().waitFor();
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  // A retire une carte du classeur (« Annuler » devient possible)
+  await a.locator('[data-act="edit"]').first().click();
+  await a.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await a.locator('.bd-selbar [data-act]').filter({ hasText: /bac|Retirer/i }).first().click();
+  await a.locator('[data-act="undo"]:not([disabled])').first().waitFor();
+  // B range une autre carte dans ce classeur
+  await b.waitForFunction(id => !binders[id].slots.includes("sv01-001"), cl.id);
+  await b.evaluate(id => { const x = binders[id], s = x.slots.slice(); s[s.indexOf(null)] = "sv01-003"; binders = { ...binders, [id]: { ...x, slots: s, updated: Date.now() } }; LS.set("pk.binders", binders); }, cl.id);
+  await a.locator('.bd-pocket[data-id="sv01-003"]').waitFor({ timeout: 5000 });
+  assert.equal(await a.locator('[data-act="undo"]').first().isDisabled(), true, "l'annulation d'avant ne peut plus effacer l'ajout de B");
+  await a.keyboard.press("Control+z");
+  assert.ok((await ls(a, "pk.binders"))[cl.id].slots.includes("sv01-003"), "la carte rangée dans B est toujours là");
+  // B supprime le classeur ouvert dans A : A revient à la liste, sans erreur
+  await b.evaluate(id => { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); }, cl.id);
+  await a.waitForFunction(() => location.hash === "#classeurs", null, { timeout: 5000 });
+  assert.match(await a.locator("#toast").innerText(), /supprimé ailleurs/);
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets : une fiche carte ouverte suit l'autre onglet ; la fiche d'un partenaire reste affichée", { timeout: 60000 }, async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 0 } } } });
+  await a.locator('[data-open="sv01-001"]').first().click();
+  await a.locator("#mine").waitFor();
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  assert.equal(await a.locator("#mQ").innerText(), "2");
+  await b.evaluate(() => { items["sv01-001"] = { q: 5, c: "", t: 0 }; LS.set("pk.items", items); });
+  await a.waitForFunction(() => document.querySelector("#mQ")?.textContent === "5", null, { timeout: 5000 });
+  assert.equal(await a.locator("#dlg").evaluate(d => d.open), true, "la fiche reste ouverte, à jour");
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test"); fake.addUser(BOB, "bob@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  const p = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "p/" + BOB });
+  await p.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await p.locator("#main", { hasText: "Bob" }).waitFor();
+  const avant = await p.locator("#main h1").innerText();
+  const q = await secondOnglet(p, env.url, "set-sv01");
+  await q.locator('input[data-own="sv01-001"]').click();
+  await p.waitForFunction(() => owned["sv01-001"] === true, null, { timeout: 5000 });
+  await p.waitForTimeout(300);   // délibéré : laisser le rendu (s'il y en avait un) se faire
+  assert.equal(await p.locator("#main h1").innerText(), avant, "la fiche du partenaire n'est pas remplacée");
+  assert.equal(await p.evaluate(() => location.hash), "#p/" + BOB);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+// « Tout cocher » est dans le menu « Actions », qu'un toucher au dehors (filtre…) referme
+const toucherTout = async (page, geste = "click") => {
+  if(!await page.locator("#checkAll").isVisible()) await page.locator(".acts summary").click();
+  await page.locator("#checkAll")[geste]();
+};
+test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
+  const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout cocher", "tout n'est pas coché");
+  await page.locator('[data-f="owned"]').click();   // filtre « Je l'ai » : tout ce qui est affiché est coché
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout décocher", "le bouton dit ce qu'il va faire");
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 2 cartes");
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "un toucher ne retire rien");
+  await page.waitForTimeout(450);   // délibéré : un 2e toucher sous 400 ms est un double toucher, ignoré
+  await toucherTout(page);
+  assert.deepEqual(await ls(page, "pk.owned"), {}, "confirmé : décochées");
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (2 cartes décochées)");
+  await toucherTout(page);
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "annulé : remises");
+  assert.deepEqual(await ls(page, "pk.items"), items, "exemplaires, états et échanges retrouvés à l'identique");
+  assert.match(await page.locator("#toast").innerText(), /2 cartes remises/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (filtre changé, liste vide, double toucher)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const possede = async () => Object.keys(await ls(page, "pk.owned")).sort();
+  // Annoncé « cocher 3 » (« Il me manque »), puis filtre « Je l'ai » : le toucher suivant n'exécute rien
+  await page.locator('[data-f="missing"]').click();
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer (3 cartes)");
+  await page.locator('[data-f="owned"]').click();
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout décocher", "confirmation désarmée par le changement de filtre");
+  await page.waitForTimeout(450);
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 1 carte", "nouvelle annonce, rien d'exécuté");
+  assert.deepEqual(await possede(), ["sv01-001"]);
+  // Un rafraîchissement sans changement de liste (prix chargés en arrière-plan) ne désarme pas
+  await page.evaluate(() => { refreshKpis(); renderGrid(); });
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 1 carte", "toujours armé");
+  await page.waitForTimeout(450);
+  await toucherTout(page);
+  assert.deepEqual(await possede(), [], "confirmé malgré le rafraîchissement");
+  await toucherTout(page);   // « Annuler »
+  assert.deepEqual(await possede(), ["sv01-001"]);
+  // Liste vide : rien à cocher ni décocher
+  await page.locator('[data-f="all"]').click();
+  await page.locator("#q").fill("zzzz introuvable");
+  await toucherTout(page);
+  assert.match(await page.locator("#toast").innerText(), /Aucune carte affichée/);
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout cocher");
+  await page.locator("#q").fill("");
+  // Double toucher : il arme la confirmation, il ne l'exécute pas
+  await toucherTout(page, "dblclick");
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer (4 cartes)");
+  assert.deepEqual(await possede(), ["sv01-001"], "rien coché par un double toucher");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("décocher une carte par erreur : la recocher rend ses exemplaires (grille, fiche, après « Tout décocher »)", async () => {
+  const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 2, c: "", t: 0 } };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Grille, filtre « Je l'ai » : la carte décochée disparaît, le message dit où la retrouver
+  await page.locator('[data-f="owned"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').click();   // (pas uncheck() : la carte quitte la vue)
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("#toast").innerText(), "Carte retirée. Recoche-la (filtre « Il me manque ») pendant cette séance pour retrouver ses détails : 3 exemplaires, 1 à l'échange, état Near Mint.");
+  assert.equal((await ls(page, "pk.items"))["sv01-001"], undefined, "réellement retirée");
+  await page.locator('[data-f="missing"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("#toast").innerText(), "Détails retrouvés : 3 exemplaires, 1 à l'échange, état Near Mint.");
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], items["sv01-001"]);
+  // Fiche carte : même chose
+  await page.locator('[data-f="all"]').click();
+  await page.locator('[data-open="sv01-002"]').first().click();
+  await page.locator("#dlgOwn").uncheck();
+  await page.locator("#dlgOwn").check();
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], items["sv01-002"]);
+  assert.equal(await page.locator("#mQ").innerText(), "2", "la fiche montre les 2 exemplaires");
+  await page.locator("#dlg .close").click();
+  // « Tout décocher » confirmé, puis on recoche UNE carte (sans « Annuler ») : ses détails reviennent
+  await page.locator('[data-f="owned"]').click();
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  assert.deepEqual(await ls(page, "pk.owned"), {});
+  await page.locator('[data-f="missing"]').click();
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
+  await page.locator('.card[data-id="sv01-002"]').waitFor({ state: "detached" });
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], items["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("décocher puis recocher : jamais de détails périmés (après « Annuler », ou carte ramenée à 1 exemplaire)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "NM", t: 1 } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // « Tout décocher » puis « Annuler » : la carte revient avec ses 3 exemplaires
+  await page.locator('[data-f="owned"]').click();
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  await toucherTout(page);   // « Annuler »
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 });
+  // On la ramène à 1 exemplaire sans état ni échange, puis on la décoche et la recoche
+  await page.evaluate(() => { setItem("sv01-001", { q: 1, c: "", t: 0 }); });
+  await page.locator('[data-f="all"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').uncheck();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').check();
+  const it = (await ls(page, "pk.items"))["sv01-001"];
+  assert.ok(!it || (it.q === 1 && !it.c && !it.t), `aucun détail périmé rétabli : ${JSON.stringify(it)}`);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
 });

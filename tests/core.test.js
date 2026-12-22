@@ -24,6 +24,57 @@ test("stampChanges ne tamponne rien si rien ne change", () => {
   assert.deepEqual(stamps, {});
 });
 
+/* ---- Stockage plein : jamais de tampon neuf enregistré sans sa donnée (stampsToPersist) ---- */
+test("stampsToPersist : sans échec d'écriture, les tampons sont enregistrés tels quels", () => {
+  const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 0 } }, custom: { "a-1": 3 }, prefs: { wantPrefs: {} } };
+  const stamps = { "a-1": 50, "$a-1": 50, "#wantPrefs": 40, "z-9": 10 };
+  const out = C.stampsToPersist(coll, JSON.parse(JSON.stringify(coll)), stamps, { "a-1": 5 });
+  assert.deepEqual(out, stamps);
+  assert.notEqual(out, stamps, "copie : les tampons en mémoire ne sont pas touchés");
+});
+
+test("stampsToPersist : carte cochée non enregistrée → pas de tampon neuf, et la fusion rend la version du cloud", () => {
+  // En mémoire (et envoyée au cloud) : a-1 cochée à t=100. Sur l'appareil, pk.owned n'a pas pu s'écrire.
+  const mem = { owned: { "a-1": true, "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const disk = { owned: { "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const stamps = { "a-1": 100, "b-2": 100 };
+  const out = C.stampsToPersist(mem, disk, stamps, { "b-2": 100 });
+  assert.equal(hasOwn(out, "a-1"), false, "aucun tampon pour une carte jamais enregistrée");
+  assert.equal(out["b-2"], 100);
+  assert.deepEqual(stamps, { "a-1": 100, "b-2": 100 }, "la mémoire garde son tampon (envoyé au cloud)");
+  // Rechargement : l'appareil (sans la carte) fusionne avec le cloud (avec la carte, t=100)
+  const cloud = { ...mem, stamps, updatedAt: 100 };
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 100 }, cloud);
+  assert.equal(m.owned["a-1"], true, "la carte n'est pas effacée du cloud");
+  // Contrôle : avec le tampon neuf enregistré (l'ancien comportement), la carte disparaît
+  const avant = C.mergeCollections({ ...disk, stamps, updatedAt: 100 }, cloud);
+  assert.equal(avant.owned["a-1"], undefined);
+});
+
+test("stampsToPersist : retrait, quantité, prix perso, classeur non enregistrés → ancien tampon gardé", () => {
+  const disk = { owned: { "a-1": true, "c-3": true }, items: { "c-3": { q: 1, c: "", t: 0 } }, custom: { "c-3": 2 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "A" } } };
+  const mem = { owned: { "c-3": true }, items: { "c-3": { q: 4, c: "", t: 0 } }, custom: { "c-3": 9 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "B" } } };
+  const stamps = { "a-1": 200, "c-3": 200, "$c-3": 200, "#binder:x": 200 };
+  const old = { "a-1": 10, "c-3": 20, "$c-3": 30, "#binder:x": 40 };
+  const out = C.stampsToPersist(mem, disk, stamps, old);
+  assert.deepEqual(out, old);
+  // Un retrait plus récent venu du cloud reste appliqué au rechargement
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 200 }, { ...mem, stamps, updatedAt: 200 });
+  assert.equal(m.owned["a-1"], undefined);
+  assert.equal(m.items["c-3"].q, 4);
+  assert.equal(m.custom["c-3"], 9);
+  assert.equal(m.prefs["binder:x"].name, "B");
+});
+
+test("stampsToPersist : une fiche (infos d'affichage) non enregistrée garde son ancien tampon", () => {
+  const disk = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pika" } } };
+  const mem = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pikachu" } } };
+  const out = C.stampsToPersist(mem, disk, { "a-1": 5, "@a-1": 300 }, { "a-1": 5 });
+  assert.deepEqual(out, { "a-1": 5 });
+});
+
 test("fusion : chaque carte garde sa version la plus récente (modifs sur deux appareils)", () => {
   // Téléphone : coche a-1 à t=10. Ordinateur : coche a-2 à t=20. Les deux doivent survivre.
   const phone = { owned: { "a-1": true }, items: {}, ownedMeta: { "a-1": meta("Pika", "a", "1") }, stamps: { "a-1": 10 }, updatedAt: 10 };
@@ -600,6 +651,32 @@ test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inco
     ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
 });
 
+test("rankCardsByName : nom exact d'abord, puis extension récente, sans doublon ni accent", () => {
+  const cards = [{ id: "a-1", name: "Mewtwo" }, { id: "a-2", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-4", name: "Mégamew" }, { id: "b-5", name: "Pikachu" }, null];
+  const rang = id => ({ a: 0, b: 1 })[id];
+  const r = C.rankCardsByName(cards, ["méw"], rang, 3);
+  assert.deepEqual(r.cards.map(c => c.id), ["b-3", "a-2", "a-1"]);
+  assert.equal(r.total, 4);
+  assert.deepEqual(C.rankCardsByName(null, ["x"], rang, 3), { total: 0, cards: [] });
+  assert.equal(C.rankCardsByName(cards, [""], rang, 3).total, 0, "texte vide : rien");
+});
+test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes de carte ignorés)", () => {
+  const names = [[6, "Dracaufeu", "Charizard"], [149, "Dracolosse", "Dragonite"], [133, "Évoli", "Eevee"],
+    [25, "Pikachu", "Pikachu"], [151, "Mew", "Mew"], [150, "Mewtwo", "Mewtwo"], [884, "Duralugon", "Duraludon"], [1, "Bulbizarre", "Bulbasaur"]];
+  const n = (t, max) => C.pokemonHints(names, t, "fr", max).map(x => x.name);
+  assert.deepEqual(n("Dracaufeu"), ["Dracaufeu"]);
+  assert.deepEqual(n("drac"), ["Dracaufeu", "Dracolosse"]);
+  for(const t of ["Dracaufeu ex", "DRACAUFEU-GX", "dracaufeu vmax", "Dracaufeu V", "Dracaufeu VSTAR", "Dracaufeu ex  ", "Dracaufeu Légende", "Méga-Dracaufeu ex", "M Dracaufeu EX", "mega dracaufeu"]) assert.deepEqual(n(t), ["Dracaufeu"], t);
+  assert.deepEqual(n("evoli"), ["Évoli"], "sans accent");
+  assert.deepEqual(n("charizard"), ["Dracaufeu"], "nom anglais");
+  assert.deepEqual(n("Mew"), ["Mew", "Mewtwo"], "nom exact d'abord");
+  assert.deepEqual(n("Mew", 1), ["Mew"], "au plus max");
+  // Ni une lettre, ni un nombre (numéro d'extension), ni un morceau au milieu d'un nom, ni une extension
+  for(const t of ["", "p", "151", "sv01", "aufeu", "Écarlate et Violet", "Évolutions à Paldea", null]) assert.deepEqual(n(t), [], String(t));
+  assert.equal(C.pokemonHints(names, "drac", "fr").length <= 3, true, "3 au plus par défaut");
+  assert.deepEqual(C.pokemonHints(null, "drac", "fr"), [], "liste pas encore chargée");
+});
+
 test("suggestPokemon : complétion en français, en anglais ou par numéro", () => {
   const names = [[25, "Pikachu", "Pikachu"], [26, "Raichu", "Raichu"], [6, "Dracaufeu", "Charizard"], [133, "Évoli", "Eevee"],
     [122, "M. Mime", "Mr. Mime"], [150, "Mewtwo", "Mewtwo"], [151, "Mew", "Mew"], [172, "Pichu", "Pichu"], "abîmé", [0, "x", "x"]];
@@ -835,4 +912,94 @@ test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro 
   const avecNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-4": true } } });
   C.stampChanges(local, { ...local, prefs: { wantPrefs: avecNeuf.coll.wantPrefs } }, stamps, 9);
   assert.deepEqual(Object.keys(stamps), ["#wantPrefs"]);
+});
+test("priceTotal : un prix inconnu n'est jamais compté comme 0 ; arrondi au centime", () => {
+  const prix = { a: 1.1, b: 2.2, c: null, d: 0, e: NaN, f: -3, g: "4", h: 0.335 };
+  assert.deepEqual(C.priceTotal(["a", "b"], id => prix[id]), { total: 3.3, known: 2, unknown: 0 }, "pas d'erreur de flottant (3.3000000000000003)");
+  assert.deepEqual(C.priceTotal(["a", "c", "d", "e", "f", "g", "zz"], id => prix[id]), { total: 1.1, known: 1, unknown: 6 });
+  assert.deepEqual(C.priceTotal(["h", "h"], id => prix[id]), { total: 0.68, known: 2, unknown: 0 }, "chaque prix arrondi au centime");
+  assert.deepEqual(C.priceTotal([], id => prix[id]), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal("pas une liste", id => 1), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal(["a"], null), { total: 0, known: 0, unknown: 1 });
+});
+
+/* ---------------- Stockage plein ---------------- */
+// Faux localStorage à quota (en caractères, clés comprises), qui lève comme le vrai quand il déborde
+function stockage(quota, init = {}){
+  const m = new Map(Object.entries(init));
+  const taille = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return {
+    get length(){ return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => (m.has(k) ? m.get(k) : null),
+    setItem(k, v){ const avant = m.get(k); m.set(k, String(v)); if(taille() > quota){ if(avant == null) m.delete(k); else m.set(k, avant); throw new Error("QuotaExceededError"); } },
+    removeItem: k => { m.delete(k); }, cles: () => [...m.keys()].sort(),
+  };
+}
+test("safeSet : stockage plein, les caches réseau cèdent leur place à la collection — jamais l'inverse", () => {
+  const s = stockage(200, { "pk.owned": "{}", "pk.binders": "B".repeat(20), "pk.setids.sv01": "x", "pk.binderImg.b1.cover": "I".repeat(10),
+    "pk.set.fr.sv01": "S".repeat(40), "pk.serie.fr.sv": "R".repeat(20), "pk.prices": "P".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.owned", JSON.stringify({ "sv01-001": true, "sv01-002": true })), true);
+  assert.deepEqual(s.cles(), ["pk.binderImg.b1.cover", "pk.binders", "pk.owned", "pk.prices", "pk.serie.fr.sv", "pk.setids.sv01"],
+    "extensions purgées d'abord ; séries gardées (hors ligne) ; prix gardés tant que ça suffit ; données de l'utilisateur intactes");
+  // Il faut plus de place : les prix partent aussi, en dernier
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(35)), true);   // 235 > 200 sans purge des prix ; 196 après
+  assert.equal(s.getItem("pk.prices"), null);
+  assert.equal(s.getItem("pk.binders"), "B".repeat(20));
+  assert.equal(s.getItem("pk.binderImg.b1.cover"), "I".repeat(10), "images de classeur protégées");
+  assert.equal(s.getItem("pk.serie.fr.sv"), "R".repeat(20), "séries jamais purgées (liste des collections hors ligne)");
+});
+test("safeSet : un cache qui ne tient pas ne purge rien ; échec honnête si même la purge ne suffit pas", () => {
+  const s = stockage(80, { "pk.owned": "O".repeat(20), "pk.set.fr.sv01": "S".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.set.fr.sv02", "T".repeat(40)), false, "un cache de plus ne chasse pas un autre");
+  assert.equal(s.getItem("pk.set.fr.sv01"), "S".repeat(30));
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(200)), false, "trop gros même après purge : signalé");
+  assert.equal(s.getItem("pk.owned"), "O".repeat(20), "rien de l'utilisateur n'a été touché");
+  assert.equal(C.safeSet(s, "pk.owned", "court"), true, "écriture normale");
+});
+test("isCacheKey : seuls les caches re-téléchargeables", () => {
+  for (const k of ["pk.set.fr.sv01", "pk.serie.fr.sv", "pk.series.fr", "pk.illus.x", "pk.prices"]) assert.equal(C.isCacheKey(k), true, k);
+  for (const k of ["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs", "pk.binders", "pk.setids.sv01",
+    "pk.binderImg.b1.cover", "pk.valueHist", "pk.binderHist", "pk.pricesX", "pk.settings", null, 42]) assert.equal(C.isCacheKey(k), false, String(k));
+});
+
+/* ---------------- Décocher puis recocher ---------------- */
+test("retireCard / restoreCard : recocher rend exemplaires, états et échange, sans rien muter", () => {
+  const coll = Object.freeze({ owned: Object.freeze({ "s1-1": true, "s1-2": true }), custom: { "s1-1": 9 },
+    items: Object.freeze({ "s1-1": { q: 3, c: "NM", t: 1, x: [null, "PL"] } }), ownedMeta: Object.freeze({ "s1-1": meta("A", "s1", "1") }) });
+  const r = C.retireCard(coll, "s1-1");
+  assert.deepEqual([r.coll.owned, r.coll.items, Object.keys(r.coll.ownedMeta)], [{ "s1-2": true }, {}, []]);
+  assert.equal(r.coll.custom["s1-1"], 9, "le prix perso n'est pas touché");
+  assert.deepEqual(r.stash.item, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(coll.owned["s1-1"], true, "entrée non mutée");
+  const back = C.restoreCard(r.coll, "s1-1", r.stash, null);
+  assert.deepEqual(back.coll.items["s1-1"], { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(back.coll.owned["s1-1"], true);
+  assert.equal(back.coll.ownedMeta["s1-1"].name, "A", "fiche gardée en secours");
+  assert.deepEqual(back.restored, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  // Une fiche fraîche l'emporte sur celle du stash
+  assert.equal(C.restoreCard(r.coll, "s1-1", r.stash, meta("A (nouveau)", "s1", "1")).coll.ownedMeta["s1-1"].name, "A (nouveau)");
+});
+test("retireCard / restoreCard : rien à garder sans détails ; rien n'est écrasé", () => {
+  const sans = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 1, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  assert.equal(sans.stash, null, "un seul exemplaire sans état : rien à rétablir");
+  const r = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 2, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  // Déjà recochée entre-temps (autre geste) : inchangée
+  const deja = { owned: { "s1-1": true }, items: { "s1-1": { q: 5, c: "MT", t: 0 } }, ownedMeta: {} };
+  const b1 = C.restoreCard(deja, "s1-1", r.stash, null);
+  assert.equal(b1.coll, deja); assert.equal(b1.restored, null);
+  // Des détails donnés depuis ne sont pas écrasés
+  const b2 = C.restoreCard({ owned: {}, items: { "s1-1": { q: 4, c: "EX", t: 0 } }, ownedMeta: {} }, "s1-1", r.stash, null);
+  assert.deepEqual(b2.coll.items["s1-1"], { q: 4, c: "EX", t: 0 }); assert.equal(b2.restored, null);
+  // Sans stash : simple coche
+  const b3 = C.restoreCard({ owned: {}, items: {}, ownedMeta: {} }, "s1-9", undefined, null);
+  assert.deepEqual([b3.coll.owned, b3.coll.items, b3.restored], [{ "s1-9": true }, {}, null]);
+});
+test("retireCard / restoreCard + stampChanges : le retrait comme le retour partent vers le cloud", () => {
+  const avant = { owned: { "s1-1": true }, items: { "s1-1": { q: 3, c: "", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {} };
+  const r = C.retireCard(avant, "s1-1"), st = {};
+  C.stampChanges(avant, r.coll, st, 1);
+  assert.deepEqual(Object.keys(st), ["s1-1"]);
+  const b = C.restoreCard(r.coll, "s1-1", r.stash, null), st2 = {};
+  C.stampChanges(r.coll, b.coll, st2, 2);
+  assert.deepEqual(st2, { "s1-1": 2 });
+  assert.deepEqual(b.coll.items, avant.items, "état final identique à l'état de départ");
 });

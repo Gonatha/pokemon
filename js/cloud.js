@@ -145,12 +145,15 @@
   /* ---------------- Collection locale ↔ document synchronisé ---------------- */
   const STAMPS = "pk.stamps", CLOUD_META = "pk.cloudMeta";
   const clone = o => JSON.parse(JSON.stringify(o));
-  function currentCollection(){
-    // Chaque classeur est une préférence à part (« binder:<id> ») : la fusion se fait classeur par classeur
+  // Forme commune de la collection en mémoire et de celle enregistrée sur l'appareil (diskCollection) :
+  // une seule définition, pour que les deux ne divergent jamais.
+  // Chaque classeur est une préférence à part (« binder:<id> ») : la fusion se fait classeur par classeur
+  function collectionOf(owned, items, custom, ownedMeta, wantPrefs, binders){
     const prefs = { wantPrefs };
     for(const id of Object.keys(binders || {})) prefs["binder:" + id] = binders[id];
     return { owned, items, custom, ownedMeta, prefs };
   }
+  function currentCollection(){ return collectionOf(owned, items, custom, ownedMeta, wantPrefs, binders); }
   let stamps = LS.get(STAMPS, null);
   if(!stamps){
     // Première ouverture avec la fusion carte par carte : les cartes existantes reçoivent la date de la dernière synchro
@@ -161,6 +164,18 @@
   let lastSnap = clone(currentCollection());
   let applying = false, pushTimer = 0, stampQueued = false, dirty = false, status = "idle";
 
+  function diskCollection(){
+    return collectionOf(LS.get("pk.owned", {}), LS.get("pk.items", {}), LS.get("pk.custom", {}),
+      LS.get("pk.ownedMeta", {}), LS.get("pk.wantPrefs", {}), LS.get("pk.binders", {}));
+  }
+  // Enregistre les tampons. Si une donnée de la collection n'a pas pu s'écrire (stockage plein), on
+  // n'enregistre pas de tampon neuf pour elle : au rechargement, la version du cloud (plus récente)
+  // l'emporte au lieu d'être effacée par l'ancienne version restée sur l'appareil.
+  function saveStamps(){
+    if(LS.failed) LS.failed.healed = false;
+    const s = LS.failed && LS.failed.size ? C.stampsToPersist(currentCollection(), diskCollection(), stamps, LS.get(STAMPS, {})) : stamps;
+    LS.set(STAMPS, s);
+  }
   function localDoc(){
     return { v: 2, ...clone(currentCollection()), stamps: clone(stamps), updatedAt: LS.get(CLOUD_META, {}).updatedAt || 0 };
   }
@@ -171,12 +186,14 @@
     const n = C.stampChanges(lastSnap, cur, stamps, Date.now());
     lastSnap = clone(cur);
     if(n){
-      LS.set(STAMPS, stamps);
+      saveStamps();
       const m = LS.get(CLOUD_META, {}); m.updatedAt = Date.now(); LS.set(CLOUD_META, m);
       dirty = true;
       if(Cloud.user && status !== "syncing" && status !== "offline") setStatus("pending");
       emit("local-change");
       schedulePush();
+    } else if(LS.failed && LS.failed.healed){
+      saveStamps();   // une donnée en échec vient enfin de s'écrire, sans autre changement : son tampon aussi
     }
   }
   onSyncedWrite = () => {
@@ -187,6 +204,7 @@
 
   function applyLocal(doc){
     applying = true;
+    const before = { owned, items, binders };
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
@@ -195,11 +213,11 @@
       if(window.CardfolioBinder) binders = CardfolioBinder.fromPrefs(doc.prefs);
       LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom);
       LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.wantPrefs", wantPrefs); LS.set("pk.binders", binders);
-      stamps = doc.stamps || {}; LS.set(STAMPS, stamps);
+      stamps = doc.stamps || {}; saveStamps();
       const m = LS.get(CLOUD_META, {}); m.updatedAt = doc.updatedAt || Date.now(); LS.set(CLOUD_META, m);
       lastSnap = clone(currentCollection());
     } finally { onSyncedWrite = prev; applying = false; }
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); else window.BinderUI?.refresh(); }catch(e){}
+    if(typeof collectionReplaced === "function") collectionReplaced(before);   // purge des mémoires + rendu
     emit("local-change");
   }
   // Remplace la collection par un autre contenu (restauration d'une sauvegarde, échange terminé),
@@ -211,6 +229,13 @@
     schedulePush();
   }
   Cloud.replaceCollection = replaceCollection;
+  // Un autre onglet a écrit la collection (et ses tampons) : on reprend ses tampons et on repart de cet
+  // état, sans rien dater ni envoyer — c'est cet autre onglet qui envoie ses propres changements.
+  Cloud.reloadLocal = () => {
+    stamps = LS.get(STAMPS, null) || stamps;
+    lastSnap = clone(currentCollection());
+    emit("local-change");
+  };
 
 
   /* ---------------- Synchronisation automatique : récupérer, fusionner, renvoyer ----------------
@@ -440,8 +465,8 @@
   /* ---------- Connexion, inscription, mot de passe oublié ---------- */
   function openAuthDialog(mode = "login", email = ""){
     const tabs = `<div class="authtabs" role="tablist">
-      <button type="button" role="tab" class="btn${mode === "login" ? " primary" : ""}" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
-      <button type="button" role="tab" class="btn${mode === "signup" ? " primary" : ""}" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
+      <button type="button" role="tab" class="btn" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
+      <button type="button" role="tab" class="btn" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
     const emailField = `<label>E-mail<input class="field" type="email" name="email" required autocomplete="email" placeholder="ton@email.fr" value="${esc(email)}"></label>`;
     let html;
     if(mode === "signup"){
