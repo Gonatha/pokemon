@@ -19,14 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [testeur → architecte + avocat-utilisateur] Passe du 2026-12-22 (16 h). Priorité du backlog, d'accord tous
-  les deux (l'avocat : « une progression fausse se corrige à la réouverture ; un classeur fait main, non » ;
-  probabilité estimée faible, < 1 ouverture sur 100) : une 1re synchro terminée avant le chargement de
-  `js/binder.js` faisait supprimer un classeur du cloud. Livré (option de l'architecte) : le démarrage de la
-  synchro (`js/cloud.js`) attend `DOMContentLoaded` (tous les scripts ont tourné) ; si le module des classeurs
-  n'a pas pu charger, pas de synchro du tout (comme Supabase indisponible) plutôt qu'une perte. Écartée :
-  copier `fromPrefs` dans `applyLocal` (duplication). Limite : un appareil déjà touché (tampon sans classeur)
-  n'est pas réparé.
+- [avocat-utilisateur + architecte] Passe du 2026-12-22 (18 h), 1re partie (données) de la progression
+  faussée sur réseau lent. D'accord sur le fond ; l'architecte a corrigé le plan (distinguer le 404 ; sans
+  liste connue ne rien écrire ; ne pas toucher `learnedSets` ; trade.js doit quand même renvoyer les cartes) ;
+  l'avocat exige, pour la 2e partie, un nouveau rendu qui ne bouge rien sous le doigt. Découpé en deux PR.
+  Livré ici : `fetchSet` marque une extension `incomplet` quand une langue n'a pas répondu (pas sur un 404) ;
+  `setIdsToSave` (`js/core.js`, testé) — lecture incomplète : liste jamais réduite ; les mémos de séance
+  (scanner, échanges) gardent une extension incomplète 2 min seulement, puis la redemandent. ROUGE du
+  testeur au 1er tour (et remarque du relecteur) : sans mémoire du tout, chaque filtre de « Ce qu'il me
+  manque » réattendait le réseau (55 ms → 5,4 s, mesuré) → mémoire de 2 min, e2e rouge sans elle. Reste
+  (2e partie, au backlog) : quand l'anglais arrive tard, mettre la page à jour sans rouvrir ; « Ce qu'il me
+  manque » pendant la panne compte encore sans les cartes anglaises (comme avant).
 
 ## Idées
 
@@ -39,18 +42,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
   la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
 - [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [avocat-utilisateur] PROCHAINE évolution (passe 14 h), mesurée : complément anglais d'une extension qui
-  n'arrive pas (réseau lent, sans copie anglaise ; deux cartes anglaises ajoutées à sv01, 001 et 005 cochées) →
-  extension 1/4 au lieu de 2/6 (la carte possédée 005 n'est plus comptée), accueil 1/4 au lieu de 2/4,
-  `pk.setids` passe de 6 à 4, « Ce qu'il me manque » 3 au lieu de 4. Critères : liste jamais réduite sur
-  échec du complément ; anglais arrivé tard → extension mise à jour sans rouvrir (fiche et défilement
-  intacts) ; une extension incomplète ne reste pas mémorisée pour la séance ; pas d'attente > 6 s ; une
-  réponse anglaise réussie peut toujours raccourcir la liste. Vu aussi : réseau normal, l'accueil dit 2/4
-  et l'extension 2/6 (totaux différents).
-- [relecteur] Suite hors ligne (passe 10 h) : sur un réseau lent mais vivant (complément anglais > 5 s, sans
-  copie anglaise), l'extension s'affiche sans ses cartes propres à l'anglais et `pk.setids.<id>` est enregistré
-  incomplet → progression sous-comptée jusqu'à la réouverture. Piste : ne pas réduire une liste `setids`
-  existante quand le complément a échoué. Mieux encore : afficher la copie tout de suite, rafraîchir ensuite.
+- [avocat-utilisateur + architecte] 2e partie de la progression sur réseau lent : extension ouverte marquée
+  `incomplet` → un seul nouvel essai du complément anglais en arrière-plan, sans délai (`patient`), rien si hors
+  ligne ; puis nouveau rendu si l'on est toujours sur la page, sans rien bouger sous le doigt (1re carte visible
+  ±2 px ; filtre, tri, recherche — focus de `#q` —, menu gardés) ; différé si fenêtre ouverte, saisie, ou
+  « Annuler »/« Confirmer » de « Tout cocher » armés ; rien si page quittée ou langue changée ; sous-extensions
+  assemblées par une fonction commune (incomplet si l'une l'est). Vu aussi : réseau normal, l'accueil dit 2/4 et
+  l'extension 2/6 (totaux différents) ; `autoPriceSet` ne remet `setPricing = null` que si `setPricing === set`.
 - [testeur + relecteur] « Annuler » d'un classeur après un renommage (antérieur) : la pile garde le classeur
   entier, donc annuler un déplacement fait AVANT le renommage remet aussi l'ancien nom. Piste : le renommage
   ne touche pas la pile, et `popUndo` garde le nom courant (ou instantané au renommage).
@@ -64,6 +62,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [testeur → architecte + avocat-utilisateur] Passe du 2026-12-22 (16 h), PR #83. Priorité du backlog, d'accord tous
+  les deux (l'avocat : « une progression fausse se corrige à la réouverture ; un classeur fait main, non » ;
+  probabilité estimée faible, < 1 ouverture sur 100) : une 1re synchro terminée avant le chargement de
+  `js/binder.js` faisait supprimer un classeur du cloud. Livré (option de l'architecte) : le démarrage de la
+  synchro (`js/cloud.js`) attend `DOMContentLoaded` (tous les scripts ont tourné) ; si le module des classeurs
+  n'a pas pu charger, pas de synchro du tout (comme Supabase indisponible) plutôt qu'une perte. Écartée :
+  copier `fromPrefs` dans `applyLocal` (duplication). Limite : un appareil déjà touché (tampon sans classeur)
+  n'est pas réparé.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-22 (14 h), PR #82. L'architecte : l'import d'une vieille
   sauvegarde écrase dans le cloud un classeur créé ailleurs et pas encore reçu (perte définitive, tous
   appareils). L'avocat : sur réseau lent, la progression est faussée en boutique (mesuré, voir Idées).

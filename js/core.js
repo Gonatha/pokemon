@@ -694,6 +694,17 @@
     if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
     return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
+  // Liste des cartes d'une extension à enregistrer (progression « n / total » hors de sa page).
+  // Lecture complète : la nouvelle liste, même plus courte. Lecture incomplète (une langue n'a pas
+  // répondu) : jamais réduite — l'ancienne liste, complétée des cartes nouvelles ; sans ancienne liste,
+  // rien (null : on n'écrit pas, la progression compte alors par préfixe d'identifiant).
+  function setIdsToSave(prev, ids, complet) {
+    const nouv = Array.isArray(ids) ? ids : [];
+    if (complet) return nouv;
+    if (!Array.isArray(prev)) return null;
+    const vus = new Set(prev);
+    return prev.concat(nouv.filter(id => !vus.has(id)));
+  }
   // Recherche de l'accueil : un texte tapé pour trouver une extension peut être un Pokémon
   // (« Dracaufeu », « drac », « Dracaufeu ex »). Propose au plus `max` Pokémon dont un mot du nom
   // commence par le texte, sans les suffixes de carte (ex, V, VMAX, VSTAR, GX…). Rien sous 2 lettres
@@ -944,7 +955,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

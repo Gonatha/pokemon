@@ -71,14 +71,20 @@
   const grid = (list, opts) => list.length ? `<div class="grid">${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
 
   /* ================= Ce qu'il me manque ================= */
-  const setMem = new Map();        // `${lang}:${setId}` → {name, cards}
+  const setMem = new Map();        // `${lang}:${setId}` → {name, cards, incomplet, t}
+  const INCOMPLET_MS = 120000;
   async function loadSets(sids, onProgress){
     let i = 0, done = 0; const failed = [];
-    const todo = sids.filter(s => !setMem.has(lang + ":" + s));
+    // Une extension incomplète (réseau lent) est gardée 2 min, puis redemandée : pas à chaque geste
+    // (filtre, exclure…), qui redessine l'onglet — sinon chaque toucher réattendrait le réseau.
+    const frais = v => v && (!v.incomplet || Date.now() - v.t < INCOMPLET_MS);
+    const todo = sids.filter(s => !frais(setMem.get(lang + ":" + s)));
     const worker = async () => {
       while(i < todo.length){
         const sid = todo[i++];
-        try{ const s = await fetchSet(sid); setMem.set(lang + ":" + sid, { name: s.name, cards: s.cards.map(c => ({ id: c.id, name: c.name, localId: c.localId, image: c.image || null })) }); }
+        try{ const s = await fetchSet(sid);
+          setMem.set(lang + ":" + sid, { name: s.name, cards: s.cards.map(c => ({ id: c.id, name: c.name, localId: c.localId, image: c.image || null })),
+            incomplet: !!s.incomplet, t: Date.now() }); }
         catch(e){ failed.push(sid); }
         onProgress && onProgress(++done, todo.length);
       }

@@ -1366,6 +1366,30 @@ test("sauvegarde : les cartes prioritaires et extensions masquées voyagent avec
   await neuf.context().close();
 });
 
+test("anglais muet, « Ce qu'il me manque » : un filtre ne réattend pas le réseau (extension incomplète gardée un moment)", { timeout: 90000 }, async () => {
+  let appels = 0;
+  const page = await openApp(env.browser, env.url, { hash: "echanges/manque",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.wantPrefs": { priority: { "sv01-004": true } } },
+    prepare: ctx => ctx.route("https://api.tcgdex.net/v2/en/sets/sv01", () => { appels++; }) });   // ne répond jamais
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-prio="sv01-004"]').waitFor({ timeout: 20000 });
+  const avant = appels;
+  const t0 = Date.now();
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => document.querySelector("#prioOnly")?.getAttribute("aria-pressed") === "true");
+  await page.locator('[data-prio="sv01-004"]').waitFor();
+  assert.ok(Date.now() - t0 < 2000, `filtre appliqué en ${Date.now() - t0} ms`);
+  assert.equal(appels, avant, "l'anglais n'est pas redemandé à chaque geste");
+  // Deux minutes plus tard : l'extension incomplète est redemandée (elle n'est pas gardée pour la séance)
+  await page.evaluate(() => { const vrai = Date.now; Date.now = () => vrai() + 125000; });
+  await page.locator("#prioOnly").click();
+  await page.waitForFunction(() => document.querySelector("#prioOnly")?.getAttribute("aria-pressed") === "false");
+  for(let i = 0; i < 50 && appels === avant; i++) await page.waitForTimeout(100);
+  assert.ok(appels > avant, "redemandée après 2 min");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« Mes priorités » : compteur qui suit l'étoile, vue filtrée, coût estimé, liste copiée", async () => {
   const page = await openApp(env.browser, env.url, { hash: "echanges/manque", storage: { "pk.owned": { "sv01-001": true } } });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1759,6 +1783,25 @@ test("réseau qui ne répond jamais : la copie de l'appareil s'affiche (4 appels
   assert.equal(await p404.locator('.card[data-id="sv01-001"] .lang-badge').count(), 1,
     "cartes venues de l'anglais (le 404 n'a pas été remplacé par la vieille copie française)");
   assert.deepEqual(p404.errors, []);
+  await p404.context().close();
+});
+
+test("complément anglais qui n'arrive pas : la liste des cartes ne rétrécit pas, la progression de l'accueil reste juste ; un 404 la raccourcit", { timeout: 90000 }, async () => {
+  // Liste connue : 6 cartes (dont 2 qui n'existent qu'en anglais) ; on possède 001 et 005
+  const six = ["sv01-001", "sv01-002", "sv01-003", "sv01-004", "sv01-005", "sv01-006"];
+  const storage = { "pk.owned": { "sv01-001": true, "sv01-005": true }, "pk.setids.sv01": six };
+  const page = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/v2/en/sets/sv01", () => {}) });   // l'anglais ne répond jamais
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 15000 });
+  assert.deepEqual(await ls(page, "pk.setids.sv01"), six, "les 6 cartes restent connues");
+  assert.equal(await page.evaluate(() => setProgress(briefSet("sv01")).n), 2, "001 et 005 comptées");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  // L'extension n'existe pas en anglais (404) : la lecture est complète, la liste suit le français
+  const p404 = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/v2/en/sets/sv01", r => r.fulfill({ status: 404, body: "{}" })) });
+  await p404.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 15000 });
+  await p404.waitForFunction(() => JSON.parse(localStorage.getItem("pk.setids.sv01")).length === 4);
   await p404.context().close();
 });
 

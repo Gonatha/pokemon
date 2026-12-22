@@ -493,3 +493,12 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   qui lit l'état d'un autre module (`if(window.X)`) doit savoir s'il a fini de charger.
 - Action : la synchro démarre après `DOMContentLoaded`, et pas du tout sans le module des classeurs ;
   e2e « lent à charger » et « ne charge pas », chacun rouge sans son correctif.
+
+### 2026-12-22 — [testeur] « Redemander plus tard » ne veut pas dire « à chaque geste »
+- Contexte : ne plus mémoriser une extension incomplète (pour la redemander) a fait réattendre le réseau
+  à chaque toucher d'un filtre de « Ce qu'il me manque » (55 ms → 5,4 s, mesuré par le testeur, qui a
+  comparé avec `main` via `git archive`). Le relecteur l'avait vu à la lecture.
+- Leçon : retirer une mémoire de session, c'est mesurer TOUS les rendus qui la relisaient (filtres,
+  exclure/inclure), pas seulement la visite ; préférer une mémoire courte à pas de mémoire.
+- Action : mémoire de 2 min pour une extension incomplète (échanges et scanner), e2e « un filtre ne
+  réattend pas le réseau » rouge sans elle.

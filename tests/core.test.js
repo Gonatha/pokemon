@@ -721,6 +721,17 @@ test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes 
   assert.deepEqual(C.pokemonHints(null, "drac", "fr"), [], "liste pas encore chargée");
 });
 
+test("setIdsToSave : une lecture incomplète ne réduit jamais la liste ; une lecture complète la remplace", () => {
+  const avant = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"], fr = ["s-1", "s-2", "s-3", "s-4"];
+  assert.deepEqual(C.setIdsToSave(avant, fr, false), avant, "anglais absent : les 6 restent");
+  assert.deepEqual(C.setIdsToSave(avant, [...fr, "s-7"], false), [...avant, "s-7"], "une carte nouvelle s'ajoute");
+  assert.equal(C.setIdsToSave(null, fr, false), null, "sans liste connue : rien à écrire");
+  assert.equal(C.setIdsToSave("abîmé", fr, false), null);
+  assert.deepEqual(C.setIdsToSave(avant, fr, true), fr, "lecture complète plus courte : liste raccourcie");
+  assert.deepEqual(C.setIdsToSave(null, fr, true), fr);
+  assert.deepEqual(C.setIdsToSave(avant, null, true), []);
+});
+
 test("suggestPokemon : complétion en français, en anglais ou par numéro", () => {
   const names = [[25, "Pikachu", "Pikachu"], [26, "Raichu", "Raichu"], [6, "Dracaufeu", "Charizard"], [133, "Évoli", "Eevee"],
     [122, "M. Mime", "Mr. Mime"], [150, "Mewtwo", "Mewtwo"], [151, "Mew", "Mew"], [172, "Pichu", "Pichu"], "abîmé", [0, "x", "x"]];
