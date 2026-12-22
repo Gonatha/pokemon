@@ -1373,7 +1373,7 @@ async function getJSON(path, cacheKey, maxAge, { facultatif = false } = {}){
   catch(e){ if(copie) return c.d; throw e; }
   if(!r.ok){
     if(copie && (r.status >= 500 || PASSAGER.has(r.status))) return c.d;
-    throw new Error("HTTP " + r.status + " sur " + path);
+    const err = new Error("HTTP " + r.status + " sur " + path); err.status = r.status; throw err;
   }
   try{ d = await r.json(); }
   catch(e){ if(copie) return c.d; throw e; }
@@ -1847,16 +1847,20 @@ $("#tradeBtn").addEventListener("click", () => {
 
 /* ================= Extension ================= */
 // Charge une extension dans la langue choisie, complétée par l'anglais
+// Une extension est « incomplète » quand une de ses deux langues n'a pas pu être lue (réseau lent ou
+// coupé, serveur en panne) — pas quand elle n'existe pas dans cette langue (404). Une extension
+// incomplète ne réduit jamais la liste de cartes enregistrée (progression) et n'est gardée en mémoire
+// que 2 min (échanges, scanner) : on réessaiera ensuite.
 async function fetchSet(id){
-  let set = null;
+  let set = null, incomplet = false;
   try{ set = await getJSON(`/${lang}/sets/${encodeURIComponent(id)}`, `pk.set.${lang}.${id}`, 2*DAY); }
-  catch(e){ if(lang === "en") throw e; }
+  catch(e){ if(lang === "en") throw e; if(e?.status !== 404) incomplet = true; }
   // La base française est incomplète : on complète avec l'anglais (cartes absentes, images manquantes,
   // voire extension entière absente)
   if(lang !== "en"){
     let en = null;
     try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY, { facultatif: !!set }); }
-    catch(e){ if(!set) throw e; }
+    catch(e){ if(!set) throw e; if(e?.status !== 404) incomplet = true; }
     if(!set) set = {...en, cards:en.cards.map(c => ({...c, en:true}))};
     else if(en){
       const m = Object.fromEntries(en.cards.map(c => [c.id, c]));
@@ -1867,7 +1871,9 @@ async function fetchSet(id){
       if((en.cardCount?.total || 0) > (set.cardCount?.total || 0)) set.cardCount = en.cardCount;
     }
   }
-  LS.set(`pk.setids.${set.id}`, set.cards.map(c => c.id));
+  const ids = CardfolioCore.setIdsToSave(LS.get(`pk.setids.${set.id}`, null), set.cards.map(c => c.id), !incomplet);
+  if(ids) LS.set(`pk.setids.${set.id}`, ids);
+  if(incomplet) set.incomplet = true;
   return set;
 }
 async function openSet(id){
@@ -3504,7 +3510,12 @@ function abbrOf(sid){
 const setMemo = new Map();
 function setForScan(sid){
   const k = lang + "|" + sid;
-  if(!setMemo.has(k)) setMemo.set(k, fetchSet(sid).catch(e => { setMemo.delete(k); throw e; }));
+  // Incomplète (réseau lent) : gardée 2 min puis redemandée — pas à chaque carte scannée
+  if(!setMemo.has(k)){
+    const p = fetchSet(sid).then(s => { if(s.incomplet) setTimeout(() => { if(setMemo.get(k) === p) setMemo.delete(k); }, 120000); return s; },
+      e => { setMemo.delete(k); throw e; });
+    setMemo.set(k, p);
+  }
   return setMemo.get(k);
 }
 // Pas de réseau (fetch rejeté, ou Response.error() du service worker hors ligne) — à distinguer
