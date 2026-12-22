@@ -1382,6 +1382,14 @@ test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (f
   await page.locator("#checkAll").click();
   assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "nouvelle annonce, rien d'exécuté");
   assert.deepEqual(await possede(), ["sv01-001"]);
+  // Un rafraîchissement sans changement de liste (prix chargés en arrière-plan) ne désarme pas
+  await page.evaluate(() => { refreshKpis(); renderGrid(); });
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "toujours armé");
+  await page.waitForTimeout(450);
+  await page.locator("#checkAll").click();
+  assert.deepEqual(await possede(), [], "confirmé malgré le rafraîchissement");
+  await page.locator("#checkAll").click();   // « Annuler »
+  assert.deepEqual(await possede(), ["sv01-001"]);
   // Liste vide : rien à cocher ni décocher
   await page.locator('[data-f="all"]').click();
   await page.locator("#q").fill("zzzz introuvable");

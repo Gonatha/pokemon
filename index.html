@@ -2218,9 +2218,16 @@ let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temp
 // Un nouveau rendu (filtre, recherche, carte cochée) DÉSARME une confirmation en cours : elle portait
 // sur une autre liste (relecteur et testeur : « cocher 18 » confirmé devenait « décocher 1 »)
 let checkAllArm = null;   // { sens: "on"|"off", ids: "…" } : ce que la confirmation a annoncé
+// Ce que « Tout cocher » ferait maintenant (liste triée : le tri par prix la réordonne sans la changer)
+const checkAllPlan = list => ({ sens: list.every(c => owned[c.id]) ? "off" : "on", ids: list.map(c => c.id).sort().join(",") });
 function syncCheckAll(){
   const b = $("#checkAll"); if(!b || b.dataset.undo) return;
-  if(b.dataset.confirm){ delete b.dataset.confirm; checkAllArm = null; }
+  if(b.dataset.confirm){
+    // Un simple rafraîchissement (prix chargés…) ne désarme pas : seule une liste ou une action changée
+    const p = checkAllPlan(visibleCards());
+    if(checkAllArm && p.sens === checkAllArm.sens && p.ids === checkAllArm.ids) return;
+    delete b.dataset.confirm; checkAllArm = null;
+  }
   const list = visibleCards();
   b.textContent = list.length && list.every(c => owned[c.id]) ? "Tout décocher" : "Tout cocher";
 }
@@ -2293,14 +2300,14 @@ $("#main").addEventListener("click", async e => {
     const list = visibleCards();
     if(!list.length){ toast("Aucune carte affichée"); return; }
     const allOwned = list.every(c => owned[c.id]);
-    const arm = { sens: allOwned ? "off" : "on", ids: list.map(c => c.id).join(",") };
+    const arm = checkAllPlan(list);
     // Cocher comme décocher en lot demandent une confirmation (avant : décocher partait d'un toucher).
     // Elle ne vaut que pour l'action et la liste annoncées ; un double toucher (< 400 ms) ne la valide pas.
     const meme = !!b.dataset.confirm && !!checkAllArm && checkAllArm.sens === arm.sens && checkAllArm.ids === arm.ids;
     if(meme && Date.now() - checkAllArm.t <= 400) return;   // double toucher : ignoré
     if(!meme){
       b.dataset.confirm = 1; checkAllArm = { ...arm, t: Date.now() };
-      b.textContent = allOwned ? `Confirmer : décocher ${list.length} carte${list.length > 1 ? "s" : ""}` : `Confirmer (${list.length} cartes)`;
+      b.textContent = allOwned ? `Confirmer : décocher ${list.length} carte${list.length > 1 ? "s" : ""}` : `Confirmer (${list.length} carte${list.length > 1 ? "s" : ""})`;
       const t0 = checkAllArm.t;
       setTimeout(() => { if(b.isConnected && b.dataset.confirm && checkAllArm && checkAllArm.t === t0){ delete b.dataset.confirm; checkAllArm = null; syncCheckAll(); } }, 3500);
       return;
