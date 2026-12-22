@@ -60,6 +60,41 @@ test("ordinateur : les cartes trouvées par la recherche se voient sans défiler
   await page.close();
 });
 
+test("carte trouvée : changer de page pendant le chargement, ou une panne, n'ouvre jamais de fiche surprise", async () => {
+  let lacher, panne = false, demandes = 0; const retenue = new Promise(r => { lacher = r; });
+  const page = await mobile({ prepare: ctx => ctx.route(/\/v2\/\w+\/sets\/sv01/, async route => { demandes++; if(panne) return route.abort(); await retenue; return route.fallback(); }) });
+  const chercher = async () => { await page.locator("#homeQ").fill("dracaufeu"); await page.locator("#homeCards [data-carte]").first().click(); };
+  await chercher();
+  await page.locator("#main .loader").waitFor();
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  assert.ok(demandes > 0, "le chargement était bien en cours");
+  lacher();
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator(".bl-head").isVisible(), true, "la page choisie reste affichée");
+  assert.equal(await page.locator("#dlg").isVisible(), false);
+  // Panne, puis visite ordinaire de la même extension : pas de fiche
+  await page.evaluate(() => { Object.keys(localStorage).filter(k => k.startsWith("pk.set.")).forEach(k => localStorage.removeItem(k)); location.hash = ""; });
+  panne = true;
+  await chercher();
+  await page.locator("#main .error").waitFor();
+  panne = false;
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").waitFor();
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator("#dlg").isVisible(), false);
+  await page.close();
+});
+
+test("recherche de cartes sans connexion : c'est dit, sans faire croire qu'elles n'existent pas", async () => {
+  const page = await mobile({ prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, r => r.abort()) });
+  await page.locator("#homeQ").fill("dracaufeu");
+  await page.locator("#homeCardsT", { hasText: "il faut une connexion" }).waitFor();
+  await page.close();
+});
+
 test("un choix sélectionné est vert, jamais de la couleur de l'action principale", async () => {
   const page = await mobile({ hash: "set-sv01", storage: DOUBLE });
   const couleur = sel => page.locator(sel).first().evaluate(e => getComputedStyle(e).color);

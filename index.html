@@ -823,7 +823,7 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .home-find .side-search{font-size:15px;background:var(--surface)}
 .home-explore{font-size:14px;color:var(--muted);text-decoration:none}
 .home-find{scroll-margin-top:90px} @media(max-width:860px){.home-find{scroll-margin-top:12px}}
-#homeCards:not([hidden])+#allSets .empty{border:0;background:none;padding:4px 0 16px}
+#homeCards:not([hidden])+#allSets:has(>.empty){border:0;background:none} #homeCards:not([hidden])+#allSets .empty{border:0;background:none;padding:4px 0 16px;text-align:left}
 .home-poke{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--muted)}
 .home-poke ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .home-poke .chip{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;
@@ -1658,6 +1658,7 @@ function renderShelves(shelves, sets){
     </a>`;
   }).join("")}</div>`;
   renderHomePoke();   // langue changée : noms des pastilles dans la nouvelle langue
+  if(($("#homeCards").dataset.lang || lang) !== lang) renderHomeCards();
   renderAllSets();
 }
 // Un nom de Pokémon tapé dans « Chercher une extension » (« Dracaufeu ») : on propose ses cartes,
@@ -1686,6 +1687,7 @@ function renderHomeCards(){
   clearTimeout(homeCardsTimer);
   const cacher = () => { box.hidden = true; box.querySelector("div").innerHTML = ""; };
   if((text.match(/\p{L}/gu) || []).length < 3) return cacher();
+  box.dataset.lang = lang;
   homeCardsTimer = setTimeout(async () => {
     // Le nom exact du Pokémon retrouve ses accents (« evoli » → « Évoli »)
     const poke = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 1)[0];
@@ -1858,6 +1860,9 @@ async function openSet(id){
   // Une sous-extension regroupée (ex. Collection Classique) s'ouvre dans son extension principale
   if(PARENT_OF[id]){ location.replace("#set-" + PARENT_OF[id]); return; }
   const main = $("#main");
+  // La page demandée peut changer pendant le chargement : on n'affiche alors plus rien
+  const ici = location.hash, parti = () => location.hash !== ici;
+  const fiche = openAfter; openAfter = null;   // ne sert qu'une fois, même si le chargement échoue
   main.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
   try{
     const set = await fetchSet(id);
@@ -1871,6 +1876,7 @@ async function openSet(id){
         set.subsets.push({id:sid, name:info.name, count:sub.cards.length});
       }catch(e){ console.warn("sous-extension indisponible", sid, e); }
     }
+    if(parti()) return;
     if(current?.id !== set.id) query = "";   // la recherche d'une extension ne suit pas dans la suivante
     current = set; view = "set";
     window.track?.("set_open", { set: set.id, name: set.name });
@@ -1878,14 +1884,14 @@ async function openSet(id){
     set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
     await fbReady;   // images de secours (cartes sans image, ou dont l'image TCGdex est introuvable)
-    if(current !== set) return;                         // l'utilisateur a changé d'extension entre-temps
+    if(current !== set || parti()) return;                         // l'utilisateur a changé d'extension entre-temps
     renderSet();
     renderSide();
     window.scrollTo({top:0});
-    if(openAfter && set.cards.some(c => c.id === openAfter)) openCard(openAfter);
-    openAfter = null;
+    if(fiche && set.cards.some(c => c.id === fiche)) openCard(fiche);
     autoPriceSet(set);
   }catch(e){
+    if(parti()) return;
     main.innerHTML = `<div class="error">Impossible de charger cette extension (${esc(e.message)}).</div>`;
   }
 }

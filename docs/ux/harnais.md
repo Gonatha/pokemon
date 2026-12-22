@@ -42,6 +42,8 @@ les consignes retiennent les agents. Pour en faire un vrai verrou : GitHub → S
 
 - La hauteur avant le contenu a 40 px de tolérance (une ligne de texte, selon les polices de la machine) : un recul
   plus petit passe inaperçu.
+- Le script qui juge vient de `main`, mais le fichier `design.yml` exécuté est celui de la PR : une PR qui le modifierait pour ne
+  rien vérifier passerait au vert. Un tel changement se voit dans le diff ; le relecteur le refuse.
 - Les agents utilisent le compte GitHub du propriétaire : techniquement, l'un d'eux **pourrait** poser l'étiquette.
   C'est interdit par `CLAUDE.md`, et l'historique de la PR le montrerait, mais ce n'est pas un verrou.
 - Le HTML fabriqué par le JavaScript n'est pas repéré par « Accord design ». Le budget et les captures le couvrent.
