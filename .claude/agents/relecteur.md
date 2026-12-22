@@ -54,6 +54,8 @@ parte en Pull Request. Tu es sceptique par métier.
   ne le voit pas : il en faut plusieurs, et une page qui défile (leçon de la PR #70). Et à l'inverse :
   une mise à jour sur place doit tenir à jour TOUS les consommateurs des données du rendu (copie,
   compteurs, pastilles, chargements en cours) — le rendu complet le faisait gratuitement.
+- **Confirmation en deux touchers ?** Elle doit exécuter exactement ce qu'elle a annoncé : mémoriser
+  l'action et la liste, se désarmer si elles changent, ignorer le double toucher (leçon de la PR #73).
 
 ## Ce que tu produis
 

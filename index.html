@@ -2215,8 +2215,12 @@ function refreshKpis(){
 let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temps de pouvoir « Annuler »
 // Le bouton annonce ce qu'il va faire : quand tout ce qui est affiché est déjà coché, il DÉCOCHE
 // (avant, il disait « Tout cocher » et retirait d'un toucher toutes les cartes affichées)
+// Un nouveau rendu (filtre, recherche, carte cochée) DÉSARME une confirmation en cours : elle portait
+// sur une autre liste (relecteur et testeur : « cocher 18 » confirmé devenait « décocher 1 »)
+let checkAllArm = null;   // { sens: "on"|"off", ids: "…" } : ce que la confirmation a annoncé
 function syncCheckAll(){
-  const b = $("#checkAll"); if(!b || b.dataset.confirm || b.dataset.undo) return;
+  const b = $("#checkAll"); if(!b || b.dataset.undo) return;
+  if(b.dataset.confirm){ delete b.dataset.confirm; checkAllArm = null; }
   const list = visibleCards();
   b.textContent = list.length && list.every(c => owned[c.id]) ? "Tout décocher" : "Tout cocher";
 }
@@ -2278,21 +2282,30 @@ $("#main").addEventListener("click", async e => {
     if(b.dataset.undo){
       const prev = checkAllUndo; checkAllUndo = null;
       if(prev){
-        for(const [id, v] of Object.entries(prev)){ owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
+        // Une carte recochée entre-temps garde ce qu'on lui a donné depuis
+        for(const [id, v] of Object.entries(prev)){ if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
         LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
         renderSet(); updateGlobal(); renderSide();
         toast(`${Object.keys(prev).length} carte${Object.keys(prev).length > 1 ? "s" : ""} remise${Object.keys(prev).length > 1 ? "s" : ""}`);
       }
       return;
     }
-    const list = visibleCards(); const allOwned = list.every(c => owned[c.id]);
-    // Cocher comme décocher en lot demandent une confirmation (avant : décocher partait d'un toucher)
-    if(!b.dataset.confirm){
-      b.dataset.confirm = 1;
+    const list = visibleCards();
+    if(!list.length){ toast("Aucune carte affichée"); return; }
+    const allOwned = list.every(c => owned[c.id]);
+    const arm = { sens: allOwned ? "off" : "on", ids: list.map(c => c.id).join(",") };
+    // Cocher comme décocher en lot demandent une confirmation (avant : décocher partait d'un toucher).
+    // Elle ne vaut que pour l'action et la liste annoncées ; un double toucher (< 400 ms) ne la valide pas.
+    const meme = !!b.dataset.confirm && !!checkAllArm && checkAllArm.sens === arm.sens && checkAllArm.ids === arm.ids;
+    if(meme && Date.now() - checkAllArm.t <= 400) return;   // double toucher : ignoré
+    if(!meme){
+      b.dataset.confirm = 1; checkAllArm = { ...arm, t: Date.now() };
       b.textContent = allOwned ? `Confirmer : décocher ${list.length} carte${list.length > 1 ? "s" : ""}` : `Confirmer (${list.length} cartes)`;
-      setTimeout(() => { if(b.isConnected){ delete b.dataset.confirm; syncCheckAll(); } }, 3500);
+      const t0 = checkAllArm.t;
+      setTimeout(() => { if(b.isConnected && b.dataset.confirm && checkAllArm && checkAllArm.t === t0){ delete b.dataset.confirm; checkAllArm = null; syncCheckAll(); } }, 3500);
       return;
     }
+    checkAllArm = null;
     if(allOwned){
       const retire = {};
       list.forEach(c => { retire[c.id] = { meta: ownedMeta[c.id], item: items[c.id] }; delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; });
