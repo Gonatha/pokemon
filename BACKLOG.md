@@ -19,16 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-22 (0 h) : deux pertes de données mesurées ce cycle. 1) L'architecte :
-  les caches réseau (`pk.set.*`, `pk.prices`) jamais purgés saturent le localStorage vers 35
-  extensions ; ensuite la collection ne s'enregistre plus, sans un mot (vide au rechargement).
-  Corrigé : `safeSet` (`js/core.js`, testé) libère les caches — jamais les données de
-  l'utilisateur — et réessaie ; sinon un message le dit. 2) L'avocat : « Tout cocher » décoche en
-  silence tout ce qui est affiché quand tout est déjà coché, et décocher une carte efface ses
-  exemplaires sans retour possible → évolution suivante (confirmation + « Annuler »).
+- [avocat-utilisateur] Passe du 2026-12-22 (0 h), 2e évolution : « Tout cocher » décochait en silence
+  toutes les cartes affichées quand elles étaient déjà toutes cochées (mesuré : 20 → 0 d'un toucher,
+  filtre « Je l'ai »). Le bouton dit maintenant « Tout décocher », demande confirmation (comme pour
+  cocher), puis propose « Annuler » 10 s, qui remet exactement exemplaires, états et fiches.
 
 ## Idées
 
+- [avocat-utilisateur] Décocher « Je l'ai » sur UNE carte en 3 exemplaires (dont 1 à l'échange) efface
+  quantité et états sans retour possible ; la recocher ne les rend pas. Piste : « Annuler » après tout
+  retrait (grille, fiche), comme pour « Tout décocher » (PR suivante à #72).
 - [testeur + relecteur] Synchro et stockage plein (défaut antérieur, réduit par la PR stockage) : si
   `pk.stamps` s'écrit alors qu'une donnée de la collection a échoué, au rechargement le local (sans la
   carte) peut gagner la fusion et l'effacer du cloud. On ne déclenche plus la synchro sur un échec ;
@@ -46,6 +46,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-22 (0 h), PR #72 : deux pertes de données mesurées ce cycle. 1) L'architecte :
+  les caches réseau (`pk.set.*`, `pk.prices`) jamais purgés saturent le localStorage vers 35
+  extensions ; ensuite la collection ne s'enregistre plus, sans un mot (vide au rechargement).
+  Corrigé : `safeSet` (`js/core.js`, testé) libère les caches — jamais les données de
+  l'utilisateur — et réessaie ; sinon un message le dit. 2) L'avocat : « Tout cocher » décoche en
+  silence tout ce qui est affiché quand tout est déjà coché, et décocher une carte efface ses
+  exemplaires sans retour possible → évolution suivante (confirmation + « Annuler »).
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (22 h), PR #70 : d'accord tous les deux. Mesuré par
   l'avocat : toucher ☆ laissait le compteur « prioritaires » figé ; les étoiles se perdaient dans une
   liste de 20 000 px. Livré : compteur qui suit le geste, filtre « ★ Mes priorités (N) », coût estimé

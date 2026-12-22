@@ -2012,7 +2012,7 @@ function renderSet(){
         <option value="name"${sortBy==="name"?" selected":""}>Tri : nom</option>
       </select>
       <button class="btn primary" id="loadPrices"${setPricing === s ? " disabled" : ""}>${setPricing === s ? "Prix…" : st.priced >= st.total ? "Actualiser les prix" : v ? "Charger les prix" : "Charger les prix du set"}</button>
-      <button class="btn" id="checkAll">Tout cocher</button>
+      <button class="btn" id="checkAll">${visibleCards().every(c => owned[c.id]) && visibleCards().length ? "Tout décocher" : "Tout cocher"}</button>
       ${v ? "" : `<button class="btn" id="addToBinder" title="Range cette extension dans un de tes classeurs">Ajouter au classeur</button>`}
       <button class="btn" id="printMissing"${st.n >= st.total ? " hidden" : ""} title="Imprime les cartes manquantes à taille réelle, avec un filigrane, pour les ranger dans le classeur">Imprimer les manquantes</button>
       <button class="btn" id="keepOffline" hidden title="Télécharge les images de cette extension pour les voir sans connexion">Garder hors ligne</button>
@@ -2198,6 +2198,7 @@ function renderGrid(){
   }).join("");
   g.innerHTML = list.length ? html :
     `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? (current.virtual ? "Tu n'as encore aucune de ces cartes." : "Tu n'as encore coché aucune carte de cette extension.") : filter === "missing" ? (current.virtual ? "Bravo, tu les as toutes !" : "Bravo, l'extension est complète !") : filter === "trade" ? (current.virtual ? "Aucune de ces cartes" : "Aucune carte de cette extension") + " n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
+  syncCheckAll();   // le libellé suit le filtre (« Je l'ai » : tout est coché)
 }
 
 function refreshKpis(){
@@ -2209,6 +2210,27 @@ function refreshKpis(){
   $("#kBar").style.width = (st.total ? st.n / st.total * 100 : 0) + "%";
   $("#pnote").textContent = `${st.priced}/${st.total} prix chargés`;
   const pm = $("#printMissing"); if(pm) pm.hidden = st.n >= st.total;
+  syncCheckAll();
+}
+let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temps de pouvoir « Annuler »
+// Le bouton annonce ce qu'il va faire : quand tout ce qui est affiché est déjà coché, il DÉCOCHE
+// (avant, il disait « Tout cocher » et retirait d'un toucher toutes les cartes affichées)
+// Une confirmation en cours est DÉSARMÉE dès que la liste affichée ou l'action change (filtre, recherche,
+// carte cochée…) : elle portait sur autre chose (relecteur et testeur : « cocher 18 » confirmé devenait
+// « décocher 1 »). Un simple rafraîchissement (prix chargés) la laisse armée.
+let checkAllArm = null;   // { sens: "on"|"off", ids: "…" } : ce que la confirmation a annoncé
+// Ce que « Tout cocher » ferait maintenant (liste triée : le tri par prix la réordonne sans la changer)
+const checkAllPlan = list => ({ sens: list.every(c => owned[c.id]) ? "off" : "on", ids: list.map(c => c.id).sort().join(",") });
+function syncCheckAll(){
+  const b = $("#checkAll"); if(!b || b.dataset.undo) return;
+  if(b.dataset.confirm){
+    // Un simple rafraîchissement (prix chargés…) ne désarme pas : seule une liste ou une action changée
+    const p = checkAllPlan(visibleCards());
+    if(checkAllArm && p.sens === checkAllArm.sens && p.ids === checkAllArm.ids) return;
+    delete b.dataset.confirm; checkAllArm = null;
+  }
+  const list = visibleCards();
+  b.textContent = list.length && list.every(c => owned[c.id]) ? "Tout décocher" : "Tout cocher";
 }
 
 // Redessine une carte de la grille après un changement
@@ -2263,15 +2285,51 @@ $("#main").addEventListener("click", async e => {
   if(e.target.id === "keepOffline") keepOffline(e.target);
   if(e.target.id === "printMissing") printMissing();
   if(e.target.id === "checkAll"){
-    const list = visibleCards(); const allOwned = list.every(c => owned[c.id]);
-    if(!allOwned && !e.target.dataset.confirm){
-      e.target.dataset.confirm = 1; e.target.textContent = `Confirmer (${list.length} cartes)`;
-      setTimeout(() => { if(e.target.isConnected){ delete e.target.dataset.confirm; e.target.textContent = "Tout cocher"; } }, 3500);
+    const b = e.target;
+    // « Annuler » juste après avoir tout décoché : on remet exactement ce qui a été retiré
+    if(b.dataset.undo){
+      const prev = checkAllUndo; checkAllUndo = null;
+      if(prev){
+        // Une carte recochée entre-temps garde ce qu'on lui a donné depuis
+        for(const [id, v] of Object.entries(prev)){ if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
+        LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
+        renderSet(); updateGlobal(); renderSide();
+        toast(`${Object.keys(prev).length} carte${Object.keys(prev).length > 1 ? "s" : ""} remise${Object.keys(prev).length > 1 ? "s" : ""}`);
+      }
       return;
     }
-    list.forEach(c => { if(allOwned){ delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; } else if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); } });
+    const list = visibleCards();
+    if(!list.length){ toast("Aucune carte affichée"); return; }
+    const allOwned = list.every(c => owned[c.id]);
+    const arm = checkAllPlan(list);
+    // Cocher comme décocher en lot demandent une confirmation (avant : décocher partait d'un toucher).
+    // Elle ne vaut que pour l'action et la liste annoncées ; un double toucher (< 400 ms) ne la valide pas.
+    const meme = !!b.dataset.confirm && !!checkAllArm && checkAllArm.sens === arm.sens && checkAllArm.ids === arm.ids;
+    if(meme && Date.now() - checkAllArm.t <= 400) return;   // double toucher : ignoré
+    if(!meme){
+      b.dataset.confirm = 1; checkAllArm = { ...arm, t: Date.now() };
+      b.textContent = allOwned ? `Confirmer : décocher ${list.length} carte${list.length > 1 ? "s" : ""}` : `Confirmer (${list.length} carte${list.length > 1 ? "s" : ""})`;
+      const t0 = checkAllArm.t;
+      setTimeout(() => { if(b.isConnected && b.dataset.confirm && checkAllArm && checkAllArm.t === t0){ delete b.dataset.confirm; checkAllArm = null; syncCheckAll(); } }, 3500);
+      return;
+    }
+    checkAllArm = null;
+    if(allOwned){
+      const retire = {};
+      list.forEach(c => { retire[c.id] = { meta: ownedMeta[c.id], item: items[c.id] }; delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; });
+      checkAllUndo = retire;
+    }
+    else list.forEach(c => { if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); } });
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
     renderSet(); updateGlobal(); renderSide();
+    if(allOwned){
+      const nb = $("#checkAll"); const n = Object.keys(checkAllUndo).length;
+      if(nb){
+        nb.dataset.undo = 1; nb.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} décochée${n > 1 ? "s" : ""})`;
+        setTimeout(() => { if(nb.isConnected && nb.dataset.undo){ delete nb.dataset.undo; checkAllUndo = null; syncCheckAll(); } }, 10000);
+        nb.focus();
+      }
+    }
   }
 });
 

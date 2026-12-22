@@ -1343,3 +1343,64 @@ test("stockage plein de données à garder : l'échec est dit, pas avalé", asyn
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
+  const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout cocher", "tout n'est pas coché");
+  await page.locator('[data-f="owned"]').click();   // filtre « Je l'ai » : tout ce qui est affiché est coché
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout décocher", "le bouton dit ce qu'il va faire");
+  await page.locator("#checkAll").click();
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 2 cartes");
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "un toucher ne retire rien");
+  await page.waitForTimeout(450);   // délibéré : un 2e toucher sous 400 ms est un double toucher, ignoré
+  await page.locator("#checkAll").click();
+  assert.deepEqual(await ls(page, "pk.owned"), {}, "confirmé : décochées");
+  assert.equal(await page.locator("#checkAll").innerText(), "Annuler (2 cartes décochées)");
+  await page.locator("#checkAll").click();
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "annulé : remises");
+  assert.deepEqual(await ls(page, "pk.items"), items, "exemplaires, états et échanges retrouvés à l'identique");
+  assert.match(await page.locator("#toast").innerText(), /2 cartes remises/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (filtre changé, liste vide, double toucher)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const possede = async () => Object.keys(await ls(page, "pk.owned")).sort();
+  // Annoncé « cocher 3 » (« Il me manque »), puis filtre « Je l'ai » : le toucher suivant n'exécute rien
+  await page.locator('[data-f="missing"]').click();
+  await page.locator("#checkAll").click();
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer (3 cartes)");
+  await page.locator('[data-f="owned"]').click();
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout décocher", "confirmation désarmée par le changement de filtre");
+  await page.waitForTimeout(450);
+  await page.locator("#checkAll").click();
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "nouvelle annonce, rien d'exécuté");
+  assert.deepEqual(await possede(), ["sv01-001"]);
+  // Un rafraîchissement sans changement de liste (prix chargés en arrière-plan) ne désarme pas
+  await page.evaluate(() => { refreshKpis(); renderGrid(); });
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "toujours armé");
+  await page.waitForTimeout(450);
+  await page.locator("#checkAll").click();
+  assert.deepEqual(await possede(), [], "confirmé malgré le rafraîchissement");
+  await page.locator("#checkAll").click();   // « Annuler »
+  assert.deepEqual(await possede(), ["sv01-001"]);
+  // Liste vide : rien à cocher ni décocher
+  await page.locator('[data-f="all"]').click();
+  await page.locator("#q").fill("zzzz introuvable");
+  await page.locator("#checkAll").click();
+  assert.match(await page.locator("#toast").innerText(), /Aucune carte affichée/);
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout cocher");
+  await page.locator("#q").fill("");
+  // Double toucher : il arme la confirmation, il ne l'exécute pas
+  await page.locator("#checkAll").dblclick();
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer (4 cartes)");
+  assert.deepEqual(await possede(), ["sv01-001"], "rien coché par un double toucher");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

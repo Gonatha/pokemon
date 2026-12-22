@@ -352,3 +352,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   pas seulement sur ce qu'il sauve ; mesurer l'état juste après le geste, avant tout rechargement.
 - Action : séries jamais purgées, message pour les seules données de la collection (9 s), pas de
   synchro sur un échec d'écriture ; défaut résiduel de `stampNow` au backlog.
+
+### 2026-12-22 — [relecteur + testeur] Une confirmation ne vaut que pour ce qu'elle annonce
+- Contexte : PR « Tout décocher ». Le 1er correctif ajoutait une confirmation au décochage en lot,
+  mais l'action était recalculée au 2e toucher : annoncé « Confirmer (18 cartes) » (cocher), un
+  changement de filtre, et le toucher suivant DÉCOCHAIT. Liste vide : « décocher 0 carte ». Double
+  toucher : confirmé et exécuté d'un coup. NO-GO et ROUGE indépendants, scénarios à l'appui.
+- Leçon : une confirmation mémorise ce qu'elle a annoncé (action ET liste) ; tout ce qui change la
+  liste la désarme ; un double toucher ne la valide pas ; une liste vide ne propose rien.
+- Action : confirmation liée (sens + identifiants), désarmée au rendu, garde de 400 ms ; « Annuler »
+  ne touche pas une carte recochée entre-temps ; test e2e de ces cas (rouge avant).
