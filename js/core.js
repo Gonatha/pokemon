@@ -288,6 +288,28 @@
     return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
   }
 
+  // Écriture dans un stockage plein (localStorage, ~5 Mo) : les CACHES réseau volumineux (extensions,
+  // illustrateurs, puis prix en dernier) sont libérés pour faire de la place aux données de
+  // l'utilisateur — jamais l'inverse. Une écriture de cache qui échoue ne purge rien.
+  // Les séries (`pk.serie(s).*`) sont des caches mais ne sont PAS purgées : légères, et sans elles la
+  // liste des collections ne s'affiche plus hors ligne (mesuré par le testeur).
+  // storage : { length, key(i), setItem, removeItem }. Renvoie true si l'écriture a réussi.
+  const CACHE_PURGE = [["pk.set.", "pk.illus."], ["pk.prices"]];
+  const matchKey = (k, p) => (p.endsWith(".") ? k.startsWith(p) : k === p);
+  const isCacheKey = (k) => typeof k === "string" && [...CACHE_PURGE.flat(), "pk.serie.", "pk.series."].some((p) => matchKey(k, p));
+  function safeSet(storage, key, text) {
+    const essai = () => { try { storage.setItem(key, text); return true; } catch (e) { return false; } };
+    if (essai()) return true;
+    if (isCacheKey(key)) return false;
+    for (const groupe of CACHE_PURGE) {
+      const cles = [];
+      for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (typeof k === "string" && groupe.some((p) => matchKey(k, p))) cles.push(k); }
+      cles.forEach((k) => { try { storage.removeItem(k); } catch (e) { /* rien */ } });
+      if (essai()) return true;
+    }
+    return false;
+  }
+
   // Coût d'une liste de cartes (un exemplaire chacune) : un prix inconnu n'est JAMAIS compté comme 0.
   // priceOf(id) → prix en euros, ou null/undefined/NaN/≤ 0 si inconnu. Total arrondi au centime.
   function priceTotal(ids, priceOf) {
@@ -835,7 +857,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

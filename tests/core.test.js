@@ -845,3 +845,41 @@ test("priceTotal : un prix inconnu n'est jamais compté comme 0 ; arrondi au cen
   assert.deepEqual(C.priceTotal("pas une liste", id => 1), { total: 0, known: 0, unknown: 0 });
   assert.deepEqual(C.priceTotal(["a"], null), { total: 0, known: 0, unknown: 1 });
 });
+
+/* ---------------- Stockage plein ---------------- */
+// Faux localStorage à quota (en caractères, clés comprises), qui lève comme le vrai quand il déborde
+function stockage(quota, init = {}){
+  const m = new Map(Object.entries(init));
+  const taille = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return {
+    get length(){ return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => (m.has(k) ? m.get(k) : null),
+    setItem(k, v){ const avant = m.get(k); m.set(k, String(v)); if(taille() > quota){ if(avant == null) m.delete(k); else m.set(k, avant); throw new Error("QuotaExceededError"); } },
+    removeItem: k => { m.delete(k); }, cles: () => [...m.keys()].sort(),
+  };
+}
+test("safeSet : stockage plein, les caches réseau cèdent leur place à la collection — jamais l'inverse", () => {
+  const s = stockage(200, { "pk.owned": "{}", "pk.binders": "B".repeat(20), "pk.setids.sv01": "x", "pk.binderImg.b1.cover": "I".repeat(10),
+    "pk.set.fr.sv01": "S".repeat(40), "pk.serie.fr.sv": "R".repeat(20), "pk.prices": "P".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.owned", JSON.stringify({ "sv01-001": true, "sv01-002": true })), true);
+  assert.deepEqual(s.cles(), ["pk.binderImg.b1.cover", "pk.binders", "pk.owned", "pk.prices", "pk.serie.fr.sv", "pk.setids.sv01"],
+    "extensions purgées d'abord ; séries gardées (hors ligne) ; prix gardés tant que ça suffit ; données de l'utilisateur intactes");
+  // Il faut plus de place : les prix partent aussi, en dernier
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(35)), true);   // 235 > 200 sans purge des prix ; 196 après
+  assert.equal(s.getItem("pk.prices"), null);
+  assert.equal(s.getItem("pk.binders"), "B".repeat(20));
+  assert.equal(s.getItem("pk.binderImg.b1.cover"), "I".repeat(10), "images de classeur protégées");
+  assert.equal(s.getItem("pk.serie.fr.sv"), "R".repeat(20), "séries jamais purgées (liste des collections hors ligne)");
+});
+test("safeSet : un cache qui ne tient pas ne purge rien ; échec honnête si même la purge ne suffit pas", () => {
+  const s = stockage(80, { "pk.owned": "O".repeat(20), "pk.set.fr.sv01": "S".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.set.fr.sv02", "T".repeat(40)), false, "un cache de plus ne chasse pas un autre");
+  assert.equal(s.getItem("pk.set.fr.sv01"), "S".repeat(30));
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(200)), false, "trop gros même après purge : signalé");
+  assert.equal(s.getItem("pk.owned"), "O".repeat(20), "rien de l'utilisateur n'a été touché");
+  assert.equal(C.safeSet(s, "pk.owned", "court"), true, "écriture normale");
+});
+test("isCacheKey : seuls les caches re-téléchargeables", () => {
+  for (const k of ["pk.set.fr.sv01", "pk.serie.fr.sv", "pk.series.fr", "pk.illus.x", "pk.prices"]) assert.equal(C.isCacheKey(k), true, k);
+  for (const k of ["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs", "pk.binders", "pk.setids.sv01",
+    "pk.binderImg.b1.cover", "pk.valueHist", "pk.binderHist", "pk.pricesX", "pk.settings", null, 42]) assert.equal(C.isCacheKey(k), false, String(k));
+});

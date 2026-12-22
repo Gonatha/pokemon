@@ -339,3 +339,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   stricte ; vérifier la nouvelle mesure par un contrôle négatif (ancienne version : 404 → 1519 px)
   et le diagnostic par une expérience (avec `overflow-anchor:none`, le test redevient rouge).
 - Action : mesure corrigée ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-22 — [architecte + testeur] Purger pour sauver la collection… sans casser le hors-ligne
+- Contexte : PR « stockage plein ». L'architecte a prouvé qu'après ~35 extensions parcourues, le
+  localStorage saturé n'enregistrait plus la collection (LS.set avalait l'erreur). Premier correctif :
+  purger les caches réseau. Le testeur (ROUGE) a mesuré ce que la purge cassait : les séries purgées,
+  la liste des collections ne s'affichait plus hors ligne ; un cache non écrit lançait une fausse
+  alerte ; le message (2,2 s) était illisible ; et un tampon de synchro pouvait s'écrire sans sa
+  donnée (perte propagée au cloud). Un de mes contrôles était non discriminant (mesuré après un
+  rechargement qui retéléchargeait les séries).
+- Leçon : un remède qui supprime des données doit être testé sur ce qu'il casse (hors-ligne surtout),
+  pas seulement sur ce qu'il sauve ; mesurer l'état juste après le geste, avant tout rechargement.
+- Action : séries jamais purgées, message pour les seules données de la collection (9 s), pas de
+  synchro sur un échec d'écriture ; défaut résiduel de `stampNow` au backlog.

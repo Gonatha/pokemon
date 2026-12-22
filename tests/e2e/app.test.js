@@ -1295,3 +1295,51 @@ test("« Mes priorités » : rebasculer le filtre pendant le chargement des prix
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("stockage plein : cocher une carte l'enregistre quand même (les caches cèdent la place)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Le cache des extensions parcourues a rempli le stockage de l'appareil (≈ 35 extensions)
+  const caches = await page.evaluate(() => {
+    let n = 0;   // blocs décroissants : plein jusqu'au dernier caractère
+    for(const t of [400000, 20000, 1000, 50, 1]){
+      const bloc = "x".repeat(t);
+      try{ for(;;){ localStorage.setItem("pk.set.fr.faux" + n, bloc); n++; } }catch(e){ /* plus de place pour ce bloc */ }
+    }
+    return n;
+  });
+  assert.ok(caches > 3, `stockage rempli (${caches} blocs)`);
+  const series = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length);
+  assert.ok(series > 0, "séries en cache avant la purge");
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  // Mesuré AVANT de recharger (sinon elles seraient retéléchargées) : la purge n'a pas emporté les séries
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length), series,
+    "les séries restent (liste des collections hors ligne)");
+  await page.reload();
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-002": true }, "la carte cochée a survécu au rechargement");
+  assert.equal(await page.locator('.card[data-id="sv01-002"] input[data-own]').isChecked(), true);
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.set.fr.faux")).length) < caches, "des caches ont été libérés");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein de données à garder : l'échec est dit, pas avalé", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Rien de purgeable : plus aucun cache, le reste est fait d'images de classeur (à garder)
+  await page.evaluate(() => { let n = 0;
+    Object.keys(localStorage).filter(k => CardfolioCore.isCacheKey(k)).forEach(k => localStorage.removeItem(k));
+    for(const t of [400000, 20000, 1000, 50, 1]){ const b = "x".repeat(t); try{ for(;;){ localStorage.setItem("pk.binderImg.faux" + n++, b); } }catch(e){} } });
+  // Simple consultation d'une autre extension : des caches ne s'écrivent pas, ce n'est pas une alerte
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator('.card[data-id="sv02-001"]').waitFor();
+  assert.equal(await page.evaluate(() => storageFull.t || 0), 0, "pas de fausse alerte pour un cache ou un réglage");
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  await page.locator("#toast").waitFor();
+  assert.match(await page.locator("#toast").innerText(), /Mémoire de l'appareil pleine.*Exporte une sauvegarde/);
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg.faux")).length > 0), true, "rien de l'utilisateur n'a été effacé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

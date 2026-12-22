@@ -2564,7 +2564,10 @@
         const url = await downscale(f, 700);
         if (!url) { toast("Image illisible"); return; }
         const key = scope === "cover" ? "cover" : scope === "inside" ? "bg" : "p" + faceNow;
-        try { localStorage.setItem(imgKey(b.id, key), url); } catch (err) { toast("Image trop lourde pour cet appareil"); return; }
+        // Stockage plein : les caches réseau cèdent leur place à l'image (safeSet), sinon on le dit
+        let okImg = false;
+        try { okImg = window.CardfolioCore ? CardfolioCore.safeSet(localStorage, imgKey(b.id, key), url) : (localStorage.setItem(imgKey(b.id, key), url), true); } catch (err) { okImg = false; }
+        if (!okImg) { toast("Image trop lourde pour cet appareil"); return; }
         const y = store.get(b.id);
         if (scope === "inside") y.bg = "img"; else if (scope === "page") y.pageBg = { ...(y.pageBg || {}), [faceNow]: "img" };
         store.save(y); render(true);
