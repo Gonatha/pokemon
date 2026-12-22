@@ -19,23 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (4 h). Désaccord : l'architecte veut d'abord
-  fermer une perte de données (stockage plein + synchro), l'avocat veut la recherche d'un Pokémon depuis
-  l'accueil (« Dracaufeu » → « Aucune extension trouvée », mesuré). Tranché : la perte de données
-  d'abord (silencieuse, et elle efface la carte jusque dans le cloud ; reproduite sous Node puis en e2e),
-  la recherche ensuite dans la même passe. Vérifié par l'architecte : DEUX chemins enregistraient
-  `pk.stamps` sans la donnée — `stampNow` (une écriture réussie plus tard date aussi la clé qui a échoué)
-  et `applyLocal` (carte reçue d'un autre appareil). Livré : `stampsToPersist` (`js/core.js`, testé) —
-  une entrée restée ancienne sur l'appareil garde son ancien tampon enregistré, la mémoire et le cloud
-  gardent le neuf ; au rechargement le cloud gagne. Repli limité aux clés en échec (`LS.failed`).
-  Hors périmètre : plusieurs onglets ; une modification jamais écrite ni envoyée reste perdue (le
-  message « mémoire pleine » le dit déjà).
+- [avocat-utilisateur] Passe du 2026-12-22 (4 h), 2e évolution : sur l'accueil, « Dracaufeu » répondait
+  « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
+  champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :
+  suffixes ex/V/VMAX/VSTAR/GX et « Méga » ignorés, rien sous 2 lettres ni pour un nombre, début de mot
+  seulement, annoncé aux lecteurs d'écran, nouvel essai si la liste n'a pas pu se charger),
+  un toucher ouvre ses cartes sans retaper. Sur téléphone, le champ monte en haut au toucher (le
+  clavier cachait la suite). Écartés : un moteur de recherche de toutes les cartes (dresseurs,
+  énergies), et (a)/(b) de l'avocat (case « Je l'ai » à 920 px, recherche loin au-dessus) — restent en idées.
 
 ## Idées
 
 - [avocat-utilisateur] Mesuré à 390 × 844 : à l'ouverture d'une extension, aucune case « Je l'ai »
-  n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut ; sur
-  l'accueil, chercher « Dracaufeu » répond « Aucune extension trouvée » (recherche de cartes ?).
+  n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut. (La
+  recherche d'un Pokémon depuis l'accueil est traitée.)
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -46,6 +43,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #75. Désaccord : l'architecte veut d'abord
+  fermer une perte de données (stockage plein + synchro), l'avocat veut la recherche d'un Pokémon depuis
+  l'accueil (« Dracaufeu » → « Aucune extension trouvée », mesuré). Tranché : la perte de données
+  d'abord (silencieuse, et elle efface la carte jusque dans le cloud ; reproduite sous Node puis en e2e),
+  la recherche ensuite dans la même passe. Vérifié par l'architecte : DEUX chemins enregistraient
+  `pk.stamps` sans la donnée — `stampNow` (une écriture réussie plus tard date aussi la clé qui a échoué)
+  et `applyLocal` (carte reçue d'un autre appareil). Livré : `stampsToPersist` (`js/core.js`, testé) —
+  une entrée restée ancienne sur l'appareil garde son ancien tampon enregistré, la mémoire et le cloud
+  gardent le neuf ; au rechargement le cloud gagne. Repli limité aux clés en échec (`LS.failed`).
+  Hors périmètre : plusieurs onglets ; une modification jamais écrite ni envoyée reste perdue (le
+  message « mémoire pleine » le dit déjà).
 - [avocat-utilisateur + architecte] Passe du 2026-12-22 (2 h), PR #74 : décocher UNE carte effaçait ses exemplaires,
   états et échange sans retour. D'accord tous les deux : mémoire de SESSION (jamais enregistrée) —
   recocher la carte rétablit ses détails (`retireCard`/`restoreCard`, purs et testés), message

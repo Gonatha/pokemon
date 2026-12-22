@@ -678,6 +678,17 @@
     if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
     return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
+  // Recherche de l'accueil : un texte tapé pour trouver une extension peut être un Pokémon
+  // (« Dracaufeu », « drac », « Dracaufeu ex »). Propose au plus `max` Pokémon dont un mot du nom
+  // commence par le texte, sans les suffixes de carte (ex, V, VMAX, VSTAR, GX…). Rien sous 2 lettres
+  // ni pour un nombre (un numéro d'extension, pas un Pokémon). « Méga » / « M » en tête sont ignorés aussi.
+  const CARD_SUFFIX = /(?:[\s-]+(?:ex|gx|v|vmax|vstar|v-union|lv\.?\s?x|break|prime|legende|star|δ|delta))+\s*$/i;
+  function pokemonHints(names, text, lang, max) {
+    const q = fold(text).replace(CARD_SUFFIX, "").replace(/^(?:mega[\s-]+|m\s+)/, "").trim();
+    if ((q.match(/\p{L}/gu) || []).length < 2) return [];
+    const word = name => fold(name).split(/[\s\-.'’]+/).some(w => w.startsWith(q)) || fold(name).startsWith(q);
+    return suggestPokemon(names, q, lang, 20).filter(x => word(x.name) || (x.other && word(x.other))).slice(0, max || 3);
+  }
   // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
   // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).
   function bestNameMatch(cards, text) {
@@ -904,7 +915,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, bestNameMatch, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, bestNameMatch, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

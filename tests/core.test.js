@@ -651,6 +651,23 @@ test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inco
     ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
 });
 
+test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes de carte ignorés)", () => {
+  const names = [[6, "Dracaufeu", "Charizard"], [149, "Dracolosse", "Dragonite"], [133, "Évoli", "Eevee"],
+    [25, "Pikachu", "Pikachu"], [151, "Mew", "Mew"], [150, "Mewtwo", "Mewtwo"], [884, "Duralugon", "Duraludon"], [1, "Bulbizarre", "Bulbasaur"]];
+  const n = (t, max) => C.pokemonHints(names, t, "fr", max).map(x => x.name);
+  assert.deepEqual(n("Dracaufeu"), ["Dracaufeu"]);
+  assert.deepEqual(n("drac"), ["Dracaufeu", "Dracolosse"]);
+  for(const t of ["Dracaufeu ex", "DRACAUFEU-GX", "dracaufeu vmax", "Dracaufeu V", "Dracaufeu VSTAR", "Dracaufeu ex  ", "Dracaufeu Légende", "Méga-Dracaufeu ex", "M Dracaufeu EX", "mega dracaufeu"]) assert.deepEqual(n(t), ["Dracaufeu"], t);
+  assert.deepEqual(n("evoli"), ["Évoli"], "sans accent");
+  assert.deepEqual(n("charizard"), ["Dracaufeu"], "nom anglais");
+  assert.deepEqual(n("Mew"), ["Mew", "Mewtwo"], "nom exact d'abord");
+  assert.deepEqual(n("Mew", 1), ["Mew"], "au plus max");
+  // Ni une lettre, ni un nombre (numéro d'extension), ni un morceau au milieu d'un nom, ni une extension
+  for(const t of ["", "p", "151", "sv01", "aufeu", "Écarlate et Violet", "Évolutions à Paldea", null]) assert.deepEqual(n(t), [], String(t));
+  assert.equal(C.pokemonHints(names, "drac", "fr").length <= 3, true, "3 au plus par défaut");
+  assert.deepEqual(C.pokemonHints(null, "drac", "fr"), [], "liste pas encore chargée");
+});
+
 test("suggestPokemon : complétion en français, en anglais ou par numéro", () => {
   const names = [[25, "Pikachu", "Pikachu"], [26, "Raichu", "Raichu"], [6, "Dracaufeu", "Charizard"], [133, "Évoli", "Eevee"],
     [122, "M. Mime", "Mr. Mime"], [150, "Mewtwo", "Mewtwo"], [151, "Mew", "Mew"], [172, "Pichu", "Pichu"], "abîmé", [0, "x", "x"]];
