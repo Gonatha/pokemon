@@ -591,16 +591,19 @@
   }
   // Ajoute des classeurs importés (sauvegarde JSON) à ceux de l'appareil : chacun est réparé par
   // normalize et rangé sous son identifiant (pas de doublon) ; les entrées invalides sont ignorées.
+  // Un classeur déjà sur l'appareil n'est JAMAIS écrasé (une vieille sauvegarde le remplacerait, puis
+  // la synchro propagerait la vieille version) : il est gardé tel quel et compté dans `kept`.
   function importBinders(current, incoming) {
     const out = { ...(current || {}) };
-    let added = 0;
-    if (!incoming || typeof incoming !== "object") return { binders: out, added };
+    let added = 0, kept = 0;
+    if (!incoming || typeof incoming !== "object") return { binders: out, added, kept };
     for (const k of Object.keys(incoming)) {
       const b = normalize(incoming[k]);
       if (!b) continue;
+      if (Object.prototype.hasOwnProperty.call(out, b.id)) { kept++; continue; }
       out[b.id] = b; added++;
     }
-    return { binders: out, added };
+    return { binders: out, added, kept };
   }
 
   /* ============ Lien de partage ============ */
