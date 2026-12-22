@@ -2712,6 +2712,7 @@ function showArtwork(dlg, rarity){
 
 async function openCard(id){
   const dlg = $("#dlg");
+  dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
   const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
@@ -3117,6 +3118,43 @@ $("#importFile").addEventListener("change", async e => {
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
 });
+
+/* ================= Plusieurs onglets ================= */
+// Un autre onglet (ou fenêtre) a modifié la collection : on relit tout, sans rien réécrire. Sinon, au
+// prochain geste ici, cet onglet réécrirait sa version entière et effacerait en silence ce qui a été
+// fait là-bas. L'autre onglet a fini toutes ses écritures quand l'événement arrive : on relit l'ensemble.
+let storageReload = 0;
+window.addEventListener("storage", e => {
+  if(e.storageArea !== localStorage) return;
+  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
+  clearTimeout(storageReload);
+  storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
+});
+function reloadFromStorage(){
+  const prev = { owned, items, binders };
+  owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
+  ownedMeta = LS.get("pk.ownedMeta", {}); wantPrefs = LS.get("pk.wantPrefs", {}); binders = LS.get("pk.binders", {});
+  LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
+  window.Cloud?.reloadLocal?.();
+  collectionReplaced(prev);
+}
+// La collection vient d'être remplacée (autre onglet, synchro) : chaque mémoire qui pourrait réécrire
+// l'ancienne version est purgée — y compris celles des modules (« Annuler » d'un classeur…) — puis
+// l'écran est redessiné. Rien n'est écrit ici.
+function collectionReplaced(prev){
+  retiredCards.clear();      // rien de périmé à rétablir en recochant
+  try{ window.BinderUI?.replaced?.(prev.binders); }catch(e){ console.warn(e); }
+  // Fiche ouverte d'une carte qui a changé : redessinée avec ses chiffres à jour
+  const dlg = $("#dlg"), id = dlg.dataset.card, same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if(dlg.open && id && (!!prev.owned[id] !== !!owned[id] || !same(prev.items[id], items[id]))) openCard(id);
+  try{
+    updateGlobal(); renderSide();
+    // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
+    if(view === "trades"){ if(!/^#(u|p)\//.test(location.hash)) renderTrades(); }
+    else if(current) renderSet(); else window.BinderUI?.refresh();
+  }catch(e){}
+}
+$("#dlg").addEventListener("close", () => { delete $("#dlg").dataset.card; });
 
 /* ================= Langue ================= */
 $("#lang").value = lang;

@@ -2650,6 +2650,22 @@
     else route();
   }
   // Après une synchro (collection ou classeurs modifiés sur un autre appareil)
+  // La collection vient d'être remplacée (autre onglet, synchro) : une mémoire prise avant réécrirait
+  // l'ancienne version. « Annuler », sélection et carte choisie du classeur ouvert sont vidés s'il a
+  // changé ; une fenêtre de classeur ouverte est fermée ; un classeur ouvert supprimé ailleurs → liste.
+  function replaced(prev) {
+    const json = x => JSON.stringify(x ?? null), now = binders || {}, old = prev || {};
+    const changed = id => json(old[id]) !== json(now[id]);
+    if (ui.id && changed(ui.id)) { ui.undo = []; ui.sel = new Set(); ui.trayPick = null; ui.place = false; }
+    if (dlg && dlg.open && [...new Set([...Object.keys(old), ...Object.keys(now)])].some(changed)) {
+      dlg.close();
+      toast("Tes classeurs ont changé ailleurs : la fenêtre a été fermée, rien n'a été modifié.", 6000);
+    }
+    if (location.hash === "#classeur-" + ui.id && !store.get(ui.id)) {
+      toast("Ce classeur a été supprimé ailleurs.", 6000);
+      location.hash = "classeurs";
+    }
+  }
   function refresh() {
     if (location.hash === "#classeurs") renderList();
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
@@ -2670,7 +2686,7 @@
   }
   const list = () => store.all().map(b => ({ id: b.id, name: b.name, cols: b.cols, rows: b.rows }));
 
-  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog, importPage, list };
+  window.BinderUI = { route, refresh, replaced, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog, importPage, list };
   shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();
