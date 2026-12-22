@@ -694,6 +694,19 @@
     if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
     return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
+  // Extension complétée par sa version anglaise (la base française est incomplète) : images manquantes
+  // reprises de l'anglais, cartes absentes ajoutées (marquées `en`), total officiel le plus grand.
+  // Ne modifie ni `set` ni `en`.
+  function withEnglish(set, en) {
+    const enCards = (en && Array.isArray(en.cards)) ? en.cards : [];
+    const m = new Map(enCards.map(c => [c.id, c]));
+    const cards = (set.cards || []).map(c => (!c.image && m.get(c.id) && m.get(c.id).image ? { ...c, image: m.get(c.id).image } : c));
+    const have = new Set(cards.map(c => c.id));
+    const extra = enCards.filter(c => !have.has(c.id)).map(c => ({ ...c, en: true }));
+    const out = { ...set, cards: extra.length ? cards.concat(extra) : cards };
+    if (((en && en.cardCount && en.cardCount.total) || 0) > ((set.cardCount && set.cardCount.total) || 0)) out.cardCount = en.cardCount;
+    return out;
+  }
   // Liste des cartes d'une extension à enregistrer (progression « n / total » hors de sa page).
   // Lecture complète : la nouvelle liste, même plus courte. Lecture incomplète (une langue n'a pas
   // répondu) : jamais réduite — l'ancienne liste, complétée des cartes nouvelles ; sans ancienne liste,
@@ -955,7 +968,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
