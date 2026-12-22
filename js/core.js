@@ -51,7 +51,20 @@
   // sinon 0 (entrée jamais modifiée sur cet appareil).
   const stampOf = (doc, key) => (typeof doc.stamps[key] === "number" ? doc.stamps[key] : doc.legacy ? doc.updatedAt : 0);
 
-  // Ajoute un tampon `now` à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
+  // Tampon d'une préférence qui change. Cas particulier : un classeur qui APPARAÎT sans avoir jamais été
+  // vu ici (ni présent, ni supprimé : aucun tampon) — typiquement l'import d'une vieille sauvegarde. Il
+  // prend sa propre date de modification (`updated`) au lieu de « maintenant » : si un autre appareil a
+  // une version plus récente, pas encore reçue ici, la fusion garde celle-là au lieu de l'écraser.
+  // Un classeur supprimé ici a un tampon (pierre tombale) : le réimporter le date de « maintenant ».
+  function prefStamp(k, prev, next, stamps, now) {
+    const b = next[k];
+    if (k.startsWith("binder:") && !own(prev, k) && typeof stamps[PREF + k] !== "number" && b && typeof b === "object") {
+      const u = Number(b.updated);
+      return Number.isFinite(u) ? Math.max(1, Math.min(now, u)) : 1;
+    }
+    return now;
+  }
+  // Ajoute un tampon (`now`, sauf l'exception de prefStamp) à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
   function stampChanges(prev, next, stamps, now) {
     const p = normalize(prev), n = normalize(next);
     let count = 0;
@@ -63,7 +76,7 @@
       if (!same(p.custom[id], n.custom[id])) { stamps[PRICE + id] = now; count++; }
     }
     for (const k of new Set([...Object.keys(p.prefs), ...Object.keys(n.prefs)])) {
-      if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = now; count++; }
+      if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = prefStamp(k, p.prefs, n.prefs, stamps, now); count++; }
     }
     for (const id of new Set([...Object.keys(p.ownedMeta), ...Object.keys(n.ownedMeta)])) {
       if (!same(p.ownedMeta[id], n.ownedMeta[id])) { stamps[META + id] = now; count++; }
@@ -106,7 +119,10 @@
       if (typeof win.custom[id] === "number") out.custom[id] = win.custom[id];
       if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
     }
-    for (const name of new Set([...Object.keys(L.prefs), ...Object.keys(R.prefs)])) {
+    // Préférences connues par leur valeur OU par leur seul tampon : une préférence supprimée des deux côtés
+    // garde sa pierre tombale (sinon un appareil resté hors ligne, qui l'a encore, la ferait ressusciter).
+    for (const name of new Set([...Object.keys(L.prefs), ...Object.keys(R.prefs),
+      ...Object.keys(L.stamps).concat(Object.keys(R.stamps)).filter(k => k[0] === PREF).map(k => k.slice(1))])) {
       const k = PREF + name, lt = stampOf(L, k), rt = stampOf(R, k);
       const win = rt > lt ? R : L;
       if (own(win.prefs, name)) out.prefs[name] = win.prefs[name];

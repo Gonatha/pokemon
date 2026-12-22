@@ -1206,6 +1206,65 @@ test("import d'une sauvegarde : un classeur déjà là n'est jamais écrasé, un
   await page.context().close();
 });
 
+test("import d'une vieille sauvegarde avec un compte : un classeur plus récent ailleurs, pas encore reçu, n'est pas écrasé", { timeout: 90000 }, async () => {
+  const Bdr = require("../../js/binder.js");
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  // Un autre appareil crée « b9 » (pas encore reçu ici)
+  const t = Date.now() - 60000;
+  const recent = { ...Bdr.create({ id: "b9", cols: 3, rows: 3, sheets: 1, name: "Récent", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } }), updated: t };
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE)));
+  doc.prefs = { ...(doc.prefs || {}), "binder:b9": recent }; doc.stamps = { ...doc.stamps, "#binder:b9": t }; doc.updatedAt = t;
+  fake.collections.set(ALICE, doc);
+  // Ici, on importe une vieille sauvegarde qui contient « b9 » dans une version d'il y a un an
+  const vieux = { ...recent, name: "Vieux", slots: ["sv01-001", ...Array(8).fill(null)], updated: Date.now() - 365 * 86400000 };
+  await page.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ app: "cardfolio", version: 1, owned: [], binders: { b9: vieux } })) });
+  await page.locator("#toast").waitFor();
+  await page.evaluate(() => Cloud.sync());
+  await page.waitForFunction(() => Cloud.syncStatus() === "ok" && binders.b9 && binders.b9.name === "Récent", null, { timeout: 10000 });
+  assert.equal(fake.collections.get(ALICE).prefs["binder:b9"].name, "Récent", "le cloud garde la version récente");
+  assert.equal((await ls(page, "pk.binders")).b9.name, "Récent", "et l'appareil la reçoit");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur supprimé puis restauré par import, deux appareils : la restauration tient, même après plusieurs synchros", { timeout: 120000 }, async () => {
+  const Bdr = require("../../js/binder.js");
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const t = Date.now() - 3600000;
+  const b9 = { ...Bdr.create({ id: "b9", cols: 3, rows: 3, sheets: 1, name: "À garder", content: ["sv01-001"], source: { kind: "pick" } }), updated: t };
+  const pret = p => p.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  const synchro = async p => { await p.evaluate(() => Cloud.sync()); await p.waitForFunction(() => Cloud.syncStatus() === "ok"); };
+  const a = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs" });
+  const b = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs" });
+  await pret(a); await pret(b);
+  // Rempli après le chargement : la toute première synchro peut précéder js/binder.js (défaut antérieur, au backlog)
+  fake.collections.set(ALICE, { v: 2, owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { "binder:b9": b9 }, stamps: { "#binder:b9": t }, updatedAt: t });
+  await synchro(a); await synchro(b);
+  await a.waitForFunction(() => !!binders.b9);
+  // A supprime b9 ; B reçoit la suppression ; A synchronise encore deux fois
+  await a.evaluate(() => { const n = { ...binders }; delete n.b9; binders = n; LS.set("pk.binders", binders); });
+  await synchro(a); await synchro(b);
+  await b.waitForFunction(() => !binders.b9);
+  await synchro(a); await synchro(a);
+  // A restaure b9 depuis une sauvegarde
+  await a.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ app: "cardfolio", version: 1, owned: [], binders: { b9 } })) });
+  await a.locator("#toast").waitFor();
+  await synchro(a); await synchro(b);
+  assert.ok(fake.collections.get(ALICE).prefs["binder:b9"], "restauré dans le cloud");
+  await b.waitForFunction(() => !!binders.b9, null, { timeout: 5000 });
+  assert.ok((await ls(a, "pk.binders")).b9, "et toujours sur A");
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+  await a.context().close(); await b.context().close();
+});
+
 test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtement", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: {
     "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 5, c: "NM", t: 1 } }, "pk.custom": { "sv01-001": 10 } } });

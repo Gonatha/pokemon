@@ -473,3 +473,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   stabilité d'un nouveau e2e se prouve par des dizaines de runs, pas par un seul.
 - Action : le rendu de fond attend la fin de la saisie ; le test appelle `BinderUI.refresh()` pendant la
   saisie (rouge sans le correctif) ; 12 runs parallèles verts ; règle ajoutée au relecteur.
+
+### 2026-12-22 — [testeur + relecteur] Une pierre tombale se teste après DEUX synchros
+- Contexte : dater un classeur importé « jamais vu ici » de sa propre date reposait sur l'idée qu'un
+  classeur supprimé garde son tampon. Faux après la 2e synchro : `mergeCollections` ne parcourait que les
+  VALEURS des préférences, et la pierre tombale disparaissait dès qu'aucun côté n'avait plus le classeur.
+  Le testeur (ROUGE, parcours à deux appareils) et le relecteur (sous Node) l'ont trouvé séparément ;
+  défaut antérieur qui faisait déjà ressusciter un classeur supprimé au retour d'un appareil hors ligne.
+- Leçon : une hypothèse sur l'état du système (« il a un tampon ») se vérifie sur la durée — après
+  plusieurs synchros, pas une ; les cartes et les prix parcouraient déjà leurs tampons, les préférences non :
+  comparer les boucles sœurs.
+- Action : pierres tombales des préférences gardées, unitaire et e2e rouges avant ; règle au relecteur.
