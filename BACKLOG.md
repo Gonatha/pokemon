@@ -19,31 +19,23 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (14 h). L'architecte : l'import d'une vieille
-  sauvegarde écrase dans le cloud un classeur créé ailleurs et pas encore reçu (perte définitive, tous
-  appareils). L'avocat : sur réseau lent, la progression est faussée en boutique (mesuré, voir Idées).
-  Tranché : la perte définitive d'abord (correctif pur, petit, testé unitairement), la progression ensuite.
-  Livré : `stampChanges` (`js/core.js`) date un classeur JAMAIS vu ici (ni présent, ni pierre tombale) de
-  son propre `updated` (borné à [1, maintenant]) au lieu de « maintenant » ; la fusion garde alors la
-  version plus récente de l'autre appareil. Un classeur supprimé ici puis réimporté reste daté de
-  « maintenant » (la restauration tient). ROUGE du testeur et remarque du relecteur, indépendamment : un
-  défaut ANTÉRIEUR de `mergeCollections` effaçait la pierre tombale d'une préférence supprimée des deux côtés
-  (la boucle ne parcourait que les valeurs) → un appareil resté hors ligne faisait ressusciter un classeur
-  supprimé, et, avec ce changement, une restauration par import après deux synchros était perdue. Corrigé
-  (pierres tombales des préférences gardées), test unitaire et e2e à deux appareils rouges avant. Limites :
-  les pierres tombales déjà perdues ne reviennent pas ; une SUPPRESSION faite ailleurs et pas encore reçue
-  l'emporte sur l'import (un second import restaure) ; la restauration d'une sauvegarde cloud passe aussi
-  par cette datation ; les cartes ont le même défaut théorique (pas de date par carte).
+- [testeur → architecte + avocat-utilisateur] Passe du 2026-12-22 (16 h). Priorité du backlog, d'accord tous
+  les deux (l'avocat : « une progression fausse se corrige à la réouverture ; un classeur fait main, non » ;
+  probabilité estimée faible, < 1 ouverture sur 100) : une 1re synchro terminée avant le chargement de
+  `js/binder.js` faisait supprimer un classeur du cloud. Livré (option de l'architecte) : le démarrage de la
+  synchro (`js/cloud.js`) attend `DOMContentLoaded` (tous les scripts ont tourné) ; si le module des classeurs
+  n'a pas pu charger, pas de synchro du tout (comme Supabase indisponible) plutôt qu'une perte. Écartée :
+  copier `fromPrefs` dans `applyLocal` (duplication). Limite : un appareil déjà touché (tampon sans classeur)
+  n'est pas réparé.
 
 ## Idées
 
-- [testeur] **PRIORITÉ (perte de données, antérieur)** : si la 1re synchro se termine avant le chargement de
-  `js/binder.js` (chargé après `js/cloud.js`), `applyLocal` ignore les classeurs (`if(window.CardfolioBinder)`)
-  mais enregistre leurs tampons ; cocher ensuite une carte puis synchroniser SUPPRIME le classeur du cloud
-  (reproduit en retardant `js/binder.js` de 1,5 s). Piste : première synchro seulement après le chargement de
-  tous les scripts, ou `applyLocal` qui garde les préférences `binder:*` quand le module manque. Effet passager
-  connu (passe 14 h) : une page restée sur l'ancienne version et une page à jour ouvertes ensemble se renvoient
-  une pierre tombale de classeur jusqu'au rechargement de l'ancienne (sans perte).
+- [testeur + relecteur] Suite de la passe 16 h : (1) quand la synchro est coupée (Supabase ou module des
+  classeurs injoignable), le bouton compte disparaît sans un mot et les Échanges parlent du README → un
+  message visible (design, accord du propriétaire) ; (2) ~400 ms gagnables sur réseau lent : lancer l'import de
+  Supabase (esm.sh) avant d'attendre `DOMContentLoaded`, sans créer le client avant (lien de récupération).
+- [testeur] Effet passager connu (passe 14 h) : une page restée sur l'ancienne version et une page à jour ouvertes
+  ensemble se renvoient une pierre tombale de classeur jusqu'au rechargement de l'ancienne (sans perte).
 - [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
   la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
 - [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
@@ -72,6 +64,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (14 h), PR #82. L'architecte : l'import d'une vieille
+  sauvegarde écrase dans le cloud un classeur créé ailleurs et pas encore reçu (perte définitive, tous
+  appareils). L'avocat : sur réseau lent, la progression est faussée en boutique (mesuré, voir Idées).
+  Tranché : la perte définitive d'abord (correctif pur, petit, testé unitairement), la progression ensuite.
+  Livré : `stampChanges` (`js/core.js`) date un classeur JAMAIS vu ici (ni présent, ni pierre tombale) de
+  son propre `updated` (borné à [1, maintenant]) au lieu de « maintenant » ; la fusion garde alors la
+  version plus récente de l'autre appareil. Un classeur supprimé ici puis réimporté reste daté de
+  « maintenant » (la restauration tient). ROUGE du testeur et remarque du relecteur, indépendamment : un
+  défaut ANTÉRIEUR de `mergeCollections` effaçait la pierre tombale d'une préférence supprimée des deux côtés
+  (la boucle ne parcourait que les valeurs) → un appareil resté hors ligne faisait ressusciter un classeur
+  supprimé, et, avec ce changement, une restauration par import après deux synchros était perdue. Corrigé
+  (pierres tombales des préférences gardées), test unitaire et e2e à deux appareils rouges avant. Limites :
+  les pierres tombales déjà perdues ne reviennent pas ; une SUPPRESSION faite ailleurs et pas encore reçue
+  l'emporte sur l'import (un second import restaure) ; la restauration d'une sauvegarde cloud passe aussi
+  par cette datation ; les cartes ont le même défaut théorique (pas de date par carte).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-22 (12 h), PR #81, après la refonte #78 (tout changement
   visuel attend désormais l'accord du propriétaire : la boucle vise la logique). L'avocat plaçait d'abord la
   progression sous-comptée sur réseau lent, l'architecte le renommage d'un classeur. Mesuré par l'avocat :

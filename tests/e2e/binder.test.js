@@ -126,6 +126,50 @@ test("renommer un classeur : Entrée et toucher ailleurs enregistrent, Échap an
   await page.context().close();
 });
 
+// Un classeur présent seulement dans le cloud, et le module des classeurs lent (ou absent) à charger
+function cloudAvecClasseur(){
+  const B = require("../../js/binder.js");
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const t = Date.now() - 3600000;
+  const cl = { ...B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Fait main", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } }), updated: t };
+  fake.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: {}, custom: {}, ownedMeta: {}, prefs: { "binder:b1": cl },
+    stamps: { "sv01-001": t, "#binder:b1": t }, updatedAt: t });
+  return fake;
+}
+
+test("module des classeurs lent à charger : la 1re synchro l'attend, aucun classeur n'est supprimé du cloud", { timeout: 90000 }, async () => {
+  const fake = cloudAvecClasseur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01",
+    prepare: ctx => ctx.route(/\/js\/binder\.js$/, async r => { await new Promise(x => setTimeout(x, 1500)); await r.continue(); }) });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok", null, { timeout: 20000 });
+  await page.waitForFunction(() => !!binders.b1, null, { timeout: 5000 });   // reçu sans rien faire
+  await page.locator('input[data-own="sv01-003"]').click();
+  await page.evaluate(() => Cloud.sync());
+  await page.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  const doc = fake.collections.get(ALICE);
+  assert.ok(doc.prefs["binder:b1"], "le classeur est toujours dans le cloud");
+  assert.equal(doc.owned["sv01-003"], true, "la carte cochée est bien partie");
+  assert.ok((await ls(page, "pk.binders")).b1, "et sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("module des classeurs qui ne charge pas : pas de synchro plutôt qu'une perte", { timeout: 90000 }, async () => {
+  const fake = cloudAvecClasseur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01",
+    prepare: ctx => ctx.route(/\/js\/binder\.js$/, r => r.abort()) });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready, null, { timeout: 20000 });
+  await page.locator('input[data-own="sv01-003"]').click();
+  await page.waitForTimeout(2500);   // délibéré : laisser à une synchro (fautive) le temps de partir
+  assert.ok(fake.collections.get(ALICE).prefs["binder:b1"], "le classeur reste dans le cloud");
+  assert.equal(fake.calls.filter(c => c.method === "saveCollection").length, 0, "rien n'est envoyé");
+  assert.equal(await page.evaluate(() => Cloud.enabled), false, "synchro coupée pour cette ouverture");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.owned"))["sv01-003"]), true, "la carte cochée reste sur l'appareil");
+  await page.context().close();
+});
+
 test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
   const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", null, null, null, null, null, null, null] };

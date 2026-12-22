@@ -484,3 +484,12 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   plusieurs synchros, pas une ; les cartes et les prix parcouraient déjà leurs tampons, les préférences non :
   comparer les boucles sœurs.
 - Action : pierres tombales des préférences gardées, unitaire et e2e rouges avant ; règle au relecteur.
+
+### 2026-12-22 — [testeur] Un module chargé après un autre, c'est une course
+- Contexte : en stressant un test (passe 14 h), le testeur a vu qu'une synchro pouvait finir avant le
+  chargement de `js/binder.js` (chargé après `js/cloud.js`) ; il a transformé l'intermittence en
+  reproduction (binder.js retardé de 1,5 s) et découvert une perte de données (classeur supprimé du cloud).
+- Leçon : un test intermittent n'est pas « juste instable » : chercher la course qu'il révèle ; tout code
+  qui lit l'état d'un autre module (`if(window.X)`) doit savoir s'il a fini de charger.
+- Action : la synchro démarre après `DOMContentLoaded`, et pas du tout sans le module des classeurs ;
+  e2e « lent à charger » et « ne charge pas », chacun rouge sans son correctif.

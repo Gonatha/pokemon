@@ -695,7 +695,13 @@
   (async () => {
     // Lien « mot de passe oublié » : repéré avant que Supabase ne nettoie l'adresse
     const recovering = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+    // Aucune synchro avant que TOUS les scripts de la page aient tourné : une collection reçue du cloud
+    // avant le module des classeurs (js/binder.js, chargé après celui-ci) perdait ses classeurs en mémoire
+    // mais gardait leurs tampons — et la synchro suivante les supprimait du cloud.
+    if(document.readyState === "loading") await new Promise(r => document.addEventListener("DOMContentLoaded", r, { once: true }));
     try{
+      // Module des classeurs absent (échec de chargement) : pas de synchro plutôt qu'une perte
+      if(!window.CardfolioBinder) throw new Error("module des classeurs non chargé");
       if(testApi) Cloud.api = testApi;
       else{
         const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
@@ -703,7 +709,7 @@
           { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }));
       }
     }catch(e){
-      console.warn("Supabase indisponible", e);
+      console.warn("Synchro désactivée pour cette ouverture", e);
       if(accountBtn) accountBtn.hidden = true;
       Cloud.enabled = false; Cloud.ready = true; emit("ready");
       return;
