@@ -192,6 +192,7 @@ test("glisser-déposer : échanger deux cartes, en déplacer plusieurs, annuler 
 test("ajouter une extension depuis sa page : aperçu, feuilles ajoutées automatiquement", async () => {
   const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
   const page = await openApp(env.browser, env.url, { hash: "set-sv02", storage: { "pk.owned": { "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.locator(".acts summary").click();
   await page.locator("#addToBinder").click();
   await page.locator("#asGo").waitFor();
   assert.match(await page.locator('.bd-choice[data-target="b2"]').innerText(), /Ces cartes nécessitent 1 face\. Ton classeur en possède 1 : 1 feuille sera ajoutée automatiquement\./);

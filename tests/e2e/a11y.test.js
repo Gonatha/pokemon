@@ -107,6 +107,11 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   await page.setViewportSize({ width: 390, height: 844 });
   const pages = [
     ["extension", async () => page.locator('.card[data-id="sv01-001"]').waitFor()],
+    ["extension, menu « Actions » ouvert", async () => {
+      await page.locator(".acts summary").click(); await page.locator("#checkAll").waitFor();
+      const r = await page.locator(".acts-pop").evaluate(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; });
+      assert.ok(r, "menu entier à l'écran");
+      await page.keyboard.press("Escape"); assert.equal(await page.locator("#checkAll").isVisible(), false, "Échap le ferme"); }],
     ["fiche carte", async () => { await page.locator('[data-open="sv01-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); }],
     ["fiche carte, marquée prioritaire (message affiché)", async () => {
       await page.locator("#dlgPrio").click(); await page.locator('#dlgPrio[aria-pressed="true"]').waitFor(); await page.locator("#toast").waitFor(); }],

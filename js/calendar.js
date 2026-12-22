@@ -295,7 +295,7 @@
           ${[["both", "Les deux"], ["fr", `${flag("fr")}France`], ["jp", `${flag("jp")}Japon`]].map(([v, l]) =>
             `<button type="button" data-cal-show="${v}" aria-pressed="${show === v}">${l}</button>`).join("")}
         </div>
-        <nav class="cal-years" aria-label="Aller à l'année">${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}<button type="button" class="cal-now" data-cal-today>Aujourd'hui</button></nav>
+        <nav class="cal-years" aria-label="Aller à l'année"><button type="button" class="cal-now" data-cal-today>Aujourd'hui</button>${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}</nav>
       </div>
       <div class="cal-cols" aria-hidden="true"><span>${flag("jp")}Japon</span><span>${flag("fr")}France</span></div>
       <div class="cal-line">
@@ -521,9 +521,9 @@ body:has(.cal) .overview{display:none}
 .cal-logo img.logo{max-height:36px;max-width:150px;object-fit:contain}
 .cal-logo .set-code,.cal-logo:not(:has(img)){display:none}
 .cal-link{margin:9px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.5}
-.cal-link button{border:0;background:none;padding:0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.cal-link button{border:0;background:none;padding:6px 0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .cal-link button:hover{text-decoration-color:currentColor}
-.cal-open{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
+.cal-open{display:inline-block;margin-top:4px;padding:6px 0;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
 .cal-open:hover{text-decoration:underline}
 .cal-today{position:relative;display:flex;justify-content:center;margin:22px 0;scroll-margin:200px}
 .cal-today::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed color-mix(in srgb,var(--accent) 60%,transparent)}

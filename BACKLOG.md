@@ -19,6 +19,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [designer-ux] 2026-12-22 : lot 1 de l'audit UX (`docs/ux/audit.md`), **en attente de l'accord du propriétaire**
+  (`design-validé`). À décider ensuite : les 4 questions de la section 5 de l'audit (recherche unique, sens du rouge,
+  place de « Ce qu'il me manque », résumé des classeurs).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-21 (20 h) : la sauvegarde exportée ne contenait pas
   les cartes prioritaires ni les extensions masquées (`wantPrefs`) : changer de téléphone sans compte
   les perdait. Désormais exportées ; à l'import, les étoiles s'ajoutent. Désaccord tranché sur les
@@ -28,6 +32,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [designer-ux] Lots 2 à 4 de l'audit : un seul style de choix et 7 tailles de texte (C15, C25), retour à sa place dans
+  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
+- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
 - [avocat-utilisateur] Total « ce que coûtent mes cartes prioritaires » dans « Ce qu'il me manque ».
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les

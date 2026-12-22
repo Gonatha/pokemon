@@ -291,3 +291,25 @@ invariant de `CLAUDE.md`.
 - Leçon : un déploiement Pages en échec se relance par un NOUVEAU run
   (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
   jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.
+
+### 2026-12-22 — [designer-ux] Ni les chiffres ni les tests ne voient ce que voit l'œil (et l'inverse)
+- Contexte : 65 tests e2e verts, et pourtant des badges étirés sur chaque carte en double (`.trade` s'appliquait à
+  `.tag.trade`), un bouton Scanner posé sur son voisin et un menu coupé. Puis, pendant la correction, l'onglet courant a
+  perdu sa couleur : le test vérifiait `aria-current`, pas le fond, qu'une règle plus spécifique annulait.
+- Leçon : pour un changement visuel, regarder les captures (`npm run ux:captures`) même quand tout est vert ; tester
+  l'effet visible (couleur calculée, hauteur, position), pas seulement l'attribut qui devrait le produire.
+- Action : harnais UX (budget, captures, accord), `tests/e2e/ux.test.js`, pièges dans `.claude/agents/designer-ux.md`.
+
+### 2026-12-22 — [designer-ux] Une case décochée effaçait trois informations
+- Contexte : « Je l'ai » décoché supprimait aussi exemplaires, état et offre d'échange, sans un mot ; idem pour « Tout cocher »
+  sur une extension complète. Un audit de l'apparence l'a trouvé en suivant le geste jusqu'aux données.
+- Leçon : pour chaque geste réversible à l'écran, vérifier que les données le sont aussi ; sinon, demander, et
+  seulement quand il y a vraiment quelque chose à perdre.
+- Action : `hasDetails` / `toggleOwned`, testés dans `tests/e2e/ux.test.js`.
+
+### 2026-12-22 — [relecteur] Un contrôle CI ne doit pas s'exécuter depuis le code qu'il juge
+- Contexte : « Accord design » lançait le script de la PR elle-même : une PR pouvait changer le style **et** neutraliser la
+  règle, puis passer au vert. De même, débrancher le budget dans `package.json` ne demandait aucun accord.
+- Leçon : pour tout garde-fou, essayer de le contourner avant de le livrer ; exécuter la version de la base ; signaler
+  une mesure qui disparaît comme un échec, pas comme un silence.
+- Action : `design.yml` exécute la version de `main`, tests de contournement dans `tests/accord.test.js`.

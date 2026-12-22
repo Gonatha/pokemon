@@ -99,7 +99,7 @@ test("fiche carte : prix compté en tête, détails repliés et mémorisés", as
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('[data-open="sv01-001"]').first().click();
   await page.locator("#dlg .price-main").waitFor();
-  assert.match(await page.locator("#dlg .price-main").innerText(), /Prix compté\s*[\d,]+\s*€/);
+  assert.match(await page.locator("#dlg .price-main").innerText(), /^[\d,]+\s*€\s+moyenne 30 jours/);
   assert.match(await page.locator("#dlg .price-line").innerText(), /Cardmarket · tendance [\d,]+\s*€/);
   // Replié par défaut : tableaux et saisie cachés
   for(const k of ["own", "cm", "tp"]) assert.equal(await page.locator(`#dlg details[data-k="${k}"]`).getAttribute("open"), null, k);
@@ -737,6 +737,7 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   await page.locator('input[data-own="sv01-001"]').check();
 
+  await page.locator(".acts summary").click();
   await page.locator("#printMissing").click();
   await page.locator("#dlg h2", { hasText: "Imprimer les cartes manquantes" }).waitFor();
   assert.match(await page.locator("#prSum").textContent(), /3 cartes manquantes · 1 feuille A4 · 9 cartes par feuille/);
@@ -1040,6 +1041,7 @@ test("messages sous le bouton touché, sur téléphone : inscription, échange, 
   // 3. Impression des manquantes : « PDF prêt »
   page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".acts summary").click();
   await page.locator("#printMissing").click();
   await page.locator("#prPdf").waitFor();
   await toucherEnBas(page, "#prPdf");

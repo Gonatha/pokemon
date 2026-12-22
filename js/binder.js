@@ -719,7 +719,7 @@
   const STYLES = `
 /* ---------- Classeurs : liste ---------- */
 .bl{max-width:1180px;margin:0 auto;padding:4px 0 40px}
-.bl:has(.bs){display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
+.bl:has(.bs){display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}
 .bs{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
 .bs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .bs-head h2{font:700 17px var(--f-display);margin:0}
@@ -1263,7 +1263,6 @@
       </a>`;
     }).join("");
     main.innerHTML = `<div class="bl">
-      ${summaryHTML(list)}
       <div class="bl-books">
       <header class="bl-head">
         <h1>Mes classeurs</h1>
@@ -1278,6 +1277,7 @@
           <button type="button" class="btn primary big" data-act="new">${ICO.add}Créer mon classeur</button>
         </div>`}
       </div>
+      ${summaryHTML(list)}
     </div>`;
     main.querySelectorAll("[data-act=new]").forEach(btn => btn.onclick = () => openWizard());
     bindSummary(main);
