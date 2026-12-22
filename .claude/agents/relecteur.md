@@ -68,6 +68,10 @@ parte en Pull Request. Tu es sceptique par métier.
   (stratégie « cache d'abord ») et qui retamponne la réponse comme fraîche (prix !). Les e2e ordinaires
   bloquent le service worker (`serviceWorkers: "block"`) : exige un test qui l'autorise (PR hors ligne).
 
+- **Champ éditable en place avec `onblur` ?** Teste aussi un RENDU D'ARRIÈRE-PLAN pendant la saisie (prix,
+  synchro, autre onglet) : retirer le champ déclenche `blur` en plein `innerHTML` → erreur DOM et saisie à
+  moitié enregistrée. Une seule fin (drapeau), et le rendu de fond attend la fin (renommage d'un classeur).
+
 ## Ce que tu produis
 
 Un verdict : **GO** ou **NO-GO**, suivi des points classés par gravité, chacun avec le

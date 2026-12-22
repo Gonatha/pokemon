@@ -1618,7 +1618,11 @@
     autoPrice(b);
   }
 
+  // Renommage en cours : un rendu d'arrière-plan (prix qui arrivent, synchro, autre onglet) retirerait
+  // le champ en pleine saisie — erreur DOM et nom à moitié tapé enregistré. Il attend la fin de la saisie.
+  let renaming = false;
   function render(soft) {
+    if (soft && renaming && document.getElementById("bdNameIn")) return;
     // Le mode « Déplacer » vit avec la sélection : vidée par n'importe quel chemin (bac, glisser,
     // retrait…), il s'arrête aussi — sinon la sélection suivante repartirait en déplacement.
     if (!ui.sel.size) ui.place = false;
@@ -2058,8 +2062,21 @@
       h.outerHTML = `<input class="bd-name bd-name-in" id="bdNameIn" value="${enc(b.name)}" maxlength="60" aria-label="Nom du classeur">`;
       const inp = document.getElementById("bdNameIn");
       inp.focus(); inp.select();
-      const done = ok => { const x = store.get(b.id); if (ok && inp.value.trim()) { x.name = inp.value.trim().slice(0, 60); store.save(x); } render(true); };
-      inp.onkeydown = e => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
+      renaming = true;
+      // Une seule fin : Entrée ou perte du focus enregistrent, Échap annule. Le rendu qui suit retire le
+      // champ, ce qui déclenche « blur » : sans le drapeau, la fin repartait (erreur, ou Échap enregistrait).
+      // Classeur supprimé ou renommé ailleurs pendant la saisie (synchro, autre onglet) : on n'écrit que
+      // si le nom a vraiment été changé ici, et jamais dans un classeur qui n'existe plus.
+      const initial = inp.value;
+      let fini = false;
+      const done = ok => {
+        if (fini) return; fini = true; renaming = false;
+        const x = store.get(b.id), v = inp.value.trim().slice(0, 60);
+        if (ok && x && v && v !== initial.trim()) store.save({ ...x, name: v });
+        // On a pu quitter la page, champ ouvert (bouton retour) : ne pas redessiner le classeur par-dessus
+        if (location.hash === "#classeur-" + b.id) render(true);
+      };
+      inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) done(true); if (e.key === "Escape") { e.preventDefault(); done(false); } };
       inp.onblur = () => done(true);
     },
     format(b) { formatDialog(b); },
