@@ -1343,3 +1343,25 @@ test("stockage plein de données à garder : l'échec est dit, pas avalé", asyn
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
+  const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout cocher", "tout n'est pas coché");
+  await page.locator('[data-f="owned"]').click();   // filtre « Je l'ai » : tout ce qui est affiché est coché
+  assert.equal(await page.locator("#checkAll").innerText(), "Tout décocher", "le bouton dit ce qu'il va faire");
+  await page.locator("#checkAll").click();
+  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 2 cartes");
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "un toucher ne retire rien");
+  await page.locator("#checkAll").click();
+  assert.deepEqual(await ls(page, "pk.owned"), {}, "confirmé : décochées");
+  assert.equal(await page.locator("#checkAll").innerText(), "Annuler (2 cartes décochées)");
+  await page.locator("#checkAll").click();
+  assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "annulé : remises");
+  assert.deepEqual(await ls(page, "pk.items"), items, "exemplaires, états et échanges retrouvés à l'identique");
+  assert.match(await page.locator("#toast").innerText(), /2 cartes remises/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
