@@ -12,8 +12,9 @@ const { ECRANS, VUES, RACINE, ouvrir, servir } = require("./ecrans");
 const { mesurer, LIBELLES } = require("./mesures");
 const FICHIER = path.join(RACINE, "tests/ux/budget.json");
 
-// Écart toléré : le rendu du texte varie d'une machine à l'autre
-const TOLERANCE = { avantContenu: 24 };
+// Écart toléré : une ligne de texte. Selon les polices installées, une phrase passe ou non à la ligne
+// (mesuré : 35 px d'écart entre la CI et un poste qui a la police Inter)
+const TOLERANCE = { avantContenu: 40 };
 
 // Compare des mesures au budget : { depassements, gains }. Un écran absent du budget est un dépassement.
 function comparer(mesures, budget){

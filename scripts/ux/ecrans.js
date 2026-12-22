@@ -28,9 +28,10 @@ const NOMS = ["Bulbizarre", "Herbizarre", "Florizarre ex", "Salamèche", "Reptin
 const SETS = {};
 for(const [sid, snom, sets] of SERIES) for(const [id, nom, n, date] of sets)
   SETS[id] = { id, nom, n, date, serie: { id: sid, name: snom } };
-const num = i => String(i + 1).padStart(3, "0");
-const cartes = s => Array.from({ length: s.n }, (_, i) => ({ id: `${s.id}-${num(i)}`, localId: num(i), name: NOMS[i % NOMS.length],
-  image: `https://assets.tcgdex.net/fr/${s.serie.id}/${s.id}/${num(i)}` }));
+// Comme dans le vrai catalogue : numéros sur 3 chiffres depuis « Écarlate et Violet » seulement
+const num = (s, i) => s.serie.id === "sv" ? String(i + 1).padStart(3, "0") : String(i + 1);
+const cartes = s => Array.from({ length: s.n }, (_, i) => ({ id: `${s.id}-${num(s, i)}`, localId: num(s, i), name: NOMS[i % NOMS.length],
+  image: `https://assets.tcgdex.net/fr/${s.serie.id}/${s.id}/${num(s, i)}` }));
 const compte = s => ({ total: s.n, official: s.n });
 const prix = id => Math.round((1 + parseInt(crypto.createHash("md5").update(id).digest("hex").slice(0, 4), 16) % 4000) / 7) / 10;
 function catalogue(url){
@@ -114,7 +115,7 @@ const pret = sel => page => page.locator(sel).first().waitFor();
 // Accueil : la valeur se calcule toute seule après un instant, et le bouton « Calculer » disparaît alors
 const accueil = async page => {
   await page.locator(".album").first().waitFor();
-  await page.waitForFunction(() => document.querySelector("#gCalc").hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector("#gCalc").hidden, null, { timeout: 12000 });
 };
 const MOI = "aaaaaaaa-0000-0000-0000-000000000001";
 const ECRANS = [

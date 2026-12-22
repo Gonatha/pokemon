@@ -40,6 +40,8 @@ les consignes retiennent les agents. Pour en faire un vrai verrou : GitHub → S
 
 ## Ce que le harnais ne garantit pas
 
+- La hauteur avant le contenu a 40 px de tolérance (une ligne de texte, selon les polices de la machine) : un recul
+  plus petit passe inaperçu.
 - Les agents utilisent le compte GitHub du propriétaire : techniquement, l'un d'eux **pourrait** poser l'étiquette.
   C'est interdit par `CLAUDE.md`, et l'historique de la PR le montrerait, mais ce n'est pas un verrou.
 - Le HTML fabriqué par le JavaScript n'est pas repéré par « Accord design ». Le budget et les captures le couvrent.
