@@ -2249,10 +2249,27 @@ function refreshCardPrice(id){
   if(el) el.innerHTML = priceHTML(id);
 }
 
+// Détails des cartes décochées pendant cette session (id → stash de retireCard) : recocher une carte la
+// rétablit avec ses exemplaires, états et échange. Jamais enregistrés : vidés au rechargement, et dès
+// que la collection est remplacée (synchro, import), pour ne rien ressusciter de périmé.
+const retiredCards = new Map();
+const detailsTxt = it => [it.q > 1 && `${it.q} exemplaires`, it.t > 0 && `${it.t} à l'échange`, it.c && `état ${CONDS_SHORT[it.c] || it.c}`].filter(Boolean).join(", ");
 function setOwned(id, val){
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
-  if(val){ owned[id] = true; const c = current?.cards.find(x => x.id === id); if(c) ownedMeta[id] = metaFrom(c, c.set || current); }
-  else { delete owned[id]; delete ownedMeta[id]; delete items[id]; LS.set("pk.items", items); }
+  if(val){
+    const c = current?.cards.find(x => x.id === id);
+    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, retiredCards.get(id), c ? metaFrom(c, c.set || current) : null);
+    ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id);
+    if(r.restored){ LS.set("pk.items", items); toast(`Détails retrouvés : ${detailsTxt(r.restored)}.`); }
+  } else {
+    const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, id);
+    ({ owned, items, ownedMeta } = r.coll); LS.set("pk.items", items);
+    if(r.stash){
+      retiredCards.set(id, r.stash);
+      const ailleurs = filter === "owned" || filter === "trade";   // la carte va disparaître de la grille
+      toast(`Carte retirée. Recoche-la${ailleurs ? " (filtre « Il me manque »)" : ""} pour retrouver ses détails : ${detailsTxt(r.stash.item)}.`, 9000);
+    }
+  }
   LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   refreshCardEl(id);
   if(val){
@@ -2316,10 +2333,15 @@ $("#main").addEventListener("click", async e => {
     checkAllArm = null;
     if(allOwned){
       const retire = {};
-      list.forEach(c => { retire[c.id] = { meta: ownedMeta[c.id], item: items[c.id] }; delete owned[c.id]; delete ownedMeta[c.id]; delete items[c.id]; });
+      list.forEach(c => {
+        retire[c.id] = { meta: ownedMeta[c.id], item: items[c.id] };
+        const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, c.id);
+        ({ owned, items, ownedMeta } = r.coll);
+        if(r.stash) retiredCards.set(c.id, r.stash); else retiredCards.delete(c.id);
+      });
       checkAllUndo = retire;
     }
-    else list.forEach(c => { if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); } });
+    else list.forEach(c => { if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); retiredCards.delete(c.id); } });
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
     renderSet(); updateGlobal(); renderSide();
     if(allOwned){
@@ -3038,6 +3060,7 @@ $("#importFile").addEventListener("change", async e => {
     // Fusion sans perte : ce qui est déjà sur l'appareil n'est jamais écrasé (voir importBackup)
     // Tout est calculé d'abord (une erreur n'écrit rien), puis écrit d'un bloc
     const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta, wantPrefs }, d), report = res.report;
+    retiredCards.clear();
     const nouveauxClasseurs = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders).binders : null;
     ({ owned, items, custom, ownedMeta } = res.coll);
     if(nouveauxClasseurs){ binders = nouveauxClasseurs; LS.set("pk.binders", binders); }
@@ -3575,7 +3598,7 @@ function markScanned(c){
   const id = c.id, st = briefSet(c.setId);
   if(owned[id]) setItem(id, {q:qty(id) + 1});
   else {
-    owned[id] = true;
+    owned[id] = true; retiredCards.delete(id);   // un scan vaut un exemplaire, pas une restauration
     ownedMeta[id] = {name:c.name, set:SUBSETS[c.setId]?.name || st?.name || c.setId, setId:c.setId, n:c.localId, img:c.image || null};
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   }

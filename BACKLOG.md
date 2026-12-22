@@ -19,16 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-22 (0 h), 2e évolution : « Tout cocher » décochait en silence
-  toutes les cartes affichées quand elles étaient déjà toutes cochées (mesuré : 20 → 0 d'un toucher,
-  filtre « Je l'ai »). Le bouton dit maintenant « Tout décocher », demande confirmation (comme pour
-  cocher), puis propose « Annuler » 10 s, qui remet exactement exemplaires, états et fiches.
+- [avocat-utilisateur + architecte] Passe du 2026-12-22 (2 h) : décocher UNE carte effaçait ses exemplaires,
+  états et échange sans retour. D'accord tous les deux : mémoire de SESSION (jamais enregistrée) —
+  recocher la carte rétablit ses détails (`retireCard`/`restoreCard`, purs et testés), message
+  seulement s'il y en avait, avec où la retrouver si elle quitte le filtre. Écartés par l'avocat : une
+  confirmation (friction à chaque retrait voulu ; mesuré : le défilement ne décoche pas) et un bouton
+  « Annuler ». Mémoire vidée dès que la collection est remplacée (synchro, import) ; un scan ou
+  « Tout cocher » ne restaurent pas.
 
 ## Idées
 
-- [avocat-utilisateur] Décocher « Je l'ai » sur UNE carte en 3 exemplaires (dont 1 à l'échange) efface
-  quantité et états sans retour possible ; la recocher ne les rend pas. Piste : « Annuler » après tout
-  retrait (grille, fiche), comme pour « Tout décocher » (PR suivante à #72).
 - [testeur + relecteur] Synchro et stockage plein (défaut antérieur, réduit par la PR stockage) : si
   `pk.stamps` s'écrit alors qu'une donnée de la collection a échoué, au rechargement le local (sans la
   carte) peut gagner la fusion et l'effacer du cloud. On ne déclenche plus la synchro sur un échec ;
@@ -46,6 +46,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-22 (0 h), PR #73 : « Tout cocher » décochait en silence
+  toutes les cartes affichées quand elles étaient déjà toutes cochées (mesuré : 20 → 0 d'un toucher,
+  filtre « Je l'ai »). Le bouton dit maintenant « Tout décocher », demande confirmation (comme pour
+  cocher), puis propose « Annuler » 10 s, qui remet exactement exemplaires, états et fiches.
 - [architecte] Passe du 2026-12-22 (0 h), PR #72 : deux pertes de données mesurées ce cycle. 1) L'architecte :
   les caches réseau (`pk.set.*`, `pk.prices`) jamais purgés saturent le localStorage vers 35
   extensions ; ensuite la collection ne s'enregistre plus, sans un mot (vide au rechargement).

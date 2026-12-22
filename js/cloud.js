@@ -187,6 +187,7 @@
 
   function applyLocal(doc){
     applying = true;
+    if(typeof retiredCards !== "undefined") retiredCards.clear();   // collection remplacée : rien de périmé à rétablir
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};

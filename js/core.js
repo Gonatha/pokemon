@@ -321,6 +321,35 @@
     return { total: cents / 100, known, unknown };
   }
 
+  // Décocher une carte par erreur ne doit pas coûter ses détails : retireCard rend la collection sans
+  // elle ET ce qu'il faut pour la rétablir (stash : exemplaires/états/échange s'il y en avait, fiche) ;
+  // restoreCard la recoche en rétablissant ces détails — sauf si la carte est déjà cochée ou a reçu
+  // d'autres détails depuis (rien n'est écrasé). Rien n'est muté. Le prix perso n'est pas touché.
+  const itemDetails = (item) => {
+    if (!isObj(item)) return null;
+    const it = normalizeItem(item);
+    return it.q > 1 || it.c || it.t > 0 || it.x ? it : null;
+  };
+  function retireCard(coll, id) {
+    const c = coll || {};
+    const owned = { ...(c.owned || {}) }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const item = hasOwn(items, id) ? itemDetails(items[id]) : null;
+    const meta = hasOwn(ownedMeta, id) && isObj(ownedMeta[id]) ? { ...ownedMeta[id] } : null;
+    delete owned[id]; delete items[id]; delete ownedMeta[id];
+    return { coll: { ...c, owned, items, ownedMeta }, stash: item ? { item, meta } : null };
+  }
+  function restoreCard(coll, id, stash, meta) {
+    const c = coll || {};
+    if (c.owned && c.owned[id]) return { coll: c, restored: null };
+    const owned = { ...(c.owned || {}), [id]: true }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const m = isObj(meta) ? meta : stash && isObj(stash.meta) ? stash.meta : null;
+    if (m) ownedMeta[id] = { ...m };
+    const it = stash ? itemDetails(stash.item) : null;
+    const restored = it && !hasOwn(items, id) ? it : null;
+    if (restored) items[id] = restored;
+    return { coll: { ...c, owned, items, ownedMeta }, restored };
+  }
+
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
   // togglePriority renvoie de NOUVELLES préférences (rien n'est muté) ; on = true/false force l'état,
   // sinon on bascule. Un identifiant vide ou dangereux (« __proto__ »…) ne change rien.
@@ -857,7 +886,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey,
+    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
