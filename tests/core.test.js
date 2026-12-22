@@ -721,6 +721,22 @@ test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes 
   assert.deepEqual(C.pokemonHints(null, "drac", "fr"), [], "liste pas encore chargée");
 });
 
+test("withEnglish : images manquantes et cartes absentes reprises de l'anglais, sans rien modifier", () => {
+  const fr = { id: "s", name: "FR", cardCount: { total: 2 }, cards: [{ id: "s-1", name: "Un", image: "fr1" }, { id: "s-2", name: "Deux" }] };
+  const en = { id: "s", name: "EN", cardCount: { total: 3 }, cards: [{ id: "s-1", image: "en1" }, { id: "s-2", image: "en2" }, { id: "s-3", name: "Three", image: "en3" }] };
+  const avant = JSON.stringify(fr);
+  const r = C.withEnglish(fr, en);
+  assert.equal(r.name, "FR", "la langue choisie reste");
+  assert.deepEqual(r.cards.map(c => c.id), ["s-1", "s-2", "s-3"]);
+  assert.equal(r.cards[0].image, "fr1", "une image française n'est pas remplacée");
+  assert.equal(r.cards[1].image, "en2", "image manquante reprise");
+  assert.equal(r.cards[2].en, true, "carte absente marquée anglaise");
+  assert.equal(r.cardCount.total, 3);
+  assert.equal(JSON.stringify(fr), avant, "l'extension d'origine n'est pas modifiée");
+  assert.deepEqual(C.withEnglish(fr, null).cards.map(c => c.id), ["s-1", "s-2"]);
+  assert.equal(C.withEnglish(fr, { cards: [], cardCount: { total: 1 } }).cardCount.total, 2, "total le plus grand");
+});
+
 test("setIdsToSave : une lecture incomplète ne réduit jamais la liste ; une lecture complète la remplace", () => {
   const avant = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"], fr = ["s-1", "s-2", "s-3", "s-4"];
   assert.deepEqual(C.setIdsToSave(avant, fr, false), avant, "anglais absent : les 6 restent");

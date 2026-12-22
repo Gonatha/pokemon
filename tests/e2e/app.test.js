@@ -1805,6 +1805,37 @@ test("complément anglais qui n'arrive pas : la liste des cartes ne rétrécit p
   await p404.context().close();
 });
 
+test("anglais en retard : rien ne bouge à son arrivée ; le geste suivant montre l'extension complète, compteurs ensemble", { timeout: 90000 }, async () => {
+  const { tcgdex } = require("./fixtures");
+  const en = tcgdex("https://api.tcgdex.net/v2/en/sets/sv01");
+  const enPlus = { ...en, cardCount: { ...(en.cardCount || {}), total: 5 },
+    cards: [...en.cards, { id: "sv01-005", localId: "005", name: "Card only in English", image: null }] };
+  let appels = 0;
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-005": true } },
+    prepare: ctx => ctx.route("https://api.tcgdex.net/v2/en/sets/sv01", async r => {
+      appels++; await new Promise(x => setTimeout(x, 8000));
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(enPlus) }).catch(() => {});
+    }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 15000 });
+  assert.equal(await page.locator("#kOwned").innerText(), "1/4", "sans l'anglais (abandonné après 5 s)");
+  const y0 = await page.locator('.card[data-id="sv01-002"]').evaluate(e => e.getBoundingClientRect().top);
+  // L'anglais finit par arriver (nouvel essai en arrière-plan)
+  await page.waitForFunction(() => !!(current && current.enAttente), null, { timeout: 20000 });
+  assert.equal(await page.locator('.card[data-id="sv01-005"]').count(), 0, "rien n'est ajouté sous le doigt");
+  assert.equal(await page.locator('.card[data-id="sv01-002"]').evaluate(e => e.getBoundingClientRect().top), y0, "rien ne bouge");
+  assert.equal(await page.locator("#kOwned").innerText(), "1/4", "compteurs inchangés tant que la grille l'est");
+  assert.ok((await ls(page, "pk.setids.sv01")).includes("sv01-005"), "la progression (accueil) est corrigée");
+  // Geste suivant : filtre « Je l'ai » → la carte anglaise possédée apparaît, compteurs ajustés ensemble
+  await page.locator('[data-f="owned"]').click();
+  await page.locator('.card[data-id="sv01-005"]').waitFor();
+  assert.equal(await page.locator("#kOwned").innerText(), "2/5");
+  assert.equal((await ls(page, "pk.ownedMeta"))["sv01-005"]?.setId, "sv01", "fiche de la carte possédée complétée");
+  assert.equal(appels, 2, "un seul nouvel essai");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("serveur des cartes en panne (500) : même repli ; en ligne, une copie ancienne est rafraîchie", { timeout: 90000 }, async () => {
   const storage = copiesAnciennes(30);
   const panne = await openApp(env.browser, env.url, { storage, hash: "set-sv01",

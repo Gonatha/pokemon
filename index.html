@@ -1860,21 +1860,39 @@ async function fetchSet(id){
   if(lang !== "en"){
     let en = null;
     try{ en = await getJSON(`/en/sets/${encodeURIComponent(id)}`, `pk.set.en.${id}`, 2*DAY, { facultatif: !!set }); }
-    catch(e){ if(!set) throw e; if(e?.status !== 404) incomplet = true; }
+    catch(e){ if(!set) throw e; if(e?.status !== 404){ incomplet = true; set.sansAnglais = true; } }
     if(!set) set = {...en, cards:en.cards.map(c => ({...c, en:true}))};
-    else if(en){
-      const m = Object.fromEntries(en.cards.map(c => [c.id, c]));
-      set.cards.forEach(c => { if(!c.image && m[c.id]?.image) c.image = m[c.id].image; });
-      const have = new Set(set.cards.map(c => c.id));
-      const extra = en.cards.filter(c => !have.has(c.id)).map(c => ({...c, en:true}));
-      if(extra.length) set.cards = set.cards.concat(extra);
-      if((en.cardCount?.total || 0) > (set.cardCount?.total || 0)) set.cardCount = en.cardCount;
-    }
+    else if(en) set = CardfolioCore.withEnglish(set, en);
   }
   const ids = CardfolioCore.setIdsToSave(LS.get(`pk.setids.${set.id}`, null), set.cards.map(c => c.id), !incomplet);
   if(ids) LS.set(`pk.setids.${set.id}`, ids);
   if(incomplet) set.incomplet = true;
   return set;
+}
+// Réseau lent : le complément anglais de l'extension ouverte n'est pas arrivé à temps. Un seul nouvel
+// essai, en arrière-plan, sans délai (rien hors ligne). À son arrivée RIEN NE BOUGE à l'écran (pas de carte
+// qui se décale sous le doigt) : la version complète est mise de côté et remplace grille et compteurs,
+// ensemble, au prochain geste qui redessine la grille (filtre, tri, recherche). La progression est corrigée.
+async function completerPlusTard(set){
+  if(navigator.onLine === false) return;
+  let en;
+  try{ en = await getJSON(`/en/sets/${encodeURIComponent(set.id)}`, `pk.set.en.${set.id}`, 2*DAY); }catch(e){ return; }
+  const complet = CardfolioCore.withEnglish(set, en);
+  LS.set(`pk.setids.${set.id}`, complet.cards.filter(c => !c.sub).map(c => c.id));
+  try{ renderSide(); }catch(e){}   // progression de la liste des extensions
+  if(current === set) set.enAttente = complet;
+}
+function appliquerComplement(){
+  const x = current && current.enAttente;
+  if(!x) return;
+  current.enAttente = null; current.sansAnglais = false; current.incomplet = false;
+  current.cards = x.cards; current.cardCount = x.cardCount;
+  // Tenir à jour les autres consommateurs : fiche des cartes possédées, puis prix des nouvelles
+  let metaChanged = false;
+  current.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || current); metaChanged = true; } });
+  if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
+  refreshKpis();
+  autoPriceSet(current);
 }
 async function openSet(id){
   // Une sous-extension regroupée (ex. Collection Classique) s'ouvre dans son extension principale
@@ -1909,6 +1927,7 @@ async function openSet(id){
     renderSide();
     window.scrollTo({top:0});
     if(fiche && set.cards.some(c => c.id === fiche)) openCard(fiche);
+    if(set.sansAnglais) completerPlusTard(set);
     autoPriceSet(set);
   }catch(e){
     if(parti()) return;
@@ -2443,14 +2462,14 @@ function setOwned(id, val){
 /* ================= Événements de la zone principale ================= */
 $("#main").addEventListener("change", e => {
   if(e.target.matches("input[data-own]")) setOwned(e.target.dataset.own, e.target.checked);
-  if(e.target.id === "sort"){ sortBy = e.target.value; renderGrid(); }
+  if(e.target.id === "sort"){ sortBy = e.target.value; appliquerComplement(); renderGrid(); }
 });
 $("#main").addEventListener("input", e => {
-  if(e.target.id === "q"){ query = e.target.value; renderGrid(); }
+  if(e.target.id === "q"){ query = e.target.value; appliquerComplement(); renderGrid(); }
 });
 $("#main").addEventListener("click", async e => {
   const f = e.target.closest("[data-f]");
-  if(f){ filter = f.dataset.f; document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b === f)); renderGrid(); return; }
+  if(f){ filter = f.dataset.f; document.querySelectorAll("[data-f]").forEach(b => b.setAttribute("aria-pressed", b === f)); appliquerComplement(); renderGrid(); return; }
   const pb = e.target.closest("[data-price]");
   if(pb){
     const id = pb.dataset.price; pb.textContent = "…";
@@ -2459,7 +2478,7 @@ $("#main").addEventListener("click", async e => {
   }
   const op = e.target.closest("[data-open]");
   if(op){ openCard(op.dataset.open); return; }
-  if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; renderGrid(); $("#q").focus(); return; }
+  if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); $("#q").focus(); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
   if(e.target.id === "keepOffline") keepOffline(e.target);
   if(e.target.id === "printMissing") printMissing();

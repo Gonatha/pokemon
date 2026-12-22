@@ -19,7 +19,44 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (20 h). D'accord sur la priorité : dans un classeur,
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (22 h), 2e partie de la progression sur réseau lent.
+  Désaccord : l'architecte voulait insérer sur place les cartes anglaises arrivées en retard ; l'avocat a
+  vérifié qu'elles ne sont PAS forcément en fin de grille (reclassées par numéro) → elles bougeraient sous le
+  doigt. Tranché pour l'avocat (le plus sûr) : à l'arrivée, rien ne bouge ; la version complète remplace
+  grille ET compteurs, ensemble, au prochain geste qui redessine (filtre, tri, recherche). Repris de
+  l'architecte : fusion des deux langues en fonction pure (`withEnglish`, `js/core.js`, testée), un seul
+  nouvel essai sans délai, rien hors ligne, rien si la page est quittée ; la progression (accueil) est
+  corrigée dès l'arrivée (liste des extensions comprise). Au geste : fiches des cartes possédées complétées,
+  prix des nouvelles cartes demandés (relecteur). Écarté : rendu automatique. Limites : sans geste, la page
+  reste incomplète ; le sous-titre « N cartes officielles » et « Disponible hors ligne » ne suivent qu'à la
+  réouverture ; une sous-extension dont l'anglais manque n'a pas de nouvel essai ; si un chargement de prix
+  tourne déjà, les nouvelles cartes attendent la réouverture.
+
+## Idées
+
+- [testeur + relecteur] Suite de la passe 16 h : (1) quand la synchro est coupée (Supabase ou module des
+  classeurs injoignable), le bouton compte disparaît sans un mot et les Échanges parlent du README → un
+  message visible (design, accord du propriétaire) ; (2) ~400 ms gagnables sur réseau lent : lancer l'import de
+  Supabase (esm.sh) avant d'attendre `DOMContentLoaded`, sans créer le client avant (lien de récupération).
+- [testeur] Effet passager connu (passe 14 h) : une page restée sur l'ancienne version et une page à jour ouvertes
+  ensemble se renvoient une pierre tombale de classeur jusqu'au rechargement de l'ancienne (sans perte).
+- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
+  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
+- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
+- [avocat-utilisateur] Vu (passe 14 h) : réseau normal, l'accueil dit 2/4 et l'extension 2/6 (totaux
+  différents : l'accueil prend le total officiel, l'extension le nombre de cartes chargées). `autoPriceSet`
+  ne remet `setPricing = null` que si `setPricing === set`.
+- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
+  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
+  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
+  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
+  aperçu, copie, et feuilletage en lecture seule).
+- [architecte] Extraire progressivement la logique métier encore dans `index.html`
+  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
+
+## Fait
+
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (20 h), PR #85. D'accord sur la priorité : dans un classeur,
   « Annuler » après un renommage remettait l'ancien nom (mesuré par l'avocat : déplacer, renommer, Annuler →
   le déplacement ET le nom reviennent d'un coup). Désaccord sur le remède : l'avocat voulait faire du
   renommage une étape annulable ; l'architecte a vu plus large — couleurs, texture, couverture et montant
@@ -35,35 +72,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   cartes ajoutées (mesuré : 6 → 3) ; c'est maintenant une étape d'annulation. Limites : une couleur de page
   choisie à la main après un instantané, sans changer l'apparence, est encore annulée ; « tout le classeur »
   avec le MÊME fond efface les couleurs de page sans changer l'apparence → Annuler les ramène.
-
-## Idées
-
-- [testeur + relecteur] Suite de la passe 16 h : (1) quand la synchro est coupée (Supabase ou module des
-  classeurs injoignable), le bouton compte disparaît sans un mot et les Échanges parlent du README → un
-  message visible (design, accord du propriétaire) ; (2) ~400 ms gagnables sur réseau lent : lancer l'import de
-  Supabase (esm.sh) avant d'attendre `DOMContentLoaded`, sans créer le client avant (lien de récupération).
-- [testeur] Effet passager connu (passe 14 h) : une page restée sur l'ancienne version et une page à jour ouvertes
-  ensemble se renvoient une pierre tombale de classeur jusqu'au rechargement de l'ancienne (sans perte).
-- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
-  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
-- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [avocat-utilisateur + architecte] 2e partie de la progression sur réseau lent : extension ouverte marquée
-  `incomplet` → un seul nouvel essai du complément anglais en arrière-plan, sans délai (`patient`), rien si hors
-  ligne ; puis nouveau rendu si l'on est toujours sur la page, sans rien bouger sous le doigt (1re carte visible
-  ±2 px ; filtre, tri, recherche — focus de `#q` —, menu gardés) ; différé si fenêtre ouverte, saisie, ou
-  « Annuler »/« Confirmer » de « Tout cocher » armés ; rien si page quittée ou langue changée ; sous-extensions
-  assemblées par une fonction commune (incomplet si l'une l'est). Vu aussi : réseau normal, l'accueil dit 2/4 et
-  l'extension 2/6 (totaux différents) ; `autoPriceSet` ne remet `setPricing = null` que si `setPricing === set`.
-- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
-  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
-  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
-  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
-  aperçu, copie, et feuilletage en lecture seule).
-- [architecte] Extraire progressivement la logique métier encore dans `index.html`
-  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-
-## Fait
-
 - [avocat-utilisateur + architecte] Passe du 2026-12-22 (18 h), PR #84, 1re partie (données) de la progression
   faussée sur réseau lent. D'accord sur le fond ; l'architecte a corrigé le plan (distinguer le 404 ; sans
   liste connue ne rien écrire ; ne pas toucher `learnedSets` ; trade.js doit quand même renvoyer les cartes) ;
