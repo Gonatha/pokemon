@@ -443,6 +443,7 @@
   dlg.addEventListener("cancel", e => { if(dlg.dataset.locked) e.preventDefault(); });
   dlg.addEventListener("close", () => { delete dlg.dataset.locked; });
   function showDialog(html, { locked = false } = {}){
+    delete dlg.dataset.card;   // la fenêtre n'est plus une fiche carte (voir collectionReplaced)
     if(locked) dlg.dataset.locked = "1"; else delete dlg.dataset.locked;
     dlg.innerHTML = (locked ? "" : `<button type="button" class="close" aria-label="Fermer">×</button>`)
       + `<div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>${html}<p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p></div></div>`;

@@ -19,7 +19,49 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h). Désaccord : l'avocat veut rendre visibles
+- [architecte + avocat-utilisateur] Passe du 2026-12-22 (8 h). Une autre session refond l'interface
+  (PR #78 : `index.html`, `js/binder.js`, tests) : la refonte de l'en-tête d'extension (prévue) est
+  reportée pour ne pas lui marcher dessus ; choisie, une évolution localisée. D'accord tous les deux :
+  l'import d'une sauvegarde ÉCRASAIT un classeur de même identifiant (mesuré par l'avocat : « Mes
+  préférées », 3 cartes → « Favoris », 1 carte) puis disait « Rien de nouveau », alors que le menu
+  promet « sans rien retirer ni modifier » ; un classeur récupéré n'apparaissait qu'au rechargement.
+  Livré : `importBinders` garde le classeur local (`kept`), l'import passe par `collectionReplaced`
+  (écran redessiné, mémoires purgées), le message compte les classeurs récupérés et gardés ;
+  `showDialog` n'est plus prise pour une fiche carte. Désaccord : l'architecte voulait aussi le
+  renommage d'un classeur pendant une relecture ; l'avocat l'a écarté (rare, zone touchée par #78) → idées.
+  Limite assumée : réimporter ne restaure pas un classeur modifié depuis (une copie « (importé) »
+  dupliquerait à chaque import).
+
+## Idées
+
+- [avocat-utilisateur] Prochaine évolution proposée (passe 6 h) : à l'ouverture d'une extension sur
+  téléphone, aucune case « Je l'ai » visible (1re à 920 px). Maquette mesurée : actions de l'extension
+  repliées derrière un bouton « Actions de l'extension » (mêmes identifiants, ordinateur inchangé) ET
+  en-tête compact (code à côté du titre ; série, date, nombre officiel dans le panneau) → 1re case à
+  729–773 px (marge de 2 px : resserrer aussi la vignette). Critères : 2 cases entières à 390 × 844 avec
+  un logo large et un nom long ; panneau ouvert qui le reste après « Tout cocher » ; même chose sur la
+  page Explorer ; passage a11y. Ensuite : la recherche 3 370 px plus haut après 20 ajouts.
+- [relecteur + architecte] Renommage d'un classeur (`js/binder.js`, `rename`) : si le classeur change
+  ailleurs pendant la saisie, le `blur` appelle `done(true)` → TypeError s'il a été supprimé, ancien nom
+  réécrit s'il a été renommé. Et Échap ENREGISTRE (retirer le champ déclenche `blur`, vérifié par
+  l'architecte). Correctif : drapeau « déjà fini », puis `ok && x && v && v !== nom d'origine`. Attendre
+  la fusion de la refonte (#78), qui touche ce fichier.
+- [testeur] Import et classeur créé ailleurs pas encore relu (défaut antérieur, fenêtre étroite) : un
+  autre appareil crée `b9`, cet appareil ne l'a pas encore reçu (≈ 15 s, ou hors ligne), on importe une
+  vieille sauvegarde contenant `b9` → la vieille version reçoit un tampon neuf et remplace la récente
+  dans le cloud (mesuré). Piste : à l'import, un classeur absent ne reçoit pas de tampon neuf s'il
+  porte une date `updated` ancienne (ou passer par une fusion avec le cloud avant l'import).
+- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
+  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
+  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
+  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
+  aperçu, copie, et feuilletage en lecture seule).
+- [architecte] Extraire progressivement la logique métier encore dans `index.html`
+  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
+
+## Fait
+
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h), PR #77. Désaccord : l'avocat veut rendre visibles
   les cases « Je l'ai » à l'ouverture d'une extension (mesuré, 198 cartes, 390 × 844 : 1re case à
   920–964 px, barre du bas à 775 ; en-tête 69–315, filtres et actions 329–572). L'architecte a reproduit
   une perte SILENCIEUSE et définitive sans compte : deux onglets ouverts (ex. un lien partagé ouvert à
@@ -35,32 +77,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   un message, retour à la liste si le classeur n'existe plus, fiche carte ouverte redessinée, fiche
   partenaire laissée telle quelle. Hors périmètre : la recherche perd le focus à la relecture ;
   « Annuler (N cartes décochées) » disparaît (sans danger) ; retour par le cache avant/arrière.
-
-## Idées
-
-- [avocat-utilisateur] Prochaine évolution proposée (passe 6 h) : à l'ouverture d'une extension sur
-  téléphone, aucune case « Je l'ai » visible (1re à 920 px). Maquette mesurée : actions de l'extension
-  repliées derrière un bouton « Actions de l'extension » (mêmes identifiants, ordinateur inchangé) ET
-  en-tête compact (code à côté du titre ; série, date, nombre officiel dans le panneau) → 1re case à
-  729–773 px (marge de 2 px : resserrer aussi la vignette). Critères : 2 cases entières à 390 × 844 avec
-  un logo large et un nom long ; panneau ouvert qui le reste après « Tout cocher » ; même chose sur la
-  page Explorer ; passage a11y. Ensuite : la recherche 3 370 px plus haut après 20 ajouts.
-- [relecteur] Suite « collection remplacée » (passe 6 h) : 1) l'import d'une sauvegarde ne passe pas par
-  `collectionReplaced`, et `importBinders` écrase un classeur de même identifiant (le commentaire dit
-  « jamais écrasé ») — un « Annuler » gardé peut revenir par-dessus ; 2) renommage d'un classeur en
-  cours pendant une relecture : le `blur` appelle `done(true)` → TypeError si supprimé ailleurs, ancien
-  nom réécrit si renommé ailleurs (garde `x &&` + comparaison au nom d'origine) ; 3) `showDialog`
-  (`js/cloud.js`) devrait retirer `dlg.dataset.card`.
-- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
-  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
-  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
-  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
-  aperçu, copie, et feuilletage en lecture seule).
-- [architecte] Extraire progressivement la logique métier encore dans `index.html`
-  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-
-## Fait
-
 - [avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #76 : sur l'accueil, « Dracaufeu » répondait
   « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
   champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :

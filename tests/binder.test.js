@@ -292,6 +292,20 @@ test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur 
   assert.deepEqual(B.fromPrefs(null), {});
 });
 
+test("importBinders : un classeur déjà sur l'appareil n'est jamais écrasé par une vieille sauvegarde", () => {
+  const local = { id: "b1", name: "Mes préférées", cols: 3, rows: 3, sheets: 1, slots: ["s-1", "s-2", "s-3"], updated: 50 };
+  const vieux = { id: "b1", name: "Favoris", cols: 3, rows: 3, sheets: 1, slots: ["s-1"], updated: 10 };
+  const r = B.importBinders({ b1: local }, { b1: vieux, b2: { id: "b2", name: "Nouveau", slots: [] } });
+  assert.equal(r.binders.b1, local, "le classeur local reste exactement le même");
+  assert.equal(r.added, 1);
+  assert.equal(r.kept, 1);
+  assert.deepEqual(Object.keys(r.binders).sort(), ["b1", "b2"]);
+  // Réimporter la même sauvegarde n'ajoute rien
+  const r2 = B.importBinders(r.binders, { b1: vieux, b2: { id: "b2", name: "Autre", slots: [] } });
+  assert.deepEqual([r2.added, r2.kept], [0, 2]);
+  assert.equal(r2.binders.b2.name, "Nouveau");
+});
+
 test("importBinders : classeurs réparés, rangés sous leur identifiant, entrées invalides ignorées", () => {
   const cur = { a: { id: "a", name: "Local" } };
   const r = B.importBinders(cur, { mauvaise_cle: { id: "b", name: "Importé", color: 'x" onload="y', slots: ["s-1"] },
@@ -302,6 +316,7 @@ test("importBinders : classeurs réparés, rangés sous leur identifiant, entré
   assert.equal(r.binders.mauvaise_cle, undefined);
   assert.equal(cur.b, undefined, "l'objet d'origine n'est pas modifié");
   assert.equal(B.importBinders(cur, null).added, 0);
+  assert.equal(r.kept, 0);
   assert.equal(B.normalize({ id: "__proto__" }), null);
   assert.equal(B.normalize({ id: "constructor" }), null);
 });
