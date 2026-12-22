@@ -502,3 +502,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   exclure/inclure), pas seulement la visite ; préférer une mémoire courte à pas de mémoire.
 - Action : mémoire de 2 min pour une extension incomplète (échanges et scanner), e2e « un filtre ne
   réattend pas le réseau » rouge sans elle.
+
+### 2026-12-22 — [moi] J'ai modifié un fichier pendant que la suite tournait
+- Contexte : PR « Annuler et réglages ». Le testeur avait rendu son verdict ; j'ai corrigé `js/binder.js`
+  alors que ma propre suite e2e tournait encore en arrière-plan. Ce passage mélangeait deux versions du
+  code : son vert ne prouvait rien. Repéré à temps (`pgrep`), suite relancée proprement avant le commit.
+- Leçon (déjà écrite pour le testeur, valable pour moi) : jamais d'édition pendant qu'une suite tourne ;
+  avant de modifier, vérifier qu'aucun `node --test` n'est actif, sinon attendre ou l'arrêter.
+- Aussi : une règle « garder l'état d'aujourd'hui si l'apparence a changé » était trop large (la seule
+  couverture ne touche pas aux couleurs de page) — testeur et relecteur l'ont vue séparément ; la bonne
+  condition porte sur l'EFFET (plus aucune couleur de page), pas sur un indice indirect.

@@ -19,17 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-22 (18 h), 1re partie (données) de la progression
-  faussée sur réseau lent. D'accord sur le fond ; l'architecte a corrigé le plan (distinguer le 404 ; sans
-  liste connue ne rien écrire ; ne pas toucher `learnedSets` ; trade.js doit quand même renvoyer les cartes) ;
-  l'avocat exige, pour la 2e partie, un nouveau rendu qui ne bouge rien sous le doigt. Découpé en deux PR.
-  Livré ici : `fetchSet` marque une extension `incomplet` quand une langue n'a pas répondu (pas sur un 404) ;
-  `setIdsToSave` (`js/core.js`, testé) — lecture incomplète : liste jamais réduite ; les mémos de séance
-  (scanner, échanges) gardent une extension incomplète 2 min seulement, puis la redemandent. ROUGE du
-  testeur au 1er tour (et remarque du relecteur) : sans mémoire du tout, chaque filtre de « Ce qu'il me
-  manque » réattendait le réseau (55 ms → 5,4 s, mesuré) → mémoire de 2 min, e2e rouge sans elle. Reste
-  (2e partie, au backlog) : quand l'anglais arrive tard, mettre la page à jour sans rouvrir ; « Ce qu'il me
-  manque » pendant la panne compte encore sans les cartes anglaises (comme avant).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (20 h). D'accord sur la priorité : dans un classeur,
+  « Annuler » après un renommage remettait l'ancien nom (mesuré par l'avocat : déplacer, renommer, Annuler →
+  le déplacement ET le nom reviennent d'un coup). Désaccord sur le remède : l'avocat voulait faire du
+  renommage une étape annulable ; l'architecte a vu plus large — couleurs, texture, couverture et montant
+  investi, réglés sans instantané, étaient aussi écrasés par « Annuler ». Tranché pour l'architecte (corrige
+  tout le défaut) : `popUndo` défait la disposition (cartes, bac, format, feuilles, couleurs de page) et
+  reprend du classeur actuel nom, couleurs, texture, couverture et montant. Écarté (critère de l'avocat) :
+  « un renommage seul rend Annuler actif » — Échap annule déjà avant validation. Couleurs de page : elles
+  suivent les pages (restaurées), sauf si une palette ou « tout le classeur » les a effacées depuis
+  l'instantané (plus aucune aujourd'hui et apparence changée) : l'effacement est gardé. Changer la seule
+  couverture n'y touche pas (ROUGE du testeur sur une 1re règle trop large, vu aussi par le relecteur). Défaut
+  antérieur corrigé au passage (testeur et relecteur) : ajouter une extension, ranger ou scanner une page
+  vers le classeur ouvert ne prenait pas d'instantané → « Annuler » un geste d'avant faisait disparaître les
+  cartes ajoutées (mesuré : 6 → 3) ; c'est maintenant une étape d'annulation. Limites : une couleur de page
+  choisie à la main après un instantané, sans changer l'apparence, est encore annulée ; « tout le classeur »
+  avec le MÊME fond efface les couleurs de page sans changer l'apparence → Annuler les ramène.
 
 ## Idées
 
@@ -49,9 +54,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   « Annuler »/« Confirmer » de « Tout cocher » armés ; rien si page quittée ou langue changée ; sous-extensions
   assemblées par une fonction commune (incomplet si l'une l'est). Vu aussi : réseau normal, l'accueil dit 2/4 et
   l'extension 2/6 (totaux différents) ; `autoPriceSet` ne remet `setPricing = null` que si `setPricing === set`.
-- [testeur + relecteur] « Annuler » d'un classeur après un renommage (antérieur) : la pile garde le classeur
-  entier, donc annuler un déplacement fait AVANT le renommage remet aussi l'ancien nom. Piste : le renommage
-  ne touche pas la pile, et `popUndo` garde le nom courant (ou instantané au renommage).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -62,6 +64,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-22 (18 h), PR #84, 1re partie (données) de la progression
+  faussée sur réseau lent. D'accord sur le fond ; l'architecte a corrigé le plan (distinguer le 404 ; sans
+  liste connue ne rien écrire ; ne pas toucher `learnedSets` ; trade.js doit quand même renvoyer les cartes) ;
+  l'avocat exige, pour la 2e partie, un nouveau rendu qui ne bouge rien sous le doigt. Découpé en deux PR.
+  Livré ici : `fetchSet` marque une extension `incomplet` quand une langue n'a pas répondu (pas sur un 404) ;
+  `setIdsToSave` (`js/core.js`, testé) — lecture incomplète : liste jamais réduite ; les mémos de séance
+  (scanner, échanges) gardent une extension incomplète 2 min seulement, puis la redemandent. ROUGE du
+  testeur au 1er tour (et remarque du relecteur) : sans mémoire du tout, chaque filtre de « Ce qu'il me
+  manque » réattendait le réseau (55 ms → 5,4 s, mesuré) → mémoire de 2 min, e2e rouge sans elle. Reste
+  (2e partie, au backlog) : quand l'anglais arrive tard, mettre la page à jour sans rouvrir ; « Ce qu'il me
+  manque » pendant la panne compte encore sans les cartes anglaises (comme avant).
 - [testeur → architecte + avocat-utilisateur] Passe du 2026-12-22 (16 h), PR #83. Priorité du backlog, d'accord tous
   les deux (l'avocat : « une progression fausse se corrige à la réouverture ; un classeur fait main, non » ;
   probabilité estimée faible, < 1 ouverture sur 100) : une 1re synchro terminée avant le chargement de
