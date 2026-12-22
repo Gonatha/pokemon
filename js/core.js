@@ -702,6 +702,19 @@
     }
     return bestRank < 9 ? best : null;
   }
+  // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
+  // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
+  function rankCardsByName(cards, texts, setRank, max) {
+    const qs = (texts || []).map(fold).filter(Boolean), seen = new Map();
+    for (const c of cards || []) {
+      if (!c || !c.id || seen.has(c.id)) continue;
+      const f = fold(c.name);
+      const r = Math.min(9, ...qs.map(q => f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9));
+      if (r < 9) seen.set(c.id, { c, r, s: setRank(idSet(c.id)) ?? -1 });
+    }
+    const all = [...seen.values()].sort((a, b) => a.r - b.r || b.s - a.s || a.c.id.localeCompare(b.c.id));
+    return { total: all.length, cards: all.slice(0, max).map(x => x.c) };
+  }
   // Ordre « classeur » pour des cartes de plusieurs extensions : extension (selon setRank, la plus
   // ancienne d'abord), puis numéro dans l'extension. Les extensions inconnues vont à la fin.
   function sortBySetThenNum(cards, setRank) {
@@ -915,7 +928,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, bestNameMatch, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

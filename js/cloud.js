@@ -466,8 +466,8 @@
   /* ---------- Connexion, inscription, mot de passe oublié ---------- */
   function openAuthDialog(mode = "login", email = ""){
     const tabs = `<div class="authtabs" role="tablist">
-      <button type="button" role="tab" class="btn${mode === "login" ? " primary" : ""}" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
-      <button type="button" role="tab" class="btn${mode === "signup" ? " primary" : ""}" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
+      <button type="button" role="tab" class="btn" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
+      <button type="button" role="tab" class="btn" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
     const emailField = `<label>E-mail<input class="field" type="email" name="email" required autocomplete="email" placeholder="ton@email.fr" value="${esc(email)}"></label>`;
     let html;
     if(mode === "signup"){

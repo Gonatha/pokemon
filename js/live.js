@@ -528,7 +528,7 @@
     $s(".scan")?.classList.remove("live");
     $s(".live-panel")?.remove(); $s(".live-hud")?.remove();
     $s(".scan h2").textContent = "Scanner une carte";
-    $s(".scan .sub").textContent = "Place la carte dans le cadre, bien éclairée et à plat, en la remplissant au maximum. La carte trouvée te sera proposée : tu confirmes avant l'ajout.";
+    $s(".scan .sub").textContent = "Remplis le cadre avec la carte, à plat et bien éclairée. Tu confirmes avant l'ajout.";
     $s(".scan-view")?.classList.remove("recording");
     discardVideo();
     resumeScan();

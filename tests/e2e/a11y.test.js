@@ -107,6 +107,11 @@ test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un a
   await page.setViewportSize({ width: 390, height: 844 });
   const pages = [
     ["extension", async () => page.locator('.card[data-id="sv01-001"]').waitFor()],
+    ["extension, menu « Actions » ouvert", async () => {
+      await page.locator(".acts summary").click(); await page.locator("#checkAll").waitFor();
+      const r = await page.locator(".acts-pop").evaluate(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; });
+      assert.ok(r, "menu entier à l'écran");
+      await page.keyboard.press("Escape"); assert.equal(await page.locator("#checkAll").isVisible(), false, "Échap le ferme"); }],
     ["fiche carte", async () => { await page.locator('[data-open="sv01-001"]').first().click(); await page.locator("#dlg .price-main").waitFor(); }],
     ["fiche carte, marquée prioritaire (message affiché)", async () => {
       await page.locator("#dlgPrio").click(); await page.locator('#dlgPrio[aria-pressed="true"]').waitFor(); await page.locator("#toast").waitFor(); }],
@@ -156,6 +161,8 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
     ["accueil : un Pokémon tapé dans la recherche", async () => {
       await page.locator("#homeQ").click(); await page.locator("#homeQ").pressSequentially("drac");
       await page.locator("#homePoke a").first().waitFor(); }],
+    ["accueil : cartes trouvées", async () => {
+      await page.locator("#homeCards [data-carte]").first().waitFor(); await page.locator("#homeCards").scrollIntoViewIfNeeded(); }],
     ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#calBtn").waitFor(); }],
     ["classeurs avec résumé", async () => {
       await page.keyboard.press("Escape"); await page.evaluate(() => { location.hash = "classeurs"; });

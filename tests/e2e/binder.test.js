@@ -192,6 +192,7 @@ test("glisser-déposer : échanger deux cartes, en déplacer plusieurs, annuler 
 test("ajouter une extension depuis sa page : aperçu, feuilles ajoutées automatiquement", async () => {
   const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
   const page = await openApp(env.browser, env.url, { hash: "set-sv02", storage: { "pk.owned": { "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.locator(".acts summary").click();
   await page.locator("#addToBinder").click();
   await page.locator("#asGo").waitFor();
   assert.match(await page.locator('.bd-choice[data-target="b2"]').innerText(), /Ces cartes nécessitent 1 face\. Ton classeur en possède 1 : 1 feuille sera ajoutée automatiquement\./);
@@ -348,7 +349,7 @@ test("mettre une carte de côté le temps de tourner les pages, puis la ranger (
   await page.context().close();
 });
 
-test("résumé de la collection en tête des classeurs : rangées, pas encore rangées, « Les ranger »", async () => {
+test("en tête des classeurs : combien de cartes à ranger, et « Les ranger »", async () => {
   // sv01-001 est dans une pochette ; sv02-002 est au bac (rangée aussi) ; sv01-004 n'est nulle part
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
     slots: ["sv01-001", "sv01-003", null, null], tray: ["sv02-002"] };
@@ -357,10 +358,7 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   await page.setViewportSize({ width: 1280, height: 900 });
   const bs = page.locator(".bs");
   await bs.waitFor();
-  assert.match(await bs.locator(".bs-kpis").innerText(), /3\s+cartes possédées[\s\S]*2\s+extensions commencées/);
-  assert.match(await bs.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
-  assert.equal(await bs.locator(".bs-split").getAttribute("aria-label"), "67 % de tes cartes sont rangées dans un classeur");
-  assert.equal(await bs.locator(".bs-set").count(), 2, "les extensions commencées, avec leur progression");
+  assert.match(await bs.innerText(), /^1 carte à ranger\s+Les ranger$/, "seulement ce qu'il reste à faire");
   // Un seul bouton « Nouveau classeur » quand on a déjà des classeurs ; le bandeau global n'est plus répété
   assert.equal(await page.locator("[data-act=new]").count(), 1);
   assert.equal(await page.locator(".overview").isVisible(), false);

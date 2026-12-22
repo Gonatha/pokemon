@@ -6,6 +6,9 @@
     "test": "node --test tests/*.test.js",
     "test:sql": "bash tests/sql/run.sh",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.js",
-    "test:all": "npm test && npm run test:sql && npm run test:e2e"
+    "test:all": "npm test && npm run test:sql && npm run test:e2e && npm run test:ux",
+    "test:ux": "node --test tests/ux/*.test.js",
+    "ux:budget": "node scripts/ux/budget.js",
+    "ux:captures": "node scripts/ux/captures.js"
   }
 }

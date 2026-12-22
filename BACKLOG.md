@@ -35,13 +35,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [avocat-utilisateur] Prochaine évolution proposée (passe 6 h) : à l'ouverture d'une extension sur
-  téléphone, aucune case « Je l'ai » visible (1re à 920 px). Maquette mesurée : actions de l'extension
-  repliées derrière un bouton « Actions de l'extension » (mêmes identifiants, ordinateur inchangé) ET
-  en-tête compact (code à côté du titre ; série, date, nombre officiel dans le panneau) → 1re case à
-  729–773 px (marge de 2 px : resserrer aussi la vignette). Critères : 2 cases entières à 390 × 844 avec
-  un logo large et un nom long ; panneau ouvert qui le reste après « Tout cocher » ; même chose sur la
-  page Explorer ; passage a11y. Ensuite : la recherche 3 370 px plus haut après 20 ajouts.
+- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
+  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
+- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
 - [relecteur + architecte] Renommage d'un classeur (`js/binder.js`, `rename`) : si le classeur change
   ailleurs pendant la saisie, le `blur` appelle `done(true)` → TypeError s'il a été supprimé, ancien nom
   réécrit s'il a été renommé. Et Échap ENREGISTRE (retirer le champ déclenche `blur`, vérifié par
@@ -69,6 +65,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [designer-ux] 2026-12-22, PR #78 (fusionnée avec l'accord du propriétaire, étiquette `design-validé`) : refonte UX
+  (`docs/ux/audit.md`). Lot 1, puis ses trois choix : recherche unique, vert = choisi, résumé des classeurs réduit
+  (`docs/ux/decisions.md`). « Ce qu'il me manque » reste sous Échanges. Elle traite aussi l'idée « cases Je l'ai
+  visibles à l'ouverture d'une extension » (actions regroupées dans un menu). Remarque du relecteur à traiter : le
+  harnais (`scripts/ux/accord.js`) range `tests/e2e/helpers.js`, `fake-server.js` et `tests.yml` parmi ce qui exige
+  l'accord du propriétaire, alors que `docs/ux/harnais.md` exclut les changements sans effet visuel.
 - [architecte + avocat-utilisateur] Passe du 2026-12-22 (8 h), PR #79. Une autre session refond l'interface
   (PR #78 : `index.html`, `js/binder.js`, tests) : la refonte de l'en-tête d'extension (prévue) est
   reportée pour ne pas lui marcher dessus ; choisie, une évolution localisée. D'accord tous les deux :

@@ -415,6 +415,28 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - `node --test --test-name-pattern` avec « » et un `.` dans le motif a bloqué le processus (sans
   sortie, sans fin), correctif en place ou non : écrire des motifs en texte simple.
 
+### 2026-12-22 — [designer-ux] Ni les chiffres ni les tests ne voient ce que voit l'œil (et l'inverse)
+- Contexte : 65 tests e2e verts, et pourtant des badges étirés sur chaque carte en double (`.trade` s'appliquait à
+  `.tag.trade`), un bouton Scanner posé sur son voisin et un menu coupé. Puis, pendant la correction, l'onglet courant a
+  perdu sa couleur : le test vérifiait `aria-current`, pas le fond, qu'une règle plus spécifique annulait.
+- Leçon : pour un changement visuel, regarder les captures (`npm run ux:captures`) même quand tout est vert ; tester
+  l'effet visible (couleur calculée, hauteur, position), pas seulement l'attribut qui devrait le produire.
+- Action : harnais UX (budget, captures, accord), `tests/e2e/ux.test.js`, pièges dans `.claude/agents/designer-ux.md`.
+
+### 2026-12-22 — [designer-ux] Deux équipes, un même défaut
+- Contexte : pendant l'audit, la boucle livrait 9 PR dans `main`, dont trois sur les mêmes points (décocher une carte, tout
+  décocher, Pokémon dans la recherche). Sa solution (tout rendre en recochant) valait mieux que ma fenêtre de confirmation.
+- Leçon : relire `origin/main` avant de commencer un lot ET avant de le livrer ; en cas de doublon, garder la solution
+  qui interrompt le moins l'utilisateur et retirer l'autre, plutôt que d'empiler les deux.
+- Action : confirmation retirée, menu « Actions » gardé ouvert pour que « Annuler » reste visible (test e2e).
+
+### 2026-12-22 — [relecteur] Un contrôle CI ne doit pas s'exécuter depuis le code qu'il juge
+- Contexte : « Accord design » lançait le script de la PR elle-même : une PR pouvait changer le style **et** neutraliser la
+  règle, puis passer au vert. De même, débrancher le budget dans `package.json` ne demandait aucun accord.
+- Leçon : pour tout garde-fou, essayer de le contourner avant de le livrer ; exécuter la version de la base ; signaler
+  une mesure qui disparaît comme un échec, pas comme un silence.
+- Action : `design.yml` exécute la version de `main`, tests de contournement dans `tests/accord.test.js`.
+
 ### 2026-12-22 — [avocat-utilisateur] Un message rassurant peut couvrir une perte
 - Contexte : import d'une sauvegarde. Le menu promet « sans rien retirer ni modifier », le message
   final disait « Rien de nouveau » — et pendant ce temps un classeur local était remplacé par sa

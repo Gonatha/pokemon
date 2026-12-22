@@ -618,7 +618,7 @@
 .ms .ms-fmt label{position:relative}
 .ms .ms-fmt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .ms .ms-fmt span{display:inline-block;min-width:64px;min-height:44px;line-height:42px;text-align:center;border:2px solid var(--line);border-radius:10px;font-weight:700;background:var(--surface-2)}
-.ms .ms-fmt input:checked+span{border-color:var(--accent,#ae321f);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--accent,#ae321f)}
+.ms .ms-fmt input:checked+span{border-color:var(--ok);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--ok)}
 .ms .ms-fmt input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
 .ms progress{width:100%;height:8px}
 .ms-sum{margin:0;font-weight:700;font-size:17px}

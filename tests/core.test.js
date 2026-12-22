@@ -651,6 +651,15 @@ test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inco
     ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
 });
 
+test("rankCardsByName : nom exact d'abord, puis extension récente, sans doublon ni accent", () => {
+  const cards = [{ id: "a-1", name: "Mewtwo" }, { id: "a-2", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-4", name: "Mégamew" }, { id: "b-5", name: "Pikachu" }, null];
+  const rang = id => ({ a: 0, b: 1 })[id];
+  const r = C.rankCardsByName(cards, ["méw"], rang, 3);
+  assert.deepEqual(r.cards.map(c => c.id), ["b-3", "a-2", "a-1"]);
+  assert.equal(r.total, 4);
+  assert.deepEqual(C.rankCardsByName(null, ["x"], rang, 3), { total: 0, cards: [] });
+  assert.equal(C.rankCardsByName(cards, [""], rang, 3).total, 0, "texte vide : rien");
+});
 test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes de carte ignorés)", () => {
   const names = [[6, "Dracaufeu", "Charizard"], [149, "Dracolosse", "Dragonite"], [133, "Évoli", "Eevee"],
     [25, "Pikachu", "Pikachu"], [151, "Mew", "Mew"], [150, "Mewtwo", "Mewtwo"], [884, "Duralugon", "Duraludon"], [1, "Bulbizarre", "Bulbasaur"]];

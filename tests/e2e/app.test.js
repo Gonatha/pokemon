@@ -99,7 +99,7 @@ test("fiche carte : prix compté en tête, détails repliés et mémorisés", as
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('[data-open="sv01-001"]').first().click();
   await page.locator("#dlg .price-main").waitFor();
-  assert.match(await page.locator("#dlg .price-main").innerText(), /Prix compté\s*[\d,]+\s*€/);
+  assert.match(await page.locator("#dlg .price-main").innerText(), /^[\d,]+\s*€\s+moyenne 30 jours/);
   assert.match(await page.locator("#dlg .price-line").innerText(), /Cardmarket · tendance [\d,]+\s*€/);
   // Replié par défaut : tableaux et saisie cachés
   for(const k of ["own", "cm", "tp"]) assert.equal(await page.locator(`#dlg details[data-k="${k}"]`).getAttribute("open"), null, k);
@@ -737,6 +737,7 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   await page.locator('input[data-own="sv01-001"]').check();
 
+  await page.locator(".acts summary").click();
   await page.locator("#printMissing").click();
   await page.locator("#dlg h2", { hasText: "Imprimer les cartes manquantes" }).waitFor();
   assert.match(await page.locator("#prSum").textContent(), /3 cartes manquantes · 1 feuille A4 · 9 cartes par feuille/);
@@ -993,7 +994,7 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   // … et la page des classeurs donne les mêmes chiffres dans son résumé
   await page.locator("#binderBtn").click();
   await page.locator("h1", { hasText: "Mes classeurs" }).waitFor();
-  assert.match(await page.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
+  assert.match(await page.locator(".bs").innerText(), /1 carte à ranger/);
   await page.evaluate(() => { binders = {}; updateShelved(); });
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
   // Calendrier : dans le menu « Plus », qui se referme en y allant
@@ -1131,6 +1132,7 @@ test("messages sous le bouton touché, sur téléphone : inscription, échange, 
   // 3. Impression des manquantes : « PDF prêt »
   page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".acts summary").click();
   await page.locator("#printMissing").click();
   await page.locator("#prPdf").waitFor();
   await toucherEnBas(page, "#prPdf");
@@ -1649,6 +1651,12 @@ test("deux onglets : une fiche carte ouverte suit l'autre onglet ; la fiche d'un
   await p.context().close();
 });
 
+// « Tout cocher » est dans le menu « Actions », qu'un toucher au dehors (filtre…) referme
+const toucherTout = async (page, geste = "click") => {
+  if(!await page.locator("#checkAll").isVisible()) await page.locator(".acts summary").click();
+  await page.locator("#checkAll")[geste]();
+};
+
 // Copies de l'appareil d'il y a `jours` jours (comme après une longue absence)
 function copiesAnciennes(jours){
   const { tcgdex } = require("./fixtures");
@@ -1719,17 +1727,17 @@ test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le 
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
-  assert.equal(await page.locator("#checkAll").innerText(), "Tout cocher", "tout n'est pas coché");
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout cocher", "tout n'est pas coché");
   await page.locator('[data-f="owned"]').click();   // filtre « Je l'ai » : tout ce qui est affiché est coché
-  assert.equal(await page.locator("#checkAll").innerText(), "Tout décocher", "le bouton dit ce qu'il va faire");
-  await page.locator("#checkAll").click();
-  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 2 cartes");
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout décocher", "le bouton dit ce qu'il va faire");
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 2 cartes");
   assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "un toucher ne retire rien");
   await page.waitForTimeout(450);   // délibéré : un 2e toucher sous 400 ms est un double toucher, ignoré
-  await page.locator("#checkAll").click();
+  await toucherTout(page);
   assert.deepEqual(await ls(page, "pk.owned"), {}, "confirmé : décochées");
-  assert.equal(await page.locator("#checkAll").innerText(), "Annuler (2 cartes décochées)");
-  await page.locator("#checkAll").click();
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (2 cartes décochées)");
+  await toucherTout(page);
   assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "annulé : remises");
   assert.deepEqual(await ls(page, "pk.items"), items, "exemplaires, états et échanges retrouvés à l'identique");
   assert.match(await page.locator("#toast").innerText(), /2 cartes remises/);
@@ -1744,32 +1752,32 @@ test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (f
   const possede = async () => Object.keys(await ls(page, "pk.owned")).sort();
   // Annoncé « cocher 3 » (« Il me manque »), puis filtre « Je l'ai » : le toucher suivant n'exécute rien
   await page.locator('[data-f="missing"]').click();
-  await page.locator("#checkAll").click();
-  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer (3 cartes)");
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer (3 cartes)");
   await page.locator('[data-f="owned"]').click();
-  assert.equal(await page.locator("#checkAll").innerText(), "Tout décocher", "confirmation désarmée par le changement de filtre");
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout décocher", "confirmation désarmée par le changement de filtre");
   await page.waitForTimeout(450);
-  await page.locator("#checkAll").click();
-  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "nouvelle annonce, rien d'exécuté");
+  await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 1 carte", "nouvelle annonce, rien d'exécuté");
   assert.deepEqual(await possede(), ["sv01-001"]);
   // Un rafraîchissement sans changement de liste (prix chargés en arrière-plan) ne désarme pas
   await page.evaluate(() => { refreshKpis(); renderGrid(); });
-  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer : décocher 1 carte", "toujours armé");
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer : décocher 1 carte", "toujours armé");
   await page.waitForTimeout(450);
-  await page.locator("#checkAll").click();
+  await toucherTout(page);
   assert.deepEqual(await possede(), [], "confirmé malgré le rafraîchissement");
-  await page.locator("#checkAll").click();   // « Annuler »
+  await toucherTout(page);   // « Annuler »
   assert.deepEqual(await possede(), ["sv01-001"]);
   // Liste vide : rien à cocher ni décocher
   await page.locator('[data-f="all"]').click();
   await page.locator("#q").fill("zzzz introuvable");
-  await page.locator("#checkAll").click();
+  await toucherTout(page);
   assert.match(await page.locator("#toast").innerText(), /Aucune carte affichée/);
-  assert.equal(await page.locator("#checkAll").innerText(), "Tout cocher");
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout cocher");
   await page.locator("#q").fill("");
   // Double toucher : il arme la confirmation, il ne l'exécute pas
-  await page.locator("#checkAll").dblclick();
-  assert.equal(await page.locator("#checkAll").innerText(), "Confirmer (4 cartes)");
+  await toucherTout(page, "dblclick");
+  assert.equal(await page.locator("#checkAll").textContent(), "Confirmer (4 cartes)");
   assert.deepEqual(await possede(), ["sv01-001"], "rien coché par un double toucher");
   assert.deepEqual(page.errors, []);
   await page.context().close();
@@ -1801,7 +1809,7 @@ test("décocher une carte par erreur : la recocher rend ses exemplaires (grille,
   await page.locator("#dlg .close").click();
   // « Tout décocher » confirmé, puis on recoche UNE carte (sans « Annuler ») : ses détails reviennent
   await page.locator('[data-f="owned"]').click();
-  await page.locator("#checkAll").click(); await page.waitForTimeout(450); await page.locator("#checkAll").click();
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
   assert.deepEqual(await ls(page, "pk.owned"), {});
   await page.locator('[data-f="missing"]').click();
   await page.locator('.card[data-id="sv01-002"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
@@ -1817,8 +1825,8 @@ test("décocher puis recocher : jamais de détails périmés (après « Annuler 
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   // « Tout décocher » puis « Annuler » : la carte revient avec ses 3 exemplaires
   await page.locator('[data-f="owned"]').click();
-  await page.locator("#checkAll").click(); await page.waitForTimeout(450); await page.locator("#checkAll").click();
-  await page.locator("#checkAll").click();   // « Annuler »
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  await toucherTout(page);   // « Annuler »
   assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 });
   // On la ramène à 1 exemplaire sans état ni échange, puis on la décoche et la recoche
   await page.evaluate(() => { setItem("sv01-001", { q: 1, c: "", t: 0 }); });
