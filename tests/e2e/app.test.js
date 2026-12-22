@@ -772,6 +772,97 @@ test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle e
   await page.context().close();
 });
 
+// Le lien est entier dans l'écran et rien ne le recouvre (barre du bas comprise), mesuré en une fois
+const entierVisible = (page, sel) => page.evaluate(sel => {
+  const el = document.querySelector(sel), r = el.getBoundingClientRect();
+  const dedans = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;   // milieux des bords (pastille arrondie)
+  const pts = [[cx, r.top + 2], [cx, r.bottom - 2], [r.left + r.height / 2, cy], [r.right - r.height / 2, cy]];
+  return dedans && pts.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+}, sel);
+
+test("accueil : taper un Pokémon dans « Chercher une extension » propose ses cartes, juste sous le champ", async () => {
+  const page = await openApp(env.browser, env.url, { storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  await page.locator("#homeQ").click();   // comme un doigt : le champ vient à l'écran
+  // Le clavier du téléphone (non simulé ici) couvrira le bas de l'écran : le champ monte en haut, sauf si
+  // la page est déjà défilée au maximum (rien en dessous ne pourrait alors être caché par lui).
+  assert.equal(await page.evaluate(() => {
+    const top = document.querySelector(".home-find").getBoundingClientRect().top;
+    return top <= 40 || Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
+  }), true, "le champ monte en haut de l'écran au toucher");
+  await page.locator("#homeQ").pressSequentially("Dracaufeu ex");
+  const lien = page.locator("#homePoke a");
+  await lien.first().waitFor();
+  assert.deepEqual(await lien.allInnerTexts(), ["Dracaufeu"], "le suffixe « ex » est ignoré");
+  assert.equal(await lien.getAttribute("aria-label"), "Voir les cartes de Dracaufeu");
+  assert.equal(await page.locator(".home-explore").isVisible(), false, "le lien générique cède la place");
+  assert.equal(await entierVisible(page, "#homePoke a"), true, "proposition entière à l'écran, sans défiler, non couverte");
+  assert.match(await page.locator("#allSets").innerText(), /Aucune extension trouvée/);
+  await lien.click();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#pokemon-6", "un toucher ouvre ses cartes, sans retaper");
+  // Retour à l'accueil : début de nom → 3 propositions au plus
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").fill("drac");
+  await page.locator("#homePoke a").first().waitFor();
+  const noms = await page.locator("#homePoke a").allInnerTexts();
+  assert.ok(noms.length >= 1 && noms.length <= 3, `au plus 3 propositions (${noms.length})`);
+  assert.equal(noms[0], "Dracaufeu");
+  for(let i = 0; i < noms.length; i++) assert.equal(await entierVisible(page, `#homePoke li:nth-child(${i + 1}) a`), true, `proposition ${i + 1} entière à l'écran`);
+  // Une extension se cherche comme avant ; un nombre ou une seule lettre ne propose aucun Pokémon
+  for(const t of ["Écarlate", "151", "p"]){
+    await page.locator("#homeQ").fill(t);
+    assert.equal(await page.locator("#homePoke").isVisible(), false, `aucune proposition pour « ${t} »`);
+    assert.equal(await page.locator(".home-explore").isVisible(), true, `le lien Explorer reste pour « ${t} »`);
+  }
+  await page.locator("#homeQ").fill("Écarlate");
+  assert.ok(await page.locator("#allSets .setlink").count() > 0, "« Écarlate » filtre les extensions comme avant");
+  assert.equal(await page.locator("#homePokeSr").textContent(), "", "plus rien d'annoncé");
+  // Lecteur d'écran : les propositions sont annoncées ; changer de langue renomme les pastilles
+  await page.locator("#homeQ").fill("dracau");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.equal(await page.locator("#homePokeSr").textContent(), "Pokémon : Dracaufeu");
+  await page.locator("#moreBtn").click();
+  await page.locator("#lang").selectOption("en");
+  await page.locator("#homePoke a", { hasText: "Charizard" }).waitFor();
+  assert.equal(await page.locator("#homeQ").inputValue(), "dracau", "la saisie est gardée");
+  assert.equal(await page.locator("#homePoke a").getAttribute("aria-label"), "Voir les cartes de Charizard");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("accueil : la proposition arrive aussi si la liste des Pokémon se charge après la saisie", async () => {
+  let lacher;
+  const retenue = new Promise(r => { lacher = r; });
+  const page = await openApp(env.browser, env.url, { prepare: ctx => ctx.route(/pokemon-names\.json$/, async route => { await retenue; await route.continue(); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("Évoli");
+  assert.equal(await page.locator("#homePoke").isVisible(), false, "liste pas encore là");
+  lacher();
+  await page.locator("#homePoke a").first().waitFor();
+  assert.deepEqual(await page.locator("#homePoke a").allInnerTexts(), ["Évoli"]);
+  assert.equal(await page.locator("#homePoke a").getAttribute("aria-label"), "Voir les cartes d’Évoli");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("accueil : liste des Pokémon injoignable au démarrage → nouvel essai à la saisie", async () => {
+  let essais = 0;
+  const page = await openApp(env.browser, env.url, { prepare: ctx => ctx.route(/pokemon-names\.json$/, route => (++essais === 1 ? route.abort() : route.continue())) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#allSets .hserie").first().waitFor();
+  await page.waitForFunction(() => pokeNames === null);   // 1er chargement échoué
+  await page.locator("#homeQ").fill("Mew");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.deepEqual(await page.locator("#homePoke a").allInnerTexts(), ["Mew", "Mewtwo"]);
+  assert.equal(essais, 2);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes extensions confondues", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();

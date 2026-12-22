@@ -51,6 +51,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 img{max-width:100%}
 [hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:6px 12px;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -815,6 +816,12 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .home-find .find-set{flex:1 1 320px;max-width:520px;margin:0}
 .home-find .side-search{font-size:15px;background:var(--surface)}
 .home-explore{font-size:14px;color:var(--muted);text-decoration:none}
+.home-find{scroll-margin-top:12px}
+.home-poke{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--muted)}
+.home-poke ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.home-poke .chip{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ok);font-weight:600;text-decoration:none}
+.home-poke .chip:hover{text-decoration:underline}
 .home-explore b{color:var(--ok);font-weight:600}
 .home-explore:hover b{text-decoration:underline}
 #allSets{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -1568,10 +1575,19 @@ function renderShelves(shelves, sets){
         <div class="home-find">
           <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
           <a class="home-explore" href="#explorer">Un Pokémon ou un illustrateur ? <b>Explorer toutes les cartes</b></a>
+          <span class="sr" id="homePokeSr" role="status"></span>
+          <div class="home-poke" id="homePoke" hidden><span id="homePokeT">Un Pokémon ? Voir ses cartes :</span><ul aria-labelledby="homePokeT"></ul></div>
         </div>
         <div id="allSets"></div>
       </section>`;
-    $("#homeQ").addEventListener("input", renderAllSets);
+    $("#homeQ").addEventListener("input", () => { renderHomePoke(); renderAllSets(); });
+    // Sur téléphone, le clavier cache le bas de l'écran : le champ monte en haut, pour que les
+    // propositions et les extensions trouvées restent visibles au-dessus du clavier.
+    $("#homeQ").addEventListener("focus", () => {
+      // Seulement si le champ est bas dans l'écran (pas à chaque retour dans l'app)
+      const f = $(".home-find");
+      if(matchMedia("(max-width:860px)").matches && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
+    });
   }
   // Premier lancement (aucune carte) : dire quoi faire, avec deux actions directes
   const firstSet = sets.find(x => !x.n)?.set;
@@ -1603,7 +1619,27 @@ function renderShelves(shelves, sets){
       </div>
     </a>`;
   }).join("")}</div>`;
+  renderHomePoke();   // langue changée : noms des pastilles dans la nouvelle langue
   renderAllSets();
+}
+// Un nom de Pokémon tapé dans « Chercher une extension » (« Dracaufeu ») : on propose ses cartes,
+// juste sous le champ, au lieu de laisser croire qu'elles sont introuvables.
+function renderHomePoke(){
+  const box = $("#homePoke");
+  if(!box) return;
+  const text = $("#homeQ")?.value || "";
+  const hints = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 3);
+  // Liste des Pokémon pas chargée (réseau coupé au démarrage) : nouvel essai à la saisie
+  if(!pokeNamesList.length && text.trim()) pokeNamesReady().then(l => {
+    if(Array.isArray(l) && l.length && !pokeNamesList.length){ pokeNamesList = l; renderHomePoke(); }
+  });
+  box.hidden = !hints.length;
+  $(".home-explore").hidden = !!hints.length;   // le lien générique cède la place
+  box.querySelector("ul").innerHTML = hints.map(x => `<li><a class="chip" href="#${esc(CardfolioCore.exploreHash({kind:"pokemon", dexId:x.dexId}))}"
+    aria-label="Voir les cartes ${/^[aeiouyàâéèêëîïôöûü]/i.test(x.name) ? "d’" : "de "}${esc(x.name)}">${esc(x.name)}</a></li>`).join("");
+  // Annoncé aux lecteurs d'écran (la zone « status » existe toujours, elle n'est jamais masquée)
+  const sr = $("#homePokeSr"), say = hints.length ? `Pokémon : ${hints.map(x => x.name).join(", ")}` : "";
+  if(sr.textContent !== say) sr.textContent = say;
 }
 function renderAllSets(){
   const box = $("#allSets");
@@ -1840,7 +1876,7 @@ async function findPokemon(text){
 let pokeNames = null;
 const pokeNamesReady = () => pokeNames || (pokeNames = fetch("data/pokemon-names.json").then(r => r.ok ? r.json() : []).catch(() => { pokeNames = null; return []; }));
 let pokeNamesList = [];
-pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; });
+pokeNamesReady().then(l => { pokeNamesList = Array.isArray(l) ? l : []; if(typeof renderHomePoke === "function") renderHomePoke(); });
 function pokemonNameOf(dexId){
   const x = pokeNamesList.find(e => e[0] === dexId);
   return x ? (lang === "en" ? x[2] || x[1] : x[1]) : null;

@@ -153,6 +153,9 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
     ["accueil Collection, séries dépliées", async () => {
       await page.locator("#allSets .hserie").first().waitFor();
       await page.locator("#allSets summary").first().click(); await page.locator("#allSets .setlink").first().waitFor(); }],
+    ["accueil : un Pokémon tapé dans la recherche", async () => {
+      await page.locator("#homeQ").click(); await page.locator("#homeQ").pressSequentially("drac");
+      await page.locator("#homePoke a").first().waitFor(); }],
     ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#calBtn").waitFor(); }],
     ["classeurs avec résumé", async () => {
       await page.keyboard.press("Escape"); await page.evaluate(() => { location.hash = "classeurs"; });
@@ -163,6 +166,10 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.deepEqual(await cibleOk(page, "#binderBtn, #moreBtn, .bs [data-act=shelve]"), [true, true, true], "cibles tactiles de 44 px");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").fill("drac");
+  await page.locator("#homePoke a").first().waitFor();
+  assert.ok((await cibleOk(page, "#homePoke a")).every(Boolean), "propositions de Pokémon : 44 px");
   await page.close();
 });
 

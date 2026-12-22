@@ -373,3 +373,24 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   tester le pire enchaînement (annuler, modifier, re-retirer), pas seulement l'aller-retour.
 - Action : purge sur ces deux chemins, test « jamais de détails périmés » (rouge avant) ; règle au
   relecteur. Message : « pendant cette séance » (la mémoire ne survit pas au rechargement).
+
+### 2026-12-22 — [architecte] Un tampon de synchro ne s'enregistre jamais sans sa donnée
+- Contexte : PR #75. Le défaut résiduel noté par la PR stockage plein avait DEUX chemins, pas un :
+  `stampNow` (une écriture réussie plus tard datait aussi la clé en échec) et `applyLocal` (carte
+  reçue d'un autre appareil). L'architecte les a trouvés en relisant tous les écrivains de
+  `pk.stamps`. Le relecteur a ajouté un 3e cas (la donnée finit par s'écrire sans autre changement :
+  son tampon restait ancien) et la forme de collection recopiée à la main entre mémoire et disque.
+- Leçon : pour un invariant « A jamais sans B », lister TOUS les écrivains de A (grep), pas seulement
+  celui qui a révélé le défaut ; et vérifier le chemin de retour (B finit par réussir).
+- Action : `stampsToPersist` (pur), `LS.failed`/`healed`, forme commune `collectionOf` ; 3 e2e
+  rouges avant le correctif sur « toujours dans le cloud après la fusion ».
+
+### 2026-12-22 — [moi] Deux outils de mesure qui mentaient
+- Boucle d'attente de la CI : `--jq '[.check_runs|length, (…)]'` se lit `.check_runs | (length, …)` en
+  jq → erreur à chaque tour, boucle jusqu'au délai (10 min perdues). Écrire `[(.check_runs|length), …]`
+  et tester la boucle une fois à blanc.
+- Visibilité d'une pastille arrondie : sonder ses COINS avec `elementFromPoint` touche le fond
+  (`border-radius` compte au toucher) → faux « recouvert ». Sonder les milieux des bords.
+- Un test de visibilité qui reste vert quand on retire le correctif ne prouve rien : le `click()` de
+  Playwright amène déjà l'élément à l'écran. Mesurer ce que le code garantit (le champ monte en haut
+  au toucher, pour le clavier du téléphone, que Playwright ne simule pas).
