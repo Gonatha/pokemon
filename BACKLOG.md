@@ -19,30 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (10 h). La refonte #78 attend toujours l'accord du
-  propriétaire : on évite ses lignes. L'avocat a mesuré une entorse au « hors ligne d'abord » : réseau coupé,
-  copie de 3 jours sur l'appareil → accueil, extension et Échanges n'affichent que « Impossible de charger les
-  collections » ; `getJSON` ignorait toute copie périmée, et le cache API du service worker était vidé à chaque
-  version. L'architecte proposait l'import d'un classeur créé ailleurs (rare). Tranché : le hors-ligne d'abord
-  (fréquent, invariant du projet), l'import ensuite. Livré : réseau absent ou serveur en panne (5xx) → la
-  copie de l'appareil sert, même ancienne ; un 404 reste une erreur (repli anglais) ; en ligne, une copie
-  ancienne est rafraîchie ; avec une copie, un réseau qui ne répond pas est abandonné au bout de 5 s (ouvrir une extension enchaîne 4
-  appels : 20 s au pire — piste : afficher la copie tout de suite et rafraîchir en arrière-plan) ; 408
-  et 429 traités comme des pannes passagères. NO-GO du relecteur au 1er tour : le cache API du service
-  worker à nom fixe (pour survivre aux mises à jour) servait EN LIGNE des réponses (prix) vieilles de mois,
-  retamponnées comme fraîches → retour au nom versionné. Limites : une extension jamais ouverte reste
-  indisponible hors ligne ; ce que seul le service worker gardait (fiches) est perdu à chaque version.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (12 h), après la refonte #78 (tout changement
+  visuel attend désormais l'accord du propriétaire : la boucle vise la logique). L'avocat plaçait d'abord la
+  progression sous-comptée sur réseau lent, l'architecte le renommage d'un classeur. Mesuré par l'avocat :
+  renommer avec Entrée (le geste courant) lève une erreur JavaScript, et Échap ENREGISTRE le nouveau nom.
+  Tranché : le renommage d'abord (petit, sans changement visuel, erreur sur le geste courant). Livré : une
+  seule fin (drapeau), Échap annule, rien n'est écrit si le nom n'a pas changé ici ni dans un classeur
+  supprimé ailleurs. ROUGE du testeur au 1er tour (3 runs rouges sur 36) : un rendu d'arrière-plan
+  (prix qui arrivent) pendant la saisie retirait le champ → erreur DOM et nom à moitié enregistré (défaut
+  antérieur) → le rendu de fond attend la fin de la saisie. Entrée ignorée pendant une composition IME. Un
+  bouton « Annuler » visible serait du design → non fait.
 
 ## Idées
 
 - [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
   la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
 - [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [relecteur + architecte] Renommage d'un classeur (`js/binder.js`, `rename`) : si le classeur change
-  ailleurs pendant la saisie, le `blur` appelle `done(true)` → TypeError s'il a été supprimé, ancien nom
-  réécrit s'il a été renommé. Et Échap ENREGISTRE (retirer le champ déclenche `blur`, vérifié par
-  l'architecte). Correctif : drapeau « déjà fini », puis `ok && x && v && v !== nom d'origine`. Attendre
-  la fusion de la refonte (#78), qui touche ce fichier.
 - [testeur] Import et classeur créé ailleurs pas encore relu (défaut antérieur, fenêtre étroite) : un
   autre appareil crée `b9`, cet appareil ne l'a pas encore reçu (≈ 15 s, ou hors ligne), on importe une
   vieille sauvegarde contenant `b9` → la vieille version reçoit un tampon neuf et remplace la récente
@@ -55,6 +47,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   copie anglaise), l'extension s'affiche sans ses cartes propres à l'anglais et `pk.setids.<id>` est enregistré
   incomplet → progression sous-comptée jusqu'à la réouverture. Piste : ne pas réduire une liste `setids`
   existante quand le complément a échoué. Mieux encore : afficher la copie tout de suite, rafraîchir ensuite.
+- [testeur + relecteur] « Annuler » d'un classeur après un renommage (antérieur) : la pile garde le classeur
+  entier, donc annuler un déplacement fait AVANT le renommage remet aussi l'ancien nom. Piste : le renommage
+  ne touche pas la pile, et `popUndo` garde le nom courant (ou instantané au renommage).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -65,6 +60,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (10 h), PR #80. La refonte #78 attend toujours l'accord du
+  propriétaire : on évite ses lignes. L'avocat a mesuré une entorse au « hors ligne d'abord » : réseau coupé,
+  copie de 3 jours sur l'appareil → accueil, extension et Échanges n'affichent que « Impossible de charger les
+  collections » ; `getJSON` ignorait toute copie périmée, et le cache API du service worker était vidé à chaque
+  version. L'architecte proposait l'import d'un classeur créé ailleurs (rare). Tranché : le hors-ligne d'abord
+  (fréquent, invariant du projet), l'import ensuite. Livré : réseau absent ou serveur en panne (5xx) → la
+  copie de l'appareil sert, même ancienne ; un 404 reste une erreur (repli anglais) ; en ligne, une copie
+  ancienne est rafraîchie ; avec une copie, un réseau qui ne répond pas est abandonné au bout de 5 s (ouvrir une extension enchaîne 4
+  appels : 20 s au pire — piste : afficher la copie tout de suite et rafraîchir en arrière-plan) ; 408
+  et 429 traités comme des pannes passagères. NO-GO du relecteur au 1er tour : le cache API du service
+  worker à nom fixe (pour survivre aux mises à jour) servait EN LIGNE des réponses (prix) vieilles de mois,
+  retamponnées comme fraîches → retour au nom versionné. Limites : une extension jamais ouverte reste
+  indisponible hors ligne ; ce que seul le service worker gardait (fiches) est perdu à chaque version.
 - [designer-ux] 2026-12-22, PR #78 (fusionnée avec l'accord du propriétaire, étiquette `design-validé`) : refonte UX
   (`docs/ux/audit.md`). Lot 1, puis ses trois choix : recherche unique, vert = choisi, résumé des classeurs réduit
   (`docs/ux/decisions.md`). « Ce qu'il me manque » reste sous Échanges. Elle traite aussi l'idée « cases Je l'ai

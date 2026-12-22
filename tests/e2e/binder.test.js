@@ -74,6 +74,58 @@ test("créer un classeur en trois étapes : format à la souris, extension compl
   await page.context().close();
 });
 
+test("renommer un classeur : Entrée et toucher ailleurs enregistrent, Échap annule, aucune erreur ; changé ailleurs pendant la saisie : rien d'écrasé", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Mes préférées", content: ["sv01-001"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  const renommer = async () => { await page.evaluate(() => document.querySelector('[data-act="rename"]').click()); await page.locator("#bdNameIn").waitFor(); };
+  const nom = async () => (await first(page)).name;
+  // Échap : l'ancien nom reste
+  await renommer(); await page.locator("#bdNameIn").fill("Brouillon"); await page.locator("#bdNameIn").press("Escape");
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Mes préférées", "Échap annule");
+  // Entrée : enregistré, une seule fois, sans erreur
+  await renommer(); await page.locator("#bdNameIn").fill("Favoris"); await page.locator("#bdNameIn").press("Enter");
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Favoris");
+  assert.match(await page.locator(".bd-name").innerText(), /Favoris/);
+  // Un rendu d'arrière-plan pendant la saisie (prix qui arrivent, synchro) : le champ reste, rien n'est écrit
+  await renommer(); await page.locator("#bdNameIn").fill("Rar");
+  await page.evaluate(() => window.BinderUI.refresh());
+  assert.equal(await page.locator("#bdNameIn").inputValue(), "Rar", "la saisie n'est pas interrompue");
+  assert.equal(await nom(), "Favoris", "rien d'enregistré à moitié");
+  // Perte du focus (toucher ailleurs) : enregistré
+  await page.locator("#bdNameIn").fill("Rares");
+  await page.evaluate(() => document.getElementById("bdNameIn").blur());
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Rares");
+  // Renommé dans un autre onglet pendant que le champ est ouvert, sans rien y taper : le nom distant reste
+  const b = await page.context().newPage(); await b.goto(env.url + "#classeurs");
+  await renommer();
+  await b.evaluate(() => { const x = binders.b1; binders = { ...binders, b1: { ...x, name: "Nom venu d'ailleurs", updated: Date.now() } }; LS.set("pk.binders", binders); });
+  await page.waitForFunction(() => binders.b1.name === "Nom venu d'ailleurs");
+  await page.evaluate(() => document.getElementById("bdNameIn").blur());   // le champ est resté ouvert
+  assert.equal(await nom(), "Nom venu d'ailleurs", "l'ancien nom n'est pas réécrit");
+  // Quitter la page champ ouvert (bouton retour) : le nom tapé est gardé, l'accueil s'affiche, sans erreur
+  await renommer(); await page.locator("#bdNameIn").fill("Parti");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#allSets").waitFor();
+  assert.equal(await page.locator(".bd-name, .bd-pocket").count(), 0, "le classeur n'est pas redessiné par-dessus l'accueil");
+  assert.equal(await nom(), "Parti");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-name").waitFor();
+  // Supprimé dans l'autre onglet pendant la saisie : ni erreur, ni classeur ressuscité
+  await renommer();
+  await page.locator("#bdNameIn").fill("Trop tard");
+  await b.evaluate(() => { binders = {}; LS.set("pk.binders", binders); });
+  await page.waitForFunction(() => location.hash === "#classeurs");
+  assert.deepEqual(await ls(page, "pk.binders"), {}, "pas de résurrection");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
   const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", null, null, null, null, null, null, null] };

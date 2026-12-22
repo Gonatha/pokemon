@@ -463,3 +463,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   vérifié par une clé écrite dans les deux cas. Corrigés, chacun rouge sans son correctif.
 - Leçon : allonger la vie d'une donnée → vérifier qui la relit EN LIGNE et comme quoi ; tester le réseau
   « pendu », pas seulement « coupé » ; un contrôle négatif par branche du correctif.
+
+### 2026-12-22 — [testeur] Un test vert « 5 fois sur 6 » est un test rouge
+- Contexte : renommage d'un classeur (Entrée levait une erreur, Échap enregistrait). Corrigé, test vert
+  chez moi ; le testeur l'a lancé 36 fois : 3 rouges. Cause : un rendu d'arrière-plan (prix qui arrivent
+  juste après l'ouverture) retirait le champ en pleine saisie → `blur` → fin relancée dans le rendu →
+  erreur DOM, nom à moitié tapé enregistré. Le relecteur l'avait reproduit en parallèle (défaut antérieur).
+- Leçon : un champ éditable en place se teste aussi contre un rendu de fond pendant la saisie ; et la
+  stabilité d'un nouveau e2e se prouve par des dizaines de runs, pas par un seul.
+- Action : le rendu de fond attend la fin de la saisie ; le test appelle `BinderUI.refresh()` pendant la
+  saisie (rouge sans le correctif) ; 12 runs parallèles verts ; règle ajoutée au relecteur.
