@@ -1295,3 +1295,41 @@ test("« Mes priorités » : rebasculer le filtre pendant le chargement des prix
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("stockage plein : cocher une carte l'enregistre quand même (les caches cèdent la place)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Le cache des extensions parcourues a rempli le stockage de l'appareil (≈ 35 extensions)
+  const caches = await page.evaluate(() => {
+    let n = 0;   // blocs décroissants : plein jusqu'au dernier caractère
+    for(const t of [400000, 20000, 1000, 50, 1]){
+      const bloc = "x".repeat(t);
+      try{ for(;;){ localStorage.setItem("pk.set.fr.faux" + n, bloc); n++; } }catch(e){ /* plus de place pour ce bloc */ }
+    }
+    return n;
+  });
+  assert.ok(caches > 3, `stockage rempli (${caches} blocs)`);
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  await page.reload();
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-002": true }, "la carte cochée a survécu au rechargement");
+  assert.equal(await page.locator('.card[data-id="sv01-002"] input[data-own]').isChecked(), true);
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.set.fr.faux")).length) < caches, "des caches ont été libérés");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein de données à garder : l'échec est dit, pas avalé", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-002"]').waitFor();
+  // Rien de purgeable : plus aucun cache, le reste est fait d'images de classeur (à garder)
+  await page.evaluate(() => { let n = 0;
+    Object.keys(localStorage).filter(k => CardfolioCore.isCacheKey(k)).forEach(k => localStorage.removeItem(k));
+    for(const t of [400000, 20000, 1000, 50, 1]){ const b = "x".repeat(t); try{ for(;;){ localStorage.setItem("pk.binderImg.faux" + n++, b); } }catch(e){} } });
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  await page.locator("#toast").waitFor();
+  assert.match(await page.locator("#toast").innerText(), /Mémoire de l'appareil pleine.*Exporte une sauvegarde/);
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg.faux")).length > 0), true, "rien de l'utilisateur n'a été effacé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

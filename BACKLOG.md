@@ -19,10 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-_(rien — passe du 2026-12-21, 22 h, terminée)_
+- [architecte] Passe du 2026-12-22 (0 h) : deux pertes de données mesurées ce cycle. 1) L'architecte :
+  les caches réseau (`pk.set.*`, `pk.prices`) jamais purgés saturent le localStorage vers 35
+  extensions ; ensuite la collection ne s'enregistre plus, sans un mot (vide au rechargement).
+  Corrigé : `safeSet` (`js/core.js`, testé) libère les caches — jamais les données de
+  l'utilisateur — et réessaie ; sinon un message le dit. 2) L'avocat : « Tout cocher » décoche en
+  silence tout ce qui est affiché quand tout est déjà coché, et décocher une carte efface ses
+  exemplaires sans retour possible → évolution suivante (confirmation + « Annuler »).
 
 ## Idées
 
+- [avocat-utilisateur] Mesuré à 390 × 844 : à l'ouverture d'une extension, aucune case « Je l'ai »
+  n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut ; sur
+  l'accueil, chercher « Dracaufeu » répond « Aucune extension trouvée » (recherche de cartes ?).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre

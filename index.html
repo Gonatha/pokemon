@@ -1187,11 +1187,21 @@ const SYNC_KEYS = new Set(["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", 
 let onSyncedWrite = null;   // branché par la synchro cloud si configurée
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  // Stockage plein : les caches réseau cèdent leur place aux données de l'utilisateur (safeSet).
+  // Si une donnée de l'utilisateur ne passe toujours pas, on le dit — avant, elle était perdue sans un mot.
   set(k, v){
-    try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.warn("stockage plein", e); }
+    let ok = false;
+    try{ ok = CardfolioCore.safeSet(localStorage, k, JSON.stringify(v)); }catch(e){ ok = false; }
+    if(!ok && !CardfolioCore.isCacheKey(k)) storageFull();
     if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
   }
 };
+function storageFull(){
+  if(Date.now() - (storageFull.t || 0) < 60000) return;   // une fois par minute au plus
+  storageFull.t = Date.now();
+  console.warn("stockage plein : une donnée n'a pas pu être enregistrée");
+  setTimeout(() => { try{ toast("Mémoire de l'appareil pleine : ta dernière modification n'est pas enregistrée. Exporte une sauvegarde (menu « Plus »)."); }catch(e){} }, 0);
+}
 const DAY = 86400000;
 let lang = LS.get("pk.lang", "fr");
 let owned = LS.get("pk.owned", {});          // { cardId: true }
