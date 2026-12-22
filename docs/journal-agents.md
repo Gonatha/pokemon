@@ -362,3 +362,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   liste la désarme ; un double toucher ne la valide pas ; une liste vide ne propose rien.
 - Action : confirmation liée (sens + identifiants), désarmée au rendu, garde de 400 ms ; « Annuler »
   ne touche pas une carte recochée entre-temps ; test e2e de ces cas (rouge avant).
+
+### 2026-12-22 — [relecteur + testeur] Une mémoire de restauration qui oublie un chemin ressuscite le passé
+- Contexte : PR #74 (recocher une carte rend ses exemplaires). Deux chemins ne mettaient pas la
+  mémoire de session à jour : « Annuler » de « Tout décocher », et décocher une carte SANS détails
+  (l'ancienne entrée restait). Scénario reproduit par les deux, indépendamment : carte ×3 NM, 1 à
+  l'échange → tout décocher → annuler → ramenée à 1 exemplaire → décochée → recochée : de nouveau ×3
+  et reproposée à l'échange.
+- Leçon : pour toute mémoire d'annulation, faire la liste de chaque chemin qui touche la donnée et
+  tester le pire enchaînement (annuler, modifier, re-retirer), pas seulement l'aller-retour.
+- Action : purge sur ces deux chemins, test « jamais de détails périmés » (rouge avant) ; règle au
+  relecteur. Message : « pendant cette séance » (la mémoire ne survit pas au rechargement).

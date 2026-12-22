@@ -1404,3 +1404,59 @@ test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (f
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("décocher une carte par erreur : la recocher rend ses exemplaires (grille, fiche, après « Tout décocher »)", async () => {
+  const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 2, c: "", t: 0 } };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // Grille, filtre « Je l'ai » : la carte décochée disparaît, le message dit où la retrouver
+  await page.locator('[data-f="owned"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').click();   // (pas uncheck() : la carte quitte la vue)
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("#toast").innerText(), "Carte retirée. Recoche-la (filtre « Il me manque ») pendant cette séance pour retrouver ses détails : 3 exemplaires, 1 à l'échange, état Near Mint.");
+  assert.equal((await ls(page, "pk.items"))["sv01-001"], undefined, "réellement retirée");
+  await page.locator('[data-f="missing"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ state: "detached" });
+  assert.equal(await page.locator("#toast").innerText(), "Détails retrouvés : 3 exemplaires, 1 à l'échange, état Near Mint.");
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], items["sv01-001"]);
+  // Fiche carte : même chose
+  await page.locator('[data-f="all"]').click();
+  await page.locator('[data-open="sv01-002"]').first().click();
+  await page.locator("#dlgOwn").uncheck();
+  await page.locator("#dlgOwn").check();
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], items["sv01-002"]);
+  assert.equal(await page.locator("#mQ").innerText(), "2", "la fiche montre les 2 exemplaires");
+  await page.locator("#dlg .close").click();
+  // « Tout décocher » confirmé, puis on recoche UNE carte (sans « Annuler ») : ses détails reviennent
+  await page.locator('[data-f="owned"]').click();
+  await page.locator("#checkAll").click(); await page.waitForTimeout(450); await page.locator("#checkAll").click();
+  assert.deepEqual(await ls(page, "pk.owned"), {});
+  await page.locator('[data-f="missing"]').click();
+  await page.locator('.card[data-id="sv01-002"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
+  await page.locator('.card[data-id="sv01-002"]').waitFor({ state: "detached" });
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-002"], items["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("décocher puis recocher : jamais de détails périmés (après « Annuler », ou carte ramenée à 1 exemplaire)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "NM", t: 1 } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  // « Tout décocher » puis « Annuler » : la carte revient avec ses 3 exemplaires
+  await page.locator('[data-f="owned"]').click();
+  await page.locator("#checkAll").click(); await page.waitForTimeout(450); await page.locator("#checkAll").click();
+  await page.locator("#checkAll").click();   // « Annuler »
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 });
+  // On la ramène à 1 exemplaire sans état ni échange, puis on la décoche et la recoche
+  await page.evaluate(() => { setItem("sv01-001", { q: 1, c: "", t: 0 }); });
+  await page.locator('[data-f="all"]').click();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').uncheck();
+  await page.locator('.card[data-id="sv01-001"] input[data-own]').check();
+  const it = (await ls(page, "pk.items"))["sv01-001"];
+  assert.ok(!it || (it.q === 1 && !it.c && !it.t), `aucun détail périmé rétabli : ${JSON.stringify(it)}`);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

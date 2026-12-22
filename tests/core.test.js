@@ -883,3 +883,46 @@ test("isCacheKey : seuls les caches re-téléchargeables", () => {
   for (const k of ["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs", "pk.binders", "pk.setids.sv01",
     "pk.binderImg.b1.cover", "pk.valueHist", "pk.binderHist", "pk.pricesX", "pk.settings", null, 42]) assert.equal(C.isCacheKey(k), false, String(k));
 });
+
+/* ---------------- Décocher puis recocher ---------------- */
+test("retireCard / restoreCard : recocher rend exemplaires, états et échange, sans rien muter", () => {
+  const coll = Object.freeze({ owned: Object.freeze({ "s1-1": true, "s1-2": true }), custom: { "s1-1": 9 },
+    items: Object.freeze({ "s1-1": { q: 3, c: "NM", t: 1, x: [null, "PL"] } }), ownedMeta: Object.freeze({ "s1-1": meta("A", "s1", "1") }) });
+  const r = C.retireCard(coll, "s1-1");
+  assert.deepEqual([r.coll.owned, r.coll.items, Object.keys(r.coll.ownedMeta)], [{ "s1-2": true }, {}, []]);
+  assert.equal(r.coll.custom["s1-1"], 9, "le prix perso n'est pas touché");
+  assert.deepEqual(r.stash.item, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(coll.owned["s1-1"], true, "entrée non mutée");
+  const back = C.restoreCard(r.coll, "s1-1", r.stash, null);
+  assert.deepEqual(back.coll.items["s1-1"], { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(back.coll.owned["s1-1"], true);
+  assert.equal(back.coll.ownedMeta["s1-1"].name, "A", "fiche gardée en secours");
+  assert.deepEqual(back.restored, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  // Une fiche fraîche l'emporte sur celle du stash
+  assert.equal(C.restoreCard(r.coll, "s1-1", r.stash, meta("A (nouveau)", "s1", "1")).coll.ownedMeta["s1-1"].name, "A (nouveau)");
+});
+test("retireCard / restoreCard : rien à garder sans détails ; rien n'est écrasé", () => {
+  const sans = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 1, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  assert.equal(sans.stash, null, "un seul exemplaire sans état : rien à rétablir");
+  const r = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 2, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  // Déjà recochée entre-temps (autre geste) : inchangée
+  const deja = { owned: { "s1-1": true }, items: { "s1-1": { q: 5, c: "MT", t: 0 } }, ownedMeta: {} };
+  const b1 = C.restoreCard(deja, "s1-1", r.stash, null);
+  assert.equal(b1.coll, deja); assert.equal(b1.restored, null);
+  // Des détails donnés depuis ne sont pas écrasés
+  const b2 = C.restoreCard({ owned: {}, items: { "s1-1": { q: 4, c: "EX", t: 0 } }, ownedMeta: {} }, "s1-1", r.stash, null);
+  assert.deepEqual(b2.coll.items["s1-1"], { q: 4, c: "EX", t: 0 }); assert.equal(b2.restored, null);
+  // Sans stash : simple coche
+  const b3 = C.restoreCard({ owned: {}, items: {}, ownedMeta: {} }, "s1-9", undefined, null);
+  assert.deepEqual([b3.coll.owned, b3.coll.items, b3.restored], [{ "s1-9": true }, {}, null]);
+});
+test("retireCard / restoreCard + stampChanges : le retrait comme le retour partent vers le cloud", () => {
+  const avant = { owned: { "s1-1": true }, items: { "s1-1": { q: 3, c: "", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {} };
+  const r = C.retireCard(avant, "s1-1"), st = {};
+  C.stampChanges(avant, r.coll, st, 1);
+  assert.deepEqual(Object.keys(st), ["s1-1"]);
+  const b = C.restoreCard(r.coll, "s1-1", r.stash, null), st2 = {};
+  C.stampChanges(r.coll, b.coll, st2, 2);
+  assert.deepEqual(st2, { "s1-1": 2 });
+  assert.deepEqual(b.coll.items, avant.items, "état final identique à l'état de départ");
+});
