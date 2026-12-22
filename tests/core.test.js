@@ -17,6 +17,50 @@ test("stampChanges tamponne les cartes, prix perso et préférences modifiés", 
   assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100 });
 });
 
+test("stampChanges : un classeur jamais vu ici (import d'une vieille sauvegarde) prend sa propre date", () => {
+  const vieux = { id: "b9", name: "Vieux", updated: 100 };
+  const st = {};
+  assert.equal(C.stampChanges({ prefs: {} }, { prefs: { "binder:b9": vieux } }, st, 1000), 1);
+  assert.equal(st["#binder:b9"], 100, "sa date, pas « maintenant »");
+  // La version plus récente d'un autre appareil, pas encore reçue ici, gagne la fusion (avant : écrasée)
+  const ici = { owned: {}, prefs: { "binder:b9": vieux }, stamps: st, updatedAt: 1000 };
+  const cloud = { owned: {}, prefs: { "binder:b9": { id: "b9", name: "Récent", updated: 500 } }, stamps: { "#binder:b9": 500 }, updatedAt: 500 };
+  assert.equal(C.mergeCollections(ici, cloud).prefs["binder:b9"].name, "Récent");
+  // Contrôle : avec « maintenant », la vieille version l'emportait
+  assert.equal(C.mergeCollections({ ...ici, stamps: { "#binder:b9": 1000 } }, cloud).prefs["binder:b9"].name, "Vieux");
+  // Absent du cloud : l'import reste
+  assert.equal(C.mergeCollections(ici, { owned: {}, prefs: {}, stamps: {}, updatedAt: 0 }).prefs["binder:b9"].name, "Vieux");
+});
+
+test("stampChanges : date absente, future ou invalide bornée ; classeur supprimé ici, modifié ou autre préférence → maintenant", () => {
+  const t = (prev, next, stamps = {}) => { C.stampChanges(prev, next, stamps, 1000); return stamps; };
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a" } } })["#binder:a"], 1, "sans date : le plus ancien possible");
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 9e15 } } })["#binder:a"], 1000, "date future bornée à maintenant");
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: "x" } } })["#binder:a"], 1);
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 0 } } })["#binder:a"], 1, "jamais 0 (0 = jamais modifié)");
+  // Supprimé ici (pierre tombale) puis réimporté : maintenant, pour que la restauration tienne
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 5 } } }, { "#binder:a": 800 })["#binder:a"], 1000);
+  // Modifié (déjà présent) : maintenant
+  assert.equal(t({ prefs: { "binder:a": { id: "a", updated: 5 } } }, { prefs: { "binder:a": { id: "a", name: "N", updated: 6 } } })["#binder:a"], 1000);
+  // Supprimé : maintenant (la suppression doit l'emporter)
+  assert.equal(t({ prefs: { "binder:a": { id: "a", updated: 5 } } }, { prefs: {} })["#binder:a"], 1000);
+  // Autre préférence nouvelle : maintenant
+  assert.equal(t({ prefs: {} }, { prefs: { wantPrefs: { updated: 5 } } })["#wantPrefs"], 1000);
+});
+
+test("fusion : la pierre tombale d'un classeur supprimé des deux côtés survit aux synchros suivantes", () => {
+  const d = { owned: { "x-1": true }, prefs: {}, stamps: { "x-1": 800, "#binder:b9": 800 }, updatedAt: 800 };
+  const m = C.mergeCollections(d, JSON.parse(JSON.stringify(d)));
+  assert.equal(m.stamps["#binder:b9"], 800, "toujours là après une 2e synchro");
+  // L'appareil resté hors ligne revient avec l'ancien classeur : la suppression l'emporte
+  const horsLigne = { owned: {}, prefs: { "binder:b9": { id: "b9", name: "Vieux", updated: 300 } }, stamps: { "#binder:b9": 300 }, updatedAt: 300 };
+  assert.equal(C.mergeCollections(horsLigne, m).prefs["binder:b9"], undefined, "pas de résurrection");
+  // Et un réimport ici (pierre tombale connue) est daté de maintenant : la restauration tient face à l'autre appareil
+  const st = { ...m.stamps };
+  C.stampChanges({ prefs: {} }, { prefs: { "binder:b9": { id: "b9", updated: 300 } } }, st, 2000);
+  assert.equal(st["#binder:b9"], 2000);
+});
+
 test("stampChanges ne tamponne rien si rien ne change", () => {
   const doc = { owned: { x: true }, items: { x: { q: 1, c: "NM", t: 0 } }, custom: { x: 1 }, prefs: { p: 1 } };
   const stamps = {};

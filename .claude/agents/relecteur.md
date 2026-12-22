@@ -72,6 +72,10 @@ parte en Pull Request. Tu es sceptique par métier.
   synchro, autre onglet) : retirer le champ déclenche `blur` en plein `innerHTML` → erreur DOM et saisie à
   moitié enregistrée. Une seule fin (drapeau), et le rendu de fond attend la fin (renommage d'un classeur).
 
+- **Suppression marquée par une pierre tombale (tampon sans valeur) ?** Elle doit survivre à DEUX fusions
+  successives (cartes, prix, préférences, classeurs) : une boucle de fusion qui ne parcourt que les valeurs
+  la perd, et un appareil resté hors ligne fait ressusciter l'élément (PR tampon des classeurs importés).
+
 ## Ce que tu produis
 
 Un verdict : **GO** ou **NO-GO**, suivi des points classés par gravité, chacun avec le

@@ -19,30 +19,42 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (12 h), après la refonte #78 (tout changement
-  visuel attend désormais l'accord du propriétaire : la boucle vise la logique). L'avocat plaçait d'abord la
-  progression sous-comptée sur réseau lent, l'architecte le renommage d'un classeur. Mesuré par l'avocat :
-  renommer avec Entrée (le geste courant) lève une erreur JavaScript, et Échap ENREGISTRE le nouveau nom.
-  Tranché : le renommage d'abord (petit, sans changement visuel, erreur sur le geste courant). Livré : une
-  seule fin (drapeau), Échap annule, rien n'est écrit si le nom n'a pas changé ici ni dans un classeur
-  supprimé ailleurs. ROUGE du testeur au 1er tour (3 runs rouges sur 36) : un rendu d'arrière-plan
-  (prix qui arrivent) pendant la saisie retirait le champ → erreur DOM et nom à moitié enregistré (défaut
-  antérieur) → le rendu de fond attend la fin de la saisie. Entrée ignorée pendant une composition IME. Un
-  bouton « Annuler » visible serait du design → non fait.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (14 h). L'architecte : l'import d'une vieille
+  sauvegarde écrase dans le cloud un classeur créé ailleurs et pas encore reçu (perte définitive, tous
+  appareils). L'avocat : sur réseau lent, la progression est faussée en boutique (mesuré, voir Idées).
+  Tranché : la perte définitive d'abord (correctif pur, petit, testé unitairement), la progression ensuite.
+  Livré : `stampChanges` (`js/core.js`) date un classeur JAMAIS vu ici (ni présent, ni pierre tombale) de
+  son propre `updated` (borné à [1, maintenant]) au lieu de « maintenant » ; la fusion garde alors la
+  version plus récente de l'autre appareil. Un classeur supprimé ici puis réimporté reste daté de
+  « maintenant » (la restauration tient). ROUGE du testeur et remarque du relecteur, indépendamment : un
+  défaut ANTÉRIEUR de `mergeCollections` effaçait la pierre tombale d'une préférence supprimée des deux côtés
+  (la boucle ne parcourait que les valeurs) → un appareil resté hors ligne faisait ressusciter un classeur
+  supprimé, et, avec ce changement, une restauration par import après deux synchros était perdue. Corrigé
+  (pierres tombales des préférences gardées), test unitaire et e2e à deux appareils rouges avant. Limites :
+  les pierres tombales déjà perdues ne reviennent pas ; une SUPPRESSION faite ailleurs et pas encore reçue
+  l'emporte sur l'import (un second import restaure) ; la restauration d'une sauvegarde cloud passe aussi
+  par cette datation ; les cartes ont le même défaut théorique (pas de date par carte).
 
 ## Idées
 
+- [testeur] **PRIORITÉ (perte de données, antérieur)** : si la 1re synchro se termine avant le chargement de
+  `js/binder.js` (chargé après `js/cloud.js`), `applyLocal` ignore les classeurs (`if(window.CardfolioBinder)`)
+  mais enregistre leurs tampons ; cocher ensuite une carte puis synchroniser SUPPRIME le classeur du cloud
+  (reproduit en retardant `js/binder.js` de 1,5 s). Piste : première synchro seulement après le chargement de
+  tous les scripts, ou `applyLocal` qui garde les préférences `binder:*` quand le module manque. Effet passager
+  connu (passe 14 h) : une page restée sur l'ancienne version et une page à jour ouvertes ensemble se renvoient
+  une pierre tombale de classeur jusqu'au rechargement de l'ancienne (sans perte).
 - [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
   la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
 - [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [testeur] Import et classeur créé ailleurs pas encore relu (défaut antérieur, fenêtre étroite) : un
-  autre appareil crée `b9`, cet appareil ne l'a pas encore reçu (≈ 15 s, ou hors ligne), on importe une
-  vieille sauvegarde contenant `b9` → la vieille version reçoit un tampon neuf et remplace la récente
-  dans le cloud (mesuré). Piste : à l'import, un classeur absent ne reçoit pas de tampon neuf s'il
-  porte une date `updated` ancienne (ou passer par une fusion avec le cloud avant l'import). Plan de
-  l'architecte (passe 10 h, reproduit sous Node) : dans `stampChanges`, une préférence `binder:*` absente
-  avant et sans AUCUN tampon reçoit `max(1, min(now, updated))` au lieu de `now` (une pierre tombale connue
-  garde `now`, pour que réimporter restaure). Les cartes ont le même défaut théorique (pas de date par carte).
+- [avocat-utilisateur] PROCHAINE évolution (passe 14 h), mesurée : complément anglais d'une extension qui
+  n'arrive pas (réseau lent, sans copie anglaise ; deux cartes anglaises ajoutées à sv01, 001 et 005 cochées) →
+  extension 1/4 au lieu de 2/6 (la carte possédée 005 n'est plus comptée), accueil 1/4 au lieu de 2/4,
+  `pk.setids` passe de 6 à 4, « Ce qu'il me manque » 3 au lieu de 4. Critères : liste jamais réduite sur
+  échec du complément ; anglais arrivé tard → extension mise à jour sans rouvrir (fiche et défilement
+  intacts) ; une extension incomplète ne reste pas mémorisée pour la séance ; pas d'attente > 6 s ; une
+  réponse anglaise réussie peut toujours raccourcir la liste. Vu aussi : réseau normal, l'accueil dit 2/4
+  et l'extension 2/6 (totaux différents).
 - [relecteur] Suite hors ligne (passe 10 h) : sur un réseau lent mais vivant (complément anglais > 5 s, sans
   copie anglaise), l'extension s'affiche sans ses cartes propres à l'anglais et `pk.setids.<id>` est enregistré
   incomplet → progression sous-comptée jusqu'à la réouverture. Piste : ne pas réduire une liste `setids`
@@ -60,6 +72,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (12 h), PR #81, après la refonte #78 (tout changement
+  visuel attend désormais l'accord du propriétaire : la boucle vise la logique). L'avocat plaçait d'abord la
+  progression sous-comptée sur réseau lent, l'architecte le renommage d'un classeur. Mesuré par l'avocat :
+  renommer avec Entrée (le geste courant) lève une erreur JavaScript, et Échap ENREGISTRE le nouveau nom.
+  Tranché : le renommage d'abord (petit, sans changement visuel, erreur sur le geste courant). Livré : une
+  seule fin (drapeau), Échap annule, rien n'est écrit si le nom n'a pas changé ici ni dans un classeur
+  supprimé ailleurs. ROUGE du testeur au 1er tour (3 runs rouges sur 36) : un rendu d'arrière-plan
+  (prix qui arrivent) pendant la saisie retirait le champ → erreur DOM et nom à moitié enregistré (défaut
+  antérieur) → le rendu de fond attend la fin de la saisie. Entrée ignorée pendant une composition IME. Un
+  bouton « Annuler » visible serait du design → non fait.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-22 (10 h), PR #80. La refonte #78 attend toujours l'accord du
   propriétaire : on évite ses lignes. L'avocat a mesuré une entorse au « hors ligne d'abord » : réseau coupé,
   copie de 3 jours sur l'appareil → accueil, extension et Échanges n'affichent que « Impossible de charger les
