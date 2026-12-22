@@ -19,11 +19,51 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [designer-ux] 2026-12-22 : refonte UX (`docs/ux/audit.md`), PR #78, **en attente de l'accord du propriétaire**
-  (`design-validé`). Lot 1, puis ses trois choix : recherche unique, vert = choisi, résumé des classeurs réduit
-  (`docs/ux/decisions.md`). « Ce qu'il me manque » reste sous Échanges.
+- [architecte + avocat-utilisateur] Passe du 2026-12-22 (8 h). Une autre session refond l'interface
+  (PR #78 : `index.html`, `js/binder.js`, tests) : la refonte de l'en-tête d'extension (prévue) est
+  reportée pour ne pas lui marcher dessus ; choisie, une évolution localisée. D'accord tous les deux :
+  l'import d'une sauvegarde ÉCRASAIT un classeur de même identifiant (mesuré par l'avocat : « Mes
+  préférées », 3 cartes → « Favoris », 1 carte) puis disait « Rien de nouveau », alors que le menu
+  promet « sans rien retirer ni modifier » ; un classeur récupéré n'apparaissait qu'au rechargement.
+  Livré : `importBinders` garde le classeur local (`kept`), l'import passe par `collectionReplaced`
+  (écran redessiné, mémoires purgées), le message compte les classeurs récupérés et gardés ;
+  `showDialog` n'est plus prise pour une fiche carte. Désaccord : l'architecte voulait aussi le
+  renommage d'un classeur pendant une relecture ; l'avocat l'a écarté (rare, zone touchée par #78) → idées.
+  Limite assumée : réimporter ne restaure pas un classeur modifié depuis (une copie « (importé) »
+  dupliquerait à chaque import).
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h). Désaccord : l'avocat veut rendre visibles
+## Idées
+
+- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
+  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
+- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
+- [relecteur + architecte] Renommage d'un classeur (`js/binder.js`, `rename`) : si le classeur change
+  ailleurs pendant la saisie, le `blur` appelle `done(true)` → TypeError s'il a été supprimé, ancien nom
+  réécrit s'il a été renommé. Et Échap ENREGISTRE (retirer le champ déclenche `blur`, vérifié par
+  l'architecte). Correctif : drapeau « déjà fini », puis `ok && x && v && v !== nom d'origine`. Attendre
+  la fusion de la refonte (#78), qui touche ce fichier.
+- [testeur] Import et classeur créé ailleurs pas encore relu (défaut antérieur, fenêtre étroite) : un
+  autre appareil crée `b9`, cet appareil ne l'a pas encore reçu (≈ 15 s, ou hors ligne), on importe une
+  vieille sauvegarde contenant `b9` → la vieille version reçoit un tampon neuf et remplace la récente
+  dans le cloud (mesuré). Piste : à l'import, un classeur absent ne reçoit pas de tampon neuf s'il
+  porte une date `updated` ancienne (ou passer par une fusion avec le cloud avant l'import).
+- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
+  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
+  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
+  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
+  aperçu, copie, et feuilletage en lecture seule).
+- [architecte] Extraire progressivement la logique métier encore dans `index.html`
+  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
+
+## Fait
+
+- [designer-ux] 2026-12-22, PR #78 (fusionnée avec l'accord du propriétaire, étiquette `design-validé`) : refonte UX
+  (`docs/ux/audit.md`). Lot 1, puis ses trois choix : recherche unique, vert = choisi, résumé des classeurs réduit
+  (`docs/ux/decisions.md`). « Ce qu'il me manque » reste sous Échanges. Elle traite aussi l'idée « cases Je l'ai
+  visibles à l'ouverture d'une extension » (actions regroupées dans un menu). Remarque du relecteur à traiter : le
+  harnais (`scripts/ux/accord.js`) range `tests/e2e/helpers.js`, `fake-server.js` et `tests.yml` parmi ce qui exige
+  l'accord du propriétaire, alors que `docs/ux/harnais.md` exclut les changements sans effet visuel.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h), PR #77. Désaccord : l'avocat veut rendre visibles
   les cases « Je l'ai » à l'ouverture d'une extension (mesuré, 198 cartes, 390 × 844 : 1re case à
   920–964 px, barre du bas à 775 ; en-tête 69–315, filtres et actions 329–572). L'architecte a reproduit
   une perte SILENCIEUSE et définitive sans compte : deux onglets ouverts (ex. un lien partagé ouvert à
@@ -39,28 +79,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   un message, retour à la liste si le classeur n'existe plus, fiche carte ouverte redessinée, fiche
   partenaire laissée telle quelle. Hors périmètre : la recherche perd le focus à la relecture ;
   « Annuler (N cartes décochées) » disparaît (sans danger) ; retour par le cache avant/arrière.
-
-## Idées
-
-- [designer-ux] Lots 2 à 4 de l'audit : 7 tailles de texte (C25), retour à sa place dans
-  la page (C12), recherche tolérante aux fautes, derniers ajouts, « Ce qu'il me manque » moins long (C19).
-- [designer-ux] Étendre le harnais UX au compositeur d'échange, aux partenaires, au scan en continu, à l'assistant de classeur.
-- [relecteur] Suite « collection remplacée » (passe 6 h) : 1) l'import d'une sauvegarde ne passe pas par
-  `collectionReplaced`, et `importBinders` écrase un classeur de même identifiant (le commentaire dit
-  « jamais écrasé ») — un « Annuler » gardé peut revenir par-dessus ; 2) renommage d'un classeur en
-  cours pendant une relecture : le `blur` appelle `done(true)` → TypeError si supprimé ailleurs, ancien
-  nom réécrit si renommé ailleurs (garde `x &&` + comparaison au nom d'origine) ; 3) `showDialog`
-  (`js/cloud.js`) devrait retirer `dlg.dataset.card`.
-- [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
-  valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
-  valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
-  classeur ») ; lien de partage public d'un classeur (1re tranche faite : lien qui contient le classeur,
-  aperçu, copie, et feuilletage en lecture seule).
-- [architecte] Extraire progressivement la logique métier encore dans `index.html`
-  vers `js/core.js`, pour la rendre testable — par petits morceaux, un par cycle.
-
-## Fait
-
 - [avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #76 : sur l'accueil, « Dracaufeu » répondait
   « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
   champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :

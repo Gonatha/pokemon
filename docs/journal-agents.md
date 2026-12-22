@@ -436,3 +436,17 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : pour tout garde-fou, essayer de le contourner avant de le livrer ; exécuter la version de la base ; signaler
   une mesure qui disparaît comme un échec, pas comme un silence.
 - Action : `design.yml` exécute la version de `main`, tests de contournement dans `tests/accord.test.js`.
+
+### 2026-12-22 — [avocat-utilisateur] Un message rassurant peut couvrir une perte
+- Contexte : import d'une sauvegarde. Le menu promet « sans rien retirer ni modifier », le message
+  final disait « Rien de nouveau » — et pendant ce temps un classeur local était remplacé par sa
+  vieille version (mesuré par l'avocat, reproduit sous Node par l'architecte). Le défaut est venu
+  d'une remarque non bloquante du relecteur à la passe précédente, consignée au backlog.
+- Leçon : vérifier qu'un message dit ce qui s'est VRAIMENT passé (compter ce qui est gardé, pas
+  seulement ce qui est ajouté) ; et les remarques non bloquantes consignées sont une vraie source
+  d'évolutions.
+- Action : classeur local jamais écrasé (`kept`), message qui le dit, e2e et unitaire rouges sans le
+  correctif.
+- Coordination : une autre session avait une PR de refonte ouverte (#78) sur les mêmes fichiers ;
+  l'évolution prévue sur l'en-tête d'extension a été reportée, et le diff limité à des lignes que
+  #78 ne touche pas (vérifié sur son diff).

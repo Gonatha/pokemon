@@ -1182,6 +1182,30 @@ test("carte prioritaire depuis la fiche : étoile sur la vignette, reprise dans 
   await page.context().close();
 });
 
+test("import d'une sauvegarde : un classeur déjà là n'est jamais écrasé, un classeur absent apparaît aussitôt", async () => {
+  const Bdr = require("../../js/binder.js");
+  const local = Bdr.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Mes préférées", content: ["sv01-001", "sv01-002", "sv01-003"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-003": true }, "pk.binders": { b1: local } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#main", { hasText: "Mes préférées" }).waitFor();
+  // Vieille sauvegarde : le même classeur, renommé et avec 1 seule carte ; plus un classeur absent d'ici
+  const vieux = { ...local, name: "Favoris", slots: ["sv01-001", ...Array(8).fill(null)], updated: 1 };
+  const autre = Bdr.create({ id: "b2", cols: 3, rows: 3, sheets: 1, name: "Échanges", content: [], source: { kind: "pick" } });
+  await page.click("#moreBtn");
+  await page.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ app: "cardfolio", version: 1, owned: [], binders: { b1: vieux, b2: autre } })) });
+  await page.locator("#toast").waitFor();
+  assert.equal(await page.locator("#toast").innerText(), "1 classeur récupéré ; 1 classeur déjà présent, gardé tel quel", "sauvegarde sans carte : pas de « Cartes déjà là »");
+  const b = await ls(page, "pk.binders");
+  assert.deepEqual(b.b1, JSON.parse(JSON.stringify(local)), "le classeur local reste identique (nom, pochettes, date)");
+  assert.equal(b.b2.name, "Échanges");
+  await page.locator("#main", { hasText: "Échanges" }).waitFor({ timeout: 5000 });   // visible sans recharger
+  assert.equal(await page.locator("#main", { hasText: "Favoris" }).count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtement", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: {
     "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 5, c: "NM", t: 1 } }, "pk.custom": { "sv01-001": 10 } } });
