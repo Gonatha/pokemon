@@ -19,20 +19,38 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-22 (4 h), 2e évolution : sur l'accueil, « Dracaufeu » répondait
-  « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
-  champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :
-  suffixes ex/V/VMAX/VSTAR/GX et « Méga » ignorés, rien sous 2 lettres ni pour un nombre, début de mot
-  seulement, annoncé aux lecteurs d'écran, nouvel essai si la liste n'a pas pu se charger),
-  un toucher ouvre ses cartes sans retaper. Sur téléphone, le champ monte en haut au toucher (le
-  clavier cachait la suite). Écartés : un moteur de recherche de toutes les cartes (dresseurs,
-  énergies), et (a)/(b) de l'avocat (case « Je l'ai » à 920 px, recherche loin au-dessus) — restent en idées.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h). Désaccord : l'avocat veut rendre visibles
+  les cases « Je l'ai » à l'ouverture d'une extension (mesuré, 198 cartes, 390 × 844 : 1re case à
+  920–964 px, barre du bas à 775 ; en-tête 69–315, filtres et actions 329–572). L'architecte a reproduit
+  une perte SILENCIEUSE et définitive sans compte : deux onglets ouverts (ex. un lien partagé ouvert à
+  côté) — cocher 001 dans B puis 002 dans A → `pk.owned` = {002} ; aucun écouteur `storage`, chaque
+  onglet réécrit la clé entière depuis sa mémoire. Tranché : la perte de données d'abord. Livré : à
+  l'événement `storage` d'une clé de la collection (ou des tampons), relecture de tout sans rien
+  réécrire, mémoire de restauration vidée, nouveau rendu ; avec un compte, `Cloud.reloadLocal` reprend
+  les tampons de l'autre onglet sans retamponner ni envoyer. NO-GO puis ROUGE au 1er tour (relecteur et
+  testeur, indépendamment) : « Annuler » d'un classeur effaçait ce que l'autre onglet y avait rangé ; un
+  classeur supprimé ailleurs laissait une page morte (erreurs JS) ; la fiche d'un partenaire était
+  remplacée par la liste. Corrigé par un point d'entrée unique `collectionReplaced` (aussi pour la
+  synchro, qui avait les mêmes trous) : mémoires des classeurs purgées, fenêtre de classeur fermée avec
+  un message, retour à la liste si le classeur n'existe plus, fiche carte ouverte redessinée, fiche
+  partenaire laissée telle quelle. Hors périmètre : la recherche perd le focus à la relecture ;
+  « Annuler (N cartes décochées) » disparaît (sans danger) ; retour par le cache avant/arrière.
 
 ## Idées
 
-- [avocat-utilisateur] Mesuré à 390 × 844 : à l'ouverture d'une extension, aucune case « Je l'ai »
-  n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut. (La
-  recherche d'un Pokémon depuis l'accueil est traitée.)
+- [avocat-utilisateur] Prochaine évolution proposée (passe 6 h) : à l'ouverture d'une extension sur
+  téléphone, aucune case « Je l'ai » visible (1re à 920 px). Maquette mesurée : actions de l'extension
+  repliées derrière un bouton « Actions de l'extension » (mêmes identifiants, ordinateur inchangé) ET
+  en-tête compact (code à côté du titre ; série, date, nombre officiel dans le panneau) → 1re case à
+  729–773 px (marge de 2 px : resserrer aussi la vignette). Critères : 2 cases entières à 390 × 844 avec
+  un logo large et un nom long ; panneau ouvert qui le reste après « Tout cocher » ; même chose sur la
+  page Explorer ; passage a11y. Ensuite : la recherche 3 370 px plus haut après 20 ajouts.
+- [relecteur] Suite « collection remplacée » (passe 6 h) : 1) l'import d'une sauvegarde ne passe pas par
+  `collectionReplaced`, et `importBinders` écrase un classeur de même identifiant (le commentaire dit
+  « jamais écrasé ») — un « Annuler » gardé peut revenir par-dessus ; 2) renommage d'un classeur en
+  cours pendant une relecture : le `blur` appelle `done(true)` → TypeError si supprimé ailleurs, ancien
+  nom réécrit si renommé ailleurs (garde `x &&` + comparaison au nom d'origine) ; 3) `showDialog`
+  (`js/cloud.js`) devrait retirer `dlg.dataset.card`.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -43,6 +61,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #76 : sur l'accueil, « Dracaufeu » répondait
+  « Aucune extension trouvée » (mesuré, et la réponse passait sous la barre du bas). Livré : sous le
+  champ, « Un Pokémon ? Voir ses cartes : » + 3 pastilles au plus (`pokemonHints`, pur et testé :
+  suffixes ex/V/VMAX/VSTAR/GX et « Méga » ignorés, rien sous 2 lettres ni pour un nombre, début de mot
+  seulement, annoncé aux lecteurs d'écran, nouvel essai si la liste n'a pas pu se charger),
+  un toucher ouvre ses cartes sans retaper. Sur téléphone, le champ monte en haut au toucher (le
+  clavier cachait la suite). Écartés : un moteur de recherche de toutes les cartes (dresseurs,
+  énergies), et (a)/(b) de l'avocat (case « Je l'ai » à 920 px, recherche loin au-dessus) — restent en idées.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-22 (4 h), PR #75. Désaccord : l'architecte veut d'abord
   fermer une perte de données (stockage plein + synchro), l'avocat veut la recherche d'un Pokémon depuis
   l'accueil (« Dracaufeu » → « Aucune extension trouvée », mesuré). Tranché : la perte de données

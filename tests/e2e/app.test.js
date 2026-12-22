@@ -1510,6 +1510,121 @@ test("stockage plein + synchro : une carte reçue d'un autre appareil mais non e
   await page.context().close();
 });
 
+// Un 2e onglet de la même app (même stockage), comme un lien partagé ouvert à côté
+async function secondOnglet(page, url, hash){
+  const b = await page.context().newPage();
+  b.errors = []; b.on("pageerror", e => b.errors.push(e.message));
+  await b.goto(url + "#" + hash);
+  return b;
+}
+
+test("deux onglets ouverts : ce qui est coché dans l'un n'est pas effacé par l'autre", { timeout: 60000 }, async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await a.locator('input[data-own="sv01-001"]').waitFor();
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  await b.locator('input[data-own="sv01-001"]').click();
+  await a.waitForFunction(() => owned["sv01-001"] === true);   // l'onglet A a relu la collection
+  assert.equal(await a.locator('input[data-own="sv01-001"]').isChecked(), true, "et l'affiche");
+  await a.locator('input[data-own="sv01-002"]').click();
+  assert.deepEqual(Object.keys(await ls(a, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "les deux cartes restent");
+  // Un retrait fait dans B ne ressuscite pas au geste suivant dans A
+  await b.waitForFunction(() => owned["sv01-002"] === true);
+  await b.locator('input[data-own="sv01-002"]').click();
+  await a.waitForFunction(() => !owned["sv01-002"]);
+  await a.locator('input[data-own="sv01-003"]').click();
+  assert.deepEqual(Object.keys(await ls(a, "pk.owned")).sort(), ["sv01-001", "sv01-003"]);
+  // Les exemplaires aussi : quantité changée dans B, carte cochée dans A
+  await b.evaluate(() => { items["sv01-001"] = { q: 3, c: "NM", t: 1 }; LS.set("pk.items", items); });
+  await a.waitForFunction(() => items["sv01-001"]?.q === 3);
+  await a.locator('input[data-own="sv01-004"]').click();
+  assert.deepEqual((await ls(a, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 }, "la quantité saisie dans B survit");
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets ouverts avec un compte : les deux cartes partent dans le cloud, sans retamponner", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const a = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await a.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await b.locator('input[data-own="sv01-001"]').click();
+  // Délai court : la vérification du cloud toutes les 15 s ne doit pas pouvoir faire le travail à sa place
+  await a.waitForFunction(() => owned["sv01-001"] === true, null, { timeout: 5000 });
+  const tB = (await ls(b, "pk.stamps"))["sv01-001"];
+  assert.equal(typeof tB, "number");
+  await a.locator('input[data-own="sv01-002"]').click();
+  for(let i = 0; i < 60 && !(fake.collections.get(ALICE)?.owned?.["sv01-001"] && fake.collections.get(ALICE)?.owned?.["sv01-002"]); i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(Object.keys(fake.collections.get(ALICE).owned).sort(), ["sv01-001", "sv01-002"], "les deux cartes dans le cloud");
+  assert.equal((await ls(a, "pk.stamps"))["sv01-001"], tB, "la carte de B garde la date de B (A ne la retamponne pas)");
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets : « Annuler » d'un classeur n'efface pas ce que l'autre onglet y a rangé ; classeur supprimé ailleurs", { timeout: 60000 }, async () => {
+  const Bdr = require("../../js/binder.js");
+  const cl = Bdr.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Test", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  const a = await openApp(env.browser, env.url, { hash: "classeur-" + cl.id,
+    storage: { "pk.binders": { [cl.id]: cl }, "pk.owned": { "sv01-001": true, "sv01-002": true } } });
+  await a.locator(".bd-pocket").first().waitFor();
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  // A retire une carte du classeur (« Annuler » devient possible)
+  await a.locator('[data-act="edit"]').first().click();
+  await a.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await a.locator('.bd-selbar [data-act]').filter({ hasText: /bac|Retirer/i }).first().click();
+  await a.locator('[data-act="undo"]:not([disabled])').first().waitFor();
+  // B range une autre carte dans ce classeur
+  await b.waitForFunction(id => !binders[id].slots.includes("sv01-001"), cl.id);
+  await b.evaluate(id => { const x = binders[id], s = x.slots.slice(); s[s.indexOf(null)] = "sv01-003"; binders = { ...binders, [id]: { ...x, slots: s, updated: Date.now() } }; LS.set("pk.binders", binders); }, cl.id);
+  await a.locator('.bd-pocket[data-id="sv01-003"]').waitFor({ timeout: 5000 });
+  assert.equal(await a.locator('[data-act="undo"]').first().isDisabled(), true, "l'annulation d'avant ne peut plus effacer l'ajout de B");
+  await a.keyboard.press("Control+z");
+  assert.ok((await ls(a, "pk.binders"))[cl.id].slots.includes("sv01-003"), "la carte rangée dans B est toujours là");
+  // B supprime le classeur ouvert dans A : A revient à la liste, sans erreur
+  await b.evaluate(id => { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); }, cl.id);
+  await a.waitForFunction(() => location.hash === "#classeurs", null, { timeout: 5000 });
+  assert.match(await a.locator("#toast").innerText(), /supprimé ailleurs/);
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  await a.context().close();
+});
+
+test("deux onglets : une fiche carte ouverte suit l'autre onglet ; la fiche d'un partenaire reste affichée", { timeout: 60000 }, async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 0 } } } });
+  await a.locator('[data-open="sv01-001"]').first().click();
+  await a.locator("#mine").waitFor();
+  const b = await secondOnglet(a, env.url, "set-sv01");
+  await b.locator('input[data-own="sv01-001"]').waitFor();
+  assert.equal(await a.locator("#mQ").innerText(), "2");
+  await b.evaluate(() => { items["sv01-001"] = { q: 5, c: "", t: 0 }; LS.set("pk.items", items); });
+  await a.waitForFunction(() => document.querySelector("#mQ")?.textContent === "5", null, { timeout: 5000 });
+  assert.equal(await a.locator("#dlg").evaluate(d => d.open), true, "la fiche reste ouverte, à jour");
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test"); fake.addUser(BOB, "bob@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  const p = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "p/" + BOB });
+  await p.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await p.locator("#main", { hasText: "Bob" }).waitFor();
+  const avant = await p.locator("#main h1").innerText();
+  const q = await secondOnglet(p, env.url, "set-sv01");
+  await q.locator('input[data-own="sv01-001"]').click();
+  await p.waitForFunction(() => owned["sv01-001"] === true, null, { timeout: 5000 });
+  await p.waitForTimeout(300);   // délibéré : laisser le rendu (s'il y en avait un) se faire
+  assert.equal(await p.locator("#main h1").innerText(), avant, "la fiche du partenaire n'est pas remplacée");
+  assert.equal(await p.evaluate(() => location.hash), "#p/" + BOB);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
 test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
   const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });

@@ -394,3 +394,23 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Un test de visibilité qui reste vert quand on retire le correctif ne prouve rien : le `click()` de
   Playwright amène déjà l'élément à l'écran. Mesurer ce que le code garantit (le champ monte en haut
   au toucher, pour le clavier du téléphone, que Playwright ne simule pas).
+
+### 2026-12-22 — [relecteur + testeur] Remplacer la collection, c'est purger les mémoires de TOUS les modules
+- Contexte : PR « deux onglets ». La relecture de la collection écrite par l'autre onglet purgeait
+  les mémoires d'`index.html` mais pas celles de `js/binder.js` : « Annuler » d'un classeur
+  restaurait un instantané d'avant et effaçait la carte rangée dans l'autre onglet. Classeur supprimé
+  ailleurs : page morte et erreurs JS. Fiche d'un partenaire remplacée par la liste. NO-GO et ROUGE
+  indépendants ; la synchro (`applyLocal`) avait les mêmes trous depuis longtemps.
+- Leçon : un remplacement de la collection a UN point d'entrée (`collectionReplaced`) qui purge
+  toutes les mémoires, modules compris ; tout nouveau chemin de remplacement l'appelle.
+- Action : règle ajoutée au relecteur ; e2e à deux onglets (classeur, fiche, partenaire), chacun rouge
+  sans son correctif.
+
+### 2026-12-22 — [testeur] Deux tests qui ne prouvaient rien, un filtre qui bloquait
+- Le test « deux onglets avec un compte » restait vert sans le correctif : la vérification du cloud
+  toutes les 15 s rattrapait la carte avant les 30 s d'attente. Attente ramenée à 5 s. Règle : quand
+  un mécanisme de secours existe (synchro périodique), l'attente du test doit être plus courte que lui.
+- « La fiche affiche 5 » vérifié par `/5/` sur tout le texte de la fiche : vrai sans le correctif. Viser
+  l'élément exact (`#mQ`).
+- `node --test --test-name-pattern` avec « » et un `.` dans le motif a bloqué le processus (sans
+  sortie, sans fin), correctif en place ou non : écrire des motifs en texte simple.

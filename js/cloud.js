@@ -204,7 +204,7 @@
 
   function applyLocal(doc){
     applying = true;
-    if(typeof retiredCards !== "undefined") retiredCards.clear();   // collection remplacée : rien de périmé à rétablir
+    const before = { owned, items, binders };
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
@@ -217,7 +217,7 @@
       const m = LS.get(CLOUD_META, {}); m.updatedAt = doc.updatedAt || Date.now(); LS.set(CLOUD_META, m);
       lastSnap = clone(currentCollection());
     } finally { onSyncedWrite = prev; applying = false; }
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); else window.BinderUI?.refresh(); }catch(e){}
+    if(typeof collectionReplaced === "function") collectionReplaced(before);   // purge des mémoires + rendu
     emit("local-change");
   }
   // Remplace la collection par un autre contenu (restauration d'une sauvegarde, échange terminé),
@@ -229,6 +229,13 @@
     schedulePush();
   }
   Cloud.replaceCollection = replaceCollection;
+  // Un autre onglet a écrit la collection (et ses tampons) : on reprend ses tampons et on repart de cet
+  // état, sans rien dater ni envoyer — c'est cet autre onglet qui envoie ses propres changements.
+  Cloud.reloadLocal = () => {
+    stamps = LS.get(STAMPS, null) || stamps;
+    lastSnap = clone(currentCollection());
+    emit("local-change");
+  };
 
 
   /* ---------------- Synchronisation automatique : récupérer, fusionner, renvoyer ----------------

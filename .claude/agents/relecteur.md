@@ -59,6 +59,10 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Mémoire d'annulation ou de restauration ?** Liste TOUS les chemins qui cochent, décochent, annulent
   ou remplacent la donnée, et vérifie que chacun met la mémoire à jour (ou la purge) : une entrée
   oubliée fait ressusciter des données périmées (leçon de la PR #74).
+- **Collection remplacée (synchro, autre onglet, import) ?** Toutes les mémoires prises AVANT doivent être
+  purgées, y compris celles des MODULES : « Annuler » et sélection d'un classeur (`js/binder.js`),
+  fenêtres ouvertes qui gardent l'ancien objet, fiche carte ouverte. Un seul point d'entrée :
+  `collectionReplaced` (index.html) — tout nouveau chemin de remplacement passe par lui (PR « deux onglets »).
 
 ## Ce que tu produis
 
