@@ -1309,7 +1309,12 @@ test("stockage plein : cocher une carte l'enregistre quand même (les caches cè
     return n;
   });
   assert.ok(caches > 3, `stockage rempli (${caches} blocs)`);
+  const series = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length);
+  assert.ok(series > 0, "séries en cache avant la purge");
   await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
+  // Mesuré AVANT de recharger (sinon elles seraient retéléchargées) : la purge n'a pas emporté les séries
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.serie")).length), series,
+    "les séries restent (liste des collections hors ligne)");
   await page.reload();
   await page.locator('.card[data-id="sv01-002"]').waitFor();
   assert.deepEqual(await ls(page, "pk.owned"), { "sv01-002": true }, "la carte cochée a survécu au rechargement");
@@ -1326,6 +1331,11 @@ test("stockage plein de données à garder : l'échec est dit, pas avalé", asyn
   await page.evaluate(() => { let n = 0;
     Object.keys(localStorage).filter(k => CardfolioCore.isCacheKey(k)).forEach(k => localStorage.removeItem(k));
     for(const t of [400000, 20000, 1000, 50, 1]){ const b = "x".repeat(t); try{ for(;;){ localStorage.setItem("pk.binderImg.faux" + n++, b); } }catch(e){} } });
+  // Simple consultation d'une autre extension : des caches ne s'écrivent pas, ce n'est pas une alerte
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator('.card[data-id="sv02-001"]').waitFor();
+  assert.equal(await page.evaluate(() => storageFull.t || 0), 0, "pas de fausse alerte pour un cache ou un réglage");
+  await page.evaluate(() => { location.hash = "set-sv01"; });
   await page.locator('.card[data-id="sv01-002"] input[data-own]').check();
   await page.locator("#toast").waitFor();
   assert.match(await page.locator("#toast").innerText(), /Mémoire de l'appareil pleine.*Exporte une sauvegarde/);

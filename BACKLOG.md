@@ -29,6 +29,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [testeur + relecteur] Synchro et stockage plein (défaut antérieur, réduit par la PR stockage) : si
+  `pk.stamps` s'écrit alors qu'une donnée de la collection a échoué, au rechargement le local (sans la
+  carte) peut gagner la fusion et l'effacer du cloud. On ne déclenche plus la synchro sur un échec ;
+  reste à rendre `stampNow` (`js/cloud.js`) atomique : ne garder les tampons que si tout est écrit.
 - [avocat-utilisateur] Mesuré à 390 × 844 : à l'ouverture d'une extension, aucune case « Je l'ai »
   n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut ; sur
   l'accueil, chercher « Dracaufeu » répond « Aucune extension trouvée » (recherche de cartes ?).

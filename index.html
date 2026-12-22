@@ -1189,18 +1189,21 @@ const LS = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   // Stockage plein : les caches réseau cèdent leur place aux données de l'utilisateur (safeSet).
   // Si une donnée de l'utilisateur ne passe toujours pas, on le dit — avant, elle était perdue sans un mot.
+  // Une donnée de la collection qui ne s'enregistre pas ne déclenche PAS la synchro : sinon son tampon
+  // pourrait être gardé sans elle, et au rechargement la version locale (sans la carte) écraserait le cloud.
   set(k, v){
     let ok = false;
     try{ ok = CardfolioCore.safeSet(localStorage, k, JSON.stringify(v)); }catch(e){ ok = false; }
-    if(!ok && !CardfolioCore.isCacheKey(k)) storageFull();
+    if(!ok){ if(SYNC_KEYS.has(k)) storageFull(); return false; }
     if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
+    return true;
   }
 };
 function storageFull(){
   if(Date.now() - (storageFull.t || 0) < 60000) return;   // une fois par minute au plus
   storageFull.t = Date.now();
   console.warn("stockage plein : une donnée n'a pas pu être enregistrée");
-  setTimeout(() => { try{ toast("Mémoire de l'appareil pleine : ta dernière modification n'est pas enregistrée. Exporte une sauvegarde (menu « Plus »)."); }catch(e){} }, 0);
+  setTimeout(() => { try{ toast("Mémoire de l'appareil pleine : ta dernière modification n'est pas enregistrée. Exporte une sauvegarde (menu « Plus »).", 9000); }catch(e){} }, 0);
 }
 const DAY = 86400000;
 let lang = LS.get("pk.lang", "fr");
@@ -1334,10 +1337,10 @@ function placerToast(){
   if(!t.hidden && !t.matches(":popover-open")){ try{ t.showPopover(); }catch{} }
 }
 new MutationObserver(placerToast).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
-function toast(msg){
+function toast(msg, duree = 2200){   // durée : plus longue pour un message important à lire
   const t = toastEl(); t.textContent = msg; t.hidden = false;
   if(t.showPopover){ try{ t.hidePopover(); }catch{} placerToast(); }   // rouvrir : repasse au premier plan
-  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, 2200);
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; try{ t.hidePopover?.(); }catch{} }, duree);
 }
 
 /* ================= Prix ================= */

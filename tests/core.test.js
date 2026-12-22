@@ -861,13 +861,14 @@ test("safeSet : stockage plein, les caches réseau cèdent leur place à la coll
   const s = stockage(200, { "pk.owned": "{}", "pk.binders": "B".repeat(20), "pk.setids.sv01": "x", "pk.binderImg.b1.cover": "I".repeat(10),
     "pk.set.fr.sv01": "S".repeat(40), "pk.serie.fr.sv": "R".repeat(20), "pk.prices": "P".repeat(30) });
   assert.equal(C.safeSet(s, "pk.owned", JSON.stringify({ "sv01-001": true, "sv01-002": true })), true);
-  assert.deepEqual(s.cles(), ["pk.binderImg.b1.cover", "pk.binders", "pk.owned", "pk.prices", "pk.setids.sv01"],
-    "extensions et séries purgées d'abord ; prix gardés tant que ça suffit ; données de l'utilisateur intactes");
+  assert.deepEqual(s.cles(), ["pk.binderImg.b1.cover", "pk.binders", "pk.owned", "pk.prices", "pk.serie.fr.sv", "pk.setids.sv01"],
+    "extensions purgées d'abord ; séries gardées (hors ligne) ; prix gardés tant que ça suffit ; données de l'utilisateur intactes");
   // Il faut plus de place : les prix partent aussi, en dernier
-  assert.equal(C.safeSet(s, "pk.items", "I".repeat(60)), true);
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(35)), true);   // 235 > 200 sans purge des prix ; 196 après
   assert.equal(s.getItem("pk.prices"), null);
   assert.equal(s.getItem("pk.binders"), "B".repeat(20));
   assert.equal(s.getItem("pk.binderImg.b1.cover"), "I".repeat(10), "images de classeur protégées");
+  assert.equal(s.getItem("pk.serie.fr.sv"), "R".repeat(20), "séries jamais purgées (liste des collections hors ligne)");
 });
 test("safeSet : un cache qui ne tient pas ne purge rien ; échec honnête si même la purge ne suffit pas", () => {
   const s = stockage(80, { "pk.owned": "O".repeat(20), "pk.set.fr.sv01": "S".repeat(30) });
