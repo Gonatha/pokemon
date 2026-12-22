@@ -170,6 +170,60 @@ test("module des classeurs qui ne charge pas : pas de synchro plutôt qu'une per
   await page.context().close();
 });
 
+test("« Annuler » après un renommage : la carte revient, le nouveau nom et le montant investi restent", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Ancien", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-pocket").first().waitFor();
+  // Déplacer : la carte 001 part dans le bac (une étape d'annulation)
+  await page.locator('[data-act="edit"]').first().click();
+  await page.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await page.locator('.bd-selbar [data-act="sel-tray"]').click();
+  await page.waitForFunction(() => !binders.b1.slots.includes("sv01-001"));
+  // Puis renommer, et saisir le montant investi (réglages sans étape d'annulation)
+  await page.evaluate(() => document.querySelector('[data-act="rename"]').click());
+  await page.locator("#bdNameIn").fill("Nouveau"); await page.locator("#bdNameIn").press("Enter");
+  await page.waitForFunction(() => binders.b1.name === "Nouveau");
+  await page.evaluate(() => { const x = { ...binders.b1, invested: 30, updated: Date.now() }; binders = { ...binders, b1: x }; LS.set("pk.binders", binders); });
+  // Annuler : la carte revient dans sa pochette, le nom et le montant restent
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => binders.b1.slots.includes("sv01-001"));
+  const b = (await first(page));
+  assert.equal(b.name, "Nouveau", "le nouveau nom n'est pas défait");
+  assert.equal(b.invested, 30, "le montant investi n'est pas défait");
+  assert.match(await page.locator(".bd-name").innerText(), /Nouveau/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Annuler » après avoir ajouté une extension depuis sa page : les cartes ajoutées restent", async () => {
+  const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", "sv01-002", null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b2", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true, "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-pocket").first().waitFor();
+  // Un déplacement dans le classeur (une étape d'annulation)
+  await page.locator('[data-act="edit"]').first().click();
+  await page.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await page.locator('.bd-selbar [data-act="sel-tray"]').click();
+  await page.waitForFunction(() => !binders.b2.slots.includes("sv01-001"));
+  // Ailleurs : ajouter une extension à ce classeur, puis revenir
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator(".acts summary").click();
+  await page.locator("#addToBinder").click();
+  await page.locator("#asGo").click();
+  await page.waitForFunction(() => location.hash === "#classeur-b2" && binders.b2.slots.includes("sv02-002"));
+  // Annuler : défait l'ajout (dernière étape), pas en même temps le déplacement d'avant
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => !binders.b2.slots.includes("sv02-002"));
+  assert.ok(!(await first(page)).slots.includes("sv01-001"), "le déplacement d'avant n'est pas défait d'un coup");
+  // Encore : défait le déplacement
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => binders.b2.slots.includes("sv01-001"));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
   const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", null, null, null, null, null, null, null] };

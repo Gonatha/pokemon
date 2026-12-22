@@ -282,6 +282,28 @@ test("pile d'annulation bornée", () => {
   assert.equal(B.popUndo([]).state, null);
 });
 
+test("popUndo : annuler défait la disposition mais garde nom, couleurs, texture, couverture et montant investi actuels", () => {
+  const avant = { id: "b", name: "Ancien", color: "#111111", bg: null, pattern: null, cover: null, invested: null,
+    slots: ["s-1", null], tray: [], pageBg: { 0: "#abcdef" }, cols: 1, rows: 1, sheets: 1 };
+  const pile = B.pushUndo([], avant, 50);
+  const actuel = { ...avant, name: "Nouveau", color: "#222222", bg: "#333333", pattern: "dots", cover: "s-9", invested: 12.5,
+    slots: [null, "s-1"], pageBg: {} };
+  const r = B.popUndo(pile, actuel);
+  assert.deepEqual(r.state.slots, ["s-1", null], "la carte revient");
+  assert.deepEqual(r.state.pageBg, {}, "apparence changée depuis : les couleurs de page d'aujourd'hui restent");
+  for (const k of ["name", "color", "bg", "pattern", "cover", "invested"]) assert.deepEqual(r.state[k], actuel[k], k + " gardé");
+  // Sans classeur actuel : comportement d'avant (tout l'instantané)
+  assert.equal(B.popUndo(pile).state.name, "Ancien");
+  // Réglage absent du classeur actuel : null, pas l'ancien
+  assert.equal(B.popUndo(pile, { name: "X" }).state.invested, null);
+  // Palette changée depuis (elle efface les couleurs de page) : les couleurs de page d'aujourd'hui restent
+  assert.deepEqual(B.popUndo(pile, { ...avant, bg: "#444444", pageBg: {} }).state.pageBg, {});
+  // Couverture seule changée (les couleurs de page sont toujours là) : elles suivent les pages
+  assert.deepEqual(B.popUndo(pile, { ...avant, color: "#999999", pageBg: { 1: "#abcdef" } }).state.pageBg, { 0: "#abcdef" });
+  // Même apparence : les couleurs de page suivent les pages (déplacement de page annulé)
+  assert.deepEqual(B.popUndo(pile, { ...avant, pageBg: { 1: "#abcdef" } }).state.pageBg, { 0: "#abcdef" });
+});
+
 test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur identifiant", () => {
   const prefs = JSON.parse('{"wantPrefs":{},"binder:a1":{"id":"a1","name":"A"},"binder:__proto__":{"id":"__proto__","polluted":true},' +
     '"binder:x y":{"id":"x y"},"binder:b2":{"id":"autre"},"binder:c3":null}');

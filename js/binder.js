@@ -673,10 +673,23 @@
     const s = (stack || []).concat([JSON.stringify(state)]);
     return s.slice(-(max || 50));
   }
-  function popUndo(stack) {
+  // « Annuler » défait la DISPOSITION (cartes, bac, format, feuilles, couleurs de page). Les réglages du
+  // classeur, modifiés sans instantané (nom, couleurs, texture, couverture, montant investi), sont repris
+  // du classeur actuel (`courant`) : annuler un déplacement ne doit pas remettre un ancien nom.
+  const REGLAGES = ["name", "color", "bg", "pattern", "cover", "invested"];
+  function popUndo(stack, courant) {
     const s = (stack || []).slice();
     const top = s.pop();
-    return { stack: s, state: top ? JSON.parse(top) : null };
+    const state = top ? JSON.parse(top) : null;
+    if (state && courant && typeof courant === "object") {
+      // Couleurs de page : elles suivent les pages (restaurées)… sauf si une palette ou « tout le classeur »
+      // les a effacées depuis l'instantané (plus aucune aujourd'hui, et l'apparence a changé) : on garde
+      // alors cet effacement. Changer la seule couverture n'y touche pas.
+      const vide = !Object.keys(courant.pageBg || {}).length;
+      if (vide && (state.color !== courant.color || state.bg !== courant.bg)) state.pageBg = {};
+      for (const k of REGLAGES) state[k] = courant[k] === undefined ? null : courant[k];
+    }
+    return { stack: s, state };
   }
 
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
@@ -1580,6 +1593,9 @@
   // place : la sélection attend qu'on touche sa pochette d'arrivée (déplacement sans glisser, au doigt)
   const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null, trayPick: null, place: false };
   function snapshot(b) { ui.undo = B.pushUndo(ui.undo, b, 60); }
+  // Cartes ajoutées depuis une autre page (ranger, ajouter une extension, scan) au classeur dont « Annuler »
+  // garde la pile : une étape de plus, sinon annuler un geste d'avant ferait disparaître ces cartes.
+  function avantAjout(b) { if (ui.id === b.id) snapshot(store.get(b.id) || b); }
   function commit(b, msg) { store.save(b); render(); if (msg) toast(msg); }
 
   function recordHist(b) {
@@ -2020,7 +2036,7 @@
       commit(B.emptyTray(b), `${plural(n, "carte rangée", "cartes rangées")} dans les pochettes libres`);
     },
     undo() {
-      const r = B.popUndo(ui.undo);
+      const r = B.popUndo(ui.undo, store.get(ui.id));
       if (!r.state) return;
       ui.undo = r.stack; ui.sel = new Set();
       store.save(B.normalize(r.state)); render(true); toast("Modification annulée");
@@ -2331,6 +2347,7 @@
       d.querySelector("#shGo").onclick = () => {
         if (!b) { d.close(); openWizard({ content: { ...newContent("pick"), picks: ids } }); return; }
         const p = B.append(b, ids, { newPage: true });
+        avantAjout(b);
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
@@ -2368,6 +2385,7 @@
           d.close(); openWizard({ content: c, step: 1 }); return;
         }
         const p = B.append(b, ids, { newPage: true });
+        avantAjout(b);
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
@@ -2647,7 +2665,7 @@
     const ids = (slots || []).map(s => (typeof s === "string" && s ? s : null));
     if (!ids.some(Boolean)) return null;
     let b = o && o.to ? store.get(o.to) : null;
-    if (b) { const p = B.append(b, ids, { newPage: true }); b = { ...b, slots: p.slots, sheets: p.sheets }; }
+    if (b) { const p = B.append(b, ids, { newPage: true }); avantAjout(b); b = { ...b, slots: p.slots, sheets: p.sheets }; }
     else b = B.create({ cols: o.cols, rows: o.rows, sheets: 1, autoFit: true, content: ids, source: { kind: "pick" },
       name: `Scan du ${new Date().toLocaleDateString("fr-FR")}` });
     store.save(b);
