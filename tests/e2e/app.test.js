@@ -1649,6 +1649,71 @@ test("deux onglets : une fiche carte ouverte suit l'autre onglet ; la fiche d'un
   await p.context().close();
 });
 
+// Copies de l'appareil d'il y a `jours` jours (comme après une longue absence)
+function copiesAnciennes(jours){
+  const { tcgdex } = require("./fixtures");
+  const t = Date.now() - jours * 86400000, get = p => tcgdex("https://api.tcgdex.net/v2/fr" + p);
+  return { "pk.series.fr": { t, d: get("/series") }, "pk.serie.fr.sv": { t, d: get("/series/sv") },
+    "pk.set.fr.sv01": { t, d: get("/sets/sv01") } };
+}
+
+test("hors ligne après 30 jours : la collection s'ouvre avec les copies de l'appareil, et cocher tient", { timeout: 90000 }, async () => {
+  const storage = { "pk.owned": { "sv01-001": true }, ...copiesAnciennes(30) };
+  const page = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/**", r => r.abort()) });   // réseau coupé
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-002"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('input[data-own="sv01-001"]').isChecked(), true);
+  await page.locator('input[data-own="sv01-002"]').click();
+  await page.reload();
+  await page.locator('.card[data-id="sv01-002"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('input[data-own="sv01-002"]').isChecked(), true, "cochée hors ligne, toujours là au rechargement");
+  // L'accueil aussi : la liste des extensions vient de la copie
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#allSets .hserie").first().waitFor({ timeout: 10000 });
+  assert.equal(await page.locator("#main", { hasText: "Impossible de charger" }).count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("réseau qui ne répond jamais : la copie de l'appareil s'affiche (4 appels enchaînés, 5 s chacun au plus) ; un 404 reste un 404", { timeout: 90000 }, async () => {
+  const storage = copiesAnciennes(30);
+  const page = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/**", () => {}) });   // ni réponse ni refus
+  const t0 = Date.now();
+  await page.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 30000 });
+  assert.ok(Date.now() - t0 < 23000, `affichée en ${Date.now() - t0} ms`);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  // L'extension n'existe pas en français (404) : même avec une vieille copie, on passe à l'anglais
+  const p404 = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/v2/fr/sets/sv01", r => r.fulfill({ status: 404, body: "{}" })) });
+  await p404.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 10000 });
+  assert.equal(await p404.locator('.card[data-id="sv01-001"] .lang-badge').count(), 1,
+    "cartes venues de l'anglais (le 404 n'a pas été remplacé par la vieille copie française)");
+  assert.deepEqual(p404.errors, []);
+  await p404.context().close();
+});
+
+test("serveur des cartes en panne (500) : même repli ; en ligne, une copie ancienne est rafraîchie", { timeout: 90000 }, async () => {
+  const storage = copiesAnciennes(30);
+  const panne = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
+    prepare: ctx => ctx.route("https://api.tcgdex.net/**", r => r.fulfill({ status: 500, body: "panne" })) });
+  await panne.locator('.card[data-id="sv01-001"]').waitFor({ timeout: 10000 });
+  assert.deepEqual(panne.errors, []);
+  await panne.context().close();
+  // En ligne : la copie de 30 jours est remplacée par la réponse fraîche
+  const page = await openApp(env.browser, env.url, { storage, hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const t = await page.evaluate(() => JSON.parse(localStorage.getItem("pk.set.fr.sv01")).t);
+  assert.ok(Date.now() - t < 60000, "copie rafraîchie");
+  // Sans aucune copie et hors ligne : le message d'erreur reste
+  const vide = await openApp(env.browser, env.url, { hash: "set-sv01", prepare: ctx => ctx.route("https://api.tcgdex.net/**", r => r.abort()) });
+  await vide.locator("#main", { hasText: /Impossible/ }).first().waitFor({ timeout: 10000 });
+  await vide.context().close();
+  await page.context().close();
+});
+
 test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
   const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });

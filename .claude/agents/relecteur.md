@@ -64,6 +64,10 @@ parte en Pull Request. Tu es sceptique par métier.
   fenêtres ouvertes qui gardent l'ancien objet, fiche carte ouverte. Un seul point d'entrée :
   `collectionReplaced` (index.html) — tout nouveau chemin de remplacement passe par lui (PR « deux onglets »).
 
+- **Cache du service worker ou copie locale qui vit plus longtemps ?** Vérifie ce qu'il sert EN LIGNE
+  (stratégie « cache d'abord ») et qui retamponne la réponse comme fraîche (prix !). Les e2e ordinaires
+  bloquent le service worker (`serviceWorkers: "block"`) : exige un test qui l'autorise (PR hors ligne).
+
 ## Ce que tu produis
 
 Un verdict : **GO** ou **NO-GO**, suivi des points classés par gravité, chacun avec le

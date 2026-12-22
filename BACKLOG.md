@@ -19,18 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte + avocat-utilisateur] Passe du 2026-12-22 (8 h). Une autre session refond l'interface
-  (PR #78 : `index.html`, `js/binder.js`, tests) : la refonte de l'en-tête d'extension (prévue) est
-  reportée pour ne pas lui marcher dessus ; choisie, une évolution localisée. D'accord tous les deux :
-  l'import d'une sauvegarde ÉCRASAIT un classeur de même identifiant (mesuré par l'avocat : « Mes
-  préférées », 3 cartes → « Favoris », 1 carte) puis disait « Rien de nouveau », alors que le menu
-  promet « sans rien retirer ni modifier » ; un classeur récupéré n'apparaissait qu'au rechargement.
-  Livré : `importBinders` garde le classeur local (`kept`), l'import passe par `collectionReplaced`
-  (écran redessiné, mémoires purgées), le message compte les classeurs récupérés et gardés ;
-  `showDialog` n'est plus prise pour une fiche carte. Désaccord : l'architecte voulait aussi le
-  renommage d'un classeur pendant une relecture ; l'avocat l'a écarté (rare, zone touchée par #78) → idées.
-  Limite assumée : réimporter ne restaure pas un classeur modifié depuis (une copie « (importé) »
-  dupliquerait à chaque import).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (10 h). La refonte #78 attend toujours l'accord du
+  propriétaire : on évite ses lignes. L'avocat a mesuré une entorse au « hors ligne d'abord » : réseau coupé,
+  copie de 3 jours sur l'appareil → accueil, extension et Échanges n'affichent que « Impossible de charger les
+  collections » ; `getJSON` ignorait toute copie périmée, et le cache API du service worker était vidé à chaque
+  version. L'architecte proposait l'import d'un classeur créé ailleurs (rare). Tranché : le hors-ligne d'abord
+  (fréquent, invariant du projet), l'import ensuite. Livré : réseau absent ou serveur en panne (5xx) → la
+  copie de l'appareil sert, même ancienne ; un 404 reste une erreur (repli anglais) ; en ligne, une copie
+  ancienne est rafraîchie ; avec une copie, un réseau qui ne répond pas est abandonné au bout de 5 s (ouvrir une extension enchaîne 4
+  appels : 20 s au pire — piste : afficher la copie tout de suite et rafraîchir en arrière-plan) ; 408
+  et 429 traités comme des pannes passagères. NO-GO du relecteur au 1er tour : le cache API du service
+  worker à nom fixe (pour survivre aux mises à jour) servait EN LIGNE des réponses (prix) vieilles de mois,
+  retamponnées comme fraîches → retour au nom versionné. Limites : une extension jamais ouverte reste
+  indisponible hors ligne ; ce que seul le service worker gardait (fiches) est perdu à chaque version.
 
 ## Idées
 
@@ -50,7 +51,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   autre appareil crée `b9`, cet appareil ne l'a pas encore reçu (≈ 15 s, ou hors ligne), on importe une
   vieille sauvegarde contenant `b9` → la vieille version reçoit un tampon neuf et remplace la récente
   dans le cloud (mesuré). Piste : à l'import, un classeur absent ne reçoit pas de tampon neuf s'il
-  porte une date `updated` ancienne (ou passer par une fusion avec le cloud avant l'import).
+  porte une date `updated` ancienne (ou passer par une fusion avec le cloud avant l'import). Plan de
+  l'architecte (passe 10 h, reproduit sous Node) : dans `stampChanges`, une préférence `binder:*` absente
+  avant et sans AUCUN tampon reçoit `max(1, min(now, updated))` au lieu de `now` (une pierre tombale connue
+  garde `now`, pour que réimporter restaure). Les cartes ont le même défaut théorique (pas de date par carte).
+- [relecteur] Suite hors ligne (passe 10 h) : sur un réseau lent mais vivant (complément anglais > 5 s, sans
+  copie anglaise), l'extension s'affiche sans ses cartes propres à l'anglais et `pk.setids.<id>` est enregistré
+  incomplet → progression sous-comptée jusqu'à la réouverture. Piste : ne pas réduire une liste `setids`
+  existante quand le complément a échoué. Mieux encore : afficher la copie tout de suite, rafraîchir ensuite.
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -61,6 +69,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-22 (8 h), PR #79. Une autre session refond l'interface
+  (PR #78 : `index.html`, `js/binder.js`, tests) : la refonte de l'en-tête d'extension (prévue) est
+  reportée pour ne pas lui marcher dessus ; choisie, une évolution localisée. D'accord tous les deux :
+  l'import d'une sauvegarde ÉCRASAIT un classeur de même identifiant (mesuré par l'avocat : « Mes
+  préférées », 3 cartes → « Favoris », 1 carte) puis disait « Rien de nouveau », alors que le menu
+  promet « sans rien retirer ni modifier » ; un classeur récupéré n'apparaissait qu'au rechargement.
+  Livré : `importBinders` garde le classeur local (`kept`), l'import passe par `collectionReplaced`
+  (écran redessiné, mémoires purgées), le message compte les classeurs récupérés et gardés ;
+  `showDialog` n'est plus prise pour une fiche carte. Désaccord : l'architecte voulait aussi le
+  renommage d'un classeur pendant une relecture ; l'avocat l'a écarté (rare, zone touchée par #78) → idées.
+  Limite assumée : réimporter ne restaure pas un classeur modifié depuis (une copie « (importé) »
+  dupliquerait à chaque import).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-22 (6 h), PR #77. Désaccord : l'avocat veut rendre visibles
   les cases « Je l'ai » à l'ouverture d'une extension (mesuré, 198 cartes, 390 × 844 : 1re case à
   920–964 px, barre du bas à 775 ; en-tête 69–315, filtres et actions 329–572). L'architecte a reproduit
