@@ -2215,8 +2215,9 @@ function refreshKpis(){
 let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temps de pouvoir « Annuler »
 // Le bouton annonce ce qu'il va faire : quand tout ce qui est affiché est déjà coché, il DÉCOCHE
 // (avant, il disait « Tout cocher » et retirait d'un toucher toutes les cartes affichées)
-// Un nouveau rendu (filtre, recherche, carte cochée) DÉSARME une confirmation en cours : elle portait
-// sur une autre liste (relecteur et testeur : « cocher 18 » confirmé devenait « décocher 1 »)
+// Une confirmation en cours est DÉSARMÉE dès que la liste affichée ou l'action change (filtre, recherche,
+// carte cochée…) : elle portait sur autre chose (relecteur et testeur : « cocher 18 » confirmé devenait
+// « décocher 1 »). Un simple rafraîchissement (prix chargés) la laisse armée.
 let checkAllArm = null;   // { sens: "on"|"off", ids: "…" } : ce que la confirmation a annoncé
 // Ce que « Tout cocher » ferait maintenant (liste triée : le tri par prix la réordonne sans la changer)
 const checkAllPlan = list => ({ sens: list.every(c => owned[c.id]) ? "off" : "on", ids: list.map(c => c.id).sort().join(",") });
