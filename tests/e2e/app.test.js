@@ -1344,6 +1344,81 @@ test("stockage plein de données à garder : l'échec est dit, pas avalé", asyn
   await page.context().close();
 });
 
+// Stockage plein pour la seule liste des cartes cochées (les autres écritures passent)
+const failOwned = page => page.evaluate(() => {
+  const orig = window.__setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function(k, v){
+    if(k === "pk.owned") throw new DOMException("plein", "QuotaExceededError");
+    return orig.call(this, k, v);
+  };
+});
+
+test("stockage plein + synchro : une carte cochée mais non enregistrée n'est pas effacée du cloud au rechargement", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  // pk.owned échoue, mais pk.ownedMeta (écrite juste après) réussit et déclenche la datation + l'envoi
+  await page.locator('input[data-own="sv01-002"]').click();
+  await page.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  for(let i = 0; i < 50 && !(fake.collections.get(ALICE) || {}).owned?.["sv01-002"]; i++) await new Promise(r => setTimeout(r, 100));
+  assert.equal(fake.collections.get(ALICE).owned["sv01-002"], true, "la carte est partie dans le cloud");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-002"], undefined, "mais pas enregistrée sur l'appareil (stockage plein)");
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-002"], undefined, "pas de tampon neuf enregistré sans sa donnée");
+  await page.reload();   // le stockage redevient disponible
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-002"], true, "toujours dans le cloud après la fusion");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-002"], true, "et revenue sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein + synchro : quand la donnée finit par s'écrire, son tampon s'enregistre aussi", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  await page.locator('input[data-own="sv01-002"]').click();
+  await page.waitForFunction(() => owned["sv01-002"] === true);
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-002"], undefined, "pas de tampon tant que la carte n'est pas enregistrée");
+  // La place revient ; la même liste est réécrite sans autre changement (ex. un import qui n'apporte rien)
+  await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; LS.set("pk.owned", owned); });
+  await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
+  assert.equal((await ls(page, "pk.owned"))["sv01-002"], true);
+  assert.equal(typeof (await ls(page, "pk.stamps"))["sv01-002"], "number", "le tampon de la carte est enfin enregistré");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("stockage plein + synchro : une carte reçue d'un autre appareil mais non enregistrée n'est pas effacée au rechargement", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  await failOwned(page);
+  // Un autre appareil coche sv01-003
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t = Date.now();
+  doc.owned["sv01-003"] = true; doc.ownedMeta["sv01-003"] = meta("sv01-003", "Carapuce");
+  doc.stamps["sv01-003"] = t; doc.stamps["@sv01-003"] = t; doc.updatedAt = t;
+  fake.collections.set(ALICE, doc);
+  await page.evaluate(() => Cloud.checkRemote());
+  await page.waitForFunction(() => owned["sv01-003"] === true && Cloud.syncStatus() === "ok");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-003"], undefined, "reçue mais pas enregistrée (stockage plein)");
+  assert.equal(((await ls(page, "pk.stamps")) || {})["sv01-003"], undefined, "pas de tampon enregistré sans la carte");
+  await page.reload();
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-003"], true, "toujours dans le cloud après la fusion");
+  assert.equal(((await ls(page, "pk.owned")) || {})["sv01-003"], true, "et revenue sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
   const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });

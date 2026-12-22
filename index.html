@@ -1191,10 +1191,14 @@ const LS = {
   // Si une donnée de l'utilisateur ne passe toujours pas, on le dit — avant, elle était perdue sans un mot.
   // Une donnée de la collection qui ne s'enregistre pas ne déclenche PAS la synchro : sinon son tampon
   // pourrait être gardé sans elle, et au rechargement la version locale (sans la carte) écraserait le cloud.
+  // Clés de la collection dont la dernière écriture a échoué : la synchro n'enregistre pas de tampon neuf
+  // pour une donnée restée ancienne sur l'appareil (CardfolioCore.stampsToPersist).
+  failed: new Set(),
   set(k, v){
     let ok = false;
     try{ ok = CardfolioCore.safeSet(localStorage, k, JSON.stringify(v)); }catch(e){ ok = false; }
-    if(!ok){ if(SYNC_KEYS.has(k)) storageFull(); return false; }
+    if(!ok){ if(SYNC_KEYS.has(k)){ LS.failed.add(k); storageFull(); } return false; }
+    if(LS.failed.delete(k)) LS.failed.healed = true;   // la synchro réenregistrera alors ses tampons
     if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
     return true;
   }

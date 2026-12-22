@@ -115,6 +115,19 @@
     out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
     return out;
   }
+  // Tampons à ENREGISTRER sur l'appareil quand une écriture a échoué (stockage plein).
+  // `mem` est la collection en mémoire, `disk` celle réellement enregistrée. Une entrée qui diffère
+  // entre les deux garde son ancien tampon enregistré (ou aucun) : sinon, au rechargement, l'appareil
+  // présenterait l'ancienne version avec un tampon neuf, et à tampon égal le local gagne la fusion —
+  // la carte serait effacée jusque dans le cloud. Les tampons en mémoire (`stamps`) ne changent pas.
+  function stampsToPersist(mem, disk, stamps, diskStamps) {
+    const out = { ...(stamps || {}) }, old = diskStamps || {}, differs = {};
+    stampChanges(disk, mem, differs, 1);
+    for (const k of Object.keys(differs)) {
+      if (typeof old[k] === "number") out[k] = old[k]; else delete out[k];
+    }
+    return out;
+  }
   // Donne un tampon à chaque entrée d'une collection qui n'en a pas (passage à la fusion carte par carte)
   function ensureStamps(collection, ts) {
     const c = normalize(collection), t = ts || c.updatedAt || 0;
@@ -882,7 +895,7 @@
   }
 
   return {
-    idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
+    idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,

@@ -19,20 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-22 (2 h) : décocher UNE carte effaçait ses exemplaires,
-  états et échange sans retour. D'accord tous les deux : mémoire de SESSION (jamais enregistrée) —
-  recocher la carte rétablit ses détails (`retireCard`/`restoreCard`, purs et testés), message
-  seulement s'il y en avait, avec où la retrouver si elle quitte le filtre. Écartés par l'avocat : une
-  confirmation (friction à chaque retrait voulu ; mesuré : le défilement ne décoche pas) et un bouton
-  « Annuler ». Mémoire vidée dès que la collection est remplacée (synchro, import) ; un scan ou
-  « Tout cocher » ne restaurent pas.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-22 (4 h). Désaccord : l'architecte veut d'abord
+  fermer une perte de données (stockage plein + synchro), l'avocat veut la recherche d'un Pokémon depuis
+  l'accueil (« Dracaufeu » → « Aucune extension trouvée », mesuré). Tranché : la perte de données
+  d'abord (silencieuse, et elle efface la carte jusque dans le cloud ; reproduite sous Node puis en e2e),
+  la recherche ensuite dans la même passe. Vérifié par l'architecte : DEUX chemins enregistraient
+  `pk.stamps` sans la donnée — `stampNow` (une écriture réussie plus tard date aussi la clé qui a échoué)
+  et `applyLocal` (carte reçue d'un autre appareil). Livré : `stampsToPersist` (`js/core.js`, testé) —
+  une entrée restée ancienne sur l'appareil garde son ancien tampon enregistré, la mémoire et le cloud
+  gardent le neuf ; au rechargement le cloud gagne. Repli limité aux clés en échec (`LS.failed`).
+  Hors périmètre : plusieurs onglets ; une modification jamais écrite ni envoyée reste perdue (le
+  message « mémoire pleine » le dit déjà).
 
 ## Idées
 
-- [testeur + relecteur] Synchro et stockage plein (défaut antérieur, réduit par la PR stockage) : si
-  `pk.stamps` s'écrit alors qu'une donnée de la collection a échoué, au rechargement le local (sans la
-  carte) peut gagner la fusion et l'effacer du cloud. On ne déclenche plus la synchro sur un échec ;
-  reste à rendre `stampNow` (`js/cloud.js`) atomique : ne garder les tampons que si tout est écrit.
 - [avocat-utilisateur] Mesuré à 390 × 844 : à l'ouverture d'une extension, aucune case « Je l'ai »
   n'est visible (la 1re à 920 px) ; après 20 cartes, la recherche est 3 700 px plus haut ; sur
   l'accueil, chercher « Dracaufeu » répond « Aucune extension trouvée » (recherche de cartes ?).
@@ -46,6 +46,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-22 (2 h), PR #74 : décocher UNE carte effaçait ses exemplaires,
+  états et échange sans retour. D'accord tous les deux : mémoire de SESSION (jamais enregistrée) —
+  recocher la carte rétablit ses détails (`retireCard`/`restoreCard`, purs et testés), message
+  seulement s'il y en avait, avec où la retrouver si elle quitte le filtre. Écartés par l'avocat : une
+  confirmation (friction à chaque retrait voulu ; mesuré : le défilement ne décoche pas) et un bouton
+  « Annuler ». Mémoire vidée dès que la collection est remplacée (synchro, import) ; un scan ou
+  « Tout cocher » ne restaurent pas.
 - [avocat-utilisateur] Passe du 2026-12-22 (0 h), PR #73 : « Tout cocher » décochait en silence
   toutes les cartes affichées quand elles étaient déjà toutes cochées (mesuré : 20 → 0 d'un toucher,
   filtre « Je l'ai »). Le bouton dit maintenant « Tout décocher », demande confirmation (comme pour

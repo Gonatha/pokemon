@@ -24,6 +24,57 @@ test("stampChanges ne tamponne rien si rien ne change", () => {
   assert.deepEqual(stamps, {});
 });
 
+/* ---- Stockage plein : jamais de tampon neuf enregistré sans sa donnée (stampsToPersist) ---- */
+test("stampsToPersist : sans échec d'écriture, les tampons sont enregistrés tels quels", () => {
+  const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 0 } }, custom: { "a-1": 3 }, prefs: { wantPrefs: {} } };
+  const stamps = { "a-1": 50, "$a-1": 50, "#wantPrefs": 40, "z-9": 10 };
+  const out = C.stampsToPersist(coll, JSON.parse(JSON.stringify(coll)), stamps, { "a-1": 5 });
+  assert.deepEqual(out, stamps);
+  assert.notEqual(out, stamps, "copie : les tampons en mémoire ne sont pas touchés");
+});
+
+test("stampsToPersist : carte cochée non enregistrée → pas de tampon neuf, et la fusion rend la version du cloud", () => {
+  // En mémoire (et envoyée au cloud) : a-1 cochée à t=100. Sur l'appareil, pk.owned n'a pas pu s'écrire.
+  const mem = { owned: { "a-1": true, "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const disk = { owned: { "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const stamps = { "a-1": 100, "b-2": 100 };
+  const out = C.stampsToPersist(mem, disk, stamps, { "b-2": 100 });
+  assert.equal(hasOwn(out, "a-1"), false, "aucun tampon pour une carte jamais enregistrée");
+  assert.equal(out["b-2"], 100);
+  assert.deepEqual(stamps, { "a-1": 100, "b-2": 100 }, "la mémoire garde son tampon (envoyé au cloud)");
+  // Rechargement : l'appareil (sans la carte) fusionne avec le cloud (avec la carte, t=100)
+  const cloud = { ...mem, stamps, updatedAt: 100 };
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 100 }, cloud);
+  assert.equal(m.owned["a-1"], true, "la carte n'est pas effacée du cloud");
+  // Contrôle : avec le tampon neuf enregistré (l'ancien comportement), la carte disparaît
+  const avant = C.mergeCollections({ ...disk, stamps, updatedAt: 100 }, cloud);
+  assert.equal(avant.owned["a-1"], undefined);
+});
+
+test("stampsToPersist : retrait, quantité, prix perso, classeur non enregistrés → ancien tampon gardé", () => {
+  const disk = { owned: { "a-1": true, "c-3": true }, items: { "c-3": { q: 1, c: "", t: 0 } }, custom: { "c-3": 2 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "A" } } };
+  const mem = { owned: { "c-3": true }, items: { "c-3": { q: 4, c: "", t: 0 } }, custom: { "c-3": 9 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "B" } } };
+  const stamps = { "a-1": 200, "c-3": 200, "$c-3": 200, "#binder:x": 200 };
+  const old = { "a-1": 10, "c-3": 20, "$c-3": 30, "#binder:x": 40 };
+  const out = C.stampsToPersist(mem, disk, stamps, old);
+  assert.deepEqual(out, old);
+  // Un retrait plus récent venu du cloud reste appliqué au rechargement
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 200 }, { ...mem, stamps, updatedAt: 200 });
+  assert.equal(m.owned["a-1"], undefined);
+  assert.equal(m.items["c-3"].q, 4);
+  assert.equal(m.custom["c-3"], 9);
+  assert.equal(m.prefs["binder:x"].name, "B");
+});
+
+test("stampsToPersist : une fiche (infos d'affichage) non enregistrée garde son ancien tampon", () => {
+  const disk = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pika" } } };
+  const mem = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pikachu" } } };
+  const out = C.stampsToPersist(mem, disk, { "a-1": 5, "@a-1": 300 }, { "a-1": 5 });
+  assert.deepEqual(out, { "a-1": 5 });
+});
+
 test("fusion : chaque carte garde sa version la plus récente (modifs sur deux appareils)", () => {
   // Téléphone : coche a-1 à t=10. Ordinateur : coche a-2 à t=20. Les deux doivent survivre.
   const phone = { owned: { "a-1": true }, items: {}, ownedMeta: { "a-1": meta("Pika", "a", "1") }, stamps: { "a-1": 10 }, updatedAt: 10 };
