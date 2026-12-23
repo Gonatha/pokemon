@@ -336,6 +336,9 @@ test("synchro continue : chaque modification part seule, l'autre appareil la re�
   await laptop.context().close();
 });
 
+// Un petit classeur (les échanges ne doivent jamais toucher aux classeurs)
+const classeur = (id, name) => ({ ...require("../../js/binder.js").create({ id, cols: 2, rows: 2, sheets: 1, name, content: ["sv01-002"], source: { kind: "pick" } }), updated: Date.now() - 60000 });
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
@@ -346,10 +349,12 @@ test("échange complet entre deux utilisateurs : profil, partenaires, propositio
   const alice = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
     "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } },
     "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") },
+    "pk.binders": { ba: classeur("ba", "Classeur d'Alice") },
   } });
   // Bob : Carapuce en double (1 à échanger) + Salamèche. Il lui manque Pikachu et Dracaufeu.
   const bob = await openApp(env.browser, env.url, { fake, user: BOB, storage: {
     "pk.owned": { "sv01-003": true, "sv01-002": true }, "pk.items": { "sv01-003": { q: 2, c: "EX", t: 1 } },
+    "pk.binders": { bb: classeur("bb", "Classeur de Bob") },
     "pk.ownedMeta": { "sv01-003": meta("sv01-003", "Carapuce"), "sv01-002": meta("sv01-002", "Salamèche") },
   } });
   await bob.waitForFunction(() => window.Cloud && window.Cloud.ready);
@@ -414,12 +419,17 @@ test("échange complet entre deux utilisateurs : profil, partenaires, propositio
   await alice.waitForFunction(() => owned["sv01-003"] === true);
   assert.equal(fake.trades[0].status, "completed");
   assert.deepEqual(await ls(alice, "pk.items"), { "sv01-001": { q: 1, c: "NM", t: 0 }, "sv01-003": { q: 1, c: "EX", t: 0 } });
+  assert.equal((await ls(alice, "pk.binders")).ba?.name, "Classeur d'Alice", "l'échange ne supprime pas les classeurs");
+  await alice.evaluate(() => Cloud.sync());
+  await alice.waitForFunction(() => Cloud.syncStatus() === "ok");
+  assert.ok(fake.collections.get(ALICE).prefs["binder:ba"], "ni dans le cloud");
 
   // Bob : mise à jour au prochain chargement des propositions, une seule fois
   await bob.reload();
   await bob.waitForFunction(() => owned["sv01-001"] === true);
   assert.deepEqual((await ls(bob, "pk.items"))["sv01-003"], { q: 1, c: "EX", t: 0 });
   assert.equal(fake.trades[0].recipient_applied, true);
+  assert.equal((await ls(bob, "pk.binders")).bb?.name, "Classeur de Bob", "chez Bob non plus");
   await bob.reload();
   await bob.waitForFunction(() => window.Cloud && window.Cloud.ready);
   await new Promise(r => setTimeout(r, 300));

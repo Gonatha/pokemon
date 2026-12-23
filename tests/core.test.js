@@ -383,6 +383,18 @@ test("tradeSides : inverse les côtés pour le destinataire", () => {
   assert.deepEqual(C.tradeSides(T0, "B"), { give: T0.receive, receive: T0.give, partner: "A" });
 });
 
+test("applyTrade garde les classeurs et préférences : puis stampChanges ne les supprime pas", () => {
+  const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 1 } }, custom: {}, ownedMeta: {},
+    prefs: { wantPrefs: { priority: {} }, "binder:b1": { id: "b1", name: "Mon classeur" } } };
+  const t = { proposer: "moi", recipient: "toi", give: [{ card_id: "a-1", cond: null }], receive: [{ card_id: "a-2", cond: "NM", name: "Deux" }] };
+  const { collection: next } = C.applyTrade(coll, t, "moi");
+  assert.deepEqual(next.prefs["binder:b1"], { id: "b1", name: "Mon classeur" }, "le classeur est gardé");
+  const stamps = {};
+  C.stampChanges(coll, next, stamps, 1000);
+  assert.equal(stamps["#binder:b1"], undefined, "aucune pierre tombale de classeur");
+  assert.equal(typeof stamps["a-2"], "number");
+});
+
 test("applyTrade : retire les cartes données, ajoute les cartes reçues", () => {
   const mine = {
     owned: { "s-1": true, "s-2": true }, items: { "s-1": { q: 2, c: "NM", t: 1 }, "s-2": { q: 1, c: "", t: 1 } },

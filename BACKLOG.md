@@ -19,21 +19,29 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (22 h), 2e partie de la progression sur réseau lent.
-  Désaccord : l'architecte voulait insérer sur place les cartes anglaises arrivées en retard ; l'avocat a
-  vérifié qu'elles ne sont PAS forcément en fin de grille (reclassées par numéro) → elles bougeraient sous le
-  doigt. Tranché pour l'avocat (le plus sûr) : à l'arrivée, rien ne bouge ; la version complète remplace
-  grille ET compteurs, ensemble, au prochain geste qui redessine (filtre, tri, recherche). Repris de
-  l'architecte : fusion des deux langues en fonction pure (`withEnglish`, `js/core.js`, testée), un seul
-  nouvel essai sans délai, rien hors ligne, rien si la page est quittée ; la progression (accueil) est
-  corrigée dès l'arrivée (liste des extensions comprise). Au geste : fiches des cartes possédées complétées,
-  prix des nouvelles cartes demandés (relecteur). Écarté : rendu automatique. Limites : sans geste, la page
-  reste incomplète ; le sous-titre « N cartes officielles » et « Disponible hors ligne » ne suivent qu'à la
-  réouverture ; une sous-extension dont l'anglais manque n'a pas de nouvel essai ; si un chargement de prix
-  tourne déjà, les nouvelles cartes attendent la réouverture.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (0 h). L'architecte a trouvé une perte de données
+  GRAVE (reproduite sous Node puis en e2e) : un échange terminé SUPPRIMAIT TOUS LES CLASSEURS des deux
+  participants, sur tous leurs appareils — `js/trade.js` passait à `applyTrade` puis `replaceCollection` sa
+  propre copie de la collection, sans les classeurs. L'avocat proposait l'accueil « 4/4 complète » alors qu'il
+  manque des cartes (mesuré) → évolution suivante. Tranché : la perte de données d'abord. Livré : l'échange
+  part de la collection ENTIÈRE (`Cloud.collection`) ; e2e d'échange complet avec un classeur chez chacun
+  (rouge avant — c'est lui la preuve) ; unitaire `applyTrade` + `stampChanges` (contrat, vert déjà avant).
+  Limite : les classeurs déjà perdus par des échanges passés ne reviennent pas (une sauvegarde cloud
+  antérieure peut les rendre, mais ramène aussi les cartes).
 
 ## Idées
 
+- [testeur + relecteur] **PRIORITÉ (perte de données, antérieur, MESURÉ)** : restaurer une sauvegarde cloud
+  antérieure aux classeurs (Compte → sauvegardes → Restaurer) les SUPPRIME tous (pierres tombales synchronisées),
+  avec « Sauvegarde restaurée ✓ » ; `replaceCollection` date comme supprimé tout ce que la sauvegarde ne contient
+  pas. Et la confirmation promet « La version actuelle sera elle-même sauvegardée », faux si une copie de moins de
+  20 h existe (`supabase-setup.sql`) → perte possiblement définitive. Piste : sauvegarde sans aucune clé `binder:`
+  → garder les classeurs actuels (sens de « restaurer » à trancher) ; message exact. e2e rouge d'abord.
+  Non mesuré aussi : échange appliqué par le minuteur sur une collection en retard de quelques secondes.
+- [avocat-utilisateur] PROCHAINE (mesuré, passe 0 h) : l'accueil compte les possédées dans `pk.setids`
+  mais prend le total français → 4 possédées sur 6 connues = « 4/4 », barre « complète » ; 5 → « 5/4 ».
+  Correctif : total = max(cardCount.total, identifiants connus), en fonction pure testée ; sans double compte
+  pour les extensions regroupées ; e2e rouge avant.
 - [testeur + relecteur] Suite de la passe 16 h : (1) quand la synchro est coupée (Supabase ou module des
   classeurs injoignable), le bouton compte disparaît sans un mot et les Échanges parlent du README → un
   message visible (design, accord du propriétaire) ; (2) ~400 ms gagnables sur réseau lent : lancer l'import de
@@ -56,6 +64,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-22 (22 h), PR #86, 2e partie de la progression sur réseau lent.
+  Désaccord : l'architecte voulait insérer sur place les cartes anglaises arrivées en retard ; l'avocat a
+  vérifié qu'elles ne sont PAS forcément en fin de grille (reclassées par numéro) → elles bougeraient sous le
+  doigt. Tranché pour l'avocat (le plus sûr) : à l'arrivée, rien ne bouge ; la version complète remplace
+  grille ET compteurs, ensemble, au prochain geste qui redessine (filtre, tri, recherche). Repris de
+  l'architecte : fusion des deux langues en fonction pure (`withEnglish`, `js/core.js`, testée), un seul
+  nouvel essai sans délai, rien hors ligne, rien si la page est quittée ; la progression (accueil) est
+  corrigée dès l'arrivée (liste des extensions comprise). Au geste : fiches des cartes possédées complétées,
+  prix des nouvelles cartes demandés (relecteur). Écarté : rendu automatique. Limites : sans geste, la page
+  reste incomplète ; le sous-titre « N cartes officielles » et « Disponible hors ligne » ne suivent qu'à la
+  réouverture ; une sous-extension dont l'anglais manque n'a pas de nouvel essai ; si un chargement de prix
+  tourne déjà, les nouvelles cartes attendent la réouverture.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-22 (20 h), PR #85. D'accord sur la priorité : dans un classeur,
   « Annuler » après un renommage remettait l'ancien nom (mesuré par l'avocat : déplacer, renommer, Annuler →
   le déplacement ET le nom reviennent d'un coup). Désaccord sur le remède : l'avocat voulait faire du

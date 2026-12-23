@@ -76,6 +76,11 @@ parte en Pull Request. Tu es sceptique par métier.
   successives (cartes, prix, préférences, classeurs) : une boucle de fusion qui ne parcourt que les valeurs
   la perd, et un appareil resté hors ligne fait ressusciter l'élément (PR tampon des classeurs importés).
 
+- **Remplacement de la collection ?** Tout contenu passé à `replaceCollection` ou `applyLocal` doit être
+  COMPLET (classeurs et préférences compris) ; une transformation locale (échange) part de
+  `Cloud.collection()`, jamais d'une copie partielle d'un module : un champ absent y devient une
+  suppression synchronisée (échanges, passe 0 h ; restauration d'une vieille sauvegarde : au backlog).
+
 ## Ce que tu produis
 
 Un verdict : **GO** ou **NO-GO**, suivi des points classés par gravité, chacun avec le

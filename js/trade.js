@@ -277,7 +277,9 @@
     for(const t of trades.filter(t => C.tradeActions(t, me()).includes("apply"))){
       try{ await Cloud.api.respondTrade(t.id, "applied"); }
       catch(e){ continue; }   // déjà appliqué depuis un autre appareil
-      const { collection: next, summary } = C.applyTrade(collection(), t, me());
+      // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
+      // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
+      const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
       Cloud.replaceCollection(next);
       if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
       toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
