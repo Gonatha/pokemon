@@ -19,20 +19,29 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-23 (20 h). La PROCHAINE notée : profil existant, serveur
-  injoignable au démarrage → « Choisis un pseudo » / « Créer mon profil » (création qui échouerait en « pseudo
-  déjà pris »), jamais redemandé. Livré (textes de l'avocat, conception de l'architecte) : `loadProfile` garde ce
-  qu'il savait en cas d'échec ; `relireProfil` (`js/cloud.js`) redemande au retour du réseau, sur l'app, à
-  l'ouverture d'un écran qui en a besoin (un seul à la fois, ignoré si le compte a changé) ; textes « Ton profil
-  ne se charge pas pour le moment… » dans Partenaires / Propositions, Ce qu'il me manque, Mon compte (sans
-  formulaire), mise en échange ; plus de « Créer mon profil pour proposer un échange ». « Créer mon profil »
-  reste quand le serveur a répondu « pas de profil ». Profil d'un autre compte effacé à la connexion (et réponse
-  tardive d'un autre compte ignorée) ; pages partenaire / partagée redessinées au retour du profil (testeur et
-  relecteur). Limites : `details` et `isAdmin` pas relus ; profil finalement absent : la fenêtre « complète ton
-  profil » ne s'ouvre qu'au clic ; le redessin d'une page partagée remonte en haut et recompte la visite.
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (22 h). L'avocat a mesuré : extension ouverte sans prix
+  connus (hors ligne, ou pendant le chargement) → « 0,00 € coût des manquantes » ; 2 prix sur 3 inconnus → « 2,00 € »
+  sans avertissement (on croit pouvoir finir l'extension pour 2 €). L'architecte proposait la copie de classeur qui
+  perd ses photos (l'original reste intact, moins grave) → retenue la vérité des prix. Livré : `priceKpis`
+  (`js/core.js`, testé) — « — » quand aucune manquante n'a de prix (et pour la valeur sans aucun prix possédé) ;
+  somme partielle → « manquantes · 2 sans prix ». Textes seulement, dans les éléments existants. Un prix perso
+  à 0 € compte comme connu (relecteur). Reste : « valeur · 0/4 prix » ignore les prix perso (antérieur).
 
 ## Idées
 
+- [architecte] DÉCISION DU PROPRIÉTAIRE (vie privée, passe 22 h, vérifié dans le code) : le journal d'usage présenté
+  comme « anonyme » (Mentions : « statistiques anonymes… identifiant d'appareil tiré au hasard », principe 6 de
+  CLAUDE.md) enregistre `user_id = auth.uid()` (`log_events`, table `events`), et `admin_events` joint `profiles` :
+  le tableau admin affiche le PSEUDO de chaque événement. Soit retirer le lien (ne plus enregistrer `user_id`,
+  effacer ceux déjà stockés, retirer la colonne Utilisateur ; réexécuter le SQL), soit corriger les Mentions.
+  Non tranché par la boucle : touche les données en production et le texte légal. À savoir (relecteur) : retirer
+  `user_id` met à zéro « Utilisateurs connectés » d'`admin_dashboard` ; `delete_my_data` n'efface pas les
+  `events`, qui gardent `user_id`.
+- [architecte] Classeurs : « Dupliquer » ne copie pas les photos (couverture, fond, pages : clés
+  `pk.binderImg.<id>.*`) ; « Supprimer » ne retire pas les photos de pages. Au-delà de 200 feuilles, un
+  redimensionnement annoncé « sans perte » retire des cartes (Node : 500 → 400).
+- [avocat-utilisateur] Lien de partage d'un classeur : le message compte le bac (1/3), la page non (1/2) ; ajouter
+  deux fois le même lien crée deux copies. Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
 - [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
   fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
 - [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
@@ -74,6 +83,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (20 h), PR #101. La PROCHAINE notée : profil existant, serveur
+  injoignable au démarrage → « Choisis un pseudo » / « Créer mon profil » (création qui échouerait en « pseudo
+  déjà pris »), jamais redemandé. Livré (textes de l'avocat, conception de l'architecte) : `loadProfile` garde ce
+  qu'il savait en cas d'échec ; `relireProfil` (`js/cloud.js`) redemande au retour du réseau, sur l'app, à
+  l'ouverture d'un écran qui en a besoin (un seul à la fois, ignoré si le compte a changé) ; textes « Ton profil
+  ne se charge pas pour le moment… » dans Partenaires / Propositions, Ce qu'il me manque, Mon compte (sans
+  formulaire), mise en échange ; plus de « Créer mon profil pour proposer un échange ». « Créer mon profil »
+  reste quand le serveur a répondu « pas de profil ». Profil d'un autre compte effacé à la connexion (et réponse
+  tardive d'un autre compte ignorée) ; pages partenaire / partagée redessinées au retour du profil (testeur et
+  relecteur). Limites : `details` et `isAdmin` pas relus ; profil finalement absent : la fenêtre « complète ton
+  profil » ne s'ouvre qu'au clic ; le redessin d'une page partagée remonte en haut et recompte la visite.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (18 h), PR #100. L'avocat avait mesuré le pseudo réclamé à tort
   (profil injoignable). En le reproduisant, l'architecte a trouvé pire, silencieux et visible des partenaires :
   la publication des listes d'échange effaçait (1) les recherches d'une extension que TCGdex ne servait pas
