@@ -2284,7 +2284,7 @@ function visibleCards(){
     if(filter === "owned" && !owned[c.id]) return false;
     if(filter === "missing" && owned[c.id]) return false;
     if(filter === "trade" && !tradeN(c.id)) return false;
-    if(q && !CardfolioCore.textMatches(q, c.name, String(c.localId), c.set && c.set.name)) return false;
+    if(q && !CardfolioCore.cardMatches(q, c)) return false;
     return true;
   });
   if(sortBy === "num" || sortBy === "recent") sortByNum(list);

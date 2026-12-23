@@ -1265,3 +1265,24 @@ test("yieldToAccount : les étoiles anciennes de l'appareil (sans tampon propre)
     assert.deepEqual(m.prefs.wantPrefs, { priority: { "sv01-002": true, "sv01-003": true }, excluded: ["s1", "s8"] }, JSON.stringify(stamps));
   }
 });
+
+test("cardMatches : le numéro se tape comme il est imprimé ; nom et numéro se combinent", () => {
+  const pika = { localId: "001", name: "Pikachu", set: { name: "Écarlate et Violet" } };
+  for (const q of ["001", "1", "001/004", "1/4", "#001", "#1", "n°1", "001 / 4", "pikachu 001", "PIKACHU", "pika", "ecarlate 1", ""])
+    assert.equal(C.cardMatches(q, pika), true, q);
+  for (const q of ["002", "2/4", "pikachu 002", "salameche", "10"]) assert.equal(C.cardMatches(q, pika), false, q);
+  const tg = { localId: "TG01", name: "Pikachu" };
+  assert.equal(C.cardMatches("tg01", tg), true);
+  assert.equal(C.cardMatches("TG1", tg), true);
+  assert.equal(C.cardMatches("tg01/tg30", tg), true);
+  assert.equal(C.cardMatches("tg02", tg), false);
+  // Comme avant : un morceau de numéro trouve encore (« 1 » trouve aussi 010 et 100)
+  assert.equal(C.cardMatches("1", { localId: "010", name: "X" }), true);
+  assert.equal(C.cardMatches("x", null), false);
+  // Préfixe séparé par une espace ; un mot qui commence par « no » reste du texte
+  for (const q of ["n° 001", "no 1", "# 1", "pikachu n° 1"]) assert.equal(C.cardMatches(q, pika), true, q);
+  assert.equal(C.cardMatches("noctali", { localId: "015", name: "Noctali" }), true);
+  assert.equal(C.cardMatches("no1", { localId: "015", name: "Noctali" }), false);
+  // Un nom qui contient « / » entouré d'espaces se trouve encore tel quel
+  assert.equal(C.cardMatches("pikachu / zekrom", { localId: "033", name: "Pikachu / Zekrom" }), true);
+});
