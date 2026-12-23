@@ -64,6 +64,53 @@
     }
     return now;
   }
+
+  /* Préférences de recherche (`prefs.wantPrefs` : étoiles `priority`, extensions `excluded`) : fusion élément
+   * par élément. Chaque étoile ou extension a son tampon `#want:p:<carte>` / `#want:x:<extension>` (sans
+   * valeur : pierre tombale, un retrait). Avant, le bloc entier le plus récent gagnait : une étoile posée sur
+   * un appareil neuf avant connexion effaçait toutes celles du cloud. Le tampon de bloc `#wantPrefs` reste
+   * (les versions précédentes de l'app ne connaissent que lui). */
+  const WANT = { p: w => Object.keys((w && w.priority) || {}).filter(id => w.priority[id]), x: w => (w && Array.isArray(w.excluded) ? w.excluded : []) };
+  const wantKey = (kind, id) => PREF + "want:" + kind + ":" + id;
+  const BLOCK = PREF + "wantPrefs";
+  // Élément ajouté ou retiré : `now`. Élément inchangé encore sans tampon (anciennes données) : la date du
+  // bloc AVANT ce changement — il garde son âge, au lieu de paraître neuf et d'écraser un retrait ailleurs.
+  function stampWants(prevW, nextW, stamps, block, now) {
+    for (const kind of ["p", "x"]) {
+      const a = new Set(WANT[kind](prevW)), b = new Set(WANT[kind](nextW));
+      for (const id of new Set([...a, ...b])) {
+        const k = wantKey(kind, id);
+        if (a.has(id) !== b.has(id)) stamps[k] = now;
+        else if (typeof stamps[k] !== "number") stamps[k] = block;   // fige la date avant que le bloc ne change
+      }
+    }
+  }
+  // Date d'un élément d'un côté : son tampon ; sinon, s'il est présent, celle du bloc ; sinon -1 (absent sans
+  // pierre tombale : rien à retirer). Égalité : le bloc le plus récent (retrait fait par une version de l'app
+  // sans tampons par élément), puis la présence. Sortie triée : sinon deux appareils se renverraient
+  // indéfiniment le même contenu dans un ordre différent.
+  function mergeWants(L, R, out) {
+    const objet = w => (w && typeof w === "object" && !Array.isArray(w) ? w : undefined);   // données abîmées : ignorées
+    const lw = objet(L.prefs.wantPrefs), rw = objet(R.prefs.wantPrefs), lb = stampOf(L, BLOCK), rb = stampOf(R, BLOCK);
+    if (!lw && !rw) return;
+    const res = { ...(out.prefs.wantPrefs || {}) };
+    for (const [kind, field] of [["p", "priority"], ["x", "excluded"]]) {
+      const l = new Set(WANT[kind](lw)), r = new Set(WANT[kind](rw)), pre = wantKey(kind, "");
+      const ids = new Set([...l, ...r, ...Object.keys(L.stamps).concat(Object.keys(R.stamps)).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length))]);
+      const kept = [];
+      for (const id of [...ids].sort()) {
+        const k = pre + id;
+        const side = (D, set, b) => ({ on: set.has(id), t: typeof D.stamps[k] === "number" ? D.stamps[k] : set.has(id) ? b : -1, b });
+        const a = side(L, l, lb), z = side(R, r, rb);
+        const win = z.t > a.t || (z.t === a.t && (z.b > a.b || (z.b === a.b && z.on))) ? z : a;
+        if (win.on) kept.push(id);
+        if (win.t >= 0) out.stamps[k] = win.t;
+      }
+      if (kept.length || (lw && field in lw) || (rw && field in rw))
+        res[field] = kind === "p" ? Object.fromEntries(kept.map(id => [id, true])) : kept;
+    }
+    out.prefs.wantPrefs = res;
+  }
   // Ajoute un tampon (`now`, sauf l'exception de prefStamp) à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
   function stampChanges(prev, next, stamps, now) {
     const p = normalize(prev), n = normalize(next);
@@ -75,6 +122,7 @@
     for (const id of new Set([...Object.keys(p.custom), ...Object.keys(n.custom)])) {
       if (!same(p.custom[id], n.custom[id])) { stamps[PRICE + id] = now; count++; }
     }
+    if (!same(p.prefs.wantPrefs, n.prefs.wantPrefs)) stampWants(p.prefs.wantPrefs, n.prefs.wantPrefs, stamps, typeof stamps[BLOCK] === "number" ? stamps[BLOCK] : 1, now);
     for (const k of new Set([...Object.keys(p.prefs), ...Object.keys(n.prefs)])) {
       if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = prefStamp(k, p.prefs, n.prefs, stamps, now); count++; }
     }
@@ -128,6 +176,7 @@
       if (own(win.prefs, name)) out.prefs[name] = win.prefs[name];
       if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
     }
+    mergeWants(L, R, out);
     out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
     return out;
   }
@@ -166,11 +215,20 @@
     return { owned: b.owned, items: b.items, custom: b.custom, ownedMeta: b.ownedMeta, prefs: { ...cur.prefs, ...b.prefs } };
   }
   // Les deux collections ont-elles le même contenu (hors date globale) ?
+  // L'ordre des clés ne compte à AUCUNE profondeur : le cloud (jsonb de PostgreSQL) réordonne les clés des
+  // objets (longueur puis octets). Comparé tel quel, un contenu identique paraissait différent et deux
+  // appareils se renvoyaient la collection sans fin (étoiles, exemplaires { q, c, t }…).
   function sameContent(a, b) {
     const A = normalize(a), B = normalize(b);
-    return ["owned", "items", "custom", "ownedMeta", "prefs", "stamps"].every(k => same(sortKeys(A[k]), sortKeys(B[k])));
+    return ["owned", "items", "custom", "ownedMeta", "prefs", "stamps"].every(k => same(canon(A[k]), canon(B[k])));
   }
-  function sortKeys(o) { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; }
+  function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== "object") return v;
+    const r = Object.create(null);   // sans prototype : une clé « __proto__ » reste une clé comme une autre
+    for (const k of Object.keys(v).sort()) r[k] = canon(v[k]);
+    return r;
+  }
 
   /* ============ État de chaque exemplaire ============ */
   // Une carte possédée : { q: nombre d'exemplaires, c: état du 1er, t: nombre à échanger,

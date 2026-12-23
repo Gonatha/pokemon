@@ -14,7 +14,8 @@ test("stampChanges tamponne les cartes, prix perso et préférences modifiés", 
   const stamps = {};
   const n = C.stampChanges(prev, next, stamps, 100);
   assert.equal(n, 5);
-  assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100 });
+  // + un tampon par extension exclue (fusion élément par élément des préférences de recherche)
+  assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100, "#want:x:b": 100 });
 });
 
 test("stampChanges : un classeur jamais vu ici (import d'une vieille sauvegarde) prend sa propre date", () => {
@@ -1026,7 +1027,8 @@ test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro 
   assert.deepEqual(stamps, {});
   const avecNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-4": true } } });
   C.stampChanges(local, { ...local, prefs: { wantPrefs: avecNeuf.coll.wantPrefs } }, stamps, 9);
-  assert.deepEqual(Object.keys(stamps), ["#wantPrefs"]);
+  // La nouvelle priorité est datée de maintenant ; l'ancienne, sans tampon, garde la date (inconnue → 1) d'avant
+  assert.deepEqual(stamps, { "#wantPrefs": 9, "#want:p:s1-3": 1, "#want:p:s1-4": 9 });
 });
 test("priceTotal : un prix inconnu n'est jamais compté comme 0 ; arrondi au centime", () => {
   const prix = { a: 1.1, b: 2.2, c: null, d: 0, e: NaN, f: -3, g: "4", h: 0.335 };
@@ -1135,4 +1137,83 @@ test("messageChargement : la cause en français, sans jargon, et un nouvel essai
   assert.match(absente.texte, /introuvable/);
   assert.equal(C.messageChargement("x", { status: 403 }, true).texte, "Impossible de charger x (erreur 403). Réessaie plus tard.");
   assert.equal(C.messageChargement("x", null, undefined).reessai, true, "erreur sans détail : comme le réseau");
+});
+
+// Préférences de recherche (étoiles « je la cherche en priorité », extensions « ne pas chercher ») : fusion
+// élément par élément. Avant : le bloc le plus récent gagnait en entier — une étoile posée sur un appareil
+// neuf avant connexion effaçait toutes celles du cloud.
+const prefsVides = () => ({ owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: {} }, stamps: {} });
+const editePrefs = (d, w, t) => { const n = { ...d, prefs: { wantPrefs: w }, stamps: { ...d.stamps } }; C.stampChanges(d, n, n.stamps, t); return n; };
+const nuage = () => ({ ...prefsVides(), prefs: { wantPrefs: { priority: { a: true, b: true }, excluded: ["sv02"] } }, stamps: { "#wantPrefs": 1000 } });
+
+test("priorités : une étoile posée sur un appareil neuf s'ajoute à celles du cloud, sans rien effacer", () => {
+  const neuf = editePrefs(prefsVides(), { priority: { c: true } }, 5000);
+  const m = C.mergeCollections(neuf, nuage());
+  assert.deepEqual(m.prefs.wantPrefs, { priority: { a: true, b: true, c: true }, excluded: ["sv02"] });
+  assert.deepEqual(C.mergeCollections(nuage(), neuf).prefs.wantPrefs, m.prefs.wantPrefs, "même résultat dans les deux sens");
+  assert.equal(C.sameContent(C.mergeCollections(m, m), m), true, "stable : les appareils ne se renvoient pas la collection");
+});
+
+test("priorités : une étoile retirée ne revient pas, même après deux synchros avec un appareil en retard", () => {
+  const m = C.mergeCollections(editePrefs(prefsVides(), { priority: { c: true } }, 5000), nuage());
+  const retrait = editePrefs(m, { priority: { b: true, c: true }, excluded: ["sv02"] }, 6000);
+  let c = C.mergeCollections(retrait, m); c = C.mergeCollections(m, c);
+  assert.deepEqual(c.prefs.wantPrefs.priority, { b: true, c: true });
+  // Un appareil resté sur l'ancien état (a encore là, sans date propre) ajoute d plus tard
+  const enRetard = editePrefs(nuage(), { priority: { a: true, b: true, d: true }, excluded: ["sv02"] }, 7000);
+  let f = C.mergeCollections(enRetard, c); f = C.mergeCollections(c, f);
+  assert.deepEqual(f.prefs.wantPrefs.priority, { b: true, c: true, d: true }, "a reste retirée, d s'ajoute");
+  // Remettre l'étoile plus tard la fait revenir
+  const remise = editePrefs(f, { ...f.prefs.wantPrefs, priority: { ...f.prefs.wantPrefs.priority, a: true } }, 9000);
+  assert.equal(C.mergeCollections(f, remise).prefs.wantPrefs.priority.a, true);
+});
+
+test("priorités : une extension « ne pas chercher » levée ne revient pas ; une version de l'app sans tampons par élément peut encore retirer", () => {
+  const m = C.mergeCollections(editePrefs(prefsVides(), { excluded: ["sv03"] }, 5000), nuage());
+  assert.deepEqual(m.prefs.wantPrefs.excluded, ["sv02", "sv03"]);
+  const leve = editePrefs(m, { ...m.prefs.wantPrefs, excluded: ["sv03"] }, 6000);
+  const enRetard = editePrefs(nuage(), { ...nuage().prefs.wantPrefs, excluded: ["sv02", "sv04"] }, 7000);
+  let f = C.mergeCollections(enRetard, C.mergeCollections(leve, m)); f = C.mergeCollections(leve, f);
+  assert.deepEqual(f.prefs.wantPrefs.excluded, ["sv03", "sv04"]);
+  // Ancienne version : elle retire b en ne changeant que le bloc (tampons par élément gardés tels quels)
+  const ancienne = { ...m, prefs: { wantPrefs: { priority: { a: true }, excluded: m.prefs.wantPrefs.excluded } }, stamps: { ...m.stamps, "#wantPrefs": 8000 } };
+  assert.deepEqual(C.mergeCollections(m, ancienne).prefs.wantPrefs.priority, { a: true });
+});
+
+// Le cloud (jsonb de PostgreSQL) rend les clés des objets dans SON ordre : longueur, puis octets.
+const commeJsonb = v => {
+  if (Array.isArray(v)) return v.map(commeJsonb);
+  if (!v || typeof v !== "object") return v;
+  const r = {};
+  for (const k of Object.keys(v).sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b) || Buffer.compare(Buffer.from(a), Buffer.from(b)))) r[k] = commeJsonb(v[k]);
+  return r;
+};
+test("synchro : deux appareils convergent même quand le cloud réordonne les clés (aucun envoi sans fin)", () => {
+  // Comme js/cloud.js : fusion avec le cloud, envoi seulement si le résultat diffère de ce qu'il contient
+  const synchro = (local, nuage) => {
+    const merged = nuage.doc ? C.mergeCollections(local, nuage.doc) : local;
+    if (!nuage.doc || !C.sameContent(merged, nuage.doc)) { nuage.doc = commeJsonb(JSON.parse(JSON.stringify(merged))); nuage.envois++; }
+    return merged;
+  };
+  const appareil = (cartes, etoiles, t) => {
+    const n = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: {} } }, stamps: {} };
+    cartes.forEach(id => { n.owned[id] = true; n.items[id] = { q: 2, c: "NM", t: 1 }; });
+    etoiles.forEach(id => { n.prefs.wantPrefs.priority[id] = true; });
+    C.stampChanges({}, n, n.stamps, t);
+    return n;
+  };
+  const nuage = { doc: null, envois: 0 };
+  let a = appareil(["sv01-001"], ["swsh12.5-GG01", "sv01-002"], 100), b = appareil(["swsh1-1"], ["sv02-010"], 200);
+  for (let i = 0; i < 3; i++) { a = synchro(a, nuage); b = synchro(b, nuage); }
+  const apresConvergence = nuage.envois;
+  for (let i = 0; i < 10; i++) { a = synchro(a, nuage); b = synchro(b, nuage); }
+  assert.equal(nuage.envois, apresConvergence, "plus aucun envoi une fois d'accord");
+  assert.ok(apresConvergence <= 3, `quelques envois pour converger (${apresConvergence})`);
+  assert.deepEqual(Object.keys(a.prefs.wantPrefs.priority).sort(), ["sv01-002", "sv02-010", "swsh12.5-GG01"]);
+  // Même contenu, autre ordre à toute profondeur : identique ; une vraie différence reste vue
+  assert.equal(C.sameContent({ items: { x: { q: 1, c: "", t: 0 } } }, { items: { x: { t: 0, c: "", q: 1 } } }), true);
+  assert.equal(C.sameContent({ items: { x: { q: 1 } } }, { items: { x: { q: 2 } } }), false);
+  assert.equal(C.sameContent({ prefs: { wantPrefs: { excluded: ["a", "b"] } } }, { prefs: { wantPrefs: { excluded: ["b", "a"] } } }), false, "l'ordre d'une liste compte");
+  // Préférences de recherche abîmées (chaîne, nombre) : la fusion ne plante pas
+  assert.doesNotThrow(() => C.mergeCollections({ prefs: { wantPrefs: "x" }, stamps: {} }, { prefs: { wantPrefs: 3 }, stamps: {} }));
 });
