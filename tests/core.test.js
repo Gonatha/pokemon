@@ -383,6 +383,25 @@ test("tradeSides : inverse les côtés pour le destinataire", () => {
   assert.deepEqual(C.tradeSides(T0, "B"), { give: T0.receive, receive: T0.give, partner: "A" });
 });
 
+test("restoreContent : les cartes reviennent à la date ; aucun classeur absent de la sauvegarde n'est supprimé", () => {
+  const cur = { owned: { "a-1": true, "a-2": true }, items: { "a-2": { q: 2, c: "", t: 0 } }, custom: {}, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true } }, "binder:A": { id: "A", name: "A modifié" }, "binder:B": { id: "B", name: "B récent" } } };
+  const sauv = { owned: { "a-1": true }, items: {}, custom: {}, ownedMeta: {}, prefs: { "binder:A": { id: "A", name: "A ancien" }, "binder:C": { id: "C", name: "C supprimé depuis" } } };
+  const r = C.restoreContent(cur, sauv);
+  assert.deepEqual(r.owned, { "a-1": true }, "cartes à la date de la sauvegarde");
+  assert.equal(r.prefs["binder:A"].name, "A ancien", "classeur sauvegardé : sa version sauvegardée");
+  assert.equal(r.prefs["binder:B"].name, "B récent", "classeur absent de la sauvegarde : gardé");
+  assert.equal(r.prefs["binder:C"].name, "C supprimé depuis", "supprimé depuis : il revient");
+  assert.deepEqual(r.prefs.wantPrefs, { priority: { "a-9": true } }, "préférences absentes de la sauvegarde gardées");
+  // Avec la datation : aucune pierre tombale de classeur
+  const st = {}; C.stampChanges(cur, r, st, 1000);
+  assert.equal(st["#binder:B"], undefined);
+  // Sauvegarde antérieure aux classeurs : tous gardés
+  assert.equal(C.restoreContent(cur, { owned: {} }).prefs["binder:B"].name, "B récent");
+  // Sauvegarde illisible : rien
+  for (const x of [null, "x", {}, { owned: [] }, { owned: "x" }]) assert.equal(C.restoreContent(cur, x), null, JSON.stringify(x));
+});
+
 test("applyTrade garde les classeurs et préférences : puis stampChanges ne les supprime pas", () => {
   const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 1 } }, custom: {}, ownedMeta: {},
     prefs: { wantPrefs: { priority: {} }, "binder:b1": { id: "b1", name: "Mon classeur" } } };

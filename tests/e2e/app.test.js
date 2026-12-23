@@ -339,6 +339,31 @@ test("synchro continue : chaque modification part seule, l'autre appareil la re�
 // Un petit classeur (les échanges ne doivent jamais toucher aux classeurs)
 const classeur = (id, name) => ({ ...require("../../js/binder.js").create({ id, cols: 2, rows: 2, sheets: 1, name, content: ["sv01-002"], source: { kind: "pick" } }), updated: Date.now() - 60000 });
 
+test("restaurer une sauvegarde en ligne antérieure aux classeurs : les cartes reviennent, les classeurs restent", { timeout: 90000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.backups.push({ id: "s1", user_id: ALICE, created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+    data: { v: 2, owned: { "sv01-001": true }, items: {}, custom: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 1 } });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "classeurs", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.binders": { b1: classeur("b1", "Mes rares"), b2: classeur("b2", "Échanges") } } });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok");
+  let message = "";
+  page.on("dialog", d => { message = d.message(); d.accept(); });
+  await page.locator("#accountBtn").click();
+  await page.locator("#acBackups").click();
+  await page.locator('[data-restore="s1"]').click();
+  await page.locator("#toast", { hasText: "Sauvegarde restaurée" }).waitFor({ timeout: 10000 });
+  assert.match(message, /reviennent à cette date/);
+  assert.doesNotMatch(message, /sera elle-même sauvegardée/, "plus de fausse promesse");
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true }, "cartes à la date de la sauvegarde");
+  assert.deepEqual(Object.keys(await ls(page, "pk.binders")).sort(), ["b1", "b2"], "les classeurs restent");
+  const doc = fake.collections.get(ALICE);
+  assert.ok(doc.prefs["binder:b1"] && doc.prefs["binder:b2"], "et dans le cloud");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
