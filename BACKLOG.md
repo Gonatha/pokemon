@@ -19,24 +19,26 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-23 (14 h). Bouton Précédent du navigateur (ou geste de
-  l'iPhone) avec une fiche ouverte : la page derrière revenait à l'accueil, la fiche restait par-dessus (mesuré ;
-  pareil pour le scanner, la vue en grand, la connexion). Les deux d'accord pour l'option B : fermer à la
-  navigation. Restreinte après le relecteur (une 1re version fermait toutes les fenêtres : Précédent pendant la
-  relecture d'une page scannée ou dans une proposition d'échange perdait le travail sans prévenir) : seules la
-  fiche d'une carte et sa vue en grand se ferment (`index.html`, à côté de `route`) ; une fiche ouverte par le
-  code juste après un changement d'adresse reste (adresse notée à l'ouverture). Les fenêtres de travail
-  (scanner, échange, classeurs, impression, connexion) restent comme avant. Cas limite (testeur, très
-  improbable) : historique de valeur laissé ouvert, Précédent, puis une carte touchée : la fiche réutilise la
-  fenêtre déjà ouverte, garde l'adresse de l'historique et ne se ferme pas au Précédent suivant (piste :
-  `dlg.dataset.page = location.href` dans `openCard`). Non testés : historique, mentions légales, impression
-  restés ouverts (voulu).
-  Écartée : l'option A (une étape d'historique par fenêtre, Précédent ne ferme que la fenêtre) — risque d'étapes
-  fantômes et de conflit avec Chrome Android, qui ferme déjà la fenêtre au geste retour (supposé, à vérifier sur
-  le téléphone du propriétaire). Limite : Précédent change toujours de page (la fenêtre se ferme en même temps).
+- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (16 h). L'architecte a reproduit (Playwright) que
+  « Restaurer » une sauvegarde en ligne, si la lecture du compte échouait, calculait sur une copie en retard et
+  annonçait « Sauvegarde restaurée ✓ » sans avoir restauré : un autre appareil avait retiré Salamèche et ajouté
+  Carapuce → après « restaurée », Salamèche toujours retirée et Carapuce gardée, ici et dans le cloud. L'avocat
+  proposait le pseudo (ci-dessous, sans perte) → retenue la restauration. Livré (`js/cloud.js`) : comme
+  `autoApply` (#91), une synchro dont la lecture a commencé après le clic est exigée, sinon « rien n'a été
+  changé » ; si seul l'envoi échoue, le message le dit (« restaurée sur cet appareil, partira… »). E2e à trois
+  phases (rouge avant, et sans le second essai de synchro). Testeur ROUGE puis VERT : même règle à l'envoi (une
+  synchro de fond lancée avant faisait annoncer « partira au retour du réseau » à tort) → 4e phase, réseau lent.
 
 ## Idées
 
+- [avocat-utilisateur] Mesuré (passe 16 h) : profil existant, serveur injoignable au démarrage → Partenaires et
+  Propositions disent « Choisis un pseudo pour commencer à échanger » / « Créer mon profil », « Ce qu'il me
+  manque » dit « Connecte-toi et choisis un pseudo » ; rien ne change au retour du réseau (le profil n'est jamais
+  redemandé, ses listes pas publiées). `loadProfile` note `profileKnown = false`, `gateHTML` (`js/trade.js`)
+  l'ignore. Piste : texte « profil injoignable » dans le bloc existant, sans bouton ; redemander sur `online`,
+  retour sur l'app, ouverture de l'onglet. Ensuite : coupure après chargement (« Personne pour l'instant »).
+- [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
+  fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
 - [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
   déploiements automatiques ont échoué sur « Fetching artifact metadata failed » (incident GitHub) ; un nouveau
   passage (`workflow_dispatch`) a réussi chaque fois. Proposé : une 2e tentative automatique de l'étape de
@@ -47,8 +49,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   identique) et réouverture de la fiche.
 - [testeur] Harnais (accord du propriétaire : `tests/e2e/fake-server.js` en fait partie) : faire rendre au faux
   serveur les collections dans l'ordre de jsonb (longueur puis octets), pour qu'un e2e voie les boucles de synchro.
-- [testeur] Restauration pendant une coupure : « Sauvegarde restaurée ✓ » alors que l'envoi attend (repart seul au
-  retour du réseau).
 - [avocat-utilisateur] Design (accord du propriétaire) : extension jamais ouverte sur l'appareil avec plus de
   cartes possédées que le total officiel (« 5/4 », barre complète) → afficher « 5 cartes », sans barre ni état
   complet, plutôt qu'un total inventé. Sans liste connue (autre appareil, import), « 4/4 complète » à tort
@@ -78,6 +78,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (14 h), PR #98. Bouton Précédent du navigateur (ou geste de
+  l'iPhone) avec une fiche ouverte : la page derrière revenait à l'accueil, la fiche restait par-dessus (mesuré ;
+  pareil pour le scanner, la vue en grand, la connexion). Les deux d'accord pour l'option B : fermer à la
+  navigation. Restreinte après le relecteur (une 1re version fermait toutes les fenêtres : Précédent pendant la
+  relecture d'une page scannée ou dans une proposition d'échange perdait le travail sans prévenir) : seules la
+  fiche d'une carte et sa vue en grand se ferment (`index.html`, à côté de `route`) ; une fiche ouverte par le
+  code juste après un changement d'adresse reste (adresse notée à l'ouverture). Les fenêtres de travail
+  (scanner, échange, classeurs, impression, connexion) restent comme avant. Cas limite (testeur, très
+  improbable) : historique de valeur laissé ouvert, Précédent, puis une carte touchée : la fiche réutilise la
+  fenêtre déjà ouverte, garde l'adresse de l'historique et ne se ferme pas au Précédent suivant (piste :
+  `dlg.dataset.page = location.href` dans `openCard`). Non testés : historique, mentions légales, impression
+  restés ouverts (voulu).
+  Écartée : l'option A (une étape d'historique par fenêtre, Précédent ne ferme que la fenêtre) — risque d'étapes
+  fantômes et de conflit avec Chrome Android, qui ferme déjà la fenêtre au geste retour (supposé, à vérifier sur
+  le téléphone du propriétaire). Limite : Précédent change toujours de page (la fenêtre se ferme en même temps).
 - [architecte] Passe du 2026-12-23 (12 h), 2e évolution, PR #97 : l'import connecté (reproduit en e2e par l'architecte).
   Importer une vieille sauvegarde (1 exemplaire, prix 5) écrasait dans le cloud ce qu'un autre appareil avait
   saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, 2 à échanger, prix 40). Livré, plus simple que la
