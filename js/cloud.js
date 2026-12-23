@@ -358,8 +358,14 @@
   // undefined = inconnu (serveur injoignable) ; null = pas encore renseigné
   Cloud.details = undefined;
   async function loadProfile(){
-    try{ Cloud.profile = Cloud.user ? await Cloud.api.getProfile() : null; Cloud.profileKnown = true; }
-    catch(e){ console.warn("profil", e); Cloud.profile = null; Cloud.profileKnown = false; }
+    // Un échec ne vaut pas « pas de profil » : ce qu'on savait déjà est gardé, et le profil sera redemandé
+    // (relireProfil) — avant, un serveur injoignable faisait réclamer un pseudo à qui en avait un.
+    const uid = Cloud.user?.id;
+    try{
+      const p = Cloud.user ? await Cloud.api.getProfile() : null;
+      if(Cloud.user?.id === uid){ Cloud.profile = p; Cloud.profileKnown = true; }   // réponse tardive d'un autre compte : ignorée
+    }
+    catch(e){ console.warn("profil", e); }
     try{ Cloud.details = Cloud.user ? await Cloud.api.getDetails() : null; }
     catch(e){ console.warn("informations", e); Cloud.details = undefined; }
     try{ Cloud.isAdmin = Cloud.user ? await Cloud.api.isAdmin() : false; }
@@ -368,6 +374,28 @@
     updateAccountUI();
   }
   Cloud.loadProfile = loadProfile;
+  // Profil pas encore lu (serveur injoignable) : nouvel essai au retour du réseau, sur l'app, ou à l'ouverture
+  // d'un écran qui en a besoin. Un seul à la fois ; ignoré si l'utilisateur a changé entre-temps.
+  let relecture = null;
+  function relireProfil(){
+    if(!Cloud.user || Cloud.profileKnown || relecture || navigator.onLine === false) return relecture;
+    const uid = Cloud.user.id;
+    relecture = (async () => {
+      try{
+        const p = await Cloud.api.getProfile();
+        if(Cloud.user?.id !== uid || Cloud.profileKnown) return;
+        Cloud.profile = p; Cloud.profileKnown = true;
+        emit("profile");
+        emit("profile-revenu");   // pages partenaire / partagée : redessinées (elles disaient « ne se charge pas »)
+        updateAccountUI();
+      }catch(e){ /* nouvel essai au prochain signal */ }
+      finally{ relecture = null; }
+    })();
+    return relecture;
+  }
+  Cloud.relireProfil = relireProfil;
+  window.addEventListener("online", relireProfil);
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") relireProfil(); });
   async function updateProfile(patch){
     Cloud.profile = await Cloud.api.updateProfile(patch);
     emit("profile");
@@ -448,6 +476,8 @@
 
   function profileHTML(){
     const p = Cloud.profile;
+    if(!p && Cloud.user && !Cloud.profileKnown) return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
+      <p data-injoignable>Ton profil ne se charge pas pour le moment. On réessaiera tout seul.</p>`;
     if(!p) return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
       <p>Choisis un pseudo pour partager tes doubles et tes cartes manquantes, et proposer des échanges. Ton e-mail, ton nom et ta date de naissance ne sont jamais montrés.</p>
       <form class="row" id="pfCreate"><input class="field" id="pfPseudo" required ${PSEUDO_INPUT} placeholder="Pseudo (ex. Sacha_42)" aria-label="Pseudo" autocomplete="nickname">
@@ -645,6 +675,11 @@
   function bindAccount(){
     const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ say(errText(e)); } };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
+    // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
+    // alors aucune saisie)
+    const off = Cloud.on(t => { if(t === "profile" && dlg.open && dlg.querySelector("#acProfile [data-injoignable]")) reprofile(); });
+    dlg.addEventListener("close", off, { once: true });
+    relireProfil();
     function bindProfile(){
       const f = dlg.querySelector("#pfCreate");
       if(f) f.onsubmit = e => { e.preventDefault(); run(async () => { await createProfile(dlg.querySelector("#pfPseudo").value.trim()); reprofile(); }, "Profil créé ✓"); };
@@ -720,6 +755,7 @@
     Cloud.user = user;
     if(activeUser === user.id){ updateAccountUI(); return; }
     activeUser = user.id;
+    Cloud.profile = null; Cloud.profileKnown = false;   // celui d'un autre compte ne doit pas rester
     Cloud.lastSyncFrom = 0;   // la collection de CE compte n'a pas encore été lue (voir la publication des listes)
     status = "idle"; failures = 0; remoteStamp = null;
     updateAccountUI();

@@ -129,7 +129,7 @@
         <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b id="kPrio">${prio}</b><span>prioritaires</span></div></div></section>
       <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
         ${wants.length ? `<button class="btn" id="prioOnly" aria-pressed="${onlyPrio}"${prio ? "" : " hidden"}>★ Mes priorités (<span id="prioN">${prio}</span>)</button>` : ""}
-        ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
+        ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : Cloud.user && !Cloud.profileKnown ? "Profil injoignable : ta liste n'est pas partagée pour l'instant." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
     if(!all.length) html += `<div class="empty"><p><b>Tu n'as encore coché aucune carte.</b></p>
       <p>Coche celles que tu possèdes dans une extension : celles qui te manquent pour la compléter apparaîtront ici.</p>
       <a class="btn primary" href="./">Ouvrir ma collection</a></div>`;
@@ -321,6 +321,8 @@
       loadTrades().catch(e => console.warn("propositions", e));
       if(view === "trades" && Trade.tab !== "doubles" && !/^#(u|p)\//.test(location.hash)) render();
     }
+    // Profil revenu après une panne : la page d'un partenaire ou partagée qui le disait se redessine
+    if(type === "profile-revenu" && /^#(u|p)\//.test(location.hash)) route(decodeURIComponent(location.hash.slice(1)));
   });
   // Les pages partagées / partenaires ouvertes avant la fin du démarrage sont redessinées une fois prêt
   const whenReady = () => new Promise(res => { if(Cloud.ready) res(); else { const off = Cloud.on(t => { if(t === "ready"){ off(); res(); } }); } });
@@ -329,6 +331,10 @@
   function gateHTML(){
     if(!Cloud.enabled) return `<div class="empty">Les échanges entre utilisateurs nécessitent la synchronisation en ligne (voir le README).</div>`;
     if(!Cloud.user) return `<div class="empty"><p>Connecte-toi pour trouver des partenaires d'échange et recevoir des propositions.</p><button class="btn primary" data-account>Se connecter</button></div>`;
+    if(!Cloud.profile && !Cloud.profileKnown){
+      Cloud.relireProfil?.();   // serveur injoignable : redemandé ; l'onglet est redessiné s'il revient
+      return `<div class="empty"><p>Ton profil ne se charge pas pour le moment. Il n'est pas perdu : on réessaiera tout seul.</p></div>`;
+    }
     if(!Cloud.profile) return `<div class="empty"><p>Choisis un pseudo pour commencer à échanger. Ton e-mail n'est jamais montré.</p><button class="btn primary" data-account>Créer mon profil</button></div>`;
     return "";
   }
@@ -441,7 +447,7 @@
       <div class="filters">
         ${canPropose ? `<button class="btn primary" id="propose"${m.iGet.length || m.iGive.length ? "" : " disabled"}>⇄ Proposer un échange</button>` : ""}
         ${!isMe && !Cloud.user && Cloud.enabled ? `<button class="btn primary" data-account>Se connecter pour proposer un échange</button>` : ""}
-        ${!isMe && Cloud.user && !Cloud.profile ? `<button class="btn primary" data-account>Créer mon profil pour proposer un échange</button>` : ""}
+        ${!isMe && Cloud.user && !Cloud.profile && Cloud.profileKnown ? `<button class="btn primary" data-account>Créer mon profil pour proposer un échange</button>` : ""}
         ${!isMe && !prof.accepts_trades ? `<span class="pill warn">n'accepte pas les propositions en ce moment</span>` : ""}
         ${!isMe && Cloud.user ? `<button class="btn" id="report">Signaler</button><button class="btn" id="block">Bloquer</button>` : ""}
       </div>`;

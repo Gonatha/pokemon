@@ -2592,6 +2592,7 @@ async function loadAllPrices(btn){
 // Qui verra les doubles proposés (pour la confirmation de « Proposer tous mes doubles »)
 function whoSeesOffers(){
   const C = window.Cloud, p = C && C.user && C.profile;
+  if(!p && C && C.user && !C.profileKnown) return "Ton profil ne se charge pas pour le moment : ils seront partagés selon ses réglages dès qu'il reviendra.";
   if(!p) return "Ils restent sur cet appareil tant que tu n'as pas de profil d'échange.";
   const link = p.share_enabled ? ", ainsi que les personnes qui ont ton lien de partage" : "";
   if(p.visibility === "public") return `Visibles par les autres collectionneurs${link}.`;
