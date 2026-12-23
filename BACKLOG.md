@@ -19,23 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-23 (0 h), 2e évolution : restaurer une sauvegarde en ligne
-  antérieure aux classeurs les SUPPRIMAIT tous (mesuré par le testeur), avec une confirmation qui promettait à
-  tort « La version actuelle sera elle-même sauvegardée ». D'accord tous les deux sur le sens (option b) :
-  restaurer sert à récupérer, jamais à supprimer un classeur — les cartes reviennent à la date, les classeurs
-  sauvegardés reprennent leur version, les autres sont gardés. Livré : `restoreContent` (`js/core.js`, testé ;
-  refuse une sauvegarde illisible), synchro avant restauration, confirmation exacte avec la date et le conseil
-  d'exporter d'abord. Écartés : (a) ne garder les classeurs que si la sauvegarde n'en a aucun (supprimerait
-  encore les plus récents) ; (c) forcer une copie avant restauration (SQL, PR séparée ci-dessous).
+- [architecte + avocat-utilisateur] Passe du 2026-12-23 (2 h). D'accord tous les deux : la sauvegarde en ligne
+  automatique (une par 20 h, 30 gardées) copiait la NOUVELLE version au lieu de l'ancienne lors de l'`upsert` de
+  l'app (BEFORE INSERT puis BEFORE UPDATE) — une erreur du jour ne pouvait pas être annulée par « Restaurer ». Le
+  test SQL n'exerçait qu'un `update` nu. Livré : garde en tête de `backup_collection` (si la collection existe,
+  le passage INSERT ne copie rien ; le passage UPDATE copie l'ancienne version) ; test SQL par `upsert`, rouge
+  avant. **Action du propriétaire** : réexécuter `supabase-setup.sql` dans Supabase (SQL Editor) ; les copies
+  déjà faites ne sont pas réparées. Écartée cette passe : l'accueil « 4/4 complète » (suivante).
 
 ## Idées
 
-- [architecte] **SQL, action du propriétaire nécessaire** (reproduit sur PostgreSQL) : le déclencheur
-  `backup_collection` (`supabase-setup.sql`) est `BEFORE INSERT OR UPDATE` ; avec l'`upsert` de la synchro, il
-  copie la NOUVELLE version au lieu de l'ancienne — les sauvegardes en ligne ne protègent donc pas de la dernière
-  modification. Le test SQL (un `update` nu) ne le voit pas. Correctif en PR séparée (test SQL rouge d'abord),
-  puis à RÉEXÉCUTER dans Supabase par le propriétaire. Non mesuré aussi : échange appliqué par le minuteur sur
-  une collection en retard de quelques secondes.
+- [testeur] Non mesuré : échange appliqué par le minuteur sur une collection en retard de quelques secondes.
 - [avocat-utilisateur] PROCHAINE (mesuré, passe 0 h) : l'accueil compte les possédées dans `pk.setids`
   mais prend le total français → 4 possédées sur 6 connues = « 4/4 », barre « complète » ; 5 → « 5/4 ».
   Correctif : total = max(cardCount.total, identifiants connus), en fonction pure testée ; sans double compte
@@ -66,6 +60,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (0 h), PR #88 : restaurer une sauvegarde en ligne
+  antérieure aux classeurs les SUPPRIMAIT tous (mesuré par le testeur), avec une confirmation qui promettait à
+  tort « La version actuelle sera elle-même sauvegardée ». D'accord tous les deux sur le sens (option b) :
+  restaurer sert à récupérer, jamais à supprimer un classeur — les cartes reviennent à la date, les classeurs
+  sauvegardés reprennent leur version, les autres sont gardés. Livré : `restoreContent` (`js/core.js`, testé ;
+  refuse une sauvegarde illisible), synchro avant restauration, confirmation exacte avec la date et le conseil
+  d'exporter d'abord. Écartés : (a) ne garder les classeurs que si la sauvegarde n'en a aucun (supprimerait
+  encore les plus récents) ; (c) forcer une copie avant restauration (non retenu à ce jour ; le déclencheur de copie a été corrigé à part, passe 2 h).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-23 (0 h), PR #87. L'architecte a trouvé une perte de données
   GRAVE (reproduite sous Node puis en e2e) : un échange terminé SUPPRIMAIT TOUS LES CLASSEURS des deux
   participants, sur tous leurs appareils — `js/trade.js` passait à `applyTrade` puis `replaceCollection` sa

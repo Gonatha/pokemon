@@ -522,3 +522,12 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   `currentCollection`) ; quand on ajoute un champ au modèle, chercher toutes les copies partielles
   (`grep "owned, items"`). Relire régulièrement les zones peu revues (échanges, impression).
 - Action : échange appliqué sur la collection entière ; e2e d'échange avec classeurs ; règle au relecteur.
+
+### 2026-12-23 — [architecte] Un test qui n'emprunte pas le chemin de l'app ne protège pas l'app
+- Contexte : le test SQL des sauvegardes faisait un `update` nu ; l'app enregistre par `upsert`
+  (insert … on conflict do update), qui déclenche BEFORE INSERT puis BEFORE UPDATE. La copie du jour
+  contenait donc la NOUVELLE version : les sauvegardes ne protégeaient pas de la dernière modification,
+  depuis le début, sans qu'aucun test ne rougisse.
+- Leçon : un test d'infrastructure (SQL, RPC) reproduit l'appel EXACT de l'app (voir `js/cloud.js`), pas une
+  version simplifiée ; et un correctif SQL n'arrive en production que si le propriétaire réexécute le script.
+- Action : garde dans `backup_collection`, test SQL par `upsert` rouge avant ; consigne au propriétaire.
