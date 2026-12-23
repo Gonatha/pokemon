@@ -1118,3 +1118,21 @@ test("retireCard / restoreCard + stampChanges : le retrait comme le retour parte
   assert.deepEqual(st2, { "s1-1": 2 });
   assert.deepEqual(b.coll.items, avant.items, "état final identique à l'état de départ");
 });
+
+test("messageChargement : la cause en français, sans jargon, et un nouvel essai seulement quand il a du sens", () => {
+  const reseau = new TypeError("Failed to fetch");
+  const coupe = C.messageChargement("cette extension", reseau, false);
+  assert.equal(coupe.texte, "Impossible de charger cette extension : pas de connexion internet. Nouvel essai automatique au retour du réseau ou sur l'app.");
+  assert.equal(coupe.reessai, true);
+  assert.doesNotMatch(C.messageChargement("cette extension", reseau, true).texte, /Failed|fetch/);
+  assert.match(C.messageChargement("cette extension", reseau, true).texte, /le réseau ne répond pas/);
+  const panne = C.messageChargement("ces cartes", Object.assign(new Error("HTTP 503"), { status: 503 }), true);
+  assert.match(panne.texte, /^Impossible de charger ces cartes : le service des cartes ne répond pas/);
+  assert.equal(panne.reessai, true);
+  for (const st of [408, 429, 500]) assert.equal(C.messageChargement("x", { status: st }, true).reessai, true);
+  const absente = C.messageChargement("cette extension", { status: 404 }, true);
+  assert.equal(absente.reessai, false, "une extension introuvable le restera : pas de nouvel essai");
+  assert.match(absente.texte, /introuvable/);
+  assert.equal(C.messageChargement("x", { status: 403 }, true).texte, "Impossible de charger x (erreur 403). Réessaie plus tard.");
+  assert.equal(C.messageChargement("x", null, undefined).reessai, true, "erreur sans détail : comme le réseau");
+});

@@ -541,3 +541,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   synchroniser, et exiger une lecture postérieure au début de l'opération (`Cloud.lastSyncFrom`) ; sinon ne
   rien marquer comme fait et réessayer. Un bouton qui attend une synchro qui échoue doit le dire.
 - Action : `autoApply` synchronise d'abord ; e2e avec lecture en échec puis collection en retard (rouge avant).
+
+### 2026-12-23 — [relecteur] Un déploiement rouge pour cause d'infrastructure : nouveau passage, pas relance
+- Contexte : après #91, `deploy` a échoué (« Fetching artifact metadata failed… re-run later », incident
+  GitHub). Relancer le même passage a empilé les artefacts (« Multiple artifacts named github-pages…
+  count is 3 ») : il ne pouvait plus réussir. Un nouveau passage (`workflow_dispatch` sur `main`, même
+  commit) a réussi du premier coup ; la production servait bien la nouvelle `VERSION`.
+- Leçon : si l'étape de déploiement échoue sans lien avec le code, ne relancer qu'UNE fois ; ensuite
+  `gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`, puis
+  vérifier la `VERSION` servie (`curl …/sw.js`). Le dispatch déploie la TÊTE actuelle de `main` : vérifier
+  d'abord que sa CI est verte. Le commit garde la coche rouge du premier passage.

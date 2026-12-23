@@ -722,6 +722,17 @@
   // défaut par préfixe d'identifiant (sans les sous-extensions `subs`). Total : jamais moins que les cartes
   // connues — avant, 4 possédées sur 6 connues s'affichaient « 4/4 », barre complète. Sans liste connue,
   // le total officiel est gardé tel quel (on ignore le vrai total : on n'en invente pas).
+  // Message d'échec de chargement (extension, cartes, liste des extensions), selon la cause, sans jargon :
+  // « Failed to fetch » ne dit rien au collectionneur. `reessai` : un nouvel essai automatique a du sens
+  // (réseau, service en panne) ; pas pour une page introuvable (404), qui le restera.
+  function messageChargement(quoi, err, enLigne) {
+    const st = Number(err && err.status) || 0;
+    if (st === 404) return { texte: `Impossible de charger ${quoi} : introuvable chez le service des cartes.`, reessai: false };
+    if (st >= 500 || st === 408 || st === 429) return { texte: `Impossible de charger ${quoi} : le service des cartes ne répond pas pour le moment. Nouvel essai automatique à ton retour sur l'app.`, reessai: true };
+    if (st) return { texte: `Impossible de charger ${quoi} (erreur ${st}). Réessaie plus tard.`, reessai: true };
+    return { texte: `Impossible de charger ${quoi} : ${enLigne === false ? "pas de connexion internet" : "le réseau ne répond pas"}. Nouvel essai automatique au retour du réseau ou sur l'app.`, reessai: true };
+  }
+
   function progressOf(total, ids, owned, sid, subs) {
     const own = owned || {}, t = Number(total) > 0 ? Number(total) : 0;
     if (Array.isArray(ids)) {
@@ -993,7 +1004,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

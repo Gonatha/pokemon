@@ -1518,7 +1518,8 @@ async function loadSeries(){
     renderSide();
     if(current?.virtual) openExplore(current.q);   // des cartes d'extensions anglaises peuvent s'ajouter
   }catch(e){
-    box.innerHTML = `<div class="error">Impossible de charger les collections (${esc(e.message)}).<br>Vérifie ta connexion internet puis recharge la page.</div>`;
+    const m = CardfolioCore.messageChargement("la liste des extensions", e, navigator.onLine);
+    box.innerHTML = `<div class="error"${m.reessai ? ' data-reessai="series"' : ""}>${esc(m.texte)}</div>`;
     if($("#shelves")) $("#shelves").innerHTML = box.innerHTML;
   }
 }
@@ -1839,6 +1840,22 @@ function route(){
   else { const q = CardfolioCore.parseExploreHash(h); if(q) openExplore(q); }
 }
 window.addEventListener("hashchange", route);
+// Un chargement a échoué (réseau coupé, service en panne) et son message est encore affiché : nouvel essai
+// au retour du réseau ou sur l'app. Rien ne se passe si aucun message d'échec n'est affiché. Si c'est la
+// liste des extensions qui a échoué, son rechargement redessine aussi la page courante (comme au démarrage).
+// Le message perd sa marque pendant l'essai : un second signal ne relance pas un second chargement ; un
+// nouvel échec la remet.
+let reessaiA = 0;
+function reessaiChargement(){
+  if(document.visibilityState === "hidden" || navigator.onLine === false || Date.now() - reessaiA < 1000) return;
+  const page = $("#main .error[data-reessai='page']"), series = [...document.querySelectorAll(".error[data-reessai='series']")];
+  if(!page && !series.length) return;
+  reessaiA = Date.now();
+  if(series.length){ series.forEach(el => el.removeAttribute("data-reessai")); loadSeries(); }
+  else{ page.removeAttribute("data-reessai"); route(); }
+}
+window.addEventListener("online", reessaiChargement);
+document.addEventListener("visibilitychange", reessaiChargement);
 $("#tradeBtn").addEventListener("click", () => {
   if(window.Trade) Trade.tab = "doubles";
   if(location.hash === "#echanges") renderTrades(); else location.hash = "echanges";
@@ -1930,7 +1947,8 @@ async function openSet(id){
     autoPriceSet(set);
   }catch(e){
     if(parti()) return;
-    main.innerHTML = `<div class="error">Impossible de charger cette extension (${esc(e.message)}).</div>`;
+    const m = CardfolioCore.messageChargement("cette extension", e, navigator.onLine);
+    main.innerHTML = `<div class="error"${m.reessai ? ' data-reessai="page"' : ""}>${esc(m.texte)}</div>`;
   }
 }
 
@@ -1981,7 +1999,9 @@ async function openExplore(q){
     window.scrollTo({top:0});
     autoPriceSet(set);
   }catch(e){
-    main.innerHTML = `<div class="error">Impossible de charger ces cartes (${esc(e.message)}). Vérifie ta connexion internet puis réessaie.</div>`;
+    if(decodeURIComponent(location.hash.slice(1)) !== decodeURIComponent(hash)) return;   // parti ailleurs : ne pas écraser sa page
+    const m = CardfolioCore.messageChargement("ces cartes", e, navigator.onLine);
+    main.innerHTML = `<div class="error"${m.reessai ? ' data-reessai="page"' : ""}>${esc(m.texte)}</div>`;
   }
 }
 // Liste des illustrateurs connus (pour les suggestions), gardée une semaine
