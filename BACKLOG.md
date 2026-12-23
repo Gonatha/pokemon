@@ -19,18 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-23 (12 h), 2e évolution : l'import connecté (reproduit en e2e par l'architecte).
-  Importer une vieille sauvegarde (1 exemplaire, prix 5) écrasait dans le cloud ce qu'un autre appareil avait
-  saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, 2 à échanger, prix 40). Livré, plus simple que la
-  piste notée : `importStamp` (`js/core.js`, testé) — ce que l'import ajoute ou complète est daté du fichier
-  (borné à maintenant) ; une entrée qui avait déjà un tampon ici passe juste après lui (une carte retirée ici
-  revient ; une saisie plus récente ailleurs l'emporte). `Cloud.importAt` (`js/cloud.js`), appelé par l'import ;
-  classeurs : règle existante. Limite : une carte retirée AILLEURS après l'export, retrait pas encore reçu ici,
-  reste retirée (l'import se refait après synchro) — y compris sur un appareil neuf qui importe AVANT de se
-  connecter, alors que le message l'annonçait ajoutée (testeur) ; compte resté au format d'avant la fusion
-  carte par carte (sans tampons) : une carte importée plus ancienne que sa date est retirée (relecteur, Node) ;
-  stockage plein sur toutes les écritures : l'import est daté de maintenant (comme avant). Couverture à
-  ajouter : e2e des étoiles importées, import sans date, import sans ajout suivi d'une saisie.
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (14 h). Bouton Précédent du navigateur (ou geste de
+  l'iPhone) avec une fiche ouverte : la page derrière revenait à l'accueil, la fiche restait par-dessus (mesuré ;
+  pareil pour le scanner, la vue en grand, la connexion). Les deux d'accord pour l'option B : fermer à la
+  navigation. Restreinte après le relecteur (une 1re version fermait toutes les fenêtres : Précédent pendant la
+  relecture d'une page scannée ou dans une proposition d'échange perdait le travail sans prévenir) : seules la
+  fiche d'une carte et sa vue en grand se ferment (`index.html`, à côté de `route`) ; une fiche ouverte par le
+  code juste après un changement d'adresse reste (adresse notée à l'ouverture). Les fenêtres de travail
+  (scanner, échange, classeurs, impression, connexion) restent comme avant. Cas limite (testeur, très
+  improbable) : historique de valeur laissé ouvert, Précédent, puis une carte touchée : la fiche réutilise la
+  fenêtre déjà ouverte, garde l'adresse de l'historique et ne se ferme pas au Précédent suivant (piste :
+  `dlg.dataset.page = location.href` dans `openCard`). Non testés : historique, mentions légales, impression
+  restés ouverts (voulu).
+  Écartée : l'option A (une étape d'historique par fenêtre, Précédent ne ferme que la fenêtre) — risque d'étapes
+  fantômes et de conflit avec Chrome Android, qui ferme déjà la fenêtre au geste retour (supposé, à vérifier sur
+  le téléphone du propriétaire). Limite : Précédent change toujours de page (la fenêtre se ferme en même temps).
 
 ## Idées
 
@@ -38,9 +41,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   déploiements automatiques ont échoué sur « Fetching artifact metadata failed » (incident GitHub) ; un nouveau
   passage (`workflow_dispatch`) a réussi chaque fois. Proposé : une 2e tentative automatique de l'étape de
   déploiement dans `.github/workflows/deploy-pages.yml`.
-- [avocat-utilisateur] Mesuré (passe 12 h) : le bouton Précédent du téléphone (ou le geste) avec une fiche ouverte
-  ramène la page derrière à l'accueil et laisse la fiche ouverte. Piste : ouvrir une fenêtre ajoute une étape
-  d'historique, Précédent la ferme (risques : fenêtres empilées, croix sans étape fantôme, scanner, connexion).
 - [relecteur] Coût (passe 8 h, mesuré sous Node) : `sameContent` canonique, 262 ms au lieu de 135 ms pour 20 000
   cartes, jusqu'à deux appels par synchro → comparaison récursive sans allocation, qui s'arrête à la première
   différence. Restent sensibles à l'ordre, sans boucle : restauration / échange (retamponnage d'un contenu
@@ -78,6 +78,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-23 (12 h), 2e évolution, PR #97 : l'import connecté (reproduit en e2e par l'architecte).
+  Importer une vieille sauvegarde (1 exemplaire, prix 5) écrasait dans le cloud ce qu'un autre appareil avait
+  saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, 2 à échanger, prix 40). Livré, plus simple que la
+  piste notée : `importStamp` (`js/core.js`, testé) — ce que l'import ajoute ou complète est daté du fichier
+  (borné à maintenant) ; une entrée qui avait déjà un tampon ici passe juste après lui (une carte retirée ici
+  revient ; une saisie plus récente ailleurs l'emporte). `Cloud.importAt` (`js/cloud.js`), appelé par l'import ;
+  classeurs : règle existante. Limite : une carte retirée AILLEURS après l'export, retrait pas encore reçu ici,
+  reste retirée (l'import se refait après synchro) — y compris sur un appareil neuf qui importe AVANT de se
+  connecter, alors que le message l'annonçait ajoutée (testeur) ; compte resté au format d'avant la fusion
+  carte par carte (sans tampons) : une carte importée plus ancienne que sa date est retirée (relecteur, Node) ;
+  stockage plein sur toutes les écritures : l'import est daté de maintenant (comme avant). Couverture à
+  ajouter : e2e des étoiles importées, import sans date, import sans ajout suivi d'une saisie.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (12 h), PR #96. L'avocat a mesuré que la recherche d'une
   extension ignorait le numéro tel qu'il est imprimé : la grille affiche « 001/4 », mais « 001/004 », « 1/4 »,
   « #001 » ou « pikachu 001 » → « Aucune carte ne correspond ». Livré : `cardMatches` (`js/core.js`, testé) —

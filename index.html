@@ -1839,6 +1839,22 @@ function route(){
   else if(h.startsWith("set-")) openSet(h.slice(4));
   else { const q = CardfolioCore.parseExploreHash(h); if(q) openExplore(q); }
 }
+// La fiche d'une carte (et sa vue en grand) appartient à la page où elle s'est ouverte. Quand l'adresse
+// change (bouton Précédent du navigateur ou de l'iPhone, lien…), elle se ferme : avant, elle restait
+// ouverte par-dessus l'accueil. Seules ces fenêtres de CONSULTATION : celles qui contiennent un travail en
+// cours (relecture d'une page scannée, proposition d'échange, classeur, impression, connexion) restent
+// ouvertes, rien n'est perdu sans prévenir. Une fiche ouverte par le code juste APRÈS un changement
+// d'adresse (même adresse notée à l'ouverture) reste ouverte.
+if(typeof HTMLDialogElement !== "undefined"){
+  for(const m of ["showModal", "show"]){
+    const orig = HTMLDialogElement.prototype[m];
+    HTMLDialogElement.prototype[m] = function(...a){ this.dataset.page = location.href; return orig.apply(this, a); };
+  }
+}
+window.addEventListener("hashchange", () => {
+  for(const d of [...document.querySelectorAll("#viewer[open], #dlg[open][data-card]")].reverse())
+    if(d.dataset.page !== location.href) d.close();
+});
 window.addEventListener("hashchange", route);
 // Un chargement a échoué (réseau coupé, service en panne) et son message est encore affiché : nouvel essai
 // au retour du réseau ou sur l'app. Rien ne se passe si aucun message d'échec n'est affiché. Si c'est la
