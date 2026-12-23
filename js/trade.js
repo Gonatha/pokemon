@@ -274,7 +274,17 @@
   }
   // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
   async function autoApply(){
-    for(const t of trades.filter(t => C.tradeActions(t, me()).includes("apply"))){
+    const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
+    if(!aAppliquer.length) return true;
+    // D'abord récupérer ce que mes autres appareils ont envoyé : appliqué sur une copie en retard, l'échange
+    // écrasait leurs ajouts (5 exemplaires saisis ailleurs → 1 après l'échange). Une synchro déjà en cours a
+    // pu lire le cloud avant : on en veut une qui a commencé après. Sinon (hors ligne, erreur), on attend le
+    // prochain passage, sans marquer l'échange comme appliqué.
+    const debut = Date.now();
+    await Cloud.sync();
+    if(!(Cloud.lastSyncFrom >= debut)) await Cloud.sync();
+    if(!(Cloud.lastSyncFrom >= debut)) return false;
+    for(const t of aAppliquer){
       try{ await Cloud.api.respondTrade(t.id, "applied"); }
       catch(e){ continue; }   // déjà appliqué depuis un autre appareil
       // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
@@ -284,6 +294,7 @@
       if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
       toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
     }
+    return true;
   }
   setInterval(() => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); }, 120000);
   document.addEventListener("visibilitychange", () => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); });
@@ -607,7 +618,9 @@
     if(act === "decline" && !confirm("Refuser cette proposition ?")) return;
     btn.disabled = true;
     try{
-      if(act === "apply"){ await autoApply(); }
+      if(act === "apply"){
+        if(!(await autoApply())) toast("Ta collection n'a pas pu être mise à jour depuis tes autres appareils : l'échange sera appliqué dès que la connexion reviendra.");
+      }
       else{
         await Cloud.api.respondTrade(id, act === "done" ? "done" : act);
         window.track?.("trade_action", { action: act });

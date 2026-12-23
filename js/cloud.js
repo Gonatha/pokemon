@@ -247,6 +247,8 @@
   const PUSH_DELAY = 1000, POLL_MS = 15000;
   let syncing = null, again = false, remoteStamp = null, failures = 0, retryTimer = 0;
   Cloud.lastSyncAt = 0;
+  // Début de la lecture du cloud de la dernière synchro réussie : ce qui a été écrit avant y est forcément
+  Cloud.lastSyncFrom = 0;
   async function sync(){
     if(!Cloud.user) return;
     if(stampQueued) stampNow();
@@ -255,6 +257,7 @@
     if(navigator.onLine === false){ setStatus("offline"); return; }
     setStatus("syncing");
     syncing = (async () => {
+      const debutLecture = Date.now();
       try{
         const remote = await Cloud.api.loadCollection();
         dirty = false;              // une modification faite pendant l'envoi le remettra à true (et relancera un envoi)
@@ -268,6 +271,7 @@
         } else remoteStamp = remote.updatedAt ?? null;
         failures = 0;
         Cloud.lastSyncAt = Date.now();
+        Cloud.lastSyncFrom = debutLecture;
         setStatus(dirty ? "pending" : "ok");
       }catch(e){
         console.warn("synchro", e);
