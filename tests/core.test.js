@@ -768,6 +768,19 @@ test("withEnglish : images manquantes et cartes absentes reprises de l'anglais, 
   assert.equal(C.withEnglish(fr, { cards: [], cardCount: { total: 1 } }).cardCount.total, 2, "total le plus grand");
 });
 
+test("progressOf : le total ne descend jamais sous les cartes connues ; sans liste, rien d'inventé", () => {
+  const ids = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"];
+  const own = o => Object.fromEntries(o.map(id => [id, true]));
+  assert.deepEqual(C.progressOf(4, ids, own(["s-1", "s-2", "s-3", "s-4"]), "s"), { n: 4, total: 6 }, "4/6, pas 4/4");
+  assert.deepEqual(C.progressOf(4, ids.slice(0, 5), own(["s-1", "s-5"]), "s"), { n: 2, total: 5 });
+  assert.deepEqual(C.progressOf(8, ids, own(["s-1"]), "s"), { n: 1, total: 8 }, "un total officiel plus grand est gardé");
+  assert.deepEqual(C.progressOf(4, [], own(["s-1"]), "s"), { n: 0, total: 4 });
+  // Sans liste connue : par préfixe, sans les sous-extensions, total officiel tel quel
+  assert.deepEqual(C.progressOf(4, null, own(["cel25-1", "cel25-2", "cel25cc-1", "x-1"]), "cel25", ["cel25cc"]), { n: 2, total: 4 });
+  assert.deepEqual(C.progressOf(undefined, null, {}, "s"), { n: 0, total: 0 });
+  assert.deepEqual(C.progressOf(2, ["s-1"], { "s-1": false }, "s"), { n: 0, total: 2 }, "une carte décochée ne compte pas");
+});
+
 test("setIdsToSave : une lecture incomplète ne réduit jamais la liste ; une lecture complète la remplace", () => {
   const avant = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"], fr = ["s-1", "s-2", "s-3", "s-4"];
   assert.deepEqual(C.setIdsToSave(avant, fr, false), avant, "anglais absent : les 6 restent");

@@ -1528,11 +1528,10 @@ function setProgress(set){
   let n = 0, total = 0;
   for(const sid of [set.id, ...(SET_GROUPS[set.id] || [])]){
     const st = sid === set.id ? set : briefSet(sid);
-    total += st?.cardCount?.total || 0;
-    const ids = LS.get(`pk.setids.${sid}`);
-    const subs = SET_GROUPS[sid] || [];
-    n += ids ? ids.filter(id => owned[id]).length
-      : Object.keys(owned).filter(id => id.startsWith(sid + "-") && !subs.some(c => id.startsWith(c + "-"))).length;
+    // Par extension puis additionné (chaque partie a son propre total ; une partie sans liste connue garde
+    // son total officiel, et peut encore le dépasser — voir BACKLOG)
+    const p = CardfolioCore.progressOf(st?.cardCount?.total || 0, LS.get(`pk.setids.${sid}`, null), owned, sid, SET_GROUPS[sid] || []);
+    n += p.n; total += p.total;
   }
   return {n, total};
 }
