@@ -1333,6 +1333,53 @@ test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtemen
   await page.context().close();
 });
 
+test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  // Mon téléphone a envoyé 5 Pikachu et 3 Carapuce ; cet appareil ne les a pas encore reçus
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t0 = Date.now();
+  doc.items["sv01-001"] = { q: 5, c: "NM", t: 1 };
+  doc.owned["sv01-003"] = true; doc.items["sv01-003"] = { q: 3, c: "MT", t: 0 };
+  doc.stamps["sv01-001"] = doc.stamps["sv01-003"] = t0; doc.updatedAt = t0;
+  fake.collections.set(ALICE, doc);
+  // La lecture du cloud échoue d'abord : l'échange attend, sans être marqué appliqué
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => { if(m === "loadCollection") throw new Error("network down"); return orig(me, m, a); };
+  const now = new Date().toISOString();
+  fake.trades.push({ id: "t1", proposer: ALICE, recipient: BOB,
+    give: [{ card_id: "sv01-001", name: "Pikachu", cond: "NM" }], receive: [{ card_id: "sv01-003", name: "Carapuce", cond: "EX" }],
+    status: "completed", proposer_done: true, recipient_done: true, proposer_applied: false, recipient_applied: false,
+    created_at: now, updated_at: now });
+  await page.evaluate(() => { location.hash = "echanges/propositions"; });
+  await page.waitForFunction(() => Cloud.syncStatus() === "error");
+  await new Promise(r => setTimeout(r, 500));
+  assert.equal(fake.trades[0].proposer_applied, false, "pas marqué appliqué tant que la collection n'est pas à jour");
+  assert.equal((await ls(page, "pk.items"))["sv01-001"].q, 2, "rien d'appliqué");
+  // Le bouton manuel le dit, au lieu de rester muet
+  await page.locator("details.panel summary", { hasText: "Historique" }).click();
+  await page.locator('.trade [data-act="apply"]').click();
+  await page.locator("#toast", { hasText: "sera appliqué dès que la connexion reviendra" }).waitFor();
+  assert.equal(fake.trades[0].proposer_applied, false);
+  // Le réseau revient : l'échange part sur la collection à jour (5 − 1 Pikachu, 3 + 1 Carapuce)
+  fake.handle = orig;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.items") || "{}")["sv01-003"]?.q === 4, null, { timeout: 10000 });
+  await page.evaluate(() => Cloud.sync());
+  const items = await ls(page, "pk.items");
+  assert.equal(items["sv01-001"].q, 4, "les 5 Pikachu de l'autre appareil, moins celui donné");
+  assert.equal(items["sv01-003"].q, 4, "les 3 Carapuce de l'autre appareil, plus celui reçu");
+  assert.equal(fake.collections.get(ALICE).items["sv01-001"].q, 4, "pareil dans le cloud");
+  assert.equal(fake.collections.get(ALICE).items["sv01-003"].q, 4);
+  assert.equal(fake.trades[0].proposer_applied, true);
+  await page.context().close();
+});
+
 test("échanges sur téléphone : « Envoyer la proposition » visible dès l'ouverture, « Échange fait » visible après « Accepter »", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB, "b@x.test");

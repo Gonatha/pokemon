@@ -531,3 +531,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : un test d'infrastructure (SQL, RPC) reproduit l'appel EXACT de l'app (voir `js/cloud.js`), pas une
   version simplifiée ; et un correctif SQL n'arrive en production que si le propriétaire réexécute le script.
 - Action : garde dans `backup_collection`, test SQL par `upsert` rouge avant ; consigne au propriétaire.
+
+### 2026-12-23 — [architecte] Toute écriture calculée sur la copie locale doit d'abord la mettre à jour
+- Contexte : un échange terminé était appliqué sur la collection de l'appareil, puis datée « maintenant » et
+  envoyée. Ce que mes autres appareils avaient envoyé entre-temps (5 exemplaires saisis sur le téléphone)
+  était écrasé : 1 après l'échange au lieu de 4, sans message. Un `Cloud.sync()` déjà en cours ne suffit
+  pas : il a pu lire le cloud avant.
+- Leçon : avant d'écrire un état CALCULÉ à partir de la collection entière (échange, restauration, import),
+  synchroniser, et exiger une lecture postérieure au début de l'opération (`Cloud.lastSyncFrom`) ; sinon ne
+  rien marquer comme fait et réessayer. Un bouton qui attend une synchro qui échoue doit le dire.
+- Action : `autoApply` synchronise d'abord ; e2e avec lecture en échec puis collection en retard (rouge avant).
