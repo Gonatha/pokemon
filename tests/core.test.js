@@ -1217,3 +1217,18 @@ test("synchro : deux appareils convergent même quand le cloud réordonne les cl
   // Préférences de recherche abîmées (chaîne, nombre) : la fusion ne plante pas
   assert.doesNotThrow(() => C.mergeCollections({ prefs: { wantPrefs: "x" }, stamps: {} }, { prefs: { wantPrefs: 3 }, stamps: {} }));
 });
+
+test("textMatches : la recherche ignore accents, casse, ligatures et apostrophe courbe", () => {
+  assert.equal(C.textMatches("ecarlate", "Écarlate et Violet"), true);
+  assert.equal(C.textMatches("salameche", "Salamèche"), true);
+  assert.equal(C.textMatches("EVOLI", "Évoli"), true);
+  assert.equal(C.textMatches("coeur", "Cœur de Lumière"), true);
+  assert.equal(C.textMatches("l’oeuf", "L'Œuf mystère"), true, "apostrophe courbe tapée sur téléphone");
+  assert.equal(C.textMatches("  paldea  ", "Évolutions à Paldea"), true);
+  assert.equal(C.textMatches("mew", "Mewtwo"), true);
+  assert.equal(C.textMatches("pikachu", "Salamèche"), false);
+  assert.equal(C.textMatches("sv01", null, "sv01"), true, "plusieurs champs, un champ absent ignoré");
+  assert.equal(C.textMatches("", "x"), true, "recherche vide : tout passe");
+  assert.equal(C.textMatches("   ", "x"), true);
+  assert.equal(C.searchFold("Électhor  Œ"), "electhor oe");
+});

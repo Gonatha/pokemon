@@ -642,3 +642,25 @@ test("classeur reçu par lien : on le feuillette sans le copier, du point de vue
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("assistant de classeur : chercher une extension ou une carte sans accents", async () => {
+  const meta = (id, name) => ({ name, set: "Écarlate et Violet", setId: "sv01", n: id.split("-")[1], img: null });
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator(".bl-empty [data-act=new]").click();
+  await page.locator('#bwFoot [data-go="2"]').click();
+  // Une extension : « evolutions » trouve « Évolutions à Paldea »
+  await page.locator('.bw-kind[data-kind="set"]').click();
+  await page.locator("#bwSetQ").fill("evolutions");
+  await page.waitForFunction(() => document.querySelectorAll(".bw-set").length === 1);
+  assert.deepEqual(await page.locator(".bw-set").evaluateAll(l => l.map(b => b.dataset.set)), ["sv02"]);
+  // Des cartes choisies : « salameche » trouve Salamèche
+  await page.locator('.bw-kind[data-kind="pick"]').click();
+  await page.locator("#bwPickQ").fill("salameche");
+  await page.waitForFunction(() => document.querySelectorAll(".bw-pick").length === 1);
+  assert.deepEqual(await page.locator(".bw-pick").evaluateAll(l => l.map(b => b.dataset.pick)), ["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

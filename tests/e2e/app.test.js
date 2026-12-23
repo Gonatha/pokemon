@@ -1416,6 +1416,23 @@ test("Explorer : une recherche qui échoue après que l'utilisateur est parti n'
   await page.context().close();
 });
 
+test("recherche sans accents : « evolutions » trouve l'extension, « salameche » la carte", async () => {
+  const page = await openApp(env.browser, env.url);
+  await page.locator("#homeQ").fill("evolutions a paldea");
+  await page.locator('#allSets .setlink[href="#set-sv02"]').waitFor({ state: "attached" });
+  assert.deepEqual(await page.locator("#allSets .setlink").evaluateAll(l => l.map(a => a.getAttribute("href"))), ["#set-sv02"]);
+  await page.locator("#homeQ").fill("ECARLATE");
+  await page.locator('#allSets .setlink[href="#set-sv01"]').waitFor({ state: "attached" });
+  assert.deepEqual(await page.locator("#allSets .setlink").evaluateAll(l => l.map(a => a.getAttribute("href"))), ["#set-sv01"]);
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator("#q").fill("salameche");
+  await page.waitForFunction(() => document.querySelectorAll("#main .card[data-id]").length === 1);
+  assert.deepEqual(await page.locator("#main .card[data-id]").evaluateAll(l => l.map(c => c.dataset.id)), ["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");

@@ -1729,13 +1729,13 @@ function renderHomeCards(){
 function renderAllSets(){
   const box = $("#allSets");
   if(!box) return;
-  const q = ($("#homeQ")?.value || "").trim().toLowerCase();
+  const q = ($("#homeQ")?.value || "").trim();   // comparé sans accents ni casse (CardfolioCore.textMatches)
   // Garder les séries que l'utilisateur a dépliées pendant un nouveau rendu (prix, synchro…)
   const opened = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.serie));
   let html = "";
   for(const s of seriesData){
     const matches = st => [st, ...(SET_GROUPS[st.id] || []).map(briefSet).filter(Boolean)]
-      .some(x => x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+      .some(x => CardfolioCore.textMatches(q, x.name, x.id));
     const sets = s.sets.slice().reverse().filter(st => !PARENT_OF[st.id] && (!q || matches(st)));
     if(!sets.length) continue;
     let cards = 0;
@@ -1768,7 +1768,7 @@ function renderSide(event){
   let html = "";
   seriesData.forEach((s, i) => {
     const matches = st => [st, ...(SET_GROUPS[st.id] || []).map(briefSet).filter(Boolean)]
-      .some(x => x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+      .some(x => CardfolioCore.textMatches(q, x.name, x.id));
     const sets = s.sets.slice().reverse().filter(st => {
       if(PARENT_OF[st.id]) return false;
       if(shelves){
@@ -2284,7 +2284,7 @@ function visibleCards(){
     if(filter === "owned" && !owned[c.id]) return false;
     if(filter === "missing" && owned[c.id]) return false;
     if(filter === "trade" && !tradeN(c.id)) return false;
-    if(q && !(c.name.toLowerCase().includes(q) || String(c.localId).toLowerCase().includes(q) || (c.set && c.set.name.toLowerCase().includes(q)))) return false;
+    if(q && !CardfolioCore.textMatches(q, c.name, String(c.localId), c.set && c.set.name)) return false;
     return true;
   });
   if(sortBy === "num" || sortBy === "recent") sortByNum(list);
