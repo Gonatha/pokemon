@@ -19,25 +19,23 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (0 h). L'architecte a trouvé une perte de données
-  GRAVE (reproduite sous Node puis en e2e) : un échange terminé SUPPRIMAIT TOUS LES CLASSEURS des deux
-  participants, sur tous leurs appareils — `js/trade.js` passait à `applyTrade` puis `replaceCollection` sa
-  propre copie de la collection, sans les classeurs. L'avocat proposait l'accueil « 4/4 complète » alors qu'il
-  manque des cartes (mesuré) → évolution suivante. Tranché : la perte de données d'abord. Livré : l'échange
-  part de la collection ENTIÈRE (`Cloud.collection`) ; e2e d'échange complet avec un classeur chez chacun
-  (rouge avant — c'est lui la preuve) ; unitaire `applyTrade` + `stampChanges` (contrat, vert déjà avant).
-  Limite : les classeurs déjà perdus par des échanges passés ne reviennent pas (une sauvegarde cloud
-  antérieure peut les rendre, mais ramène aussi les cartes).
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (0 h), 2e évolution : restaurer une sauvegarde en ligne
+  antérieure aux classeurs les SUPPRIMAIT tous (mesuré par le testeur), avec une confirmation qui promettait à
+  tort « La version actuelle sera elle-même sauvegardée ». D'accord tous les deux sur le sens (option b) :
+  restaurer sert à récupérer, jamais à supprimer un classeur — les cartes reviennent à la date, les classeurs
+  sauvegardés reprennent leur version, les autres sont gardés. Livré : `restoreContent` (`js/core.js`, testé ;
+  refuse une sauvegarde illisible), synchro avant restauration, confirmation exacte avec la date et le conseil
+  d'exporter d'abord. Écartés : (a) ne garder les classeurs que si la sauvegarde n'en a aucun (supprimerait
+  encore les plus récents) ; (c) forcer une copie avant restauration (SQL, PR séparée ci-dessous).
 
 ## Idées
 
-- [testeur + relecteur] **PRIORITÉ (perte de données, antérieur, MESURÉ)** : restaurer une sauvegarde cloud
-  antérieure aux classeurs (Compte → sauvegardes → Restaurer) les SUPPRIME tous (pierres tombales synchronisées),
-  avec « Sauvegarde restaurée ✓ » ; `replaceCollection` date comme supprimé tout ce que la sauvegarde ne contient
-  pas. Et la confirmation promet « La version actuelle sera elle-même sauvegardée », faux si une copie de moins de
-  20 h existe (`supabase-setup.sql`) → perte possiblement définitive. Piste : sauvegarde sans aucune clé `binder:`
-  → garder les classeurs actuels (sens de « restaurer » à trancher) ; message exact. e2e rouge d'abord.
-  Non mesuré aussi : échange appliqué par le minuteur sur une collection en retard de quelques secondes.
+- [architecte] **SQL, action du propriétaire nécessaire** (reproduit sur PostgreSQL) : le déclencheur
+  `backup_collection` (`supabase-setup.sql`) est `BEFORE INSERT OR UPDATE` ; avec l'`upsert` de la synchro, il
+  copie la NOUVELLE version au lieu de l'ancienne — les sauvegardes en ligne ne protègent donc pas de la dernière
+  modification. Le test SQL (un `update` nu) ne le voit pas. Correctif en PR séparée (test SQL rouge d'abord),
+  puis à RÉEXÉCUTER dans Supabase par le propriétaire. Non mesuré aussi : échange appliqué par le minuteur sur
+  une collection en retard de quelques secondes.
 - [avocat-utilisateur] PROCHAINE (mesuré, passe 0 h) : l'accueil compte les possédées dans `pk.setids`
   mais prend le total français → 4 possédées sur 6 connues = « 4/4 », barre « complète » ; 5 → « 5/4 ».
   Correctif : total = max(cardCount.total, identifiants connus), en fonction pure testée ; sans double compte
@@ -54,6 +52,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [avocat-utilisateur] Vu (passe 14 h) : réseau normal, l'accueil dit 2/4 et l'extension 2/6 (totaux
   différents : l'accueil prend le total officiel, l'extension le nombre de cartes chargées). `autoPriceSet`
   ne remet `setPricing = null` que si `setPricing === set`.
+- [testeur] Antérieur (anciennes données) : des priorités (`wantPrefs`) présentes sans tampon daté sont écrasées
+  quand un appareil neuf se connecte (à tampon égal, son `{}` local gagne). Les priorités ajoutées par
+  l'interface sont datées, donc gardées. Restauration pendant une coupure : « Sauvegarde restaurée ✓ » alors
+  que l'envoi attend (repart seul au retour du réseau).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -64,6 +66,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (0 h), PR #87. L'architecte a trouvé une perte de données
+  GRAVE (reproduite sous Node puis en e2e) : un échange terminé SUPPRIMAIT TOUS LES CLASSEURS des deux
+  participants, sur tous leurs appareils — `js/trade.js` passait à `applyTrade` puis `replaceCollection` sa
+  propre copie de la collection, sans les classeurs. L'avocat proposait l'accueil « 4/4 complète » alors qu'il
+  manque des cartes (mesuré) → évolution suivante. Tranché : la perte de données d'abord. Livré : l'échange
+  part de la collection ENTIÈRE (`Cloud.collection`) ; e2e d'échange complet avec un classeur chez chacun
+  (rouge avant — c'est lui la preuve) ; unitaire `applyTrade` + `stampChanges` (contrat, vert déjà avant).
+  Limite : les classeurs déjà perdus par des échanges passés ne reviennent pas (une sauvegarde cloud
+  antérieure peut les rendre, mais ramène aussi les cartes).
 - [avocat-utilisateur vs architecte] Passe du 2026-12-22 (22 h), PR #86, 2e partie de la progression sur réseau lent.
   Désaccord : l'architecte voulait insérer sur place les cartes anglaises arrivées en retard ; l'avocat a
   vérifié qu'elles ne sont PAS forcément en fin de grille (reclassées par numéro) → elles bougeraient sous le

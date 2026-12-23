@@ -651,8 +651,16 @@
           <button class="btn" data-restore="${esc(b.id)}">Restaurer</button></li>`).join("")}</ul>`
         : `<p class="note">Aucune sauvegarde pour l'instant (la première est faite à la prochaine modification).</p>`;
       box.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => {
-        if(!confirm("Remplacer ta collection actuelle par cette sauvegarde ? (La version actuelle sera elle-même sauvegardée.)")) return;
-        run(async () => { const data = await Cloud.api.getBackup(b.dataset.restore); replaceCollection(data); await sync(); window.track?.("backup_restored"); }, "Sauvegarde restaurée ✓");
+        const quand = b.closest("li")?.querySelector(".who")?.textContent || "";
+        // Message exact : la version actuelle n'est copiée automatiquement que si la dernière copie a plus de 20 h
+        if(!confirm(`Restaurer la sauvegarde du ${quand} ?\n\nCartes, quantités, prix perso et priorités reviennent à cette date, sur tous tes appareils : les ajouts faits depuis seront retirés.\nLes classeurs sauvegardés reprennent leur ancienne version (un classeur supprimé depuis revient) ; les autres sont gardés.\n\nPour pouvoir récupérer les cartes ajoutées depuis, exporte d'abord une sauvegarde (menu « Plus ») — les exemplaires en plus et les changements dans les classeurs ne reviendront pas.`)) return;
+        run(async () => {
+          const data = await Cloud.api.getBackup(b.dataset.restore);
+          await sync();   // partir de la version la plus récente avant de fusionner les préférences
+          const content = C.restoreContent(currentCollection(), data);
+          if(!content) throw new Error("Cette sauvegarde est illisible : rien n'a été changé.");
+          replaceCollection(content); await sync(); window.track?.("backup_restored");
+        }, "Sauvegarde restaurée ✓");
       });
     });
   }

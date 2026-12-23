@@ -155,6 +155,16 @@
     c.legacy = false;
     return c;
   }
+  // Contenu à restaurer depuis une sauvegarde en ligne. Les cartes (possédées, exemplaires, prix perso,
+  // fiches) reviennent à la date de la sauvegarde. Les préférences — classeurs compris — sont FUSIONNÉES :
+  // celles de la sauvegarde reprennent leur version sauvegardée, les autres sont gardées. Restaurer sert
+  // à récupérer : jamais à supprimer un classeur que la sauvegarde ne connaît pas (avant : tous supprimés,
+  // sur tous les appareils, pour une sauvegarde antérieure aux classeurs). null si la sauvegarde est invalide.
+  function restoreContent(current, backup) {
+    if (!backup || typeof backup !== "object" || !backup.owned || typeof backup.owned !== "object" || Array.isArray(backup.owned)) return null;
+    const b = normalize(backup), cur = normalize(current);
+    return { owned: b.owned, items: b.items, custom: b.custom, ownedMeta: b.ownedMeta, prefs: { ...cur.prefs, ...b.prefs } };
+  }
   // Les deux collections ont-elles le même contenu (hors date globale) ?
   function sameContent(a, b) {
     const A = normalize(a), B = normalize(b);
@@ -959,7 +969,7 @@
   }
 
   return {
-    idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent,
+    idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent, restoreContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
