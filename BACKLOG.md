@@ -19,29 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (18 h). L'avocat avait mesuré le pseudo réclamé à tort
-  (profil injoignable). En le reproduisant, l'architecte a trouvé pire, silencieux et visible des partenaires :
-  la publication des listes d'échange effaçait (1) les recherches d'une extension que TCGdex ne servait pas
-  (503 → [doubles, recherches] = [1, 0] au lieu de [1, 3]), (2) les DEUX listes d'un appareil neuf dont la
-  lecture du compte échouait ([0, 0]). Retenue d'abord la publication. Livré : `wantsToPublish` (`js/core.js`,
-  testé) — une extension en échec ou incomplète garde ses recherches déjà publiées (relues avec
-  `getUserLists(moi)`, sans les cartes possédées depuis ni les extensions exclues) ; si cette relecture échoue,
-  rien n'est publié. `publishNow` (`js/trade.js`) attend une lecture réussie du compte depuis la connexion
-  (`Cloud.lastSyncFrom`, remis à 0 à la connexion). Le profil injoignable reste en Idées (suivant). Limites
-  (testeur, relecteur) : la garde exige une synchro entière (envoi compris) — envoi durablement en échec : rien
-  publié ; une synchro du compte A encore en vol à la connexion de B pourrait réarmer la garde (lu, non
-  reproduit) ; A puis B sur le même appareil : B publie aussi les cartes de A (fusion, antérieur).
+- [avocat-utilisateur + architecte] Passe du 2026-12-23 (20 h). La PROCHAINE notée : profil existant, serveur
+  injoignable au démarrage → « Choisis un pseudo » / « Créer mon profil » (création qui échouerait en « pseudo
+  déjà pris »), jamais redemandé. Livré (textes de l'avocat, conception de l'architecte) : `loadProfile` garde ce
+  qu'il savait en cas d'échec ; `relireProfil` (`js/cloud.js`) redemande au retour du réseau, sur l'app, à
+  l'ouverture d'un écran qui en a besoin (un seul à la fois, ignoré si le compte a changé) ; textes « Ton profil
+  ne se charge pas pour le moment… » dans Partenaires / Propositions, Ce qu'il me manque, Mon compte (sans
+  formulaire), mise en échange ; plus de « Créer mon profil pour proposer un échange ». « Créer mon profil »
+  reste quand le serveur a répondu « pas de profil ». Profil d'un autre compte effacé à la connexion (et réponse
+  tardive d'un autre compte ignorée) ; pages partenaire / partagée redessinées au retour du profil (testeur et
+  relecteur). Limites : `details` et `isAdmin` pas relus ; profil finalement absent : la fenêtre « complète ton
+  profil » ne s'ouvre qu'au clic ; le redessin d'une page partagée remonte en haut et recompte la visite.
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE (passe 18 h : textes précisés — « Ton profil ne se charge pas pour le moment. Il
-  n'est pas perdu : on réessaiera tout seul. » ; garder « Créer mon profil » si le serveur a répondu « pas de
-  profil ») Mesuré (passe 16 h) : profil existant, serveur injoignable au démarrage → Partenaires et
-  Propositions disent « Choisis un pseudo pour commencer à échanger » / « Créer mon profil », « Ce qu'il me
-  manque » dit « Connecte-toi et choisis un pseudo » ; rien ne change au retour du réseau (le profil n'est jamais
-  redemandé, ses listes pas publiées). `loadProfile` note `profileKnown = false`, `gateHTML` (`js/trade.js`)
-  l'ignore. Piste : texte « profil injoignable » dans le bloc existant, sans bouton ; redemander sur `online`,
-  retour sur l'app, ouverture de l'onglet. Ensuite : coupure après chargement (« Personne pour l'instant »).
 - [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
   fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
 - [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
@@ -83,6 +74,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (18 h), PR #100. L'avocat avait mesuré le pseudo réclamé à tort
+  (profil injoignable). En le reproduisant, l'architecte a trouvé pire, silencieux et visible des partenaires :
+  la publication des listes d'échange effaçait (1) les recherches d'une extension que TCGdex ne servait pas
+  (503 → [doubles, recherches] = [1, 0] au lieu de [1, 3]), (2) les DEUX listes d'un appareil neuf dont la
+  lecture du compte échouait ([0, 0]). Retenue d'abord la publication. Livré : `wantsToPublish` (`js/core.js`,
+  testé) — une extension en échec ou incomplète garde ses recherches déjà publiées (relues avec
+  `getUserLists(moi)`, sans les cartes possédées depuis ni les extensions exclues) ; si cette relecture échoue,
+  rien n'est publié. `publishNow` (`js/trade.js`) attend une lecture réussie du compte depuis la connexion
+  (`Cloud.lastSyncFrom`, remis à 0 à la connexion). Le profil injoignable reste en Idées (suivant). Limites
+  (testeur, relecteur) : la garde exige une synchro entière (envoi compris) — envoi durablement en échec : rien
+  publié ; une synchro du compte A encore en vol à la connexion de B pourrait réarmer la garde (lu, non
+  reproduit) ; A puis B sur le même appareil : B publie aussi les cartes de A (fusion, antérieur).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-23 (16 h), PR #99. L'architecte a reproduit (Playwright) que
   « Restaurer » une sauvegarde en ligne, si la lecture du compte échouait, calculait sur une copie en retard et
   annonçait « Sauvegarde restaurée ✓ » sans avoir restauré : un autre appareil avait retiré Salamèche et ajouté

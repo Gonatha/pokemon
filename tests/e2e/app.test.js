@@ -640,6 +640,60 @@ test("listes d'échange publiées : une extension en panne garde ses recherches 
   await neuf.context().close();
 });
 
+test("profil injoignable au démarrage : on ne réclame pas un pseudo à qui en a un ; il revient tout seul avec le réseau", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Sacha" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const orig = fake.handle.bind(fake);
+  let panne = true;
+  fake.handle = (me, m, a) => { if(panne && m === "getProfile") throw new Error("network down"); return orig(me, m, a); };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/partenaires" });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  const vide = page.locator("#main .empty");
+  await vide.waitFor();
+  assert.match(await vide.innerText(), /Ton profil ne se charge pas pour le moment\. Il n'est pas perdu/);
+  assert.doesNotMatch(await page.locator("#main").innerText(), /Choisis un pseudo|Créer mon profil/);
+  // Mon compte : pas de formulaire de création (le pseudo serait « déjà pris »)
+  await page.locator("#accountBtn").click();
+  await page.locator("#acProfile [data-injoignable]").waitFor();
+  assert.equal(await page.locator("#pfCreate").count(), 0);
+  assert.equal(await page.locator("dialog[open][data-locked]").count(), 0, "pas de fenêtre « complète ton profil »");
+  // Le réseau revient : le profil est relu, la fenêtre et l'onglet se mettent à jour, les listes partent
+  panne = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator("#acProfile #pfRename").waitFor({ timeout: 10000 });
+  assert.equal(await page.locator("#pfPseudo").inputValue(), "Sacha");
+  await page.locator("#dlg .close, dialog[open] .close").first().click();
+  await page.waitForFunction(() => !document.querySelector("#main .empty") || !/ne se charge pas/.test(document.querySelector("#main").innerText));
+  assert.doesNotMatch(await page.locator("#main").innerText(), /ne se charge pas|Choisis un pseudo/);
+  const fin = Date.now() + 15000;
+  while(!fake.calls.some(c => c.method === "publishLists") && Date.now() < fin) await new Promise(r => setTimeout(r, 100));
+  assert.ok(fake.calls.some(c => c.method === "publishLists"), "listes publiées une fois le profil revenu");
+  fake.handle = orig;
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("profil injoignable sur la page d'un partenaire : elle se redessine quand il revient", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test"); fake.addUser(BOB, "bob@example.test");
+  fake.setProfile(ALICE, { pseudo: "Sacha" }); fake.setProfile(BOB, { pseudo: "Bob", visibility: "public" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const orig = fake.handle.bind(fake);
+  let panne = true;
+  fake.handle = (me, m, a) => { if(panne && m === "getProfile") throw new Error("network down"); return orig(me, m, a); };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "p/" + BOB });
+  await page.locator("#main .empty", { hasText: "ne se charge pas" }).waitFor();
+  panne = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(() => !/ne se charge pas/.test(document.querySelector("#main").innerText), null, { timeout: 10000 });
+  assert.match(await page.locator("#main").innerText(), /Bob/);
+  fake.handle = orig;
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
