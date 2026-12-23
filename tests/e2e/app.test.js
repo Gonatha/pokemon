@@ -337,6 +337,99 @@ test("priorités : une étoile posée avant de se connecter s'ajoute à celles d
   await page.context().close(); await autre.context().close();
 });
 
+test("appareil neuf : ce qui est coché avant de se connecter n'écrase pas le détail des cartes du compte", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const avant = Date.now() - 86400000;
+  fake.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: { "sv01-001": { q: 5, c: "NM", t: 2 } }, custom: { "sv01-001": 40 },
+    ownedMeta: {}, prefs: {}, stamps: { "sv01-001": avant, "$sv01-001": avant }, updatedAt: avant });
+  // Téléphone neuf, pas encore connecté : Pikachu (déjà au compte) et Carapuce cochés
+  const page = await openApp(env.browser, env.url, { fake, hash: "set-sv01" });
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.locator('input[data-own="sv01-003"]').check();
+  await page.locator("#accountBtn").click();
+  await page.locator('#authForm [name="email"]').fill("alice@example.test");
+  await page.locator('#authForm [name="password"]').fill("secret-pass");
+  await page.locator('#authForm button[type="submit"]').click();
+  await page.waitForFunction(() => Cloud.user && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  const items = await ls(page, "pk.items");
+  assert.deepEqual(items["sv01-001"], { q: 5, c: "NM", t: 2 }, "les 5 exemplaires NM, 2 à échanger, du compte");
+  assert.equal((await ls(page, "pk.custom"))["sv01-001"], 40);
+  assert.equal((await ls(page, "pk.owned"))["sv01-003"], true, "Carapuce, ajoutée ici, reste");
+  const nuage = fake.collections.get(ALICE);
+  assert.deepEqual(nuage.items["sv01-001"], { q: 5, c: "NM", t: 2 }, "rien d'écrasé dans le cloud");
+  assert.equal(nuage.custom["sv01-001"], 40);
+  assert.equal(nuage.owned["sv01-003"], true);
+  assert.equal((await ls(page, "pk.cloudMeta")).syncedWith, ALICE, "les synchros suivantes sont normales");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("première synchro après connexion : interrompue puis reprise à la réouverture, elle cède encore ; une saisie après la fusion n'est pas annulée par un envoi raté", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const avant = Date.now() - 86400000;
+  fake.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: { "sv01-001": { q: 5, c: "NM", t: 2 } }, custom: {},
+    ownedMeta: {}, prefs: {}, stamps: { "sv01-001": avant }, updatedAt: avant });
+  const orig = fake.handle.bind(fake);
+  let lecture = false, envoi = false;
+  fake.handle = (me, m, a) => {
+    if(m === "loadCollection" && !lecture) throw new Error("network down");
+    if(m === "saveCollection" && !envoi) throw new Error("network down");
+    return orig(me, m, a);
+  };
+  const page = await openApp(env.browser, env.url, { fake, hash: "set-sv01" });
+  await page.locator('input[data-own="sv01-001"]').check();
+  await page.locator("#accountBtn").click();
+  await page.locator('#authForm [name="email"]').fill("alice@example.test");
+  await page.locator('#authForm [name="password"]').fill("secret-pass");
+  await page.locator('#authForm button[type="submit"]').click();
+  await page.waitForFunction(() => Cloud.user && Cloud.syncStatus() === "error");
+  // L'app est fermée avant que la 1re synchro ait pu lire le compte ; rouverte, la session est retrouvée
+  await page.reload();
+  lecture = true;
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.user);
+  await page.evaluate(() => Cloud.sync());
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 5, c: "NM", t: 2 }, "le compte l'emporte toujours");
+  // La fusion est appliquée mais l'envoi a échoué ; une saisie faite maintenant (6 exemplaires) reste la sienne
+  assert.equal((await ls(page, "pk.cloudMeta")).syncedWith, ALICE, "fusion appliquée : l'appareil connaît le compte");
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator('#mQ').waitFor();
+  assert.equal(await page.locator("#mQ").innerText(), "5");
+  await page.locator('[data-step="q"][data-d="1"]').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.items"))["sv01-001"].q === 6);
+  envoi = true;
+  await page.evaluate(() => Cloud.sync());
+  fake.handle = orig;
+  assert.equal(fake.collections.get(ALICE).items["sv01-001"].q, 6, "la saisie part au compte, elle n'est pas annulée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("appareil déjà synchronisé avant la mise à jour : ses modifications en attente ne cèdent pas au compte", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const avant = Date.now() - 86400000, recent = Date.now() - 60000;
+  fake.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: { "sv01-001": { q: 1, c: "NM", t: 0 } }, custom: {},
+    ownedMeta: {}, prefs: {}, stamps: { "sv01-001": avant }, updatedAt: avant });
+  // Session retrouvée à l'ouverture, pas de marqueur (version précédente), une saisie récente pas encore envoyée
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "NM", t: 1 } },
+    "pk.stamps": { "sv01-001": recent }, "pk.cloudMeta": { updatedAt: recent } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  assert.deepEqual(fake.collections.get(ALICE).items["sv01-001"], { q: 3, c: "NM", t: 1 }, "la saisie récente de l'appareil part au compte");
+  assert.equal((await ls(page, "pk.cloudMeta")).syncedWith, ALICE);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");

@@ -261,9 +261,18 @@
       try{
         const remote = await Cloud.api.loadCollection();
         dirty = false;              // une modification faite pendant l'envoi le remettra à true (et relancera un envoi)
-        const local = localDoc();
+        // Première synchro après une connexion PAR LE FORMULAIRE, sur un appareil qui n'a jamais fusionné
+        // avec ce compte : le compte l'emporte sur ce qui a été saisi avant de se connecter
+        // (C.yieldToAccount) ; les ajouts de l'appareil restent. Jamais ailleurs : un appareil déjà en
+        // service (session retrouvée, jeton renouvelé…) garde ses modifications en attente.
+        const uid = Cloud.user.id, meta = LS.get(CLOUD_META, {});
+        const cede = meta.cede === true && meta.syncedWith !== uid;
+        const local = cede && remote ? C.yieldToAccount(localDoc(), remote) : localDoc();
         const merged = remote ? C.mergeCollections(local, remote) : local;
         if(!C.sameContent(merged, local)) applyLocal(merged);
+        // Fusion appliquée : cet appareil connaît désormais ce compte (même si l'envoi qui suit échoue —
+        // sinon une saisie faite entre-temps céderait au compte au nouvel essai)
+        { const m = LS.get(CLOUD_META, {}); if(m.syncedWith !== uid || "cede" in m){ m.syncedWith = uid; delete m.cede; LS.set(CLOUD_META, m); } }
         if(!remote || !C.sameContent(merged, remote)){
           const doc = { v: 2, ...merged, legacy: undefined, updatedAt: Date.now() };
           await Cloud.api.saveCollection(doc);
@@ -526,6 +535,7 @@
             || (v("password") !== v("password2") ? "Les deux mots de passe ne sont pas identiques." : "");
           if(err) return say(err);
           say("Création du compte…");
+          cederAuCompte();
           const res = await Cloud.api.signUp(mail, v("password"), { ...details, pseudo });
           window.track?.("signup");
           if(res.user){ dlg.close(); await signedIn(res.user); }
@@ -535,6 +545,7 @@
             .querySelector("[data-mode]").onclick = () => openAuthDialog("login", mail);
         } else {
           if(!v("password")) return say("Indique ton mot de passe.");
+          cederAuCompte();
           const user = await Cloud.api.signIn(mail, v("password"));
           dlg.close();
           await signedIn(user);
@@ -671,6 +682,9 @@
 
   /* ---------------- Connexion / déconnexion ---------------- */
   let activeUser = null;
+  // Connexion par le formulaire : la prochaine synchro (la première avec ce compte, si l'appareil ne l'a
+  // jamais fusionné) cède au compte ce qui a été saisi avant (voir sync)
+  function cederAuCompte(){ const m = LS.get(CLOUD_META, {}); m.cede = true; LS.set(CLOUD_META, m); }
   // Appelé une seule fois par connexion (formulaire, lien de confirmation, session déjà ouverte)
   async function signedIn(user, { quiet = false } = {}){
     if(!user) return;
