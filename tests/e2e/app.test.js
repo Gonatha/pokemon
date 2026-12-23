@@ -1579,6 +1579,52 @@ test("recherche par numéro imprimé : « 001/004 », « 1/4 », « #004 », « 
   await page.context().close();
 });
 
+test("bouton Précédent : la fiche se ferme ; une fenêtre de travail et une fiche ouverte juste après une navigation restent", async () => {
+  const page = await openApp(env.browser, env.url);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ouvertes = () => page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map(d => d.id));
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlg[open]").waitFor();
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  assert.equal(await page.evaluate(() => location.hash), "", "retour à l'accueil, sans fiche par-dessus");
+  // Une fenêtre de travail (proposition d'échange, ici le scanner) n'est pas fermée : rien de perdu sans prévenir
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); });
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator("#scanBtn").click();
+  await page.locator("#scanDlg[open]").waitFor();
+  await page.evaluate(() => { location.hash = "explorer"; });
+  await page.waitForFunction(() => location.hash === "#explorer");
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual(await ouvertes(), ["scanDlg"]);
+  await page.evaluate(() => closeScanner());
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  // Le code change l'adresse puis ouvre aussitôt une fenêtre : elle reste ouverte
+  await page.evaluate(() => { location.hash = "set-sv02"; openCard("sv01-001"); });
+  await page.waitForFunction(() => location.hash === "#set-sv02");
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual(await ouvertes(), ["dlg"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("bouton Précédent : la fenêtre de connexion obligatoire (profil à compléter) reste ouverte", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01" });
+  await page.locator("#acDlg[open], dialog[open][data-locked]").first().waitFor();
+  const avant = await page.evaluate(() => [...document.querySelectorAll("dialog[open][data-locked]")].map(d => d.id));
+  assert.equal(avant.length, 1, "une fenêtre verrouillée ouverte");
+  await page.evaluate(() => { location.hash = "explorer"; });
+  await page.waitForFunction(() => location.hash === "#explorer");
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog[open][data-locked]")].map(d => d.id)), avant);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");

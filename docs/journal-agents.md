@@ -575,3 +575,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   qui LIT chacun (ici `mergeWants` lit le bloc) avant d'en changer un.
 - Action : drapeau `cede` posé par le formulaire, `syncedWith` après la fusion ; trois e2e (appareil neuf,
   1re synchro interrompue + envoi raté, appareil déjà en service) et un test des étoiles anciennes.
+
+### 2026-12-23 — [relecteur] « Fermer à la navigation » : seulement ce qui se consulte, jamais un travail en cours
+- Contexte : pour le bouton Précédent, une 1re version fermait TOUTES les fenêtres quand l'adresse change. Le
+  relecteur a vu que Précédent pendant la relecture d'une page scannée ou dans une proposition d'échange perdait
+  alors le travail sans prévenir — pire qu'avant (la fenêtre restait). Restreint à la fiche et à la vue en grand.
+- Leçon : un comportement global sur les fenêtres se décide par liste BLANCHE (ce qui ne contient que de la
+  consultation), pas par liste noire d'exceptions. Et ne jamais modifier les fichiers pendant qu'un testeur
+  tourne : sa preuve ne vaut plus — l'arrêter et relancer (fait cette passe).
