@@ -562,3 +562,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   dans le test plutôt que le supposer.
 - Action : `sameContent` canonique ; test de convergence « comme jsonb » ; proposition au propriétaire de
   faire réordonner le faux serveur (harnais).
+
+### 2026-12-23 — [relecteur + testeur] Un marqueur de synchro se pose sur un GESTE et au plus tôt
+- Contexte : « céder au compte à la 1re synchro » (appareil neuf). 1re version : marqueur posé après l'envoi,
+  et « session retrouvée = appareil connu ». NO-GO : un appareil en service dont le jeton expire hors ligne
+  cédait ses saisies ; un envoi raté annulait une saisie faite après la fusion ; une 1re synchro interrompue
+  faisait revenir le défaut. 2e version : testeur ROUGE — abaisser le tampon du BLOC `#wantPrefs` effaçait
+  les étoiles anciennes (sans tampon propre), car la fusion par élément s'appuie sur la date du bloc.
+- Leçon : un comportement exceptionnel de la synchro se déclenche sur un geste explicite de l'utilisateur
+  (le formulaire), jamais sur un état déduit (session, événement d'auth) ; un marqueur « c'est fait » se pose
+  dès que l'effet est acquis (fusion appliquée), pas en fin de chaîne. Quand on manipule des tampons, lister
+  qui LIT chacun (ici `mergeWants` lit le bloc) avant d'en changer un.
+- Action : drapeau `cede` posé par le formulaire, `syncedWith` après la fusion ; trois e2e (appareil neuf,
+  1re synchro interrompue + envoi raté, appareil déjà en service) et un test des étoiles anciennes.

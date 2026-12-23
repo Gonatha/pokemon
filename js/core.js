@@ -180,6 +180,30 @@
     out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
     return out;
   }
+  // Première synchro d'un appareil avec un compte, après une connexion (appareil neuf, ou autre compte) : ce
+  // que le COMPTE contient déjà l'emporte sur ce que l'appareil a saisi avant de se connecter. Sinon, cocher
+  // sur un téléphone neuf une carte déjà au compte (ou importer une vieille sauvegarde) écrasait le détail
+  // saisi ailleurs : 5 exemplaires NM, 2 à échanger, prix 40 → 1 exemplaire, sans état, prix 5. Les ajouts
+  // de l'appareil (ce que le compte n'a pas, ou a retiré) restent, datés de leur saisie.
+  function yieldToAccount(local, remote) {
+    const L = normalize(local), R = normalize(remote);
+    const auCompte = k => {
+      const c = k[0], id = k.slice(1);
+      if (c === PRICE) return typeof R.custom[id] === "number";
+      if (c === META) return own(R.ownedMeta, id);
+      if (c === PREF) {
+        const m = /^want:(p|x):(.*)$/.exec(id);
+        return m ? WANT[m[1]](isObj(R.prefs.wantPrefs) ? R.prefs.wantPrefs : undefined).includes(m[2]) : own(R.prefs, id);
+      }
+      return !!R.owned[k];
+    };
+    const stamps = { ...L.stamps };
+    // Le bloc des préférences de recherche n'est pas abaissé : étoiles et exclusions se fusionnent une à une
+    // (mergeWants), et celles de l'appareil sans tampon propre prennent la date du bloc — à -1, elles
+    // disparaissaient.
+    for (const k of Object.keys(stamps)) if (k !== BLOCK && auCompte(k)) stamps[k] = -1;
+    return { ...local, stamps };
+  }
   // Tampons à ENREGISTRER sur l'appareil quand une écriture a échoué (stockage plein).
   // `mem` est la collection en mémoire, `disk` celle réellement enregistrée. Une entrée qui diffère
   // entre les deux garde son ancien tampon enregistré (ou aucun) : sinon, au rechargement, l'appareil
@@ -1072,7 +1096,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, yieldToAccount, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

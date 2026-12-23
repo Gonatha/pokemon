@@ -1232,3 +1232,36 @@ test("textMatches : la recherche ignore accents, casse, ligatures et apostrophe 
   assert.equal(C.textMatches("   ", "x"), true);
   assert.equal(C.searchFold("Électhor  Œ"), "electhor oe");
 });
+
+test("yieldToAccount : à la première synchro, le compte l'emporte sur ce qui a été saisi avant de se connecter ; les ajouts restent", () => {
+  const compte = { owned: { "a-1": true }, items: { "a-1": { q: 5, c: "NM", t: 2 } }, custom: { "a-1": 40 }, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true } } }, stamps: { "a-1": 2000, "$a-1": 2000, "#wantPrefs": 2000, "b-1": 2500 }, updatedAt: 2500 };
+  // Appareil neuf : coche a-1 (déjà au compte), prix 5, ajoute a-2 et b-1 (retirée du compte entre-temps), étoiles a-9 et a-8
+  const neuf = { owned: { "a-1": true, "a-2": true, "b-1": true }, items: { "a-1": { q: 1, c: "", t: 0 } }, custom: { "a-1": 5 }, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true, "a-8": true } } }, stamps: {} };
+  C.stampChanges({}, neuf, neuf.stamps, 9000);
+  // Sans céder : le détail du compte est écrasé (le défaut corrigé)
+  assert.deepEqual(C.mergeCollections(neuf, compte).items["a-1"], { q: 1, c: "", t: 0 });
+  const m = C.mergeCollections(C.yieldToAccount(neuf, compte), compte);
+  assert.deepEqual(m.items["a-1"], { q: 5, c: "NM", t: 2 }, "les 5 exemplaires NM, 2 à échanger, du compte");
+  assert.equal(m.custom["a-1"], 40, "le prix saisi au compte");
+  assert.equal(m.owned["a-2"], true, "l'ajout de l'appareil reste");
+  assert.equal(m.owned["b-1"], true, "une carte retirée du compte puis cochée ici reste cochée (le geste le plus récent)");
+  assert.deepEqual(Object.keys(m.prefs.wantPrefs.priority).sort(), ["a-8", "a-9"], "les étoiles s'additionnent");
+  assert.equal(m.stamps["a-1"], 2000, "le tampon du compte, pas -1");
+  // Rien n'est modifié en place ; sans rien au compte, rien ne change
+  assert.equal(neuf.stamps["a-1"], 9000);
+  assert.deepEqual(C.yieldToAccount(neuf, { owned: {}, stamps: {} }).stamps, neuf.stamps);
+  // Données abîmées côté compte : pas d'erreur
+  assert.doesNotThrow(() => C.yieldToAccount(neuf, { owned: {}, prefs: { wantPrefs: "x" }, stamps: {} }));
+});
+
+test("yieldToAccount : les étoiles anciennes de l'appareil (sans tampon propre) ne disparaissent pas en cédant au compte", () => {
+  const compte = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "sv01-003": true }, excluded: ["s1"] } },
+    stamps: { "#wantPrefs": 2000 }, updatedAt: 2000 };
+  for (const stamps of [{ "#wantPrefs": 1 }, {}, { "#wantPrefs": 9000 }]) {
+    const appareil = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "sv01-002": true }, excluded: ["s8"] } }, stamps };
+    const m = C.mergeCollections(C.yieldToAccount(appareil, compte), compte);
+    assert.deepEqual(m.prefs.wantPrefs, { priority: { "sv01-002": true, "sv01-003": true }, excluded: ["s1", "s8"] }, JSON.stringify(stamps));
+  }
+});
