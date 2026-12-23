@@ -19,22 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (6 h). L'architecte a reproduit une perte d'exemplaires
-  (Playwright) : un échange terminé était appliqué sur la copie locale, en retard sur mes autres appareils (5
-  Pikachu et 3 Carapuce saisis sur le téléphone, pas encore reçus → après l'échange : 1 et 1, ici et dans le
-  cloud, sans message). L'avocat proposait plutôt le message « Impossible de charger cette extension (Failed to
-  fetch) » sans nouvel essai au retour du réseau (mesuré, aucune perte) → retenue : la perte de données. Livré :
-  `autoApply` (`js/trade.js`) synchronise d'abord, exige une synchro dont la lecture a commencé après
-  (`Cloud.lastSyncFrom`), sinon attend le prochain passage sans marquer l'échange appliqué. Test e2e (rouge
-  avant). Reste : une modification faite sur l'autre appareil mais pas encore envoyée peut encore être écrasée
-  (« la dernière gagne », comme toute édition simultanée).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (6 h), 2e évolution. Mesuré par l'avocat : extension
+  jamais ouverte, réseau coupé → « Impossible de charger cette extension (Failed to fetch). », et l'erreur reste
+  au retour du réseau (issue : repasser par l'accueil). L'architecte : pas de nouvel élément ni de style (sinon
+  accord du propriétaire), une seule règle pour les trois messages. Livré : `messageChargement` (`js/core.js`,
+  testé) — cause en français, nouvel essai seulement quand il a du sens (pas pour un 404) ; `index.html` :
+  nouvel essai au retour du réseau (`online`) ou sur l'app (`visibilitychange`) si le message est encore
+  affiché, jamais sur une page affichée. Mêmes règles pour « ces cartes » (Explorer) et la liste des
+  extensions (« recharge la page » supprimé). Écarté : un bouton « Réessayer » (nouvel élément : design).
 
 ## Idées
 
-- [avocat-utilisateur] Mesuré (passe 6 h) : extension jamais ouverte, réseau coupé → « Impossible de charger cette
-  extension (Failed to fetch). », anglais technique, et l'erreur reste au retour du réseau (ni bouton ni nouvel
-  essai). Proposé : texte selon la cause, nouvel essai seul sur `online`/`visibilitychange` si l'erreur est
-  encore affichée ; même règle pour « Explorer » et la liste des extensions (« recharge la page »).
 - [avocat-utilisateur] Design (accord du propriétaire) : extension jamais ouverte sur l'appareil avec plus de
   cartes possédées que le total officiel (« 5/4 », barre complète) → afficher « 5 cartes », sans barre ni état
   complet, plutôt qu'un total inventé. Sans liste connue (autre appareil, import), « 4/4 complète » à tort
@@ -51,6 +46,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [avocat-utilisateur] Vu (passe 14 h) : réseau normal, l'accueil dit 2/4 et l'extension 2/6 (totaux
   différents : l'accueil prend le total officiel, l'extension le nombre de cartes chargées). `autoPriceSet`
   ne remet `setPricing = null` que si `setPricing === set`.
+- [testeur + relecteur] Suite de la passe 6 h : Explorer en panne du service (503) ou 404 dit « le réseau ne
+  répond pas » (le statut se perd dans `exploreCards`) ; si tous les `/series/{id}` échouent mais pas
+  `/series`, la liste des extensions est vide sans message (antérieur).
 - [architecte] Plus grave que noté (passe 6 h, sous Node) : mettre une étoile sur un appareil neuf AVANT de se connecter
   efface toutes les priorités et exclusions du cloud (fusion par bloc, pas par élément ; demande des tampons par
   priorité). À prendre bientôt.
@@ -68,6 +66,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (6 h), PR #91. L'architecte a reproduit une perte d'exemplaires
+  (Playwright) : un échange terminé était appliqué sur la copie locale, en retard sur mes autres appareils (5
+  Pikachu et 3 Carapuce saisis sur le téléphone, pas encore reçus → après l'échange : 1 et 1, ici et dans le
+  cloud, sans message). L'avocat proposait plutôt le message « Impossible de charger cette extension (Failed to
+  fetch) » sans nouvel essai au retour du réseau (mesuré, aucune perte) → retenue : la perte de données. Livré :
+  `autoApply` (`js/trade.js`) synchronise d'abord, exige une synchro dont la lecture a commencé après
+  (`Cloud.lastSyncFrom`), sinon attend le prochain passage sans marquer l'échange appliqué. Test e2e (rouge
+  avant). Reste : une modification faite sur l'autre appareil mais pas encore envoyée peut encore être écrasée
+  (« la dernière gagne », comme toute édition simultanée).
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (4 h), PR #90. L'accueil annonçait « 4/4 » (barre complète) ou
   « 5/4 » alors que l'extension compte 6 cartes avec les anglaises (mesuré par l'avocat). D'accord : compter les
   cartes connues (on peut les cocher sur la page de l'extension). Livré : `progressOf` (`js/core.js`, testé),

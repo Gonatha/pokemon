@@ -1333,6 +1333,45 @@ test("import d'une sauvegarde : ajoute sans rien écraser, et le dit honnêtemen
   await page.context().close();
 });
 
+test("extension jamais ouverte, réseau coupé : message clair, puis elle s'affiche seule au retour du réseau", async () => {
+  const page = await openApp(env.browser, env.url);
+  await page.locator('#allSets .setlink[href="#set-sv02"]').first().waitFor({ state: "attached" });
+  // Coupure : navigator.onLine passe à faux ; les réponses du faux TCGdex, elles, ignorent setOffline
+  const coupe = route => route.abort("internetdisconnected");
+  await page.route("https://api.tcgdex.net/**", coupe);
+  await page.context().setOffline(true);
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  const msg = page.locator("#main .error");
+  await msg.waitFor();
+  assert.equal(await msg.innerText(), "Impossible de charger cette extension : pas de connexion internet. Nouvel essai automatique au retour du réseau ou sur l'app.");
+  // Le réseau revient : la page se recharge seule, sans repasser par l'accueil
+  await page.unroute("https://api.tcgdex.net/**", coupe);
+  await page.context().setOffline(false);
+  await page.locator('.card[data-id="sv02-001"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator("#main .error").count(), 0);
+  // Une page déjà affichée n'est jamais rechargée par un retour sur l'app
+  await page.evaluate(() => { window.__marque = document.querySelector('.card[data-id="sv02-001"]'); document.dispatchEvent(new Event("visibilitychange")); });
+  await new Promise(r => setTimeout(r, 500));
+  assert.equal(await page.evaluate(() => window.__marque === document.querySelector('.card[data-id="sv02-001"]')), true);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("Explorer : une recherche qui échoue après que l'utilisateur est parti n'écrase pas la page où il est", async () => {
+  const page = await openApp(env.browser, env.url);
+  await page.locator('#allSets .setlink[href="#set-sv01"]').first().waitFor({ state: "attached" });
+  // La recherche des cartes de Pikachu échoue, mais lentement
+  await page.route("https://api.tcgdex.net/**/cards?**", route => setTimeout(() => route.abort().catch(() => {}), 1500));
+  await page.evaluate(() => { location.hash = "pokemon-25"; });
+  await page.locator("#main .loader").waitFor();
+  await page.evaluate(() => { location.hash = "explorer"; });
+  await new Promise(r => setTimeout(r, 2500));
+  assert.equal(await page.locator("#main .error").count(), 0, "pas de message d'échec sur la page Explorer");
+  assert.equal(await page.evaluate(() => location.hash), "#explorer");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");
