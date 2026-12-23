@@ -717,6 +717,21 @@
     if (((en && en.cardCount && en.cardCount.total) || 0) > ((set.cardCount && set.cardCount.total) || 0)) out.cardCount = en.cardCount;
     return out;
   }
+  // Progression d'UNE extension (« n / total » de l'accueil et de la liste des extensions). Possédées :
+  // comptées dans la liste des cartes connues (`ids`, français + anglais, une fois l'extension ouverte), à
+  // défaut par préfixe d'identifiant (sans les sous-extensions `subs`). Total : jamais moins que les cartes
+  // connues — avant, 4 possédées sur 6 connues s'affichaient « 4/4 », barre complète. Sans liste connue,
+  // le total officiel est gardé tel quel (on ignore le vrai total : on n'en invente pas).
+  function progressOf(total, ids, owned, sid, subs) {
+    const own = owned || {}, t = Number(total) > 0 ? Number(total) : 0;
+    if (Array.isArray(ids)) {
+      const n = ids.filter(id => own[id]).length;
+      return { n, total: Math.max(t, ids.length) };
+    }
+    const sous = Array.isArray(subs) ? subs : [];
+    const n = Object.keys(own).filter(id => own[id] && id.startsWith(sid + "-") && !sous.some(c => id.startsWith(c + "-"))).length;
+    return { n, total: t };
+  }
   // Liste des cartes d'une extension à enregistrer (progression « n / total » hors de sa page).
   // Lecture complète : la nouvelle liste, même plus courte. Lecture incomplète (une langue n'a pas
   // répondu) : jamais réduite — l'ancienne liste, complétée des cartes nouvelles ; sans ancienne liste,
@@ -978,7 +993,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

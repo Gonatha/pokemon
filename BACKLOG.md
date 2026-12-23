@@ -19,21 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte + avocat-utilisateur] Passe du 2026-12-23 (2 h). D'accord tous les deux : la sauvegarde en ligne
-  automatique (une par 20 h, 30 gardées) copiait la NOUVELLE version au lieu de l'ancienne lors de l'`upsert` de
-  l'app (BEFORE INSERT puis BEFORE UPDATE) — une erreur du jour ne pouvait pas être annulée par « Restaurer ». Le
-  test SQL n'exerçait qu'un `update` nu. Livré : garde en tête de `backup_collection` (si la collection existe,
-  le passage INSERT ne copie rien ; le passage UPDATE copie l'ancienne version) ; test SQL par `upsert`, rouge
-  avant. **Action du propriétaire** : réexécuter `supabase-setup.sql` dans Supabase (SQL Editor) ; les copies
-  déjà faites ne sont pas réparées. Écartée cette passe : l'accueil « 4/4 complète » (suivante).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (4 h). L'accueil annonçait « 4/4 » (barre complète) ou
+  « 5/4 » alors que l'extension compte 6 cartes avec les anglaises (mesuré par l'avocat). D'accord : compter les
+  cartes connues (on peut les cocher sur la page de l'extension). Livré : `progressOf` (`js/core.js`, testé),
+  par extension puis additionné (groupes : pas de double compte) — total = max(total officiel, cartes
+  connues). Désaccord sur l'extension JAMAIS ouverte (pas de liste) avec plus de possédées que le total
+  officiel : l'architecte proposait « 5/5 », l'avocat refuse un « complète » inventé et voudrait « 5 cartes »
+  sans barre — changement d'affichage (accord du propriétaire) → laissé tel quel (« 5/4 »), noté en Idées.
 
 ## Idées
 
 - [testeur] Non mesuré : échange appliqué par le minuteur sur une collection en retard de quelques secondes.
-- [avocat-utilisateur] PROCHAINE (mesuré, passe 0 h) : l'accueil compte les possédées dans `pk.setids`
-  mais prend le total français → 4 possédées sur 6 connues = « 4/4 », barre « complète » ; 5 → « 5/4 ».
-  Correctif : total = max(cardCount.total, identifiants connus), en fonction pure testée ; sans double compte
-  pour les extensions regroupées ; e2e rouge avant.
+- [avocat-utilisateur] Design (accord du propriétaire) : extension jamais ouverte sur l'appareil avec plus de
+  cartes possédées que le total officiel (« 5/4 », barre complète) → afficher « 5 cartes », sans barre ni état
+  complet, plutôt qu'un total inventé. Sans liste connue (autre appareil, import), « 4/4 complète » à tort
+  reste possible jusqu'à l'ouverture de l'extension.
 - [testeur + relecteur] Suite de la passe 16 h : (1) quand la synchro est coupée (Supabase ou module des
   classeurs injoignable), le bouton compte disparaît sans un mot et les Échanges parlent du README → un
   message visible (design, accord du propriétaire) ; (2) ~400 ms gagnables sur réseau lent : lancer l'import de
@@ -60,6 +60,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-23 (2 h), PR #89. D'accord tous les deux : la sauvegarde en ligne
+  automatique (une par 20 h, 30 gardées) copiait la NOUVELLE version au lieu de l'ancienne lors de l'`upsert` de
+  l'app (BEFORE INSERT puis BEFORE UPDATE) — une erreur du jour ne pouvait pas être annulée par « Restaurer ». Le
+  test SQL n'exerçait qu'un `update` nu. Livré : garde en tête de `backup_collection` (si la collection existe,
+  le passage INSERT ne copie rien ; le passage UPDATE copie l'ancienne version) ; test SQL par `upsert`, rouge
+  avant. **Action du propriétaire** : réexécuter `supabase-setup.sql` dans Supabase (SQL Editor) ; les copies
+  déjà faites ne sont pas réparées. Écartée cette passe : l'accueil « 4/4 complète » (suivante).
 - [avocat-utilisateur + architecte] Passe du 2026-12-23 (0 h), PR #88 : restaurer une sauvegarde en ligne
   antérieure aux classeurs les SUPPRIMAIT tous (mesuré par le testeur), avec une confirmation qui promettait à
   tort « La version actuelle sera elle-même sauvegardée ». D'accord tous les deux sur le sens (option b) :

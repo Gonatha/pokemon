@@ -1871,6 +1871,22 @@ test("anglais en retard : rien ne bouge à son arrivée ; le geste suivant montr
   await page.context().close();
 });
 
+test("accueil : une extension aux cartes connues plus nombreuses que le total officiel n'est pas annoncée complète", { timeout: 60000 }, async () => {
+  const six = ["sv01-001", "sv01-002", "sv01-003", "sv01-004", "sv01-005", "sv01-006"];
+  const page = await openApp(env.browser, env.url, { storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true, "sv01-003": true, "sv01-004": true }, "pk.setids.sv01": six } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#mineShelf .album").first().waitFor();
+  assert.match(await page.locator("#mineShelf .album").first().innerText(), /4 \/ 6 cartes/, "4/6, pas 4/4");
+  await page.locator("#allSets summary").first().click();
+  const lien = page.locator('#allSets .setlink[href="#set-sv01"]');
+  await lien.waitFor();
+  assert.match(await lien.innerText(), /4\/6/);
+  assert.equal(await lien.locator(".bar.done").count(), 0, "pas de barre « complète »");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("serveur des cartes en panne (500) : même repli ; en ligne, une copie ancienne est rafraîchie", { timeout: 90000 }, async () => {
   const storage = copiesAnciennes(30);
   const panne = await openApp(env.browser, env.url, { storage, hash: "set-sv01",
