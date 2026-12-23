@@ -686,11 +686,25 @@
         if(!confirm(`Restaurer la sauvegarde du ${quand} ?\n\nCartes, quantités, prix perso et priorités reviennent à cette date, sur tous tes appareils : les ajouts faits depuis seront retirés.\nLes classeurs sauvegardés reprennent leur ancienne version (un classeur supprimé depuis revient) ; les autres sont gardés.\n\nPour pouvoir récupérer les cartes ajoutées depuis, exporte d'abord une sauvegarde (menu « Plus ») — les exemplaires en plus et les changements dans les classeurs ne reviendront pas.`)) return;
         run(async () => {
           const data = await Cloud.api.getBackup(b.dataset.restore);
-          await sync();   // partir de la version la plus récente avant de fusionner les préférences
+          // Partir de la version la plus récente du compte : une synchro dont la LECTURE a commencé après
+          // le clic (une synchro déjà en cours a pu lire avant). Sans elle, la restauration se calculait sur
+          // une copie en retard et annonçait « restaurée ✓ » sans avoir restauré (ajouts d'un autre appareil
+          // gardés, cartes de la sauvegarde retirées).
+          const debut = Date.now();
+          await sync();
+          if(!(Cloud.lastSyncFrom >= debut)) await sync();
+          if(!(Cloud.lastSyncFrom >= debut)) throw new Error("Impossible de lire ta collection en ligne : rien n'a été changé. Réessaie quand le réseau sera revenu.");
           const content = C.restoreContent(currentCollection(), data);
           if(!content) throw new Error("Cette sauvegarde est illisible : rien n'a été changé.");
-          replaceCollection(content); await sync(); window.track?.("backup_restored");
-        }, "Sauvegarde restaurée ✓");
+          replaceCollection(content);
+          // Même règle à l'envoi : une synchro lancée avant (relance « again ») a pu lire avant la restauration
+          const envoi = Date.now();
+          await sync();
+          if(!(Cloud.lastSyncFrom >= envoi)) await sync();
+          window.track?.("backup_restored");
+          toast(Cloud.lastSyncFrom >= envoi ? "Sauvegarde restaurée ✓"
+            : "Sauvegarde restaurée sur cet appareil : elle partira sur tes autres appareils au retour du réseau.", 5000);
+        });
       });
     });
   }

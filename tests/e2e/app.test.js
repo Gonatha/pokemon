@@ -537,6 +537,70 @@ test("restaurer une sauvegarde en ligne antérieure aux classeurs : les cartes r
   await page.context().close();
 });
 
+test("restaurer une sauvegarde : jamais sur une copie en retard ; le message dit ce qui s'est vraiment passé", { timeout: 90000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.backups.push({ id: "s1", user_id: ALICE, created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+    data: { v: 2, owned: { "sv01-001": true, "sv01-002": true }, items: {}, custom: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 1 } });
+  const orig = fake.handle.bind(fake);
+  let lectures = 0, envoi = true, lent = 0;   // lectures : nombre de lectures du compte à faire échouer
+  fake.handle = (me, m, a) => {
+    if(m === "loadCollection" && lectures > 0){ lectures--; throw new Error("network down"); }
+    if(m === "loadCollection" && lent) return new Promise(ok => setTimeout(() => ok(orig(me, m, a)), lent));
+    if(m === "saveCollection" && !envoi) throw new Error("network down");
+    return orig(me, m, a);
+  };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-001": true, "sv01-002": true } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.syncStatus() === "ok");
+  page.on("dialog", d => d.accept());
+  await page.locator("#accountBtn").click();
+  await page.locator("#acBackups").click();
+  await page.locator('[data-restore="s1"]').waitFor();
+  // Un autre appareil retire Salamèche (par erreur) et ajoute Carapuce ; pas encore reçu ici
+  const d = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t = Date.now();
+  delete d.owned["sv01-002"]; d.owned["sv01-003"] = true; d.stamps["sv01-002"] = d.stamps["sv01-003"] = t; d.updatedAt = t;
+  fake.collections.set(ALICE, d);
+  // 1. Le compte ne se lit pas : rien n'est changé, et on le dit
+  lectures = 99;
+  await page.locator('[data-restore="s1"]').click();
+  await page.locator("#acMsg", { hasText: "rien n'a été changé" }).waitFor({ timeout: 15000 });
+  assert.equal(await page.locator("#toast", { hasText: "Sauvegarde restaurée" }).count(), 0);
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true }, "appareil inchangé");
+  // 2. Une lecture échoue puis la suivante passe : la restauration part de la version à jour du compte
+  lectures = 1;
+  await page.locator('[data-restore="s1"]').click();
+  await page.locator("#toast", { hasText: "Sauvegarde restaurée ✓" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true }, "les cartes de la sauvegarde, Carapuce retirée");
+  assert.deepEqual(fake.collections.get(ALICE).owned, { "sv01-001": true, "sv01-002": true }, "pareil dans le cloud");
+  // 3. L'autre appareil ajoute Dracaufeu ; on restaure, mais l'envoi échoue : restaurée ici, partira plus
+  //    tard — le message le dit
+  const d2 = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t2 = Date.now();
+  d2.owned["sv01-004"] = true; d2.stamps["sv01-004"] = t2; d2.updatedAt = t2;
+  fake.collections.set(ALICE, d2);
+  envoi = false;
+  await page.locator('[data-restore="s1"]').click();
+  await page.locator("#toast", { hasText: "partira sur tes autres appareils" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true, "sv01-002": true }, "restaurée sur l'appareil");
+  fake.handle = orig;
+  await page.evaluate(() => Cloud.sync());
+  assert.deepEqual(fake.collections.get(ALICE).owned, { "sv01-001": true, "sv01-002": true }, "puis envoyée au retour du réseau");
+  // 4. Réseau lent mais qui marche, une synchro déjà en cours au clic : « restaurée ✓ », pas « au retour du réseau »
+  fake.handle = (me, m, a) => m === "loadCollection" && lent ? new Promise(ok => setTimeout(() => ok(orig(me, m, a)), lent)) : orig(me, m, a);
+  const d3 = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t3 = Date.now();
+  d3.owned["sv01-004"] = true; d3.stamps["sv01-004"] = t3; d3.updatedAt = t3;
+  fake.collections.set(ALICE, d3);
+  lent = 600;
+  await page.evaluate(() => { Cloud.sync(); Cloud.sync(); });
+  await page.locator('[data-restore="s1"]').click();
+  await page.locator("#toast", { hasText: "Sauvegarde restaurée ✓" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(fake.collections.get(ALICE).owned, { "sv01-001": true, "sv01-002": true });
+  lent = 0;
+  fake.handle = orig;
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
