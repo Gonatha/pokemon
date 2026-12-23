@@ -19,19 +19,25 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (12 h). L'avocat a mesuré que la recherche d'une
-  extension ignorait le numéro tel qu'il est imprimé : la grille affiche « 001/4 », mais « 001/004 », « 1/4 »,
-  « #001 » ou « pikachu 001 » → « Aucune carte ne correspond ». Livré : `cardMatches` (`js/core.js`, testé) —
-  chaque mot doit se retrouver dans le nom, l'extension ou le numéro ; numéro sans zéros de tête, partie après
-  la barre ignorée (« tg01 » = « TG1 »). L'architecte proposait l'import connecté (ci-dessous, reproduit, plus
-  rare : seulement si l'appareil n'a pas encore reçu ce qu'un autre a saisi) → en second.
+- [architecte] Passe du 2026-12-23 (12 h), 2e évolution : l'import connecté (reproduit en e2e par l'architecte).
+  Importer une vieille sauvegarde (1 exemplaire, prix 5) écrasait dans le cloud ce qu'un autre appareil avait
+  saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, 2 à échanger, prix 40). Livré, plus simple que la
+  piste notée : `importStamp` (`js/core.js`, testé) — ce que l'import ajoute ou complète est daté du fichier
+  (borné à maintenant) ; une entrée qui avait déjà un tampon ici passe juste après lui (une carte retirée ici
+  revient ; une saisie plus récente ailleurs l'emporte). `Cloud.importAt` (`js/cloud.js`), appelé par l'import ;
+  classeurs : règle existante. Limite : une carte retirée AILLEURS après l'export, retrait pas encore reçu ici,
+  reste retirée (l'import se refait après synchro) — y compris sur un appareil neuf qui importe AVANT de se
+  connecter, alors que le message l'annonçait ajoutée (testeur) ; compte resté au format d'avant la fusion
+  carte par carte (sans tampons) : une carte importée plus ancienne que sa date est retirée (relecteur, Node) ;
+  stockage plein sur toutes les écritures : l'import est daté de maintenant (comme avant). Couverture à
+  ajouter : e2e des étoiles importées, import sans date, import sans ajout suivi d'une saisie.
 
 ## Idées
 
-- [architecte] Reproduit en e2e (passe 12 h) : importer une sauvegarde (1 exemplaire, prix 5) écrase dans le cloud ce
-  qu'un autre appareil a saisi et que celui-ci n'a pas encore reçu (5 NM, 2 à échanger, prix 40) : `importBackup`
-  ne protège que le local, puis tout est daté « maintenant ». Piste : dater l'import à la date du fichier (bornée),
-  `max(ancien+1, date)` pour une entrée complétée, pierre tombale à maintenant ; `stampNow` reçoit la date.
+- [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
+  déploiements automatiques ont échoué sur « Fetching artifact metadata failed » (incident GitHub) ; un nouveau
+  passage (`workflow_dispatch`) a réussi chaque fois. Proposé : une 2e tentative automatique de l'étape de
+  déploiement dans `.github/workflows/deploy-pages.yml`.
 - [avocat-utilisateur] Mesuré (passe 12 h) : le bouton Précédent du téléphone (ou le geste) avec une fiche ouverte
   ramène la page derrière à l'accueil et laisse la fiche ouverte. Piste : ouvrir une fenêtre ajoute une étape
   d'historique, Précédent la ferme (risques : fenêtres empilées, croix sans étape fantôme, scanner, connexion).
@@ -72,6 +78,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (12 h), PR #96. L'avocat a mesuré que la recherche d'une
+  extension ignorait le numéro tel qu'il est imprimé : la grille affiche « 001/4 », mais « 001/004 », « 1/4 »,
+  « #001 » ou « pikachu 001 » → « Aucune carte ne correspond ». Livré : `cardMatches` (`js/core.js`, testé) —
+  chaque mot doit se retrouver dans le nom, l'extension ou le numéro ; numéro sans zéros de tête, partie après
+  la barre ignorée (« tg01 » = « TG1 »). L'architecte proposait l'import connecté (ci-dessous, reproduit, plus
+  rare : seulement si l'appareil n'a pas encore reçu ce qu'un autre a saisi) → en second.
 - [architecte] Passe du 2026-12-23 (10 h), 2e évolution, PR #95 : la PRIORITÉ notée à la 1re. Un appareil jamais
   synchronisé écrasait le détail des cartes du compte (cocher sur un téléphone neuf une carte déjà au compte,
   ou importer une vieille sauvegarde, avant de se connecter : 5 exemplaires NM, 2 à échanger, prix 40 → 1

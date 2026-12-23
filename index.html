@@ -3271,6 +3271,7 @@ $("#importFile").addEventListener("change", async e => {
     const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta, wantPrefs }, d), report = res.report;
     const cl = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders) : { added: 0, kept: 0 };
     const prev = { owned, items, binders };
+    window.Cloud?.importAt?.(d.date);   // ce que l'import ajoute est daté du fichier, pas de maintenant
     ({ owned, items, custom, ownedMeta } = res.coll);
     if(cl.added){ binders = cl.binders; LS.set("pk.binders", binders); }
     if(report.prio || report.excl){ wantPrefs = res.coll.wantPrefs; LS.set("pk.wantPrefs", wantPrefs); }

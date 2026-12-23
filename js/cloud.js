@@ -179,11 +179,26 @@
   function localDoc(){
     return { v: 2, ...clone(currentCollection()), stamps: clone(stamps), updatedAt: LS.get(CLOUD_META, {}).updatedAt || 0 };
   }
+  // Import d'une sauvegarde : les entrées qu'il ajoute ou complète sont datées du fichier (C.importStamp),
+  // pas de maintenant. À appeler juste AVANT d'écrire la collection importée.
+  let dateImport = null;
+  Cloud.importAt = date => {
+    if(stampQueued) stampNow();   // une saisie déjà en attente garde sa propre date
+    const t = typeof date === "number" ? date : Date.parse(date);
+    dateImport = Number.isFinite(t) ? t : 1;
+    // Aucune écriture synchronisée ne suit (rien d'importé) : la date ne doit pas dater la saisie suivante
+    queueMicrotask(() => { if(!stampQueued) dateImport = null; });
+  };
   // Date les changements locaux (appelé après chaque écriture d'une clé synchronisée)
   function stampNow(){
     stampQueued = false;
-    const cur = currentCollection();
-    const n = C.stampChanges(lastSnap, cur, stamps, Date.now());
+    const cur = currentCollection(), now = Date.now(), avant = dateImport != null ? { ...stamps } : null;
+    const n = C.stampChanges(lastSnap, cur, stamps, now);
+    if(avant){
+      // Classeurs : leur propre règle (date de modification du classeur, voir prefStamp)
+      for(const k of Object.keys(stamps)) if(stamps[k] === now && avant[k] !== now && !k.startsWith("#binder:")) stamps[k] = C.importStamp(avant[k], now, dateImport);
+      dateImport = null;
+    }
     lastSnap = clone(cur);
     if(n){
       saveStamps();
