@@ -204,6 +204,15 @@
     for (const k of Object.keys(stamps)) if (k !== BLOCK && auCompte(k)) stamps[k] = -1;
     return { ...local, stamps };
   }
+  // Tampon d'une entrée ajoutée ou complétée par l'IMPORT d'une sauvegarde : la date du fichier (bornée à
+  // maintenant ; 1 si inconnue), pas « maintenant ». Sinon, un vieux fichier importé écrasait dans le
+  // cloud ce qu'un autre appareil avait saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, prix 40
+  // → 1 exemplaire, prix 5). Une entrée qui avait déjà un tampon ici (retirée ici, puis réimportée) passe
+  // juste après lui : elle revient, mais une saisie plus récente faite ailleurs l'emporte.
+  function importStamp(prev, now, fileDate) {
+    const d = Number(fileDate), f = Number.isFinite(d) && d > 0 ? Math.min(now, d) : 1;
+    return typeof prev === "number" ? Math.min(now, Math.max(prev + 1, f)) : f;
+  }
   // Tampons à ENREGISTRER sur l'appareil quand une écriture a échoué (stockage plein).
   // `mem` est la collection en mémoire, `disk` celle réellement enregistrée. Une entrée qui diffère
   // entre les deux garde son ancien tampon enregistré (ou aucun) : sinon, au rechargement, l'appareil
@@ -1114,7 +1123,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, cardMatches, yieldToAccount, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

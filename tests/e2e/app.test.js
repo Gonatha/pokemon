@@ -430,6 +430,42 @@ test("appareil déjà synchronisé avant la mise à jour : ses modifications en 
   await page.context().close();
 });
 
+for(const mode of ["connecté", "hors ligne"]) test(`import d'une vieille sauvegarde (${mode}) : n'écrase pas ce qu'un autre appareil a saisi depuis ; une carte retirée ici revient`, { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-004": true } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.syncStatus() === "ok");
+  // Retirée ici : Dracaufeu (pierre tombale envoyée au compte)
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('input[data-own="sv01-004"]').uncheck();
+  await page.evaluate(() => Cloud.sync());
+  if(mode === "hors ligne") await page.context().setOffline(true);
+  // Le téléphone a saisi depuis 5 Pikachu NM, prix 40 ; cet appareil ne les a pas encore reçus
+  const t = Date.now() - 60000, doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE)));
+  Object.assign(doc, { owned: { ...doc.owned, "sv01-001": true }, items: { ...doc.items, "sv01-001": { q: 5, c: "NM", t: 2 } }, custom: { "sv01-001": 40 },
+    stamps: { ...doc.stamps, "sv01-001": t, "$sv01-001": t }, updatedAt: t });
+  fake.collections.set(ALICE, doc);
+  // Import d'une sauvegarde d'il y a un an : 1 Pikachu, prix 5, et Dracaufeu
+  const vieux = new Date(t - 365 * 86400000).toISOString();
+  await page.locator("#importFile").setInputFiles({ name: "sauvegarde.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ date: vieux, owned: ["sv01-001", "sv01-004"], items: { "sv01-001": { q: 1, c: "", t: 0 } }, customPrices: { "sv01-001": 5 } })) });
+  await page.locator("#toast").waitFor();
+  if(mode === "hors ligne") await page.context().setOffline(false);
+  await page.evaluate(() => Cloud.sync());
+  const nuage = fake.collections.get(ALICE);
+  assert.deepEqual(nuage.items["sv01-001"], { q: 5, c: "NM", t: 2 }, "les 5 Pikachu du téléphone restent");
+  assert.equal(nuage.custom["sv01-001"], 40);
+  assert.equal(nuage.owned["sv01-004"], true, "Dracaufeu, retirée ici, revient par l'import");
+  assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 5, c: "NM", t: 2 });
+  // La saisie suivante est datée de maintenant (la date du fichier ne déborde pas)
+  await page.locator('input[data-own="sv01-002"]').check();
+  await page.evaluate(() => Cloud.sync());
+  assert.ok((await ls(page, "pk.stamps"))["sv01-002"] > Date.now() - 60000);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");

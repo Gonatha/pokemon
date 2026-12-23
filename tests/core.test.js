@@ -1286,3 +1286,21 @@ test("cardMatches : le numéro se tape comme il est imprimé ; nom et numéro se
   // Un nom qui contient « / » entouré d'espaces se trouve encore tel quel
   assert.equal(C.cardMatches("pikachu / zekrom", { localId: "033", name: "Pikachu / Zekrom" }), true);
 });
+
+test("importStamp : ce qu'un import ajoute est daté du fichier ; une entrée retirée ici puis réimportée passe juste après son retrait", () => {
+  const now = 10000;
+  assert.equal(C.importStamp(undefined, now, 3000), 3000, "jamais vue ici : la date du fichier");
+  assert.equal(C.importStamp(undefined, now, 99999), now, "fichier daté du futur : borné à maintenant");
+  assert.equal(C.importStamp(undefined, now, NaN), 1, "date inconnue : très ancienne");
+  assert.equal(C.importStamp(undefined, now, undefined), 1);
+  assert.equal(C.importStamp(5000, now, 3000), 5001, "retirée ici après l'export : revient, juste après le retrait");
+  assert.equal(C.importStamp(2000, now, 3000), 3000);
+  assert.equal(C.importStamp(now, now, 3000), now, "jamais au-delà de maintenant");
+  // Avec la fusion : une saisie plus récente du compte l'emporte ; le retrait plus ancien est battu
+  const compte = { owned: { "a-1": true }, items: { "a-1": { q: 5, c: "NM", t: 2 } }, stamps: { "a-1": 8000 } };
+  const importe = { owned: { "a-1": true }, items: { "a-1": { q: 1, c: "", t: 0 } }, stamps: { "a-1": C.importStamp(undefined, now, 3000) } };
+  assert.deepEqual(C.mergeCollections(importe, compte).items["a-1"], { q: 5, c: "NM", t: 2 });
+  const retraitAncien = { owned: {}, stamps: { "a-1": 5000 } };
+  const reimporte = { owned: { "a-1": true }, items: {}, stamps: { "a-1": C.importStamp(5000, now, 3000) } };
+  assert.equal(C.mergeCollections(reimporte, retraitAncien).owned["a-1"], true);
+});
