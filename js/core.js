@@ -692,6 +692,16 @@
   function exploreHash(q) {
     return q.kind === "pokemon" ? "pokemon-" + q.dexId : "illustrateur-" + encodeURIComponent(q.name);
   }
+  // Recherche tapée par l'utilisateur : « ecarlate » trouve « Écarlate », « salameche » « Salamèche »,
+  // « coeur » « Cœur », l'apostrophe courbe des téléphones vaut l'apostrophe droite. `q` vide : tout passe.
+  function searchFold(s) {
+    return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[\u2018\u2019\u02bc`´]/g, "'").replace(/\s+/g, " ").trim();
+  }
+  function textMatches(q, ...champs) {
+    const f = searchFold(q);
+    return !f || champs.some(c => c != null && searchFold(c).includes(f));
+  }
   // Texte comparable : sans accents, sans casse, espaces réduits
   const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   // Fusionne des listes de cartes (une par langue, la langue choisie d'abord) : une carte par id,
@@ -1062,7 +1072,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

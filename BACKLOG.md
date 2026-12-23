@@ -19,21 +19,25 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte + avocat-utilisateur] Passe du 2026-12-23 (8 h). D'accord tous les deux, mesuré sous Node : une
-  étoile (« je la cherche en priorité ») posée sur un appareil neuf avant de se connecter effaçait TOUTES les
-  priorités et extensions exclues du cloud (la fusion gardait le bloc `wantPrefs` le plus récent en entier) ;
-  un appareil en retard qui ajoutait une étoile ressuscitait celles retirées ailleurs. Livré (`js/core.js`,
-  testé) : tampon par élément (`#want:p:<carte>`, `#want:x:<extension>`, pierres tombales), fusion élément par
-  élément (`mergeWants`), sortie triée (stable), sans migration ; anciennes données sans tampon : addition.
-  L'avocat voulait aussi « aucun écran nouveau » : rien d'affiché ne change. Limite : une version de l'app pas
-  encore mise à jour fusionne encore par bloc jusqu'à son rechargement (et peut retirer une étoile ajoutée ici).
-  Trouvé en route par le testeur (ROUGE) : le cloud (jsonb) réordonne les clés des objets, et `sameContent`
-  comparait l'ordre des clés imbriquées → deux appareils se renvoyaient la collection sans fin (déjà vrai sur
-  main pour les exemplaires `{ q, c, t }` ; la sortie triée des étoiles l'aggravait). Corrigé :
-  comparaison canonique à toute profondeur, test qui simule l'ordre de jsonb (rouge avant).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (10 h). L'avocat a mesuré que la recherche exigeait les
+  accents : « ecarlate », « evolution » → « Aucune extension trouvée » ; « salameche » dans une extension →
+  « Aucune carte ne correspond » (alors que les suggestions de l'accueil, elles, les ignoraient : l'app paraît
+  capricieuse). L'architecte proposait une perte de données plus grave mais plus rare et plus risquée à corriger
+  (voir PRIORITÉ ci-dessous) → retenue d'abord la recherche (faible risque, tout francophone sur téléphone).
+  Livré : `searchFold` / `textMatches` (`js/core.js`, testés : accents, casse, œ/æ, apostrophe courbe), utilisés
+  par la recherche de l'accueil, de la liste des extensions, de la grille d'une extension et des deux
+  sélecteurs de l'assistant de classeur. Écarté : la tolérance aux fautes de frappe (plus risquée, à part).
 
 ## Idées
 
+- [architecte] PRIORITÉ (passe 10 h, reproduit sous Node) : un appareil jamais synchronisé écrase le DÉTAIL des
+  cartes du compte. Cloud : 5 exemplaires NM, 2 à échanger, prix perso 40 ; appareil neuf où l'on coche la même
+  carte (ou importe une vieille sauvegarde) avant de se connecter → après connexion : 1 exemplaire, état et
+  échange perdus (ou prix 5). Piste : marqueur « synchro déjà réussie » (`pk.cloudMeta`) ; tant qu'il manque,
+  `stampChanges` date les cartes jamais vues ici d'un tampon « ajout » très ancien ; la fusion garde la version
+  du compte, un ajout bat une pierre tombale, départage déterministe entre deux ajouts (sinon boucle). Tests
+  rouges avant + e2e anonyme → connexion. À faire avec soin (synchro sensible). Voir aussi : l'import n'attend
+  pas de synchro, même connecté (lu, non reproduit).
 - [relecteur] Coût (passe 8 h, mesuré sous Node) : `sameContent` canonique, 262 ms au lieu de 135 ms pour 20 000
   cartes, jusqu'à deux appels par synchro → comparaison récursive sans allocation, qui s'arrête à la première
   différence. Restent sensibles à l'ordre, sans boucle : restauration / échange (retamponnage d'un contenu
@@ -71,6 +75,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-23 (8 h), PR #93. D'accord tous les deux, mesuré sous Node : une
+  étoile (« je la cherche en priorité ») posée sur un appareil neuf avant de se connecter effaçait TOUTES les
+  priorités et extensions exclues du cloud (la fusion gardait le bloc `wantPrefs` le plus récent en entier) ;
+  un appareil en retard qui ajoutait une étoile ressuscitait celles retirées ailleurs. Livré (`js/core.js`,
+  testé) : tampon par élément (`#want:p:<carte>`, `#want:x:<extension>`, pierres tombales), fusion élément par
+  élément (`mergeWants`), sortie triée (stable), sans migration ; anciennes données sans tampon : addition.
+  L'avocat voulait aussi « aucun écran nouveau » : rien d'affiché ne change. Limite : une version de l'app pas
+  encore mise à jour fusionne encore par bloc jusqu'à son rechargement (et peut retirer une étoile ajoutée ici).
+  Trouvé en route par le testeur (ROUGE) : le cloud (jsonb) réordonne les clés des objets, et `sameContent`
+  comparait l'ordre des clés imbriquées → deux appareils se renvoyaient la collection sans fin (déjà vrai sur
+  main pour les exemplaires `{ q, c, t }` ; la sortie triée des étoiles l'aggravait). Corrigé :
+  comparaison canonique à toute profondeur, test qui simule l'ordre de jsonb (rouge avant).
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (6 h), 2e évolution, PR #92. Mesuré par l'avocat : extension
   jamais ouverte, réseau coupé → « Impossible de charger cette extension (Failed to fetch). », et l'erreur reste
   au retour du réseau (issue : repasser par l'accueil). L'architecte : pas de nouvel élément ni de style (sinon
