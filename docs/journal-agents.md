@@ -512,3 +512,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Aussi : une règle « garder l'état d'aujourd'hui si l'apparence a changé » était trop large (la seule
   couverture ne touche pas aux couleurs de page) — testeur et relecteur l'ont vue séparément ; la bonne
   condition porte sur l'EFFET (plus aucune couleur de page), pas sur un indice indirect.
+
+### 2026-12-23 — [architecte] Une copie partielle de la collection est une bombe à retardement
+- Contexte : `js/trade.js` construisait sa propre « collection » (cartes, prix, fiches, `wantPrefs`) — sans
+  les classeurs, ajoutés plus tard au modèle. Tant qu'elle servait à calculer doubles et manques, rien ;
+  mais l'échange terminé la passait à `replaceCollection` : tous les classeurs étaient datés « supprimés »
+  et la suppression partait au cloud, chez les deux participants. Trouvé en relisant une zone peu revue.
+- Leçon : tout ce qui REMPLACE la collection part de la source unique (`Cloud.collection()` /
+  `currentCollection`) ; quand on ajoute un champ au modèle, chercher toutes les copies partielles
+  (`grep "owned, items"`). Relire régulièrement les zones peu revues (échanges, impression).
+- Action : échange appliqué sur la collection entière ; e2e d'échange avec classeurs ; règle au relecteur.
