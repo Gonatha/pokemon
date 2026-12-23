@@ -293,6 +293,50 @@ test("inscription par e-mail et mot de passe : informations privées et pseudo d
   await page.context().close();
 });
 
+test("priorités : une étoile posée avant de se connecter s'ajoute à celles du compte ; une étoile retirée ne revient pas", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const avant = Date.now() - 86400000;
+  fake.collections.set(ALICE, { v: 2, owned: {}, items: {}, custom: {}, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "sv01-001": true, "sv01-002": true }, excluded: ["sv02"] } },
+    stamps: { "#wantPrefs": avant }, updatedAt: avant });
+  // Appareil neuf, pas encore connecté : une étoile sur Carapuce
+  const page = await openApp(env.browser, env.url, { fake, hash: "set-sv01" });
+  await page.locator('[data-open="sv01-003"]').first().click();
+  await page.locator("#dlgPrio").click();
+  await page.locator('#dlgPrio[aria-pressed="true"]').waitFor();
+  await page.locator("#dlg .close").click();
+  // Connexion
+  await page.locator("#accountBtn").click();
+  await page.locator('#authForm [name="email"]').fill("alice@example.test");
+  await page.locator('#authForm [name="password"]').fill("secret-pass");
+  await page.locator('#authForm button[type="submit"]').click();
+  await page.waitForFunction(() => Cloud.user && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  const attendu = { priority: { "sv01-001": true, "sv01-002": true, "sv01-003": true }, excluded: ["sv02"] };
+  assert.deepEqual(await ls(page, "pk.wantPrefs"), attendu, "les trois étoiles et l'extension exclue, sur l'appareil");
+  assert.deepEqual(fake.collections.get(ALICE).prefs.wantPrefs, attendu, "… et dans le cloud");
+  // Retrait d'une étoile : un second appareil, déjà ouvert avec l'ancien état, ne la fait pas revenir
+  const autre = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01", storage: {
+    "pk.wantPrefs": { priority: { "sv01-001": true, "sv01-002": true }, excluded: ["sv02"] } } });
+  await autre.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await page.locator("#dlgPrio").click();
+  await page.locator('#dlgPrio[aria-pressed="false"]').waitFor();
+  await page.evaluate(() => Cloud.sync());
+  await autre.evaluate(() => Cloud.sync());
+  await page.evaluate(() => Cloud.sync());
+  const apres = { priority: { "sv01-002": true, "sv01-003": true }, excluded: ["sv02"] };
+  assert.deepEqual(fake.collections.get(ALICE).prefs.wantPrefs, apres);
+  assert.deepEqual(await ls(autre, "pk.wantPrefs"), apres, "l'autre appareil reçoit le retrait");
+  assert.deepEqual(await ls(page, "pk.wantPrefs"), apres);
+  assert.deepEqual(page.errors, []);
+  assert.deepEqual(autre.errors, []);
+  await page.context().close(); await autre.context().close();
+});
+
 test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");

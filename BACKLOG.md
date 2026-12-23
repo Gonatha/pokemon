@@ -19,17 +19,29 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (6 h), 2e évolution. Mesuré par l'avocat : extension
-  jamais ouverte, réseau coupé → « Impossible de charger cette extension (Failed to fetch). », et l'erreur reste
-  au retour du réseau (issue : repasser par l'accueil). L'architecte : pas de nouvel élément ni de style (sinon
-  accord du propriétaire), une seule règle pour les trois messages. Livré : `messageChargement` (`js/core.js`,
-  testé) — cause en français, nouvel essai seulement quand il a du sens (pas pour un 404) ; `index.html` :
-  nouvel essai au retour du réseau (`online`) ou sur l'app (`visibilitychange`) si le message est encore
-  affiché, jamais sur une page affichée. Mêmes règles pour « ces cartes » (Explorer) et la liste des
-  extensions (« recharge la page » supprimé). Écarté : un bouton « Réessayer » (nouvel élément : design).
+- [architecte + avocat-utilisateur] Passe du 2026-12-23 (8 h). D'accord tous les deux, mesuré sous Node : une
+  étoile (« je la cherche en priorité ») posée sur un appareil neuf avant de se connecter effaçait TOUTES les
+  priorités et extensions exclues du cloud (la fusion gardait le bloc `wantPrefs` le plus récent en entier) ;
+  un appareil en retard qui ajoutait une étoile ressuscitait celles retirées ailleurs. Livré (`js/core.js`,
+  testé) : tampon par élément (`#want:p:<carte>`, `#want:x:<extension>`, pierres tombales), fusion élément par
+  élément (`mergeWants`), sortie triée (stable), sans migration ; anciennes données sans tampon : addition.
+  L'avocat voulait aussi « aucun écran nouveau » : rien d'affiché ne change. Limite : une version de l'app pas
+  encore mise à jour fusionne encore par bloc jusqu'à son rechargement (et peut retirer une étoile ajoutée ici).
+  Trouvé en route par le testeur (ROUGE) : le cloud (jsonb) réordonne les clés des objets, et `sameContent`
+  comparait l'ordre des clés imbriquées → deux appareils se renvoyaient la collection sans fin (déjà vrai sur
+  main pour les exemplaires `{ q, c, t }` ; la sortie triée des étoiles l'aggravait). Corrigé :
+  comparaison canonique à toute profondeur, test qui simule l'ordre de jsonb (rouge avant).
 
 ## Idées
 
+- [relecteur] Coût (passe 8 h, mesuré sous Node) : `sameContent` canonique, 262 ms au lieu de 135 ms pour 20 000
+  cartes, jusqu'à deux appels par synchro → comparaison récursive sans allocation, qui s'arrête à la première
+  différence. Restent sensibles à l'ordre, sans boucle : restauration / échange (retamponnage d'un contenu
+  identique) et réouverture de la fiche.
+- [testeur] Harnais (accord du propriétaire : `tests/e2e/fake-server.js` en fait partie) : faire rendre au faux
+  serveur les collections dans l'ordre de jsonb (longueur puis octets), pour qu'un e2e voie les boucles de synchro.
+- [testeur] Restauration pendant une coupure : « Sauvegarde restaurée ✓ » alors que l'envoi attend (repart seul au
+  retour du réseau).
 - [avocat-utilisateur] Design (accord du propriétaire) : extension jamais ouverte sur l'appareil avec plus de
   cartes possédées que le total officiel (« 5/4 », barre complète) → afficher « 5 cartes », sans barre ni état
   complet, plutôt qu'un total inventé. Sans liste connue (autre appareil, import), « 4/4 complète » à tort
@@ -49,13 +61,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [testeur + relecteur] Suite de la passe 6 h : Explorer en panne du service (503) ou 404 dit « le réseau ne
   répond pas » (le statut se perd dans `exploreCards`) ; si tous les `/series/{id}` échouent mais pas
   `/series`, la liste des extensions est vide sans message (antérieur).
-- [architecte] Plus grave que noté (passe 6 h, sous Node) : mettre une étoile sur un appareil neuf AVANT de se connecter
-  efface toutes les priorités et exclusions du cloud (fusion par bloc, pas par élément ; demande des tampons par
-  priorité). À prendre bientôt.
-- [testeur] Antérieur (anciennes données) : des priorités (`wantPrefs`) présentes sans tampon daté sont écrasées
-  quand un appareil neuf se connecte (à tampon égal, son `{}` local gagne). Les priorités ajoutées par
-  l'interface sont datées, donc gardées. Restauration pendant une coupure : « Sauvegarde restaurée ✓ » alors
-  que l'envoi attend (repart seul au retour du réseau).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre
@@ -66,6 +71,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (6 h), 2e évolution, PR #92. Mesuré par l'avocat : extension
+  jamais ouverte, réseau coupé → « Impossible de charger cette extension (Failed to fetch). », et l'erreur reste
+  au retour du réseau (issue : repasser par l'accueil). L'architecte : pas de nouvel élément ni de style (sinon
+  accord du propriétaire), une seule règle pour les trois messages. Livré : `messageChargement` (`js/core.js`,
+  testé) — cause en français, nouvel essai seulement quand il a du sens (pas pour un 404) ; `index.html` :
+  nouvel essai au retour du réseau (`online`) ou sur l'app (`visibilitychange`) si le message est encore
+  affiché, jamais sur une page affichée. Mêmes règles pour « ces cartes » (Explorer) et la liste des
+  extensions (« recharge la page » supprimé). Écarté : un bouton « Réessayer » (nouvel élément : design).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-23 (6 h), PR #91. L'architecte a reproduit une perte d'exemplaires
   (Playwright) : un échange terminé était appliqué sur la copie locale, en retard sur mes autres appareils (5
   Pikachu et 3 Carapuce saisis sur le téléphone, pas encore reçus → après l'échange : 1 et 1, ici et dans le

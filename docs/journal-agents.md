@@ -551,3 +551,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   `gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`, puis
   vérifier la `VERSION` servie (`curl …/sw.js`). Le dispatch déploie la TÊTE actuelle de `main` : vérifier
   d'abord que sa CI est verte. Le commit garde la coche rouge du premier passage.
+
+### 2026-12-23 — [testeur] Le faux serveur n'est pas PostgreSQL : jsonb réordonne les clés
+- Contexte : `sameContent` comparait les clés imbriquées dans leur ordre ; jsonb les rend triées par longueur
+  puis octets. Un exemplaire `{ q, c, t }` relu du cloud paraissait différent : chaque synchro renvoyait la
+  collection, et deux appareils ouverts se la renvoyaient en boucle — en production depuis longtemps, invisible
+  aux e2e (le faux serveur garde l'ordre). Trouvé parce que la fusion des étoiles triait sa sortie.
+- Leçon : toute comparaison de contenu qui décide d'un envoi est CANONIQUE (ordre des clés ignoré à toute
+  profondeur) ; un test qui simule l'ordre de jsonb l'exerce. Quand le fake diverge du vrai service, l'écrire
+  dans le test plutôt que le supposer.
+- Action : `sameContent` canonique ; test de convergence « comme jsonb » ; proposition au propriétaire de
+  faire réordonner le faux serveur (harnais).
