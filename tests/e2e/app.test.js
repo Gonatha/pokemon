@@ -1782,6 +1782,31 @@ test("bouton Précédent : la fenêtre de connexion obligatoire (profil à compl
   await page.context().close();
 });
 
+test("prix inconnus : « coût des manquantes » ne dit pas 0 € ; une somme partielle le dit", async () => {
+  const ouvrir = async bloque => {
+    const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } }, prepare: async ctx => {
+      await ctx.route(/api\.tcgdex\.net\/v2\/\w+\/cards\/sv01-\d+$/, route => bloque(route.request().url()) ? route.abort() : route.fallback());
+    } });
+    await page.locator('.card[data-id="sv01-001"]').waitFor();
+    return page;
+  };
+  // Aucun prix : « — », pas « 0,00 € »
+  const a = await ouvrir(() => true);
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(await a.locator("#kMiss").innerText(), "—");
+  assert.equal(await a.locator("#kVal").innerText(), "—");
+  assert.equal(await a.locator("#kMissTxt").innerText(), "coût des manquantes");
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+  // Seul Carapuce (4,80 €) a un prix parmi les 3 manquantes : la somme est partielle, le libellé le dit
+  const b = await ouvrir(url => !/sv01-003$/.test(url) && !/sv01-001$/.test(url));
+  await b.waitForFunction(() => /4,80/.test(document.querySelector("#kMiss")?.textContent || ""), null, { timeout: 10000 });
+  assert.equal(await b.locator("#kMissTxt").innerText(), "manquantes · 2 sans prix");
+  assert.match(await b.locator("#kVal").innerText(), /5,00/);
+  assert.deepEqual(b.errors, []);
+  await b.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");

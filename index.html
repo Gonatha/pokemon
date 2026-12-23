@@ -2164,13 +2164,14 @@ $("#main").addEventListener("submit", async e => {
 
 function setStats(){
   const cards = current.cards;
-  let n = 0, vOwned = 0, vMissing = 0, priced = 0;
+  let n = 0, vOwned = 0, vMissing = 0, priced = 0, ownedPriced = 0, missingPriced = 0;
   for(const c of cards){
     const p = refPrice(c.id);
     if(prices[c.id]) priced++;
-    if(owned[c.id]){ n++; if(p) vOwned += p * qty(c.id); } else if(p) vMissing += p;
+    // Un prix perso à 0 € est un prix connu (refPrice rend null quand il n'y en a aucun)
+    if(owned[c.id]){ n++; if(p != null){ vOwned += p * qty(c.id); ownedPriced++; } } else if(p != null){ vMissing += p; missingPriced++; }
   }
-  return {n, total:cards.length, vOwned, vMissing, priced};
+  return {n, total:cards.length, vOwned, vMissing, priced, ownedPriced, missingPriced};
 }
 
 function renderSet(){
@@ -2197,8 +2198,8 @@ function renderSet(){
       </div>`}
       <div class="kpis">
         <div class="kpi"><b id="kOwned">${st.n}/${st.total}</b><span>possédées</span></div>
-        <div class="kpi"><b id="kVal">${fmtEur(st.vOwned)}</b><span id="kValTxt">${valueLabel(st)}</span></div>
-        <div class="kpi"><b id="kMiss">${fmtEur(st.vMissing)}</b><span>coût des manquantes</span></div>
+        <div class="kpi"><b id="kVal">${eurOuTiret(CardfolioCore.priceKpis(st).own)}</b><span id="kValTxt">${valueLabel(st)}</span></div>
+        <div class="kpi"><b id="kMiss">${eurOuTiret(CardfolioCore.priceKpis(st).miss)}</b><span id="kMissTxt">${CardfolioCore.priceKpis(st).missLabel}</span></div>
       </div>
       <div class="bigbar"><i id="kBar" style="width:${pct}%"></i></div>
     </section>
@@ -2412,14 +2413,18 @@ function renderGrid(){
 }
 
 // Total partiel : on le dit tant que des prix manquent
+// Prix inconnus : « — » plutôt qu'une somme fausse (CardfolioCore.priceKpis)
+const eurOuTiret = v => v == null ? "—" : fmtEur(v);
 const valueLabel = st => st.priced < st.total ? `valeur · ${st.priced}/${st.total} prix` : "valeur de mes cartes";
 function refreshKpis(){
   if(!current || !$("#kOwned")) return;
   const st = setStats();
   $("#kOwned").textContent = `${st.n}/${st.total}`;
-  $("#kVal").textContent = fmtEur(st.vOwned);
+  const k = CardfolioCore.priceKpis(st);
+  $("#kVal").textContent = eurOuTiret(k.own);
   $("#kValTxt").textContent = valueLabel(st);
-  $("#kMiss").textContent = fmtEur(st.vMissing);
+  $("#kMiss").textContent = eurOuTiret(k.miss);
+  $("#kMissTxt").textContent = k.missLabel;
   $("#kBar").style.width = (st.total ? st.n / st.total * 100 : 0) + "%";
   $("#pnote").textContent = `${st.priced}/${st.total} prix chargés`;
   const pm = $("#printMissing"); if(pm) pm.hidden = st.n >= st.total;

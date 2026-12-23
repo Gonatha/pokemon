@@ -526,6 +526,18 @@
     return out;
   }
 
+  // Chiffres de prix d'une extension, sans inventer : une somme de prix INCONNUS n'est pas 0 €. Aucune
+  // manquante avec un prix → null (« — ») ; certaines sans prix → la somme partielle, et le libellé le dit.
+  // st : { n, total, vOwned, vMissing, ownedPriced, missingPriced }.
+  function priceKpis(st) {
+    const s = st || {}, manque = Math.max(0, (s.total || 0) - (s.n || 0)), mp = s.missingPriced || 0;
+    return {
+      own: (s.n || 0) > 0 && !s.ownedPriced ? null : s.vOwned || 0,
+      miss: manque > 0 && !mp ? null : s.vMissing || 0,
+      missLabel: mp > 0 && mp < manque ? `manquantes · ${manque - mp} sans prix` : "coût des manquantes",
+    };
+  }
+
   // Ce que chacun peut donner à l'autre
   function matchLists(mine, theirs) {
     const myWants = new Set((mine.wants || []).map(w => w.card_id));
@@ -1135,7 +1147,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, wantsToPublish, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
+    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

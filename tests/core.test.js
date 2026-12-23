@@ -1324,3 +1324,19 @@ test("wantsToPublish : une extension pas (ou mal) chargée garde ses recherches 
   assert.deepEqual(C.wantsToPublish(calcule, [], avant, coll, {}), calcule, "rien d'incertain : le calcul seul");
   assert.deepEqual(C.wantsToPublish(calcule, ["a"], "x", coll, {}), calcule, "précédentes illisibles : ignorées");
 });
+
+test("priceKpis : une somme de prix inconnus n'est jamais annoncée comme 0 € ; une somme partielle le dit", () => {
+  // 1 possédée, 3 manquantes, aucun prix
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }),
+    { own: null, miss: null, missLabel: "coût des manquantes" });
+  // 1 manquante sur 3 avec un prix
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 2, ownedPriced: 1, missingPriced: 1 }),
+    { own: 5, miss: 2, missLabel: "manquantes · 2 sans prix" });
+  // Tout connu
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 36.8, ownedPriced: 1, missingPriced: 3 }),
+    { own: 5, miss: 36.8, missLabel: "coût des manquantes" });
+  // Extension complète : rien ne manque, 0 € est vrai ; aucune possédée : 0 € de valeur est vrai
+  assert.equal(C.priceKpis({ n: 4, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }).miss, 0);
+  assert.equal(C.priceKpis({ n: 0, total: 4, vOwned: 0, vMissing: 3, ownedPriced: 0, missingPriced: 4 }).own, 0);
+  assert.deepEqual(C.priceKpis(null), { own: 0, miss: 0, missLabel: "coût des manquantes" });
+});
