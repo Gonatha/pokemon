@@ -19,19 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (16 h). L'architecte a reproduit (Playwright) que
-  « Restaurer » une sauvegarde en ligne, si la lecture du compte échouait, calculait sur une copie en retard et
-  annonçait « Sauvegarde restaurée ✓ » sans avoir restauré : un autre appareil avait retiré Salamèche et ajouté
-  Carapuce → après « restaurée », Salamèche toujours retirée et Carapuce gardée, ici et dans le cloud. L'avocat
-  proposait le pseudo (ci-dessous, sans perte) → retenue la restauration. Livré (`js/cloud.js`) : comme
-  `autoApply` (#91), une synchro dont la lecture a commencé après le clic est exigée, sinon « rien n'a été
-  changé » ; si seul l'envoi échoue, le message le dit (« restaurée sur cet appareil, partira… »). E2e à trois
-  phases (rouge avant, et sans le second essai de synchro). Testeur ROUGE puis VERT : même règle à l'envoi (une
-  synchro de fond lancée avant faisait annoncer « partira au retour du réseau » à tort) → 4e phase, réseau lent.
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (18 h). L'avocat avait mesuré le pseudo réclamé à tort
+  (profil injoignable). En le reproduisant, l'architecte a trouvé pire, silencieux et visible des partenaires :
+  la publication des listes d'échange effaçait (1) les recherches d'une extension que TCGdex ne servait pas
+  (503 → [doubles, recherches] = [1, 0] au lieu de [1, 3]), (2) les DEUX listes d'un appareil neuf dont la
+  lecture du compte échouait ([0, 0]). Retenue d'abord la publication. Livré : `wantsToPublish` (`js/core.js`,
+  testé) — une extension en échec ou incomplète garde ses recherches déjà publiées (relues avec
+  `getUserLists(moi)`, sans les cartes possédées depuis ni les extensions exclues) ; si cette relecture échoue,
+  rien n'est publié. `publishNow` (`js/trade.js`) attend une lecture réussie du compte depuis la connexion
+  (`Cloud.lastSyncFrom`, remis à 0 à la connexion). Le profil injoignable reste en Idées (suivant). Limites
+  (testeur, relecteur) : la garde exige une synchro entière (envoi compris) — envoi durablement en échec : rien
+  publié ; une synchro du compte A encore en vol à la connexion de B pourrait réarmer la garde (lu, non
+  reproduit) ; A puis B sur le même appareil : B publie aussi les cartes de A (fusion, antérieur).
 
 ## Idées
 
-- [avocat-utilisateur] Mesuré (passe 16 h) : profil existant, serveur injoignable au démarrage → Partenaires et
+- [avocat-utilisateur] PROCHAINE (passe 18 h : textes précisés — « Ton profil ne se charge pas pour le moment. Il
+  n'est pas perdu : on réessaiera tout seul. » ; garder « Créer mon profil » si le serveur a répondu « pas de
+  profil ») Mesuré (passe 16 h) : profil existant, serveur injoignable au démarrage → Partenaires et
   Propositions disent « Choisis un pseudo pour commencer à échanger » / « Créer mon profil », « Ce qu'il me
   manque » dit « Connecte-toi et choisis un pseudo » ; rien ne change au retour du réseau (le profil n'est jamais
   redemandé, ses listes pas publiées). `loadProfile` note `profileKnown = false`, `gateHTML` (`js/trade.js`)
@@ -78,6 +83,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-23 (16 h), PR #99. L'architecte a reproduit (Playwright) que
+  « Restaurer » une sauvegarde en ligne, si la lecture du compte échouait, calculait sur une copie en retard et
+  annonçait « Sauvegarde restaurée ✓ » sans avoir restauré : un autre appareil avait retiré Salamèche et ajouté
+  Carapuce → après « restaurée », Salamèche toujours retirée et Carapuce gardée, ici et dans le cloud. L'avocat
+  proposait le pseudo (ci-dessous, sans perte) → retenue la restauration. Livré (`js/cloud.js`) : comme
+  `autoApply` (#91), une synchro dont la lecture a commencé après le clic est exigée, sinon « rien n'a été
+  changé » ; si seul l'envoi échoue, le message le dit (« restaurée sur cet appareil, partira… »). E2e à trois
+  phases (rouge avant, et sans le second essai de synchro). Testeur ROUGE puis VERT : même règle à l'envoi (une
+  synchro de fond lancée avant faisait annoncer « partira au retour du réseau » à tort) → 4e phase, réseau lent.
 - [avocat-utilisateur + architecte] Passe du 2026-12-23 (14 h), PR #98. Bouton Précédent du navigateur (ou geste de
   l'iPhone) avec une fiche ouverte : la page derrière revenait à l'accueil, la fiche restait par-dessus (mesuré ;
   pareil pour le scanner, la vue en grand, la connexion). Les deux d'accord pour l'option B : fermer à la

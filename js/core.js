@@ -509,6 +509,23 @@
     return out;
   }
 
+  // Recherches à PUBLIER pour les partenaires. Une extension qui n'a pas pu être chargée (réseau, service en
+  // panne) ou seulement en partie (`unsure`) n'est pas « sans manque » : ses recherches déjà publiées
+  // (`previous`) sont reprises, sauf les cartes possédées depuis et les extensions exclues ou plus
+  // commencées. Avant, une panne de TCGdex effaçait chez les partenaires les recherches de l'extension.
+  function wantsToPublish(computed, unsure, previous, collection, prefs) {
+    const c = normalize(collection), p = prefs || {}, prio = p.priority || {};
+    const incertaines = new Set(unsure || []), commencees = new Set(startedSets(c, p.excluded));
+    const out = [...(computed || [])], vues = new Set(out.map(w => w.card_id));
+    for (const w of Array.isArray(previous) ? previous : []) {
+      if (!w || typeof w.card_id !== "string" || vues.has(w.card_id)) continue;
+      if (!incertaines.has(w.set_id) || !commencees.has(w.set_id) || c.owned[w.card_id]) continue;
+      vues.add(w.card_id);
+      out.push({ ...w, priority: !!prio[w.card_id] });
+    }
+    return out;
+  }
+
   // Ce que chacun peut donner à l'autre
   function matchLists(mine, theirs) {
     const myWants = new Set((mine.wants || []).map(w => w.card_id));
@@ -1118,7 +1135,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
+    computeOffers, startedSets, computeWants, wantsToPublish, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

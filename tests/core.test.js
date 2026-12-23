@@ -1304,3 +1304,23 @@ test("importStamp : ce qu'un import ajoute est daté du fichier ; une entrée re
   const reimporte = { owned: { "a-1": true }, items: {}, stamps: { "a-1": C.importStamp(5000, now, 3000) } };
   assert.equal(C.mergeCollections(reimporte, retraitAncien).owned["a-1"], true);
 });
+
+test("wantsToPublish : une extension pas (ou mal) chargée garde ses recherches déjà publiées, sans les cartes possédées depuis", () => {
+  const coll = { owned: { "a-1": true, "b-1": true, "a-3": true }, items: {} };
+  const calcule = [{ card_id: "b-2", set_id: "b", name: "B2" }];
+  const avant = [
+    { card_id: "a-2", set_id: "a", name: "A2", priority: false },
+    { card_id: "a-3", set_id: "a", name: "A3" },          // possédée depuis : pas reprise
+    { card_id: "b-2", set_id: "b", name: "B2 ancienne" },  // extension chargée : le calcul fait foi
+    { card_id: "b-3", set_id: "b", name: "B3" },           // extension chargée : plus recherchée
+    { card_id: "c-2", set_id: "c", name: "C2" },           // extension plus commencée
+    null, { set_id: "a" },
+  ];
+  const r = C.wantsToPublish(calcule, ["a", "c"], avant, coll, { priority: { "a-2": true } });
+  assert.deepEqual(r.map(w => w.card_id), ["b-2", "a-2"]);
+  assert.equal(r[0].name, "B2");
+  assert.equal(r[1].priority, true, "priorité d'aujourd'hui");
+  assert.deepEqual(C.wantsToPublish(calcule, ["a"], avant, coll, { excluded: ["a"] }).map(w => w.card_id), ["b-2"], "extension exclue");
+  assert.deepEqual(C.wantsToPublish(calcule, [], avant, coll, {}), calcule, "rien d'incertain : le calcul seul");
+  assert.deepEqual(C.wantsToPublish(calcule, ["a"], "x", coll, {}), calcule, "précédentes illisibles : ignorées");
+});
