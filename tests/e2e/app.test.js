@@ -601,6 +601,45 @@ test("restaurer une sauvegarde : jamais sur une copie en retard ; le message dit
   await page.context().close();
 });
 
+test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
+  const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
+  // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  fake.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }]);
+  fake.wants.set(ALICE, [{ card_id: "sv01-003", name: "Carapuce", set_id: "sv01", set_name: "Écarlate et Violet", num: "003" },
+    { card_id: "sv01-004", name: "Dracaufeu ex", set_id: "sv01", set_name: "Écarlate et Violet", num: "004" }]);
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, prepare: async p => {
+    await p.route(/api\.tcgdex\.net\/v2\/\w+\/sets\/sv01$/, route => route.fulfill({ status: 503, body: "" }));
+  }, storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  assert.ok(await attendre(() => fake.calls.some(c => c.method === "publishLists")), "la publication a eu lieu");
+  assert.deepEqual(fake.wants.get(ALICE).map(w => w.card_id).sort(), ["sv01-003", "sv01-004"], "recherches gardées malgré la panne");
+  assert.deepEqual(fake.offers.get(ALICE).map(o => o.card_id), ["sv01-001"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+  // 2. Appareil neuf dont la lecture du compte échoue : ses listes vides ne remplacent pas celles du compte
+  const fake2 = new FakeServer();
+  fake2.addUser(ALICE, "alice@example.test");
+  fake2.setProfile(ALICE, { pseudo: "Alice" });
+  fake2.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: { "sv01-001": { q: 2, c: "NM", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {}, stamps: { "sv01-001": 1 }, updatedAt: 1 });
+  fake2.offers.set(ALICE, [{ card_id: "sv01-001", name: "Pikachu" }]);
+  fake2.wants.set(ALICE, [{ card_id: "sv01-003", set_id: "sv01" }]);
+  const orig = fake2.handle.bind(fake2);
+  fake2.handle = (me, m, a) => { if(m === "loadCollection") throw new Error("network down"); return orig(me, m, a); };
+  const neuf = await openApp(env.browser, env.url, { fake: fake2, user: ALICE });
+  await neuf.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.profile);
+  await new Promise(r => setTimeout(r, 6000));
+  assert.equal(fake2.calls.filter(c => c.method === "publishLists").length, 0, "rien publié");
+  assert.deepEqual(fake2.offers.get(ALICE).map(o => o.card_id), ["sv01-001"]);
+  // Le réseau revient : la collection est lue, puis publiée
+  fake2.handle = orig;
+  await neuf.evaluate(() => Cloud.sync());
+  assert.ok(await attendre(() => fake2.calls.some(c => c.method === "publishLists"), 25000), "publiée après la lecture");
+  assert.deepEqual(fake2.offers.get(ALICE).map(o => o.card_id), ["sv01-001"]);
+  await neuf.context().close();
+});
+
 test("échange complet entre deux utilisateurs : profil, partenaires, proposition équilibrée, acceptation, collections mises à jour", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");

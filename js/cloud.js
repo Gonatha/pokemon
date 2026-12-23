@@ -720,6 +720,7 @@
     Cloud.user = user;
     if(activeUser === user.id){ updateAccountUI(); return; }
     activeUser = user.id;
+    Cloud.lastSyncFrom = 0;   // la collection de CE compte n'a pas encore été lue (voir la publication des listes)
     status = "idle"; failures = 0; remoteStamp = null;
     updateAccountUI();
     if(!quiet){ toast("Connecté ✓"); window.track?.("signin"); }

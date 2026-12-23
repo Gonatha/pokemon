@@ -238,10 +238,25 @@
   function schedulePublish(delay = 4000){ clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNow().catch(e => console.warn("publication", e)), delay); }
   async function publishNow(){
     if(!Cloud.user || !Cloud.profile) return;
+    // Pas avant une synchro réussie (lecture du compte comprise) depuis la connexion : un appareil neuf dont
+    // la lecture échoue publiait des listes VIDES, effaçant doubles et recherches chez les partenaires.
+    if(!(Cloud.lastSyncFrom > 0)){ schedulePublish(15000); return; }
     if(publishing) await publishing.catch(() => {});
     publishing = (async () => {
       const offers = C.computeOffers(collection()).map(o => ({ ...o, img: safeImg(o.img) }));
-      const wants = (await myWants()).map(w => ({ ...w, img: safeImg(w.img) }));
+      const sids = C.startedSets(collection(), []);
+      const { setCards, failed } = await loadSets(sids);
+      let wants = C.computeWants(collection(), setCards, wantPrefs);
+      // Extensions en échec ou incomplètes : leurs recherches déjà publiées sont reprises (C.wantsToPublish).
+      // Si on ne peut pas les relire non plus, on ne publie rien plutôt que d'effacer.
+      const incertaines = sids.filter(s => failed.includes(s) || !setCards[s] || setCards[s].incomplet);
+      if(incertaines.length){
+        let avant;
+        try{ avant = (await Cloud.api.getUserLists(Cloud.user.id))?.wants || []; }
+        catch(e){ schedulePublish(60000); return; }
+        wants = C.wantsToPublish(wants, incertaines, avant, collection(), wantPrefs);
+      }
+      wants = wants.map(w => ({ ...w, img: safeImg(w.img) }));
       const h = hash(Cloud.user.id + JSON.stringify([offers, wants]));
       if(h === LS.get("pk.pubHash", "")) return;
       await Cloud.api.publishLists(offers, wants);
