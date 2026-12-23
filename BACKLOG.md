@@ -19,26 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-23 (10 h), 2e évolution : la PRIORITÉ notée à la 1re. Un appareil jamais
-  synchronisé écrasait le détail des cartes du compte (cocher sur un téléphone neuf une carte déjà au compte,
-  ou importer une vieille sauvegarde, avant de se connecter : 5 exemplaires NM, 2 à échanger, prix 40 → 1
-  exemplaire, prix 5). Plus simple que la piste de l'architecte (tampon « ajout » et départage) : `yieldToAccount`
-  (`js/core.js`, testé) — à la première synchro qui suit une connexion PAR LE FORMULAIRE, sur un appareil qui
-  n'a jamais fusionné avec ce compte, tout ce que le compte contient déjà l'emporte ; les ajouts de l'appareil
-  restent. `js/cloud.js` : drapeau `cede` posé par le formulaire, marqueur `syncedWith` posé dès qu'une fusion
-  est appliquée (avant l'envoi). Relecteur NO-GO sur une 1re version (marqueur posé après l'envoi, « session
-  retrouvée = appareil connu ») : saisies hors ligne cédées après un jeton expiré, saisie annulée après un envoi
-  raté, défaut revenu après une 1re synchro interrompue → corrigé, trois e2e. Limites : un appareil déconnecté
-  depuis avant la mise à jour qui se reconnecte par le formulaire cède aussi (traité comme neuf) ; lien de
-  récupération sur un appareil neuf : ne cède pas ; un seul compte mémorisé (A, déconnexion, saisies, B, puis
-  retour à A : cède à A) ; tant que la 1re synchro échoue, les saisies faites connecté sur des cartes du compte
-  céderont aussi ; stockage plein pendant la 1re fusion (lu, non reproduit). Testeur ROUGE sur la 2e version :
-  le bloc `#wantPrefs` abaissé effaçait les étoiles anciennes de l'appareil → bloc exclu, test rouge avant.
-  Écarté pour l'instant :
-  l'import pendant qu'on est connecté (lu, non reproduit).
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (12 h). L'avocat a mesuré que la recherche d'une
+  extension ignorait le numéro tel qu'il est imprimé : la grille affiche « 001/4 », mais « 001/004 », « 1/4 »,
+  « #001 » ou « pikachu 001 » → « Aucune carte ne correspond ». Livré : `cardMatches` (`js/core.js`, testé) —
+  chaque mot doit se retrouver dans le nom, l'extension ou le numéro ; numéro sans zéros de tête, partie après
+  la barre ignorée (« tg01 » = « TG1 »). L'architecte proposait l'import connecté (ci-dessous, reproduit, plus
+  rare : seulement si l'appareil n'a pas encore reçu ce qu'un autre a saisi) → en second.
 
 ## Idées
 
+- [architecte] Reproduit en e2e (passe 12 h) : importer une sauvegarde (1 exemplaire, prix 5) écrase dans le cloud ce
+  qu'un autre appareil a saisi et que celui-ci n'a pas encore reçu (5 NM, 2 à échanger, prix 40) : `importBackup`
+  ne protège que le local, puis tout est daté « maintenant ». Piste : dater l'import à la date du fichier (bornée),
+  `max(ancien+1, date)` pour une entrée complétée, pierre tombale à maintenant ; `stampNow` reçoit la date.
+- [avocat-utilisateur] Mesuré (passe 12 h) : le bouton Précédent du téléphone (ou le geste) avec une fiche ouverte
+  ramène la page derrière à l'accueil et laisse la fiche ouverte. Piste : ouvrir une fenêtre ajoute une étape
+  d'historique, Précédent la ferme (risques : fenêtres empilées, croix sans étape fantôme, scanner, connexion).
 - [relecteur] Coût (passe 8 h, mesuré sous Node) : `sameContent` canonique, 262 ms au lieu de 135 ms pour 20 000
   cartes, jusqu'à deux appels par synchro → comparaison récursive sans allocation, qui s'arrête à la première
   différence. Restent sensibles à l'ordre, sans boucle : restauration / échange (retamponnage d'un contenu
@@ -76,6 +72,23 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-23 (10 h), 2e évolution, PR #95 : la PRIORITÉ notée à la 1re. Un appareil jamais
+  synchronisé écrasait le détail des cartes du compte (cocher sur un téléphone neuf une carte déjà au compte,
+  ou importer une vieille sauvegarde, avant de se connecter : 5 exemplaires NM, 2 à échanger, prix 40 → 1
+  exemplaire, prix 5). Plus simple que la piste de l'architecte (tampon « ajout » et départage) : `yieldToAccount`
+  (`js/core.js`, testé) — à la première synchro qui suit une connexion PAR LE FORMULAIRE, sur un appareil qui
+  n'a jamais fusionné avec ce compte, tout ce que le compte contient déjà l'emporte ; les ajouts de l'appareil
+  restent. `js/cloud.js` : drapeau `cede` posé par le formulaire, marqueur `syncedWith` posé dès qu'une fusion
+  est appliquée (avant l'envoi). Relecteur NO-GO sur une 1re version (marqueur posé après l'envoi, « session
+  retrouvée = appareil connu ») : saisies hors ligne cédées après un jeton expiré, saisie annulée après un envoi
+  raté, défaut revenu après une 1re synchro interrompue → corrigé, trois e2e. Limites : un appareil déconnecté
+  depuis avant la mise à jour qui se reconnecte par le formulaire cède aussi (traité comme neuf) ; lien de
+  récupération sur un appareil neuf : ne cède pas ; un seul compte mémorisé (A, déconnexion, saisies, B, puis
+  retour à A : cède à A) ; tant que la 1re synchro échoue, les saisies faites connecté sur des cartes du compte
+  céderont aussi ; stockage plein pendant la 1re fusion (lu, non reproduit). Testeur ROUGE sur la 2e version :
+  le bloc `#wantPrefs` abaissé effaçait les étoiles anciennes de l'appareil → bloc exclu, test rouge avant.
+  Écarté pour l'instant :
+  l'import pendant qu'on est connecté (lu, non reproduit).
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (10 h), PR #94. L'avocat a mesuré que la recherche exigeait les
   accents : « ecarlate », « evolution » → « Aucune extension trouvée » ; « salameche » dans une extension →
   « Aucune carte ne correspond » (alors que les suggestions de l'accueil, elles, les ignoraient : l'app paraît

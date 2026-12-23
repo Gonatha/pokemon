@@ -1526,6 +1526,23 @@ test("recherche sans accents : « evolutions » trouve l'extension, « salameche
   await page.context().close();
 });
 
+test("recherche par numéro imprimé : « 001/004 », « 1/4 », « #004 », « pikachu 001 »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const trouve = async (q, ids) => {
+    await page.locator("#q").fill(q);
+    await page.waitForFunction(n => document.querySelectorAll("#main .card[data-id]").length === n, ids.length);
+    assert.deepEqual(await page.locator("#main .card[data-id]").evaluateAll(l => l.map(c => c.dataset.id)), ids, q);
+  };
+  await trouve("001/004", ["sv01-001"]);
+  await trouve("1/4", ["sv01-001"]);
+  await trouve("#004", ["sv01-004"]);
+  await trouve("pikachu 001", ["sv01-001"]);
+  await trouve("salameche 2", ["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");

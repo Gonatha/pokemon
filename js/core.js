@@ -726,6 +726,24 @@
     const f = searchFold(q);
     return !f || champs.some(c => c != null && searchFold(c).includes(f));
   }
+  // Recherche dans les cartes d'une extension : chaque mot tapé doit se retrouver dans le nom, l'extension
+  // ou le numéro (« pikachu 001 »). Un numéro se tape comme il est imprimé sur la carte : « 001/004 »,
+  // « 1/4 », « #001 », « tg01 » trouvent la carte n° 001 (ou TG01), zéros de tête ignorés ; la partie après
+  // la barre (nombre de cartes de l'extension) ne compte pas.
+  function cardMatches(q, card) {
+    const c = card || {}, num = String(c.localId ?? "");
+    // La phrase entière d'abord : tout ce que l'ancienne recherche trouvait est encore trouvé
+    if (textMatches(q, c.name, num, c.set && c.set.name)) return true;
+    // « 001 / 4 » comme « 001/4 » ; « n° 1 », « no 1 », « # 1 » comme « n°1 »
+    const f = searchFold(q).replace(/\s*\/\s*/g, "/").replace(/(^| )(#|n°|no) (?=\d)/g, "$1$2");
+    if (!f) return true;
+    const sansZeros = s => searchFold(s).replace(/^([a-z]*)0+(?=\d)/, "$1");
+    const numero = t => {
+      const n = t.replace(/^(#|n°|no)/, "").split("/")[0];
+      return /\d/.test(n) && sansZeros(n) === sansZeros(num);
+    };
+    return f.split(" ").every(t => numero(t) || textMatches(t, c.name, num, c.set && c.set.name));
+  }
   // Texte comparable : sans accents, sans casse, espaces réduits
   const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   // Fusionne des listes de cartes (une par langue, la langue choisie d'abord) : une carte par id,
@@ -1096,7 +1114,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, yieldToAccount, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, cardMatches, yieldToAccount, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
