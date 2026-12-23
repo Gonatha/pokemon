@@ -49,6 +49,10 @@ language plpgsql security definer set search_path = public as $$
 declare
   snap jsonb := case when tg_op = 'UPDATE' then old.data else new.data end;
 begin
+  -- « upsert » de l'app (insert … on conflict do update) : PostgreSQL déclenche BEFORE INSERT puis BEFORE
+  -- UPDATE. Si la collection existe déjà, ce n'est pas une création : on laisse le passage UPDATE copier
+  -- l'ANCIENNE version (sinon la copie du jour contenait la nouvelle, et ne protégeait de rien).
+  if tg_op = 'INSERT' and exists (select 1 from collections where user_id = new.user_id) then return new; end if;
   if snap is null or snap = '{}'::jsonb then return new; end if;
   if not exists (select 1 from collection_backups
                  where user_id = new.user_id and created_at > now() - interval '20 hours') then
