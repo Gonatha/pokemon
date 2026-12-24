@@ -466,6 +466,24 @@ for(const mode of ["connecté", "hors ligne"]) test(`import d'une vieille sauveg
   await page.context().close();
 });
 
+test("synchro : un texte abîmé (demi-emoji, caractère nul) est réparé avant l'envoi, ici et dans le cloud", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  // Un classeur au nom abîmé (lien forgé, ancienne donnée) : PostgreSQL refuserait tout le document
+  const b = { id: "b1", name: "Kanto \uD83D fin\u0000", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  const envoye = JSON.stringify(fake.collections.get(ALICE));
+  assert.doesNotMatch(envoye, /\\ud83d(?!\\ude)|\\u0000/i, "rien de mal formé dans le document envoyé");
+  assert.equal(fake.collections.get(ALICE).prefs["binder:b1"].name, "Kanto \uFFFD fin");
+  assert.equal((await ls(page, "pk.binders")).b1.name, "Kanto \uFFFD fin", "réparé aussi sur l'appareil");
+  assert.equal(fake.collections.get(ALICE).owned["sv01-001"], true, "le reste part normalement");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("synchro continue : chaque modification part seule, l'autre appareil la reçoit, hors connexion elle attend", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");

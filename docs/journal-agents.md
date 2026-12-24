@@ -591,3 +591,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : toute troncature d'un texte qui va dans le cloud passe par `CardfolioBinder.cutText` (ou équivalent),
   testée avec des emojis ; et un test de synchro qui saisit du texte devrait essayer « 😀 » en bordure.
 - Action : `cutText` (js/binder.js) pour tous les noms de classeur ; test rouge avant.
+
+### 2026-12-24 — [relecteur] Une syntaxe JavaScript récente casse TOUT le fichier sur un vieux téléphone
+- Contexte : `wellFormed` utilisait un « lookbehind » d'expression régulière ; Safari iOS < 16.4 (iPhone 6s, 7,
+  bloqués à iOS 15) le refuse à la lecture : `js/core.js` entier ne se chargeait plus, l'app cassait, hors ligne
+  compris, dès la mise à jour du service worker. Aucun test ne le voyait (Chromium récent).
+- Leçon : dans `js/*.js`, rester sur une syntaxe connue de Safari 15 (pas de lookbehind, pas de `?.=`, pas de
+  méthodes trop récentes comme `toWellFormed` sans repli). Un test lit le fichier et refuse le lookbehind.
+- Action : expression sans lookbehind (paire capturée) ; test de garde sur `js/core.js`.

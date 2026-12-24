@@ -1340,3 +1340,35 @@ test("priceKpis : une somme de prix inconnus n'est jamais annoncée comme 0 € 
   assert.equal(C.priceKpis({ n: 0, total: 4, vOwned: 0, vMissing: 3, ownedPriced: 0, missingPriced: 4 }).own, 0);
   assert.deepEqual(C.priceKpis(null), { own: 0, miss: 0, missLabel: "coût des manquantes" });
 });
+
+test("wellFormed : demi-emoji et caractère nul réparés partout (clés comprises) ; rien ne change sinon", () => {
+  const sain = { a: "Pikachu 😀", b: ["Évoli", { c: "ok" }], n: 3, z: null, t: true };
+  assert.equal(C.wellFormed(sain), sain, "rien à réparer : même objet, pas de copie");
+  assert.equal(C.wellFormed("😀"), "😀", "une paire complète est gardée");
+  assert.equal(C.wellFormed("a\uD83Db"), "a\uFFFDb", "moitié haute isolée");
+  assert.equal(C.wellFormed("a\uDE00b"), "a\uFFFDb", "moitié basse isolée");
+  assert.equal(C.wellFormed("x\u0000y"), "xy", "nul retiré");
+  assert.equal(C.wellFormed("fin\uD83D"), "fin\uFFFD");
+  assert.equal(C.wellFormed("\uDE00\uD83D"), "\uFFFD\uFFFD", "basse puis haute : deux moitiés isolées");
+  assert.equal(C.wellFormed("\uD83D\uD83D\uDE00"), "\uFFFD😀", "deux hautes avant une basse : la 2e forme la paire");
+  assert.equal(C.wellFormed("😀😀"), "😀😀");
+  // Pas de lookbehind dans les scripts de l'app : il casserait tout le fichier sur Safari iOS < 16.4
+  const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../js");
+  for (const f of fs.readdirSync(dir).filter(n => n.endsWith(".js")))
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /\(\?<[!=]/, f);
+  const abime = { prefs: { "binder:b1": { name: "Kanto \uD83D" } }, owned: { "a-1": true }, ["k\uDE00"]: 1, liste: ["ok", "\u0000"] };
+  const r = C.wellFormed(abime);
+  assert.deepEqual(r, { prefs: { "binder:b1": { name: "Kanto \uFFFD" } }, owned: { "a-1": true }, ["k\uFFFD"]: 1, liste: ["ok", ""] });
+  assert.equal(r.owned, abime.owned, "les parties saines ne sont pas recopiées");
+  assert.equal(abime.prefs["binder:b1"].name, "Kanto \uD83D", "l'original n'est pas modifié");
+  assert.deepEqual(C.wellFormed(r), r, "idempotent");
+  // Une clé « __proto__ » (JSON.parse) reste une clé, sans toucher au prototype
+  const piege = JSON.parse('{"__proto__": {"x": "\\ud83d"}, "y": 1}');
+  const p = C.wellFormed(piege);
+  assert.equal(Object.getPrototypeOf(p), Object.prototype);
+  assert.deepEqual(Object.keys(p), ["__proto__", "y"]);
+  assert.equal(p["__proto__"].x, "\uFFFD");
+  assert.equal({}.x, undefined, "aucune pollution");
+  // Le JSON produit ne contient plus de moitié isolée
+  assert.doesNotMatch(JSON.stringify(r), /\\ud8[0-9a-f]{2}|\\udc[0-9a-f]{2}|\\u0000/i);
+});

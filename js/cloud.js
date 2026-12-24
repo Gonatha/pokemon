@@ -133,7 +133,7 @@
       },
       async respondTrade(id, action){ return unwrap(await supa.rpc("respond_trade", { p_id: id, p_action: action })); },
       async deleteMyData(){ unwrap(await supa.rpc("delete_my_data")); },
-      async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: events, p_version: version })); },
+      async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: C.wellFormed(events), p_version: version })); },
       async isAdmin(){ return !!unwrap(await supa.rpc("is_admin")); },
       async adminDashboard(days){ return unwrap(await supa.rpc("admin_dashboard", { p_days: days })); },
       async adminReports(status){ return unwrap(await supa.rpc("admin_reports", { p_status: status })) || []; },
@@ -283,7 +283,9 @@
         const uid = Cloud.user.id, meta = LS.get(CLOUD_META, {});
         const cede = meta.cede === true && meta.syncedWith !== uid;
         const local = cede && remote ? C.yieldToAccount(localDoc(), remote) : localDoc();
-        const merged = remote ? C.mergeCollections(local, remote) : local;
+        // Texte mal formé (demi-emoji, nul) réparé AVANT l'envoi : PostgreSQL refuserait tout le document, à chaque
+        // essai. La réparation est enregistrée ici aussi (applyLocal), à l'identique sur chaque appareil.
+        const merged = C.wellFormed(remote ? C.mergeCollections(local, remote) : local);
         if(!C.sameContent(merged, local)) applyLocal(merged);
         // Fusion appliquée : cet appareil connaît désormais ce compte (même si l'envoi qui suit échoue —
         // sinon une saisie faite entre-temps céderait au compte au nouvel essai)
