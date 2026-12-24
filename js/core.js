@@ -333,6 +333,33 @@
     x.splice(k - 1, 1);
     return normalizeItem({ ...it, q: it.q - 1, t: Math.min(it.t, it.q - 1), x });
   }
+  // « − » / « + » sur la quantité de la fiche. « − » retire le dernier exemplaire et EMPILE l'item d'avant ;
+  // « + » juste après (aucune autre retouche : l'item courant est exactement « l'empilé moins un ») le
+  // rétablit à l'identique — état propre et échange compris —, sinon il ajoute un exemplaire « comme le
+  // 1er » et oublie la pile. Avant, « − » puis « + » perdait l'état du dernier double (« PL ») et, quand
+  // tout était proposé, le nombre à l'échange. Rien n'est muté.
+  // Renvoie { item, pile, lost, restored } : lost/restored = { n, c, t } (n° de l'exemplaire, son état
+  // propre ou null, à l'échange ?) quand il y a quelque chose à dire, sinon null.
+  function stepQty(item, d, pile) {
+    const it = normalizeItem(item), p = Array.isArray(pile) ? pile : [];
+    const tail = (big, small) => {
+      const conds = copyConds(big), c = conds[conds.length - 1];
+      const info = { n: big.q, c: c !== big.c ? c : null, t: big.t > small.t };
+      return info.c || info.t ? info : null;
+    };
+    if (d < 0) {
+      if (it.q <= 1) return { item: it, pile: p, lost: null, restored: null };
+      const next = normalizeItem({ ...it, q: it.q - 1 });
+      return { item: next, pile: p.concat([it]), lost: tail(it, next), restored: null };
+    }
+    if (d > 0) {
+      const top = p.length ? normalizeItem(p[p.length - 1]) : null;
+      if (top && top.q === it.q + 1 && same(canon(normalizeItem({ ...top, q: top.q - 1 })), canon(it)))
+        return { item: top, pile: p.slice(0, -1), lost: null, restored: tail(top, it) };
+      return { item: normalizeItem({ ...it, q: it.q + 1 }), pile: [], lost: null, restored: null };
+    }
+    return { item: it, pile: p, lost: null, restored: null };
+  }
   // État des exemplaires mis à l'échange (les t derniers) : le plus fréquent, à égalité le plus loin dans la liste.
   function tradeCond(item) {
     const it = normalizeItem(item);
@@ -1188,7 +1215,7 @@
 
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent, restoreContent,
-    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
+    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, stepQty, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard, undoCheckAll,

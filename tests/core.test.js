@@ -1400,3 +1400,42 @@ test("undoCheckAll : « Annuler » après « Tout cocher » ne retire que les ca
   assert.equal(!!m.owned["s1-3"], false);
   assert.equal(m.owned["s1-2"], true);
 });
+
+test("stepQty : « − » puis « + » sur la fiche rend l'exemplaire retiré à l'identique (état propre, échange)", () => {
+  const item = Object.freeze({ q: 3, c: "NM", t: 3, x: Object.freeze(["EX", "PL"]) });
+  // Avant : « − » coupait l'état « PL » et l'échange, « + » rajoutait un exemplaire « comme le 1er »
+  const moins = C.stepQty(item, -1, []);
+  assert.deepEqual(moins.item, { q: 2, c: "NM", t: 2, x: ["EX"] });
+  assert.deepEqual(moins.lost, { n: 3, c: "PL", t: true }, "ce qui part est dit");
+  const plus = C.stepQty(moins.item, +1, moins.pile);
+  assert.deepEqual(plus.item, C.normalizeItem(item), "rétabli à l'identique");
+  assert.deepEqual(plus.restored, { n: 3, c: "PL", t: true });
+  assert.deepEqual(plus.pile, []);
+  assert.deepEqual(item.x, ["EX", "PL"], "entrée non mutée");
+  // Plusieurs « − » puis « + » : un par un, dans l'ordre inverse ; ensuite « + » ajoute un neuf
+  const a = C.stepQty(item, -1, []), b = C.stepQty(a.item, -1, a.pile);
+  assert.deepEqual(b.item, { q: 1, c: "NM", t: 1 });
+  const c1 = C.stepQty(b.item, +1, b.pile);
+  assert.deepEqual(c1.item, a.item, "« − − + » rend l'état intermédiaire exact");
+  assert.deepEqual(c1.restored, { n: 2, c: "EX", t: true });
+  const c2 = C.stepQty(c1.item, +1, c1.pile);
+  assert.deepEqual(c2.item, C.normalizeItem(item));
+  const c3 = C.stepQty(c2.item, +1, c2.pile);
+  assert.deepEqual(c3.item, { q: 4, c: "NM", t: 3, x: ["EX", "PL"] }, "pile vide : un exemplaire neuf");
+  assert.equal(c3.restored, null);
+  // Une retouche entre les deux (état, échange, synchro) : « + » ordinaire et pile oubliée
+  const retouche = C.normalizeItem({ ...moins.item, t: 1 });
+  const p2 = C.stepQty(retouche, +1, moins.pile);
+  assert.deepEqual(p2.item, { q: 3, c: "NM", t: 1, x: ["EX"] });
+  assert.deepEqual(p2.pile, []);
+  // Rien à dire quand l'exemplaire retiré était « comme le 1er » et pas à l'échange
+  assert.equal(C.stepQty({ q: 2, c: "NM", t: 0 }, -1, []).lost, null);
+  // Un seul exemplaire : « − » ne fait rien ici (décocher est un autre geste)
+  const un = C.stepQty({ q: 1, c: "NM", t: 0 }, -1, []);
+  assert.deepEqual([un.item.q, un.pile.length], [1, 0]);
+  // Pile illisible : traitée comme vide
+  assert.equal(C.stepQty({ q: 1 }, +1, "x").item.q, 2);
+  const pile = [Object.freeze({ q: 2, c: "", t: 0 })];
+  C.stepQty({ q: 1, c: "", t: 0 }, +1, pile);
+  assert.equal(pile.length, 1, "pile reçue non mutée");
+});
