@@ -1439,3 +1439,33 @@ test("stepQty : « − » puis « + » sur la fiche rend l'exemplaire retiré à
   C.stepQty({ q: 1, c: "", t: 0 }, +1, pile);
   assert.equal(pile.length, 1, "pile reçue non mutée");
 });
+
+test("tradeNote / tradeRecovery : un échange validé dont la réponse s'est perdue s'applique une fois, pas deux", () => {
+  const t = { id: "t1", proposer: "moi", recipient: "x", status: "completed", proposer_applied: false, recipient_applied: false,
+    give: [{ card_id: "a-1", cond: "NM" }], receive: [{ card_id: "a-9", cond: "EX" }] };
+  const avant = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "NM", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {} };
+  const note = C.tradeNote(avant, t, "moi");
+  assert.deepEqual(note, { trade: "t1", cards: { "a-1": { o: true, i: { q: 2, c: "NM", t: 1 } }, "a-9": { o: false, i: null } } });
+  // Le serveur l'a marqué appliqué ; la collection n'a pas bougé (jsonb a pu réordonner les clés) → appliquer ici
+  const fait = { ...t, proposer_applied: true };
+  const reordonne = { ...avant, items: { "a-1": { t: 1, c: "NM", q: 2 } } };
+  assert.equal(C.tradeRecovery(reordonne, note, fait, "moi"), "apply");
+  // Appliqué depuis un autre appareil (déjà synchronisé ici) : cartes changées → ne pas appliquer deux fois
+  const ailleurs = C.applyTrade(avant, t, "moi").collection;
+  assert.equal(C.tradeRecovery(ailleurs, note, fait, "moi"), "changed");
+  // Pas encore appliqué côté serveur : le chemin normal (bouton, autoApply) s'en charge
+  assert.equal(C.tradeRecovery(avant, note, t, "moi"), "keep");
+  // Échange annulé, autre échange, autre compte, note illisible : oublier
+  assert.equal(C.tradeRecovery(avant, note, { ...fait, status: "cancelled" }, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, note, { ...fait, id: "t2" }, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, note, fait, "autre"), "forget");
+  assert.equal(C.tradeRecovery(avant, null, fait, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, { trade: "t1", cards: "x" }, fait, "moi"), "forget");
+  // Côté destinataire : ses propres cartes et son propre drapeau
+  const noteR = C.tradeNote(avant, t, "x");
+  assert.deepEqual(Object.keys(noteR.cards).sort(), ["a-1", "a-9"]);
+  assert.equal(C.tradeRecovery(avant, noteR, fait, "x"), "keep", "le drapeau du destinataire n'est pas levé");
+  assert.equal(C.tradeRecovery(avant, noteR, { ...t, recipient_applied: true }, "x"), "apply");
+  // Identifiants piégés ignorés
+  assert.deepEqual(C.tradeNote(avant, { ...t, receive: [{ card_id: "__proto__" }, { card_id: 7 }, null] }, "moi").cards, { "a-1": { o: true, i: { q: 2, c: "NM", t: 1 } } });
+});

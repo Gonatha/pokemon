@@ -607,3 +607,18 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : une limite qui s'élargit selon le contenu se calcule sur le contenu RÉEL (dernière case occupée), et
   la valeur stockée doit être celle que le reste du code relit (`out.sheets = dims(out).sheets`).
 - Action : `occupied(slots)` dans `js/binder.js` ; test du lien forgé et de la cohérence feuilles/capacité.
+
+### 2026-12-24 — [architecte + e2e] Une erreur réseau n'est pas un refus, et deux passages parallèles se marchent dessus
+- Contexte : `autoApply` traitait toute erreur de `respondTrade` comme « déjà appliqué ailleurs ». Une réponse
+  perdue APRÈS validation par le serveur laissait l'échange marqué appliqué sans que la collection le soit, pour
+  toujours. En écrivant l'e2e, la note de reprise disparaissait : deux chargements au démarrage lançaient le même
+  passage en parallèle, le 2e recevait le refus et effaçait la note du 1er.
+- Leçon : dans un `catch` d'appel serveur, distinguer le refus explicite (message du serveur) de l'inconnu
+  (coupure) ; et toute routine asynchrone déclenchée par plusieurs événements (ready, auth, visibilité, minuteur)
+  doit être sérialisée — chercher ses appelants avant de lui ajouter un état.
+- Action : note `pk.tradePending` + `CardfolioCore.tradeRecovery` (testée) ; `autoApply` partage le passage en
+  cours ; e2e « réponse perdue » (rouge avant). Relecteur, deux NO-GO : les gestes faits sur la liste locale
+  PÉRIMÉE (bouton encore affiché) effaçaient la note, puis notaient un état déjà échangé par un autre appareil
+  (double application). Leçon : un état serveur qui décide d'une écriture se RELIT juste avant (après la
+  synchro), jamais sur la liste affichée → `myTrades()` relu dans le passage ; e2e « liste périmée » et
+  « déjà appliqué par mon autre appareil ».

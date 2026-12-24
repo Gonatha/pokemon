@@ -718,6 +718,30 @@
   }
 
   // Applique un échange terminé à ma collection (renvoie une nouvelle collection et un résumé)
+  // Échange marqué « appliqué » par le serveur mais dont la réponse s'est perdue (coupure) : avant, l'appareil
+  // croyait à « déjà appliqué ailleurs », les cartes reçues n'arrivaient jamais et plus aucun bouton ne
+  // permettait de le refaire. Avant l'appel, on note l'état des cartes concernées (tradeNote) ; au passage
+  // suivant, tradeRecovery décide : "apply" (serveur : appliqué pour moi, cartes inchangées → appliquer ici,
+  // sans rappeler le serveur), "changed" (cartes modifiées entre-temps : un autre appareil l'a sans doute
+  // appliqué → oublier la note, prévenir), "keep" (pas encore appliqué : le chemin normal s'en charge) ou
+  // "forget" (échange annulé, inconnu…). Comparaison insensible à l'ordre des clés (jsonb).
+  function tradeNote(collection, t, me) {
+    const c = normalize(collection), { give, receive } = tradeSides(t || {}, me), cards = {};
+    for (const card of give.concat(receive)) {
+      const id = card && card.card_id;
+      if (typeof id !== "string" || !id || id === "__proto__") continue;
+      cards[id] = c.owned[id] ? { o: true, i: normalizeItem(c.items[id]) } : { o: false, i: null };
+    }
+    return { trade: t && t.id, cards };
+  }
+  function tradeRecovery(collection, note, t, me) {
+    if (!note || !isObj(note.cards) || !t || note.trade !== t.id) return "forget";
+    if (t.proposer !== me && t.recipient !== me) return "forget";
+    if (t.status !== "completed") return "forget";
+    const applied = t.proposer === me ? t.proposer_applied : t.recipient_applied;
+    if (!applied) return "keep";
+    return same(canon(tradeNote(collection, t, me).cards), canon(note.cards)) ? "apply" : "changed";
+  }
   function applyTrade(collection, t, me) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
@@ -1221,7 +1245,7 @@
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
