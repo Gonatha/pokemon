@@ -631,3 +631,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : l'intention de l'utilisateur se lit dans ses gestes (touchstart, wheel, keydown, pointerdown), pas
   dans un état que le navigateur modifie aussi. Un e2e de défilement doit faire naître du contenu AU-DESSUS.
 - Action : annulation sur vrai geste ; e2e « ancrage du navigateur » (cale, cartes retardées).
+
+### 2026-12-24 — [testeur] Un e2e qui appelle le vrai réseau, et une course révélée par un test intermittent
+- Contexte : pour simuler une carte sans image, l'e2e faisait `route.fetch()`, qui contourne les données de test
+  et appelle le vrai TCGdex. Corrigé (`tcgdex()` des fixtures), le test échouait 5 fois sur 30 : un classeur
+  quitté pendant le chargement de ses prix se redessinait par-dessus la page suivante (bug présent sur main).
+- Leçon : dans un e2e, ne jamais `route.fetch()` vers une API externe ; partir des fixtures. Et un test
+  intermittent n'est pas « instable » par défaut : le rejouer 30 fois et chercher la course (ici un état
+  « page affichée » qui survivait au départ de la page) avant tout.
+- Action : `affiche(id)` dans js/binder.js (identifiant ET adresse) ; e2e à réponses retardées.
+  Relecteur : chercher TOUT `render` après un `await` (pas seulement les rappels) — « Actualiser les prix » aussi.

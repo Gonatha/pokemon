@@ -1660,6 +1660,9 @@
     hists = { ...hists, [b.id]: B.record(hists[b.id], C.localDay(), cards) };
     LS.set("pk.binderHist", hists);
   }
+  // Le classeur est-il encore à l'écran ? `ui.id` reste posé quand on part (Précédent, extension) : seul, il
+  // laissait un rendu d'arrière-plan (prix, fiches) redessiner le classeur par-dessus la page suivante (testeur).
+  const affiche = id => ui.id === id && decodeURIComponent(location.hash.slice(1)) === "classeur-" + id;
   // Prix des cartes du classeur : chargés en arrière-plan (possédées d'abord), une fois par jour
   function autoPrice(b) {
     if (ui.pricing === b.id || navigator.onLine === false) return;
@@ -1668,8 +1671,8 @@
     uniq.sort((x, y) => (owned[y] ? 1 : 0) - (owned[x] ? 1 : 0));
     ui.pricing = b.id;
     let t = 0;
-    const refresh = () => { clearTimeout(t); t = setTimeout(() => { if (ui.id === b.id && !drag) render(true); }, 500); };
-    priceQueue(uniq, false, refresh, () => ui.id !== b.id).then(() => { ui.pricing = null; refresh(); }).catch(() => { ui.pricing = null; });
+    const refresh = () => { clearTimeout(t); t = setTimeout(() => { if (affiche(b.id) && !drag) render(true); }, 500); };
+    priceQueue(uniq, false, refresh, () => !affiche(b.id)).then(() => { ui.pricing = null; refresh(); }).catch(() => { ui.pricing = null; });
   }
 
   function openBinder(id) {
@@ -1680,7 +1683,7 @@
     begin("binder");
     render();
     window.scrollTo({ top: 0 });
-    ensureMeta(b, () => { if (ui.id === id) render(true); });
+    ensureMeta(b, () => { if (affiche(id)) render(true); });
     autoPrice(b);
   }
 
@@ -2555,7 +2558,7 @@
       const ids = [...new Set(B.allCards(b).filter(Boolean))];
       await priceQueue(ids, true, (id, n) => { btn.textContent = `Prix… ${n}/${ids.length}`; });
       if (d.open) financeDialog(store.get(b.id));
-      render(true);
+      if (affiche(b.id)) render(true);   // fenêtre fermée et page quittée pendant le chargement : rien par-dessus
     };
   }
   function chartHTML(h) {
