@@ -1807,6 +1807,28 @@ test("prix inconnus : « coût des manquantes » ne dit pas 0 € ; une somme pa
   await b.context().close();
 });
 
+test("scanner, saisie à la main : le champ se vide après un ajout, la carte suivante se tape d'emblée", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("non"), { name: "NotAllowedError" })); });
+  await page.locator("#scanBtn").click();
+  const champ = page.locator("#scanQ");
+  await champ.fill("Pikachu");
+  await champ.press("Enter");
+  await page.locator("#scanDlg [data-scan-ok]").click();
+  await page.locator("#toast", { hasText: "Pikachu ajoutée" }).waitFor();
+  assert.equal(await champ.inputValue(), "", "champ vidé pour la carte suivante");
+  await champ.fill("Mew");
+  await champ.press("Enter");
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Mew" }).waitFor();
+  // Après « Non », le texte reste (on peut le corriger)
+  await page.locator("#scanDlg [data-scan-no]").click();
+  assert.equal(await champ.inputValue(), "Mew");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échange terminé : appliqué sur la collection à jour, jamais sur une copie en retard sur mes autres appareils", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");

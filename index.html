@@ -4036,7 +4036,7 @@ async function onScanManual(e){
   const nameText = q.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
   try{
     const cands = await findCards({nums, nameText});
-    if(cands.length) showCands(cands, nums[0]?.raw);
+    if(cands.length){ showCands(cands, nums[0]?.raw); scan.tape = q; }   // proposition issue de la saisie
     else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
   }catch(err){
     out.innerHTML = isNetError(err)
@@ -4047,6 +4047,7 @@ async function onScanManual(e){
 function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
 function showCands(cands, readNum){
   scan.paused = true; clearTimeout(scan.timer);
+  scan.tape = null;   // une proposition de la caméra ne touche pas au champ de saisie
   scan.cands = cands;
   sdlg.querySelector(".scan")?.classList.add("has-res");
   scanStatus(readNum ? `N° lu : ${readNum}` : "Résultat");
@@ -4091,6 +4092,11 @@ sdlg.addEventListener("click", e => {
   if(ok){
     const c = scan.cands[+ok.dataset.scanOk];
     markScanned(c); scan.added++;
+    // Ajoutée depuis ce qui était tapé : le champ se vide pour la carte suivante (avant : « PikachuMew »), sans
+    // rouvrir le clavier. Rien n'est effacé si le texte a changé depuis la recherche.
+    const champ = sdlg.querySelector("#scanQ");
+    if(scan.tape && champ && champ.value.trim() === scan.tape) champ.value = "";
+    scan.tape = null;
     window.track?.("scan_success", { set: idSet(c.id) });
     toast(`${c.name} ajoutée à ta collection ✓`);
     const done = sdlg.querySelector("#scanDone");
