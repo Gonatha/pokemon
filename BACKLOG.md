@@ -19,19 +19,32 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (12 h). Fiche : « − » puis « + » sur la quantité perdait
-  l'état propre du dernier double (« PL ») et, quand tout était proposé, le nombre à l'échange. Retenu : « + »
-  juste après « − » (aucune autre retouche, fiche ouverte) rend l'exemplaire à l'identique, un par un dans l'ordre
-  inverse ; sinon « + » ajoute un exemplaire « comme le 1er » comme avant. Logique pure `CardfolioCore.stepQty`
-  (pile locale à la fiche, oubliée à la fermeture, à la synchro qui rouvre la fiche, ou dès qu'une retouche rend
-  la comparaison fausse). Avocat : le dire au « − » quand l'exemplaire avait un état propre ou était à l'échange
-  (« 3e exemplaire retiré (PL, à l'échange). « + » le remet. »), et au « + » qui le rétablit ; sinon silence.
-  Écartés : garder l'état dans `x` au-delà de q (format synchronisé, les anciennes versions le couperaient, et
-  `t` ne serait pas rendu — architecte) ; demander « lequel retirer ? » à chaque « − » (un toucher de plus pour
-  tous — avocat ; à revoir si des collectionneurs veulent retirer un double précis).
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (14 h). Backlog vide de travail autonome : chacun a cherché.
+  L'architecte a REPRODUIT une perte : un échange terminé dont la réponse « appliqué » se perd (coupure après
+  validation serveur) n'entrait jamais dans la collection — `autoApply` croyait à « appliqué ailleurs » et plus
+  aucun bouton ne permettait de le refaire. L'avocat proposait « ✓ Je l'ai » sur les cartes de la recherche de
+  l'accueil (friction réelle, l.1718-1719) → changement visible : accord design du propriétaire, noté ci-dessous.
+  Retenue la perte. Note locale `pk.tradePending` (compte:échange) posée avant l'appel ; refus « not allowed » →
+  oubliée ; coupure → gardée ; au passage suivant, après synchro, `CardfolioCore.tradeRecovery` : serveur
+  « appliqué » + cartes inchangées → appliqué ici une fois ; cartes changées → oublié et message « vérifie ».
+  Découvert en e2e : au démarrage, deux chargements lançaient `autoApply` en parallèle (le 2e effaçait la note
+  du 1er) → un seul passage à la fois. Limite : un autre appareil qui l'a appliqué sans avoir encore synchronisé
+  pourrait l'appliquer aussi (même résultat attendu par carte), ou des cartes revenues exactement à l'état noté.
+  Relecteur NO-GO puis corrigé : après la réponse perdue, la liste locale périmée montrait encore « Mettre à jour
+  ma collection » ; le clic recevait « not allowed » et effaçait la note. Second NO-GO : sur une liste périmée
+  (mon autre appareil l'avait appliqué et synchronisé), on notait un état DÉJÀ échangé, et une coupure faisait
+  appliquer une 2e fois → la liste des échanges est RELUE après la synchro, avant toute note (un appareil marque
+  le serveur avant d'envoyer sa collection) ; un refus efface simplement la note ; passage verrouillé entre
+  onglets (Web Locks, si disponible). E2e « liste périmée » et « déjà appliqué par mon autre appareil » (2 → 1).
+  Relecteur GO ; restent (à reprendre si un cas réel se présente) : deux échanges partageant une carte dont la
+  réponse du 1er s'est perdue → « changed » et message de vérification au lieu d'appliquer ; un appel réseau
+  bloqué garde le verrou des autres onglets jusqu'à son expiration.
 
 ## Idées
 
+- [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
+  qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
+  « ✓ Je l'ai » (« ×2 ») en tête de la ligne `<small>`, mise à jour sur place après une synchro.
 - [testeur] Design (accord du propriétaire) : dans une fiche défilée sur petit écran (360×640, 375×667), le toast
   (bas de l'écran, 2-3 lignes) couvre quelques secondes « − », la quantité et « + » ; les touchers passent au
   travers. Préexistant, plus visible avec les messages de 4 s de la fiche. Piste : toast au-dessus du dialogue.
@@ -88,6 +101,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (12 h), PR #110. Fiche : « − » puis « + » sur la quantité perdait
+  l'état propre du dernier double (« PL ») et, quand tout était proposé, le nombre à l'échange. Retenu : « + »
+  juste après « − » (aucune autre retouche, fiche ouverte) rend l'exemplaire à l'identique, un par un dans l'ordre
+  inverse ; sinon « + » ajoute un exemplaire « comme le 1er » comme avant. Logique pure `CardfolioCore.stepQty`
+  (pile locale à la fiche, oubliée à la fermeture, à la synchro qui rouvre la fiche, ou dès qu'une retouche rend
+  la comparaison fausse). Avocat : le dire au « − » quand l'exemplaire avait un état propre ou était à l'échange
+  (« 3e exemplaire retiré (PL, à l'échange). « + » le remet. »), et au « + » qui le rétablit ; sinon silence.
+  Écartés : garder l'état dans `x` au-delà de q (format synchronisé, les anciennes versions le couperaient, et
+  `t` ne serait pas rendu — architecte) ; demander « lequel retirer ? » à chaque « − » (un toucher de plus pour
+  tous — avocat ; à revoir si des collectionneurs veulent retirer un double précis).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (10 h), PR #109. « Annuler » après « Tout cocher » (proposé par
   l'avocat ; l'architecte n'a reproduit aucune perte plus prioritaire). Retenu avec leurs retouches : 30 s au lieu
   de 10 (le bouton est dans « Actions », qui se referme), toast « Pour annuler : « Actions », puis « Annuler » »,

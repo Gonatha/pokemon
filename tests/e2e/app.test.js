@@ -1894,6 +1894,134 @@ test("échange terminé : appliqué sur la collection à jour, jamais sur une co
   await page.context().close();
 });
 
+test("échange terminé : validé par le serveur mais réponse perdue, il s'applique quand même, une seule fois", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  // Le serveur valide « appliqué », puis la réponse se perd (coupure) : une seule fois
+  const orig = fake.handle.bind(fake);
+  let coupe = true;
+  fake.handle = (me, m, a) => {
+    const r = orig(me, m, a);
+    if(m === "respondTrade" && a[1] === "applied" && coupe){ coupe = false; throw new Error("Failed to fetch"); }
+    return r;
+  };
+  const now = new Date().toISOString();
+  fake.trades.push({ id: "t1", proposer: ALICE, recipient: BOB, partner_pseudo: "Bob",
+    give: [{ card_id: "sv01-001", name: "Pikachu", cond: "NM" }], receive: [{ card_id: "sv01-003", name: "Carapuce", cond: "EX" }],
+    status: "completed", proposer_done: true, recipient_done: true, proposer_applied: false, recipient_applied: false,
+    created_at: now, updated_at: now });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  // 1er passage : le serveur l'a marqué appliqué, l'appareil n'a pas eu la réponse → rien d'appliqué, note gardée
+  await page.waitForFunction(() => !!Object.keys(JSON.parse(localStorage.getItem("pk.tradePending") || "{}")).length, null, { timeout: 10000 });
+  assert.equal(fake.trades[0].proposer_applied, true, "validé côté serveur");
+  assert.equal((await ls(page, "pk.items"))["sv01-003"], undefined, "réponse perdue : rien d'appliqué encore");
+  // Passage suivant (retour sur l'appli) : appliqué ici, sans rappeler le serveur — avant : jamais
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.items") || "{}")["sv01-003"]?.q === 1, null, { timeout: 10000 });
+  await page.locator("#toast", { hasText: "la connexion avait coupé" }).waitFor();
+  let items = await ls(page, "pk.items");
+  assert.equal(items["sv01-001"].q, 1, "le Pikachu donné est retiré");
+  assert.deepEqual(await ls(page, "pk.tradePending"), {}, "note effacée");
+  // Encore un passage : rien ne s'applique deux fois
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => Cloud.sync());
+  await new Promise(r => setTimeout(r, 500));
+  items = await ls(page, "pk.items");
+  assert.equal(items["sv01-003"].q, 1, "une seule Carapuce");
+  assert.equal(items["sv01-001"].q, 1, "un seul Pikachu retiré");
+  assert.equal(fake.collections.get(ALICE).items["sv01-003"].q, 1, "pareil dans le cloud");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("échange terminé : réponse perdue puis bouton « Mettre à jour ma collection » sur la liste périmée, appliqué une fois", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const orig = fake.handle.bind(fake);
+  let coupe = true;
+  fake.handle = (me, m, a) => {
+    const r = orig(me, m, a);
+    if(m === "respondTrade" && a[1] === "applied" && coupe){ coupe = false; throw new Error("Failed to fetch"); }
+    return r;
+  };
+  const now = new Date().toISOString();
+  fake.trades.push({ id: "t1", proposer: ALICE, recipient: BOB, partner_pseudo: "Bob",
+    give: [{ card_id: "sv01-001", name: "Pikachu", cond: "NM" }], receive: [{ card_id: "sv01-003", name: "Carapuce", cond: "EX" }],
+    status: "completed", proposer_done: true, recipient_done: true, proposer_applied: false, recipient_applied: false,
+    created_at: now, updated_at: now });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions", storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.waitForFunction(() => !!Object.keys(JSON.parse(localStorage.getItem("pk.tradePending") || "{}")).length, null, { timeout: 10000 });
+  assert.equal(fake.trades[0].proposer_applied, true);
+  // La liste affichée date d'avant : le bouton est encore là. Avant : le refus du serveur effaçait la note → perdu
+  await page.locator("details.panel summary", { hasText: "Historique" }).click();
+  await page.locator('.trade [data-act="apply"]').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.items") || "{}")["sv01-003"]?.q === 1, null, { timeout: 10000 });
+  assert.equal((await ls(page, "pk.items"))["sv01-001"].q, 1);
+  assert.deepEqual(await ls(page, "pk.tradePending"), {});
+  // Passage suivant : rien de plus
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal((await ls(page, "pk.items"))["sv01-003"].q, 1, "une seule Carapuce");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("échange déjà appliqué par mon autre appareil : une liste périmée ici ne l'applique jamais une 2e fois", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@test.fr"); fake.addUser(BOB, "bob@test.fr");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: {
+    "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready);
+  await page.evaluate(() => Cloud.sync());
+  // L'échange se termine pendant que le cloud est injoignable ici : la liste locale le montre « à appliquer »
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => { if(m === "loadCollection") throw new Error("network down"); return orig(me, m, a); };
+  const now = new Date().toISOString();
+  fake.trades.push({ id: "t1", proposer: ALICE, recipient: BOB, partner_pseudo: "Bob",
+    give: [{ card_id: "sv01-001", name: "Pikachu", cond: "NM" }], receive: [{ card_id: "sv01-003", name: "Carapuce", cond: "EX" }],
+    status: "completed", proposer_done: true, recipient_done: true, proposer_applied: false, recipient_applied: false,
+    created_at: now, updated_at: now });
+  await page.evaluate(() => { location.hash = "echanges/propositions"; });
+  await page.waitForFunction(() => Cloud.syncStatus() === "error");
+  await page.locator("details.panel summary", { hasText: "Historique" }).click();
+  await page.locator('.trade [data-act="apply"]').waitFor();
+  // Mon téléphone l'applique : il marque le serveur, puis envoie sa collection
+  fake.trades[0].proposer_applied = true;
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE))), t0 = Date.now();
+  doc.items["sv01-001"] = { q: 1, c: "NM", t: 0 };
+  doc.owned["sv01-003"] = true; doc.items["sv01-003"] = { q: 1, c: "EX", t: 0 };
+  doc.ownedMeta["sv01-003"] = { name: "Carapuce", set: "sv01", setId: "sv01", n: "003", img: null };
+  doc.stamps["sv01-001"] = doc.stamps["sv01-003"] = t0; doc.updatedAt = t0;
+  fake.collections.set(ALICE, doc);
+  // Ici, le réseau revient mais l'appel « appliqué » se coupe avant le serveur (une fois)
+  let coupe = true;
+  fake.handle = (me, m, a) => {
+    if(m === "respondTrade" && a[1] === "applied" && coupe){ coupe = false; throw new Error("Failed to fetch"); }
+    return orig(me, m, a);
+  };
+  await page.locator('.trade [data-act="apply"]').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.items") || "{}")["sv01-003"]?.q >= 1, null, { timeout: 10000 });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await new Promise(r => setTimeout(r, 1000));
+  await page.evaluate(() => Cloud.sync());
+  const items = await ls(page, "pk.items");
+  assert.equal(items["sv01-003"].q, 1, "une seule Carapuce (avant : 2)");
+  assert.equal(items["sv01-001"].q, 1, "un seul Pikachu retiré (avant : 0)");
+  assert.equal(fake.collections.get(ALICE).items["sv01-003"].q, 1);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("échanges sur téléphone : « Envoyer la proposition » visible dès l'ouverture, « Échange fait » visible après « Accepter »", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "a@x.test"); fake.addUser(BOB, "b@x.test");

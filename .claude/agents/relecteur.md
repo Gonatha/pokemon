@@ -80,6 +80,11 @@ parte en Pull Request. Tu es sceptique par métier.
   COMPLET (classeurs et préférences compris) ; une transformation locale (échange) part de
   `Cloud.collection()`, jamais d'une copie partielle d'un module : un champ absent y devient une
   suppression synchronisée (échanges, passe 0 h ; restauration d'une vieille sauvegarde : au backlog).
+- **`catch` d'un appel serveur ?** Distingue le refus explicite (message du serveur) de l'inconnu (coupure :
+  le serveur a pu valider). Puis rejoue les gestes faits ENSUITE sur la liste locale périmée (bouton encore
+  affiché, autre onglet) et les déclenchements parallèles (ready, auth, visibilité, minuteur) : aucun ne doit
+  effacer ce que le premier a noté (échange appliqué mais jamais reçu, 2026-12-24). L'état serveur qui
+  décide d'une écriture se relit APRÈS la synchro, avant de noter quoi que ce soit (sinon double application).
 
 ## Ce que tu produis
 

@@ -288,9 +288,36 @@
     await autoApply();
   }
   // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
-  async function autoApply(){
-    const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
-    if(!aAppliquer.length) return true;
+  // Échanges en cours d'application sur CET appareil (« pk.tradePending », clé compte:échange) : la note est
+  // posée juste avant l'appel au serveur et effacée dès qu'on sait. Si la réponse s'est perdue alors que le
+  // serveur l'avait validé, le passage suivant applique l'échange ici, une seule fois (C.tradeRecovery).
+  const NOTE_MS = 30 * 86400000;
+  const notes = () => { const n = LS.get("pk.tradePending", {}); return n && typeof n === "object" && !Array.isArray(n) ? n : {}; };
+  const setNote = (id, note) => { const n = notes(); if(note) n[me() + ":" + id] = note; else delete n[me() + ":" + id]; LS.set("pk.tradePending", n); };
+  const appliquerIci = (t, recup) => {
+    // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
+    // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
+    const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
+    Cloud.replaceCollection(next);
+    if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+  };
+  // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
+  // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
+  // Entre onglets aussi, quand le navigateur sait verrouiller (Web Locks).
+  let enCours = null;
+  function autoApply(){
+    const verrou = fn => (navigator.locks && navigator.locks.request ? navigator.locks.request("cardfolio-echanges", fn) : fn());
+    if(!enCours) enCours = verrou(appliquerEchanges).finally(() => { enCours = null; });
+    return enCours;
+  }
+  async function appliquerEchanges(){
+    const prefixe = me() + ":", toutes = notes();
+    // Notes trop vieilles (échange sorti de la liste) : oubliées
+    for(const [k, n] of Object.entries(toutes))
+      if(k.startsWith(prefixe) && !(n && Date.now() - (n.at || 0) < NOTE_MS)){ delete toutes[k]; LS.set("pk.tradePending", toutes); }
+    const mesNotes = Object.entries(notes()).filter(([k]) => k.startsWith(prefixe));
+    if(!trades.some(t => C.tradeActions(t, me()).includes("apply")) && !mesNotes.length) return true;
     // D'abord récupérer ce que mes autres appareils ont envoyé : appliqué sur une copie en retard, l'échange
     // écrasait leurs ajouts (5 exemplaires saisis ailleurs → 1 après l'échange). Une synchro déjà en cours a
     // pu lire le cloud avant : on en veut une qui a commencé après. Sinon (hors ligne, erreur), on attend le
@@ -299,15 +326,35 @@
     await Cloud.sync();
     if(!(Cloud.lastSyncFrom >= debut)) await Cloud.sync();
     if(!(Cloud.lastSyncFrom >= debut)) return false;
+    // Puis relire les échanges APRÈS la synchro : un autre appareil marque le serveur AVANT d'envoyer sa
+    // collection. Sur une liste périmée, on notait un état déjà échangé et on appliquait une 2e fois (relecteur).
+    try{ trades = await Cloud.api.myTrades(); updateInbox(); }
+    catch(e){ return false; }
+    const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
+    // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
+    for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
+      const t = trades.find(x => x.id === n.trade);
+      // Échange disparu (supprimé) : la liste complète (moins de 200, la limite de my_trades) ne l'a plus → oubliée,
+      // sinon on resynchroniserait à chaque passage pendant 30 jours (relecteur)
+      if(!t){ if(trades.length < 200) setNote(n.trade, null); continue; }
+      if(aAppliquer.includes(t)) continue;   // pas encore appliqué : le chemin normal s'en charge
+      const verdict = C.tradeRecovery(Cloud.collection(), n, t, me());
+      if(verdict === "keep") continue;
+      setNote(t.id, null);
+      if(verdict === "apply") appliquerIci(t, true);
+      else if(verdict === "changed") toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.`, 9000);
+    }
     for(const t of aAppliquer){
+      setNote(t.id, { ...C.tradeNote(Cloud.collection(), t, me()), at: Date.now() });
       try{ await Cloud.api.respondTrade(t.id, "applied"); }
-      catch(e){ continue; }   // déjà appliqué depuis un autre appareil
-      // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
-      // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
-      const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
-      Cloud.replaceCollection(next);
-      if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
-      toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+      catch(e){
+        // Refus du serveur : appliqué entre-temps par un autre appareil (la liste vient d'être relue). Sinon
+        // (coupure), on ne sait pas : la note reste, et le prochain passage tranchera sur ce que dit le serveur.
+        if(/not allowed/.test(e && e.message || "")) setNote(t.id, null);
+        continue;
+      }
+      appliquerIci(t, false);
+      setNote(t.id, null);
     }
     return true;
   }
