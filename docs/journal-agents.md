@@ -583,3 +583,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : un comportement global sur les fenêtres se décide par liste BLANCHE (ce qui ne contient que de la
   consultation), pas par liste noire d'exceptions. Et ne jamais modifier les fichiers pendant qu'un testeur
   tourne : sa preuve ne vaut plus — l'arrêter et relancer (fait cette passe).
+
+### 2026-12-24 — [relecteur + testeur] Tronquer un texte synchronisé : jamais au milieu d'un emoji
+- Contexte : « Nom (2) » était construit avec `slice(0, n)` ; un nom plein d'emojis donnait une moitié de paire
+  de substitution (`\ud83d`). PostgreSQL refuse ce JSON (`jsonb`) : toute la collection ne serait plus partie.
+  La même faille existait déjà dans `normalize`/`create` (nom > 60), atteignable par un lien de partage.
+- Leçon : toute troncature d'un texte qui va dans le cloud passe par `CardfolioBinder.cutText` (ou équivalent),
+  testée avec des emojis ; et un test de synchro qui saisit du texte devrait essayer « 😀 » en bordure.
+- Action : `cutText` (js/binder.js) pour tous les noms de classeur ; test rouge avant.
