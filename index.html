@@ -1303,6 +1303,10 @@ function setCopyCond(id, i, cond){
 }
 const copyConds = id => CardfolioCore.copyConds(items[id]);
 const tradeCondOf = id => CardfolioCore.tradeCond(items[id]);
+// Fiche à compléter par l'extension (ou Explorer) : absente, sans extension, ou sans image alors que la carte en a
+// une (fiche prise hors extension sans image dans la langue : l'extension a l'anglaise — relecteur). Toute la fiche
+// est alors réécrite (nom et extension dans la langue courante), une seule fois : l'image écrite rend la condition fausse.
+const ficheIncomplete = (m, c) => !m || !m.setId || (!m.img && !!c.image);
 function metaFrom(c, set){ return {name:c.name, set:set.name, setId:set.id, n:c.localId, img:c.image || null}; }
 
 /* ================= Extensions regroupées ================= */
@@ -1948,7 +1952,7 @@ function appliquerComplement(){
   current.cards = x.cards; current.cardCount = x.cardCount;
   // Tenir à jour les autres consommateurs : fiche des cartes possédées, puis prix des nouvelles
   let metaChanged = false;
-  current.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || current); metaChanged = true; } });
+  current.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.subSet || current); metaChanged = true; } });
   if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
   refreshKpis();
   autoPriceSet(current);
@@ -1978,7 +1982,7 @@ async function openSet(id){
     current = set; view = "set";
     window.track?.("set_open", { set: set.id, name: set.name });
     let metaChanged = false;
-    set.cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
+    set.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
     await fbReady;   // images de secours (cartes sans image, ou dont l'image TCGdex est introuvable)
     if(current !== set || parti()) return;                         // l'utilisateur a changé d'extension entre-temps
@@ -2033,7 +2037,7 @@ async function openExplore(q){
     current = set; view = "set"; query = "";
     if(sortBy === "num") sortBy = "recent";
     let metaChanged = false;
-    cards.forEach(c => { if(owned[c.id] && (!ownedMeta[c.id] || !ownedMeta[c.id].setId)){ ownedMeta[c.id] = metaFrom(c, c.set); metaChanged = true; } });
+    cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.set); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
     await fbReady;
     if(current !== set) return;
@@ -2513,12 +2517,16 @@ function oublierDuLot(id){
   if(!n){ delete b.dataset.undo; checkAllUndo = null; syncCheckAll(); return; }
   b.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} ${u.sens === "off" ? "décochée" : "cochée"}${n > 1 ? "s" : ""})`;
 }
-function setOwned(id, val){
+// `fiche` : nom, extension, numéro et image de la carte quand aucune extension n'est affichée (fiche ouverte
+// depuis un classeur, « Voir les pages »…). Avant, rien n'était écrit : « sv03-025 » sans image dans « À échanger ».
+function setOwned(id, val, fiche){
   oublierDuLot(id);
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
   if(val){
     const c = current?.cards.find(x => x.id === id);
-    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, retiredCards.get(id), c ? metaFrom(c, c.set || current) : null);
+    // La fiche gardée au décochage gagne sur celle de la fiche ouverte (relecteur : l'image retenue se perdait)
+    const garde = retiredCards.get(id);
+    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, garde, c ? metaFrom(c, c.set || current) : (garde?.meta ? null : fiche || null));
     ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id);
     if(r.restored){ LS.set("pk.items", items); toast(`Détails retrouvés : ${detailsTxt(r.restored)}.`); }
   } else {
@@ -2974,12 +2982,18 @@ async function openCard(id){
   const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
   dlg.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
   if(!dlg.open) dlg.showModal();
-  let card = null;
+  let card = null, charge = null;   // charge : la carte telle que TCGdex l'a rendue (jamais la fiche de secours)
   try{
-    card = await getCard(id);
+    card = charge = await getCard(id);
     await priceFromCard(card, id);
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
+  // Hors extension : la fiche de la carte chargée (jamais celle de secours, qui a l'identifiant pour nom).
+  // Comme le scanner : l'extension propre de la carte, et le nom « Collection Classique » des reprints.
+  // Rempli dès que la carte est chargée, même si son prix a échoué ensuite (architecte).
+  const sid = charge?.set?.id || idSet(id);
+  const fiche = !inSet && charge?.name ? { name: charge.name, set: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid,
+    setId: sid, n: charge.localId || c.localId, img: charge.image || ownedMeta[id]?.img || null } : null;
   const p = prices[id] || {};
   await fbReady;
   const im = imgOf(id, card.image || c.image);
@@ -3144,7 +3158,7 @@ async function openCard(id){
     if(!e.target.closest("[data-same]")) return;
     detail = false; setItem(id, {x: []}); afterItem(); dlg.querySelector("#mC input:checked")?.focus();
   });
-  dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked); syncMine(); };
+  dlg.querySelector("#dlgOwn").onchange = e => { setOwned(id, e.target.checked, fiche); syncMine(); };
   // Carte manquante prioritaire : même préférence que l'étoile de « Ce qu'il me manque » (synchronisée,
   // et mise en avant dans les échanges proposés)
   dlg.querySelector("#dlgPrio").onclick = e => {

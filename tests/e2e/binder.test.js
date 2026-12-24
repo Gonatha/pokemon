@@ -170,6 +170,81 @@ test("module des classeurs qui ne charge pas : pas de synchro plutôt qu'une per
   await page.context().close();
 });
 
+test("cocher une carte depuis sa fiche dans un classeur : elle est enregistrée avec son nom et son image", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "À compléter", content: ["sv01-001", "sv01-004"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  assert.equal(await page.evaluate(() => current), null, "aucune extension affichée");
+  await page.evaluate(() => openCard("sv01-004"));
+  await page.locator("#dlgOwn").check();
+  const m = (await ls(page, "pk.ownedMeta"))["sv01-004"];
+  assert.ok(m, "avant : rien d'écrit, la carte s'affichait « sv01-004 » sans image ailleurs");
+  assert.equal(m.name, "Dracaufeu ex");
+  assert.equal(m.setId, "sv01");
+  assert.equal(m.set, "Écarlate et Violet");
+  assert.equal(m.n, "004");
+  assert.ok(m.img, "avec son image");
+  await page.locator("#dlg .close").click();
+  // Hors ligne : la fiche de secours n'est jamais enregistrée (elle a l'identifiant pour nom)
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.evaluate(() => { const k = Object.keys(localStorage).filter(x => x.includes("sv01-002")); k.forEach(x => localStorage.removeItem(x)); });
+  await page.evaluate(() => openCard("sv01-002"));
+  await page.locator("#dlgOwn").check();
+  const m2 = (await ls(page, "pk.ownedMeta"))["sv01-002"];
+  assert.ok(!m2 || m2.name !== "sv01-002", `pas de nom inventé : ${JSON.stringify(m2)}`);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("fiche prise hors extension : une image manquante est complétée par l'extension, et décocher/recocher garde la fiche", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "À compléter", content: ["sv01-003", "sv01-004"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.binders": { b1: cl } },
+    // La carte française n'a pas d'image (l'anglaise en a une) : TCGdex répond sans erreur
+    prepare: ctx => ctx.route(/\/v2\/fr\/cards\/sv01-003$/, r => {
+      const j = { ...require("./fixtures").tcgdex(r.request().url()) }; delete j.image; return r.fulfill({ json: j }); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  await page.evaluate(() => openCard("sv01-003"));
+  await page.locator("#dlgOwn").check();
+  assert.equal((await ls(page, "pk.ownedMeta"))["sv01-003"].img, null, "pas d'image française");
+  await page.locator("#dlg .close").click();
+  // Ouvrir l'extension complète la fiche (avant ce correctif : jamais, la fiche ayant déjà son extension)
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-003"]').waitFor();
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("pk.ownedMeta"))["sv01-003"]?.img);
+  // Une carte avec des détails, décochée puis recochée depuis la fiche d'un classeur : sa fiche d'avant revient
+  await page.evaluate(() => { setItem("sv01-003", { q: 2, c: "NM" }); location.hash = "classeur-b1"; });
+  await page.locator(".bd-name").waitFor();
+  const avant = (await ls(page, "pk.ownedMeta"))["sv01-003"];
+  await page.evaluate(() => openCard("sv01-003"));
+  await page.locator("#dlgOwn").uncheck();
+  await page.locator("#dlgOwn").check();
+  assert.deepEqual((await ls(page, "pk.ownedMeta"))["sv01-003"], avant, "la fiche gardée gagne (l'image n'est pas perdue)");
+  assert.equal((await ls(page, "pk.items"))["sv01-003"].q, 2, "détails rétablis");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("quitter un classeur pendant le chargement de ses prix : il ne se redessine pas par-dessus la page suivante", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Lent", content: ["sv01-001", "sv01-002", "sv01-003"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } },
+    // Les prix (fiches de cartes) arrivent lentement
+    prepare: ctx => ctx.route(/\/v2\/\w+\/cards\/sv01-00\d$/, async r => { await new Promise(f => setTimeout(f, 1000)); return r.fallback(); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  await page.waitForTimeout(2500);   // les prix sont arrivés entre-temps
+  assert.equal(await page.locator(".bd-name").count(), 0, "avant : le classeur revenait par-dessus l'extension");
+  assert.equal(await page.locator('.card[data-id="sv01-004"]').count(), 1, "l'extension reste affichée");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test("« Annuler » après un renommage : la carte revient, le nouveau nom et le montant investi restent", async () => {
   const B = require("../../js/binder.js");
   const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Ancien", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });

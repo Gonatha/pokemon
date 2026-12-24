@@ -19,29 +19,30 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (18 h). L'architecte a REPRODUIT sur l'API réelle : la
-  recherche de cartes de l'accueil envoie le texte tel quel, or TCGdex mélange « ' » et « ’ » selon les
-  extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrit « œ » (« coeur » : aucune). Un iPhone tape
-  « ’ » par défaut : des dizaines de cartes manquaient sans un mot. Et `rankCardsByName` (fold) écartait « N’s
-  Zoroark » ↔ « N's Zoroark ». L'avocat proposait : une carte cochée depuis un classeur (fiche, `current` nul)
-  n'enregistre ni nom ni image (`ownedMeta`) : « sv03-025 » sans image dans « À échanger » jusqu'à la réouverture
-  de son extension. Retenu l'apostrophe (plus fréquent, pur et testable) ; la fiche des classeurs passe en tête
-  des idées. `CardfolioCore.nameVariants` (texte, deux apostrophes, forme « œ », 4 au plus) pour les requêtes de
-  l'accueil ; `rankCardsByName` compare avec `searchFold`. Écarté pour l'instant : le scanner et Explorer
-  (`findPokemon`), même mécanisme, à étendre si le besoin se confirme. Secondaire relevé par l'architecte
-  (calendrier, Europe/Paris) : le 24/10 à 00 h 30, « dans 14 jours » pour le 06/11 alors que la frise dit J-13
-  (`countdown` arrondit la durée, pas les jours) → idées.
-  Testeur ROUGE puis corrigé (relecteur l'avait signalé) : une seule variante injoignable faisait tout rejeter
-  (`Promise.all`) → « il faut une connexion » et 0 carte alors que l'autre avait répondu → `allSettled`, le message
-  seulement si rien n'est trouvé ; e2e « une variante injoignable ».
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (20 h). Deux candidats : la fiche des classeurs (avocat) et
+  le compte à rebours du calendrier (architecte). L'architecte lui-même tranche pour la fiche : donnée synchronisée
+  et persistée, le calendrier n'est qu'un affichage. Une carte cochée depuis sa fiche hors extension (classeur,
+  « Voir les pages », `current` nul) n'écrivait ni nom ni image : « sv01-004 » sans image dans « À échanger », la
+  liste copiée et l'historique. `openCard` construit désormais la fiche dès que TCGdex a rendu la carte (même si
+  son prix échoue), jamais la fiche de secours hors ligne ; extension PROPRE de la carte et nom « Collection
+  Classique » des reprints (comme le scanner) ; `setOwned(id, val, fiche)` ne l'utilise que sans carte de
+  l'extension affichée. Rien n'est écrit à la simple ouverture. Limite : hors ligne, toujours sans fiche (assumé) ;
+  reprint non couvert en e2e (aucun dans les données de test).
+  Relecteur NO-GO puis corrigé : (1) carte sans image dans la langue (l'anglaise existe) : la fiche avait son
+  extension, donc le rattrapage à l'ouverture de l'extension ne la complétait plus jamais → `ficheIncomplete`
+  complète aussi une image manquante ; (2) décocher puis recocher depuis le classeur : la fiche ouverte écrasait
+  celle gardée au décochage (image retenue perdue) → la fiche gardée gagne. E2e « fiche prise hors extension ».
+  Explorer aligné. Testeur ROUGE sur le test (il appelait le vrai TCGdex) ; corrigé, il devenait intermittent à
+  cause d'un bug PRÉEXISTANT : quitter un classeur pendant le chargement de ses prix le redessinait par-dessus la
+  page suivante (`ui.id` reste posé en partant) → rendus d'arrière-plan et chargement conditionnés à l'adresse
+  (`affiche`, js/binder.js) ; e2e « quitter un classeur pendant le chargement de ses prix » (rouge 3/3 avant,
+  0 échec sur 8 répétitions après).
+  Relecteur : même garde sur « Actualiser les prix » de la valorisation (rendu après un `await`). Reste : des
+  cartes demandées deux fois quand on revient pendant le chargement (22 requêtes pour 18 cartes), préexistant.
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE. Carte cochée depuis la fiche d'un classeur (ou de « Voir les pages ») : `current`
-  est nul, `setOwned` n'écrit ni nom ni image ; la carte s'affiche « sv03-025 » sans image dans « À échanger »,
-  la liste copiée et l'historique, jusqu'à la réouverture de son extension. La fiche a la carte chargée : écrire
-  sa fiche (jamais celle de secours hors ligne, qui a l'identifiant pour nom) ; reprints « Collection Classique ».
-- [architecte] Calendrier (Europe/Paris) : `countdown` compte la durée et non les jours (« dans 14 jours » à J-13
+- [architecte] PROCHAINE. Calendrier (Europe/Paris) : `countdown` compte la durée et non les jours (« dans 14 jours » à J-13
   juste après minuit) → `daysBetween` dans `count()`, avec test.
 - [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
   qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
@@ -102,6 +103,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (18 h), PR #113. L'architecte a REPRODUIT sur l'API réelle : la
+  recherche de cartes de l'accueil envoie le texte tel quel, or TCGdex mélange « ' » et « ’ » selon les
+  extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrit « œ » (« coeur » : aucune). Un iPhone tape
+  « ’ » par défaut : des dizaines de cartes manquaient sans un mot. Et `rankCardsByName` (fold) écartait « N’s
+  Zoroark » ↔ « N's Zoroark ». L'avocat proposait : une carte cochée depuis un classeur (fiche, `current` nul)
+  n'enregistre ni nom ni image (`ownedMeta`) : « sv03-025 » sans image dans « À échanger » jusqu'à la réouverture
+  de son extension. Retenu l'apostrophe (plus fréquent, pur et testable) ; la fiche des classeurs passe en tête
+  des idées. `CardfolioCore.nameVariants` (texte, deux apostrophes, forme « œ », 4 au plus) pour les requêtes de
+  l'accueil ; `rankCardsByName` compare avec `searchFold`. Écarté pour l'instant : le scanner et Explorer
+  (`findPokemon`), même mécanisme, à étendre si le besoin se confirme. Secondaire relevé par l'architecte
+  (calendrier, Europe/Paris) : le 24/10 à 00 h 30, « dans 14 jours » pour le 06/11 alors que la frise dit J-13
+  (`countdown` arrondit la durée, pas les jours) → idées.
+  Testeur ROUGE puis corrigé (relecteur l'avait signalé) : une seule variante injoignable faisait tout rejeter
+  (`Promise.all`) → « il faut une connexion » et 0 carte alors que l'autre avait répondu → `allSettled`, le message
+  seulement si rien n'est trouvé ; e2e « une variante injoignable ».
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (16 h), PR #112. L'architecte n'a reproduit AUCUN défaut de données
   (20 000 scénarios de synchro à 3 appareils : cartes, prix perso, priorités, classeurs — aucune divergence ;
   import/restauration et classeurs relus) ; piste faible non reproduite : `pk.binderHist` réécrit par un 2e onglet
