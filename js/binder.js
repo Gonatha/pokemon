@@ -92,6 +92,13 @@
     return out;
   }
   let seq = 0;
+  // Photos d'un classeur (couverture, fond, pages) : clés `pk.binderImg.<id>.<partie>`, sur l'appareil seulement.
+  // Rend les clés de ce classeur parmi `keys` — pour les copier (Dupliquer) ou toutes les retirer (Supprimer ;
+  // avant, les photos de pages restaient). Préfixe exact : « b1 » ne prend pas les photos de « b10 ».
+  function imageKeys(keys, id) {
+    const pre = "pk.binderImg." + id + ".";
+    return (keys || []).filter(k => typeof k === "string" && k.startsWith(pre) && k.length > pre.length);
+  }
   function newId(now, rand) {
     const r = typeof rand === "function" ? rand : Math.random;
     return (now || Date.now()).toString(36) + (seq++).toString(36) + Math.floor(r() * 1e6).toString(36);
@@ -696,7 +703,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2106,12 +2113,23 @@
     },
     dup(b) {
       const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: (b.name + " (copie)").slice(0, 60), created: Date.now() };
-      store.save(c); toast("Classeur dupliqué"); location.hash = "classeur-" + c.id;
+      store.save(c);
+      // Les photos (couverture, fond, pages) suivent la copie ; stockage plein : la copie est gardée, et on le dit
+      let manque = 0;
+      try {
+        const cles = B.imageKeys(Object.keys(localStorage), b.id), pre = "pk.binderImg." + b.id + ".";
+        for (const k of cles) {
+          const v = localStorage.getItem(k);
+          if (v != null && !C.safeSet(localStorage, "pk.binderImg." + c.id + "." + k.slice(pre.length), v)) manque++;
+        }
+      } catch (e) { manque++; }
+      toast(manque ? "Classeur dupliqué, mais pas toutes ses images : le stockage de l'appareil est plein" : "Classeur dupliqué", manque ? 5000 : undefined);
+      location.hash = "classeur-" + c.id;
     },
     delete(b) {
       if (!confirm(`Supprimer le classeur « ${b.name} » ? Tes cartes restent dans ta collection.`)) return;
       store.remove(b.id);
-      try { ["cover", "bg"].forEach(s => localStorage.removeItem(imgKey(b.id, s))); } catch (e) { /* rien */ }
+      try { B.imageKeys(Object.keys(localStorage), b.id).forEach(k => localStorage.removeItem(k)); } catch (e) { /* rien */ }
       toast("Classeur supprimé"); location.hash = "classeurs";
     },
   };
