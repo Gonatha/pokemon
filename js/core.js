@@ -1021,13 +1021,25 @@
     }
     return bestRank < 9 ? best : null;
   }
+  // Formes d'un nom à demander à TCGdex, qui compare le texte tel quel alors que ses noms mélangent « ' » et
+  // « ’ » selon les extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrivent « œ » (« cœur »).
+  // Un iPhone tape « ’ » par défaut, un clavier « ' » et « oe » : sans ces variantes, des cartes manquaient.
+  // Rend le texte, ses deux apostrophes et sa forme « œ », sans doublon (4 au plus).
+  function nameVariants(t) {
+    const base = String(t ?? "").replace(/\s+/g, " ").trim();
+    if (!base) return [];
+    const droit = base.replace(/[\u2018\u2019\u02bc`´]/g, "'"), courbe = droit.replace(/'/g, "\u2019");
+    const lie = x => x.replace(/OE/g, "Œ").replace(/Oe/g, "Œ").replace(/oe/g, "œ");
+    return [...new Set([base, droit, courbe, lie(droit), lie(courbe)])].slice(0, 4);
+  }
   // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
   // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
   function rankCardsByName(cards, texts, setRank, max) {
-    const qs = (texts || []).map(fold).filter(Boolean), seen = new Map();
+    // searchFold : « ’ » = « ' », « œ » = « oe » (avant : « N’s Zoroark » ne classait pas « N's Zoroark »)
+    const qs = (texts || []).map(searchFold).filter(Boolean), seen = new Map();
     for (const c of cards || []) {
       if (!c || !c.id || seen.has(c.id)) continue;
-      const f = fold(c.name);
+      const f = searchFold(c.name);
       const r = Math.min(9, ...qs.map(q => f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9));
       if (r < 9) seen.set(c.id, { c, r, s: setRank(idSet(c.id)) ?? -1 });
     }
@@ -1247,7 +1259,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

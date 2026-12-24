@@ -1708,9 +1708,14 @@ function renderHomeCards(){
   homeCardsTimer = setTimeout(async () => {
     // Le nom exact du Pokémon retrouve ses accents (« evoli » → « Évoli »)
     const poke = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 1)[0];
-    const noms = [...new Set([text, poke?.name].filter(Boolean))];
+    // Et chaque nom sous ses deux apostrophes et sa forme « œ » : TCGdex compare le texte tel quel
+    const noms = [...new Set([text, poke?.name].filter(Boolean).flatMap(CardfolioCore.nameVariants))];
     let list = [], horsLigne = false;
-    try{ list = (await Promise.all(noms.map(n => searchCards("name", n)))).flat(); }catch(e){ horsLigne = isNetError(e); }
+    // Chaque réponse compte : une variante injoignable n'efface pas ce que les autres ont trouvé (testeur). « Il
+    // faut une connexion » seulement si rien n'est trouvé et qu'une demande a échoué faute de réseau.
+    const res = await Promise.allSettled(noms.map(n => searchCards("name", n)));
+    list = res.flatMap(r => r.status === "fulfilled" ? r.value : []);
+    horsLigne = !list.length && res.some(r => r.status === "rejected" && isNetError(r.reason));
     if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
     if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
     const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);

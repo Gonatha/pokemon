@@ -1469,3 +1469,19 @@ test("tradeNote / tradeRecovery : un échange validé dont la réponse s'est per
   // Identifiants piégés ignorés
   assert.deepEqual(C.tradeNote(avant, { ...t, receive: [{ card_id: "__proto__" }, { card_id: 7 }, null] }, "moi").cards, { "a-1": { o: true, i: { q: 2, c: "NM", t: 1 } } });
 });
+
+test("nameVariants / rankCardsByName : apostrophes droite et courbe, « oe » et « œ » (TCGdex compare tel quel)", () => {
+  assert.deepEqual(C.nameVariants("d'Alola"), ["d'Alola", "d\u2019Alola"]);
+  assert.deepEqual(C.nameVariants("d\u2019Alola"), ["d\u2019Alola", "d'Alola"], "iPhone : apostrophe courbe par défaut");
+  assert.deepEqual(C.nameVariants("coeur"), ["coeur", "c\u0153ur"]);
+  assert.deepEqual(C.nameVariants("Coeur d'or"), ["Coeur d'or", "Coeur d\u2019or", "C\u0153ur d'or", "C\u0153ur d\u2019or"]);
+  assert.deepEqual(C.nameVariants("  Pikachu  "), ["Pikachu"], "rien à varier : une seule requête");
+  assert.deepEqual(C.nameVariants(""), []);
+  assert.deepEqual(C.nameVariants(null), []);
+  assert.ok(C.nameVariants("l'oeuf d'oeuf'").length <= 4, "jamais plus de 4 requêtes");
+  // Classement : « N’s Zoroark » tapé classe « N's Zoroark », « coeur » classe « Cœur de dresseur »
+  const cartes = [{ id: "sv01-001", name: "N's Zoroark" }, { id: "sv01-002", name: "C\u0153ur de dresseur" }, { id: "sv01-003", name: "Pikachu" }];
+  assert.deepEqual(C.rankCardsByName(cartes, ["N\u2019s zoroark"], () => 1, 6).cards.map(c => c.id), ["sv01-001"]);
+  assert.deepEqual(C.rankCardsByName(cartes, ["coeur"], () => 1, 6).cards.map(c => c.id), ["sv01-002"]);
+  assert.equal(C.rankCardsByName(cartes, ["pika"], () => 1, 6).total, 1, "le reste inchangé");
+});
