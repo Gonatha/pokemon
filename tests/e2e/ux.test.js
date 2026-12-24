@@ -50,6 +50,61 @@ test("accueil : la recherche trouve aussi les cartes, et ouvre leur fiche dans l
   await page.close();
 });
 
+test("accueil : Précédent après une carte trouvée rend la recherche et la position, sans clavier", async () => {
+  const page = await mobile({});
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  await page.locator("#homeQ").fill("dracaufeu");
+  const cartes = page.locator("#homeCards [data-carte]");
+  await cartes.first().waitFor();
+  await page.evaluate(() => { document.activeElement.blur(); document.querySelector("#homeCards").scrollIntoView({ block: "center" }); });
+  const y = await page.evaluate(() => scrollY);
+  assert.ok(y > 100, `page défilée (${y})`);
+  await cartes.first().click();
+  await page.locator("#dlgOwn").waitFor();
+  await page.locator("#dlg .close").click();
+  await page.goBack();
+  await page.locator("#homeQ").waitFor();
+  assert.equal(await page.locator("#homeQ").inputValue(), "dracaufeu", "avant : champ vide, il fallait retaper");
+  await cartes.first().waitFor();
+  await page.waitForFunction(y => Math.abs(scrollY - y) < 4, y, { timeout: 5000 });
+  assert.notEqual(await page.evaluate(() => document.activeElement?.id), "homeQ", "pas de clavier qui surgit");
+  assert.equal(await page.evaluate(() => homeScroll), null, "position rendue une seule fois, puis oubliée");
+  // Aller ailleurs autrement que par une carte (Classeurs) puis revenir : pareil
+  await page.locator("#homeQ").fill("dracaufeu");
+  await cartes.first().waitFor();
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  await page.goBack();
+  assert.equal(await page.locator("#homeQ").inputValue(), "dracaufeu");
+  // Taper avant que les cartes reviennent : l'ancienne position est oubliée (pas de saut sous les doigts)
+  await page.locator("#homeQ").fill("pikachu");
+  assert.equal(await page.evaluate(() => homeScroll), null);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("accueil : position rendue juste même quand les cartes trouvées naissent au-dessus (ancrage du navigateur)", async () => {
+  let lent = false;
+  const page = await mobile({ prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, async r => { if(lent) await new Promise(f => setTimeout(f, 900)); return r.fallback(); }) });
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  // Une page haute (beaucoup d'extensions chez un vrai collectionneur) : une cale sous l'accueil
+  await page.evaluate(() => { const d = document.createElement("div"); d.id = "cale"; d.style.height = "3000px"; document.body.append(d); });
+  await page.locator("#homeQ").fill("evol");   // une extension (« Évolutions à Paldea ») ET une carte (« Évoli »)
+  await page.locator("#homeCards [data-carte]").first().waitFor();
+  assert.ok(await page.locator("#allSets .setlink").count() > 0, "des extensions trouvées aussi");
+  await page.evaluate(() => { document.activeElement.blur(); scrollTo({ top: document.querySelector("#cale").offsetTop + 200 }); });
+  const y = await page.evaluate(() => scrollY);
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  lent = true;   // au retour, les cartes arrivent après le placement : elles naissent au-dessus de la vue
+  await page.goBack();
+  await page.locator("#homeCards [data-carte]").first().waitFor();
+  await page.waitForTimeout(300);
+  const fin = await page.evaluate(() => scrollY);
+  assert.ok(Math.abs(fin - y) < 4, `position rendue ${fin}, attendue ${y} (avant : décalée de la hauteur des cartes)`);
+  await page.close();
+});
+
 test("ordinateur : les cartes trouvées par la recherche se voient sans défiler", async () => {
   const page = await openApp(env.browser, env.url, { storage: DOUBLE });
   await page.setViewportSize({ width: 1280, height: 600 });
