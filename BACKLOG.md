@@ -19,19 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur + architecte] Passe du 2026-12-24 (2 h). Lien de partage d'un classeur ajouté deux fois →
-  deux copies indiscernables (mesuré). L'architecte rappelait que la troncature à 200 feuilles est plus grave mais
-  quasi théorique ; d'accord pour le lien cette passe. Désaccord sur « identique » : l'architecte voulait le même
-  nom et les mêmes couleurs ; retenu l'avocat — même format et mêmes cartes aux mêmes places (non vide), nom et
-  couleurs ignorés (une copie renommée reste « la tienne »). Livré : `receiveShared` (`js/binder.js`, testé) —
-  déjà là : « Tu as déjà ce classeur : « X » » et on l'ouvre, rien n'est écrit ; homonyme différent : « Nom (2) ».
-  Le message de partage ne compte plus le bac (comme le lien). Écarté : changer le texte et le bouton de la page
-  de lecture avant le toucher (« Voir mon classeur ») — suite possible. Relecteur NO-GO / testeur ROUGE : « Nom (2) »
-  coupait un emoji en deux (refusé par PostgreSQL → plus aucune synchro) — aussi dans `normalize`/`create`, antérieur
-  → `cutText` partout (testé) ; une feuille vide ajoutée ne compte plus dans « identique ».
+- [avocat-utilisateur vs architecte] Passe du 2026-12-24 (4 h). L'avocat a mesuré au scanner, saisie à la main
+  (caméra refusée, boutique) : « Pikachu » → « Oui, je l'ai » → le champ garde « Pikachu » ; taper « Mew » donne
+  « PikachuMew » → « Aucune carte trouvée » (à chaque carte après la première). L'architecte proposait de réparer
+  les textes mal formés (demi-emoji, `\u0000`) qui bloqueraient la synchro : grave mais très improbable (l'avocat a
+  mesuré que la saisie ne coupe pas un emoji) → en second. Livré (`index.html`) : après un ajout issu d'une saisie,
+  le champ se vide s'il n'a pas changé ; une proposition de la caméra n'y touche pas ; pas de clavier rouvert ;
+  après « Non », le texte reste.
 
 ## Idées
 
+- [architecte] PROCHAINE. Mesuré sur PostgreSQL 16 : `jsonb` refuse une moitié de paire (valeur OU clé) et `\u0000` → `saveCollection` échouerait sans fin. Piste : `wellFormed(v)` (`js/core.js`, récursive, clés et valeurs, moitiés → U+FFFD, NUL retiré) appliquée au document fusionné dans `sync()` (réparation enregistrée par `applyLocal`), aux arguments de `logEvents` et `report`.
 - [relecteur + testeur] Demi-caractères (paires de substitution isolées) au MILIEU d'un texte synchronisé : un
   nom de classeur forgé par un lien (`"a\ud800b"`) ou déjà abîmé est gardé tel quel, et PostgreSQL refuserait toute
   la collection. Piste : remplacer toute moitié isolée dans `normalize` (équivalent de `toWellFormed`), réparation
@@ -95,6 +93,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-24 (2 h), PR #105. Lien de partage d'un classeur ajouté deux fois →
+  deux copies indiscernables (mesuré). L'architecte rappelait que la troncature à 200 feuilles est plus grave mais
+  quasi théorique ; d'accord pour le lien cette passe. Désaccord sur « identique » : l'architecte voulait le même
+  nom et les mêmes couleurs ; retenu l'avocat — même format et mêmes cartes aux mêmes places (non vide), nom et
+  couleurs ignorés (une copie renommée reste « la tienne »). Livré : `receiveShared` (`js/binder.js`, testé) —
+  déjà là : « Tu as déjà ce classeur : « X » » et on l'ouvre, rien n'est écrit ; homonyme différent : « Nom (2) ».
+  Le message de partage ne compte plus le bac (comme le lien). Écarté : changer le texte et le bouton de la page
+  de lecture avant le toucher (« Voir mon classeur ») — suite possible. Relecteur NO-GO / testeur ROUGE : « Nom (2) »
+  coupait un emoji en deux (refusé par PostgreSQL → plus aucune synchro) — aussi dans `normalize`/`create`, antérieur
+  → `cutText` partout (testé) ; une feuille vide ajoutée ne compte plus dans « identique ».
 - [testeur] Passe du 2026-12-24 (0 h), 2e évolution, PR #104 : trouvé par le testeur en vérifiant #103 — la couverture et le
   fond en photo d'un classeur ne s'affichaient JAMAIS : `url("data:…")` à l'intérieur d'un attribut `style="…"`
   coupait l'attribut (original comme copie, liste comme classeur ouvert). Livré : `cssUrl` (`js/binder.js`) —
