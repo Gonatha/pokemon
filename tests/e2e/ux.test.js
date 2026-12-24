@@ -105,6 +105,41 @@ test("accueil : position rendue juste même quand les cartes trouvées naissent 
   await page.close();
 });
 
+test("accueil : « d'Alola » trouve aussi les cartes écrites « d’Alola » (et l'inverse) : TCGdex mélange les apostrophes", async () => {
+  // Comme l'API réelle : le texte est comparé tel quel, et chaque extension a choisi son apostrophe
+  const cartes = { "'": { id: "sv01-001", localId: "001", name: "Raichu d'Alola" }, "\u2019": { id: "sv02-001", localId: "001", name: "Goupix d\u2019Alola" } };
+  const vus = [];
+  const page = await mobile({ prepare: ctx => ctx.route(/\/v2\/fr\/cards\?name=/, r => {
+    const q = new URL(r.request().url()).searchParams.get("name"); vus.push(q);
+    if(!/alola/i.test(q)) return r.fallback();
+    return r.fulfill({ json: Object.entries(cartes).filter(([a]) => q.includes(a)).map(([, c]) => c) });
+  }) });
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  for(const tape of ["d'Alola", "d\u2019Alola"]){
+    await page.locator("#homeQ").fill(tape);
+    await page.locator('#homeCards [data-carte="sv02-001"]').waitFor();
+    assert.deepEqual((await page.locator("#homeCards [data-carte]").evaluateAll(l => l.map(e => e.dataset.carte))).sort(), ["sv01-001", "sv02-001"],
+      `« ${tape} » : les deux cartes (avant : seulement celle écrite pareil)`);
+  }
+  assert.ok(vus.includes("d'Alola") && vus.includes("d\u2019Alola"), "les deux formes demandées");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("accueil : une variante injoignable n'efface pas les cartes trouvées par l'autre", async () => {
+  const page = await mobile({ prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?name=/, r => {
+    const q = new URL(r.request().url()).searchParams.get("name");
+    if(!/alola/i.test(q)) return r.fallback();
+    if(q.includes("\u2019")) return r.abort();   // la forme « ’ » ne passe pas
+    return r.fulfill({ json: [{ id: "sv01-001", localId: "001", name: "Raichu d'Alola" }] });
+  }) });
+  await page.waitForFunction(() => pokeNamesList.length > 0);
+  await page.locator("#homeQ").fill("d'Alola");
+  await page.locator('#homeCards [data-carte="sv01-001"]').waitFor();
+  assert.doesNotMatch(await page.locator("#homeCardsT").innerText(), /connexion/, "pas de faux « il faut une connexion »");
+  await page.close();
+});
+
 test("ordinateur : les cartes trouvées par la recherche se voient sans défiler", async () => {
   const page = await openApp(env.browser, env.url, { storage: DOUBLE });
   await page.setViewportSize({ width: 1280, height: 600 });

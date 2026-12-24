@@ -19,24 +19,30 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (16 h). L'architecte n'a reproduit AUCUN défaut de données
-  (20 000 scénarios de synchro à 3 appareils : cartes, prix perso, priorités, classeurs — aucune divergence ;
-  import/restauration et classeurs relus) ; piste faible non reproduite : `pk.binderHist` réécrit par un 2e onglet
-  (graphique local seulement). Retenue la friction de l'avocat : accueil, je cherche « Dracaufeu », j'ouvre une
-  carte, Précédent → champ vide et retour en haut, il fallait retaper pour la carte suivante. Désormais l'accueil
-  quitté retient sa recherche et sa position (mémoire de la séance) ; au retour, le texte revient sans focus (pas
-  de clavier), les résultats se redessinent et la position est rendue une fois les cartes trouvées affichées —
-  sauf si l'utilisateur a défilé ou tapé entre-temps. Écartés : garder la recherche après fermeture de l'app, les
-  filtres d'extension ; « ✓ Je l'ai » sur les vignettes (design, ci-dessous). Relecteur NO-GO puis corrigé :
-  « l'utilisateur a-t-il défilé ? » se jugeait en comparant scrollY, mais le navigateur le décale lui-même
-  quand les cartes naissent au-dessus de la vue (ancrage) → on abandonnait, vue décalée de leur hauteur
-  (e2e : 1890 au lieu de 1614) ; désormais seul un vrai geste (doigt, molette, clavier) l'annule.
-  Limites connues : tirer la barre de défilement d'un ordinateur avant l'arrivée des cartes n'est pas vu comme
-  un geste (ramené à la position d'avant, une fois) ; tout retour à l'accueil dans la séance (pas seulement
-  Précédent) retrouve la recherche — voulu.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (18 h). L'architecte a REPRODUIT sur l'API réelle : la
+  recherche de cartes de l'accueil envoie le texte tel quel, or TCGdex mélange « ' » et « ’ » selon les
+  extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrit « œ » (« coeur » : aucune). Un iPhone tape
+  « ’ » par défaut : des dizaines de cartes manquaient sans un mot. Et `rankCardsByName` (fold) écartait « N’s
+  Zoroark » ↔ « N's Zoroark ». L'avocat proposait : une carte cochée depuis un classeur (fiche, `current` nul)
+  n'enregistre ni nom ni image (`ownedMeta`) : « sv03-025 » sans image dans « À échanger » jusqu'à la réouverture
+  de son extension. Retenu l'apostrophe (plus fréquent, pur et testable) ; la fiche des classeurs passe en tête
+  des idées. `CardfolioCore.nameVariants` (texte, deux apostrophes, forme « œ », 4 au plus) pour les requêtes de
+  l'accueil ; `rankCardsByName` compare avec `searchFold`. Écarté pour l'instant : le scanner et Explorer
+  (`findPokemon`), même mécanisme, à étendre si le besoin se confirme. Secondaire relevé par l'architecte
+  (calendrier, Europe/Paris) : le 24/10 à 00 h 30, « dans 14 jours » pour le 06/11 alors que la frise dit J-13
+  (`countdown` arrondit la durée, pas les jours) → idées.
+  Testeur ROUGE puis corrigé (relecteur l'avait signalé) : une seule variante injoignable faisait tout rejeter
+  (`Promise.all`) → « il faut une connexion » et 0 carte alors que l'autre avait répondu → `allSettled`, le message
+  seulement si rien n'est trouvé ; e2e « une variante injoignable ».
 
 ## Idées
 
+- [avocat-utilisateur] PROCHAINE. Carte cochée depuis la fiche d'un classeur (ou de « Voir les pages ») : `current`
+  est nul, `setOwned` n'écrit ni nom ni image ; la carte s'affiche « sv03-025 » sans image dans « À échanger »,
+  la liste copiée et l'historique, jusqu'à la réouverture de son extension. La fiche a la carte chargée : écrire
+  sa fiche (jamais celle de secours hors ligne, qui a l'identifiant pour nom) ; reprints « Collection Classique ».
+- [architecte] Calendrier (Europe/Paris) : `countdown` compte la durée et non les jours (« dans 14 jours » à J-13
+  juste après minuit) → `daysBetween` dans `count()`, avec test.
 - [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
   qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
   « ✓ Je l'ai » (« ×2 ») en tête de la ligne `<small>`, mise à jour sur place après une synchro.
@@ -96,6 +102,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (16 h), PR #112. L'architecte n'a reproduit AUCUN défaut de données
+  (20 000 scénarios de synchro à 3 appareils : cartes, prix perso, priorités, classeurs — aucune divergence ;
+  import/restauration et classeurs relus) ; piste faible non reproduite : `pk.binderHist` réécrit par un 2e onglet
+  (graphique local seulement). Retenue la friction de l'avocat : accueil, je cherche « Dracaufeu », j'ouvre une
+  carte, Précédent → champ vide et retour en haut, il fallait retaper pour la carte suivante. Désormais l'accueil
+  quitté retient sa recherche et sa position (mémoire de la séance) ; au retour, le texte revient sans focus (pas
+  de clavier), les résultats se redessinent et la position est rendue une fois les cartes trouvées affichées —
+  sauf si l'utilisateur a défilé ou tapé entre-temps. Écartés : garder la recherche après fermeture de l'app, les
+  filtres d'extension ; « ✓ Je l'ai » sur les vignettes (design, ci-dessous). Relecteur NO-GO puis corrigé :
+  « l'utilisateur a-t-il défilé ? » se jugeait en comparant scrollY, mais le navigateur le décale lui-même
+  quand les cartes naissent au-dessus de la vue (ancrage) → on abandonnait, vue décalée de leur hauteur
+  (e2e : 1890 au lieu de 1614) ; désormais seul un vrai geste (doigt, molette, clavier) l'annule.
+  Limites connues : tirer la barre de défilement d'un ordinateur avant l'arrivée des cartes n'est pas vu comme
+  un geste (ramené à la position d'avant, une fois) ; tout retour à l'accueil dans la séance (pas seulement
+  Précédent) retrouve la recherche — voulu.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (14 h), PR #111. Backlog vide de travail autonome : chacun a cherché.
   L'architecte a REPRODUIT une perte : un échange terminé dont la réponse « appliqué » se perd (coupure après
   validation serveur) n'entrait jamais dans la collection — `autoApply` croyait à « appliqué ailleurs » et plus
