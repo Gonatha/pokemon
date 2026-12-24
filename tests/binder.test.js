@@ -507,3 +507,11 @@ test("partage : feuilleter un classeur reçu — états du donneur, sans lire la
   assert.deepEqual(piege.states.slice(0, 2).map(s => s.own), [false, true]);
   assert.equal(piege.owned, 1);
 });
+
+test("imageKeys : les photos d'un classeur, et seulement les siennes", () => {
+  const cles = ["pk.binderImg.b1.cover", "pk.binderImg.b1.bg", "pk.binderImg.b1.p0", "pk.binderImg.b1.p12",
+    "pk.binderImg.b10.cover", "pk.binderImg.b1.", "pk.binderImgb1.cover", "pk.owned", null, 3];
+  assert.deepEqual(B.imageKeys(cles, "b1"), ["pk.binderImg.b1.cover", "pk.binderImg.b1.bg", "pk.binderImg.b1.p0", "pk.binderImg.b1.p12"]);
+  assert.deepEqual(B.imageKeys(cles, "b10"), ["pk.binderImg.b10.cover"], "« b1 » ne prend pas « b10 », ni l'inverse");
+  assert.deepEqual(B.imageKeys(null, "b1"), []);
+});

@@ -664,3 +664,28 @@ test("assistant de classeur : chercher une extension ou une carte sans accents",
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("dupliquer un classeur copie ses photos ; supprimer la copie retire toutes les siennes, l'original reste intact", async () => {
+  const b = { id: "b1", name: "Photos", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => { for(const s of ["cover", "bg", "p0"]) localStorage.setItem("pk.binderImg.b1." + s, JSON.stringify("data:image/png;base64,AAA" + s)); });
+  const photos = id => page.evaluate(i => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg." + i + ".")).sort(), id);
+  await page.locator('[data-act="more"]').click();
+  await page.locator('[data-act="dup"]').click();
+  await page.locator("#toast", { hasText: "Classeur dupliqué" }).waitFor();
+  const copie = await page.evaluate(() => location.hash.replace("#classeur-", ""));
+  assert.notEqual(copie, "b1");
+  assert.deepEqual((await photos(copie)).map(k => k.split(".").pop()), ["bg", "cover", "p0"], "les trois photos suivent la copie");
+  assert.equal(await page.evaluate(i => localStorage.getItem("pk.binderImg." + i + ".p0"), copie), JSON.stringify("data:image/png;base64,AAAp0"));
+  // Supprimer la copie : toutes ses photos partent (pages comprises), celles de l'original restent
+  page.on("dialog", d => d.accept());
+  await page.locator('[data-act="more"]').click();
+  await page.locator('[data-act="delete"]').click();
+  await page.waitForFunction(() => location.hash === "#classeurs");
+  assert.deepEqual(await photos(copie), []);
+  assert.deepEqual((await photos("b1")).map(k => k.split(".").pop()), ["bg", "cover", "p0"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

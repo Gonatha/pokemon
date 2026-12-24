@@ -19,13 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (22 h). L'avocat a mesuré : extension ouverte sans prix
-  connus (hors ligne, ou pendant le chargement) → « 0,00 € coût des manquantes » ; 2 prix sur 3 inconnus → « 2,00 € »
-  sans avertissement (on croit pouvoir finir l'extension pour 2 €). L'architecte proposait la copie de classeur qui
-  perd ses photos (l'original reste intact, moins grave) → retenue la vérité des prix. Livré : `priceKpis`
-  (`js/core.js`, testé) — « — » quand aucune manquante n'a de prix (et pour la valeur sans aucun prix possédé) ;
-  somme partielle → « manquantes · 2 sans prix ». Textes seulement, dans les éléments existants. Un prix perso
-  à 0 € compte comme connu (relecteur). Reste : « valeur · 0/4 prix » ignore les prix perso (antérieur).
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (0 h). Classeurs. L'architecte classait d'abord la
+  troncature à 200 feuilles (seule perte réelle de cartes d'un classeur, mais au-delà de 1 600 à 3 600 cartes ; le
+  correctif touche six appelants) ; l'avocat d'abord le lien de partage ajouté deux fois (fréquence supposée, sans
+  perte). Tous deux plaçaient les photos en 2e : mesuré, petit et sûr → retenu. Livré : `imageKeys`
+  (`js/binder.js`, testé) — « Dupliquer » copie couverture, fond et pages (stockage plein : copie gardée, « sans
+  toutes ses images », dit) ; « Supprimer » retire toutes les photos du classeur (les pages restaient). Restent
+  (relecteur) : un classeur supprimé par synchro ou depuis un autre appareil laisse ses photos ici ; l'onglet voisin
+  ne voit les photos copiées qu'au rendu suivant ; pas d'e2e « stockage plein » pour la duplication (vérifié à la
+  main par le testeur). Trouvé par le testeur, antérieur : couverture et fond en photo ne s'affichent JAMAIS
+  (`url("data:…")` dans un attribut `style="…"` le coupe) → PR suivante.
 
 ## Idées
 
@@ -37,11 +40,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Non tranché par la boucle : touche les données en production et le texte légal. À savoir (relecteur) : retirer
   `user_id` met à zéro « Utilisateurs connectés » d'`admin_dashboard` ; `delete_my_data` n'efface pas les
   `events`, qui gardent `user_id`.
-- [architecte] Classeurs : « Dupliquer » ne copie pas les photos (couverture, fond, pages : clés
-  `pk.binderImg.<id>.*`) ; « Supprimer » ne retire pas les photos de pages. Au-delà de 200 feuilles, un
-  redimensionnement annoncé « sans perte » retire des cartes (Node : 500 → 400).
-- [avocat-utilisateur] Lien de partage d'un classeur : le message compte le bac (1/3), la page non (1/2) ; ajouter
-  deux fois le même lien crée deux copies. Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
+- [architecte] Classeurs, au-delà de 200 feuilles (rare : 1 600 à 3 600 cartes) : un redimensionnement annoncé
+  « sans perte » retire des cartes ; `append` / `emptyTray` / `moveToOther` sur un classeur plein aussi (la source
+  est vidée avant que la cible tronque). Piste : refuser (`resize`/`setDuplex` inchangés si débordement, `append`
+  rend `left`, appelants qui abandonnent avant d'écrire), sans relever `MAX_SHEETS`. Réordonner les pages
+  déplace `pageBg` mais pas les photos `p<n>` (lu).
+- [avocat-utilisateur] Lien de partage d'un classeur : ajouter deux fois le même lien crée deux copies indiscernables
+  (attendu : « Tu as déjà ce classeur » s'il est identique, sinon « Nom (2) ») ; le message compte le bac (1/3), la
+  page non (1/2). Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
 - [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
   fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
 - [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
@@ -83,6 +89,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-23 (22 h), PR #102. L'avocat a mesuré : extension ouverte sans prix
+  connus (hors ligne, ou pendant le chargement) → « 0,00 € coût des manquantes » ; 2 prix sur 3 inconnus → « 2,00 € »
+  sans avertissement (on croit pouvoir finir l'extension pour 2 €). L'architecte proposait la copie de classeur qui
+  perd ses photos (l'original reste intact, moins grave) → retenue la vérité des prix. Livré : `priceKpis`
+  (`js/core.js`, testé) — « — » quand aucune manquante n'a de prix (et pour la valeur sans aucun prix possédé) ;
+  somme partielle → « manquantes · 2 sans prix ». Textes seulement, dans les éléments existants. Un prix perso
+  à 0 € compte comme connu (relecteur). Reste : « valeur · 0/4 prix » ignore les prix perso (antérieur).
 - [avocat-utilisateur + architecte] Passe du 2026-12-23 (20 h), PR #101. La PROCHAINE notée : profil existant, serveur
   injoignable au démarrage → « Choisis un pseudo » / « Créer mon profil » (création qui échouerait en « pseudo
   déjà pris »), jamais redemandé. Livré (textes de l'avocat, conception de l'architecte) : `loadProfile` garde ce
