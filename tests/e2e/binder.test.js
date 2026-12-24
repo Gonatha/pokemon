@@ -726,3 +726,37 @@ test("photo de classeur : une valeur de stockage piégée n'injecte aucun style"
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("lien de partage ajouté deux fois : une seule copie ; un homonyme différent devient « (2) » ; le message ne compte pas le bac", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, slots: ["sv01-001", "sv01-004", null, null] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  // Un homonyme différent existe déjà sur l'appareil
+  const homonyme = { id: "h1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-002", null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code, storage: { "pk.binders": { h1: homonyme } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-act=add-shared]").click();
+  await page.locator("#toast", { hasText: "Copie ajoutée : « Mon Kanto (2) »" }).waitFor();
+  assert.equal(Object.keys(await ls(page, "pk.binders")).length, 2);
+  const copie = await page.evaluate(() => location.hash.replace("#classeur-", ""));
+  // Le même lien rouvert puis « Ajouter » : pas de deuxième copie, on ouvre celle qu'on a
+  await page.evaluate(c => { location.hash = "voir-" + c; }, code);
+  await page.locator("[data-act=add-shared]").click();
+  await page.locator("#toast", { hasText: "Tu as déjà ce classeur : « Mon Kanto (2) »" }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#classeur-" + copie);
+  assert.equal(Object.keys(await ls(page, "pk.binders")).length, 2, "toujours deux classeurs");
+  // Le message de partage compte comme le lien : sans le bac
+  await page.evaluate(() => {
+    const bs = JSON.parse(localStorage.getItem("pk.binders"));
+    for(const x of Object.values(bs)) if(x.name === "Mon Kanto (2)") x.tray = ["sv01-003"];
+    localStorage.setItem("pk.binders", JSON.stringify(bs));
+  });
+  await page.reload();
+  await page.locator('.bd-tools [data-act="share"]').waitFor();
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: d => { window.__partage = d; return Promise.resolve(); } }));
+  await page.locator('.bd-tools [data-act="share"]').click();
+  const partage = await page.waitForFunction(() => window.__partage).then(h => h.jsonValue());
+  assert.match(partage.text, /^Mon Kanto \(2\) — 0\/2 cartes/, "2 cartes rangées, le bac n'est pas compté");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

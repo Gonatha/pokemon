@@ -515,3 +515,35 @@ test("imageKeys : les photos d'un classeur, et seulement les siennes", () => {
   assert.deepEqual(B.imageKeys(cles, "b10"), ["pk.binderImg.b10.cover"], "« b1 » ne prend pas « b10 », ni l'inverse");
   assert.deepEqual(B.imageKeys(null, "b1"), []);
 });
+
+test("receiveShared : le même lien ajouté deux fois ne crée pas deux copies ; un homonyme différent prend « (2) »", () => {
+  const recu = B.create({ id: "r", cols: 2, rows: 2, sheets: 1, name: "Mon Kanto", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  assert.deepEqual(B.receiveShared([], recu), { same: null, name: "Mon Kanto" });
+  const deja = { ...recu, id: "a" };
+  assert.equal(B.receiveShared([deja], recu).same, deja, "rouvert : on l'a déjà");
+  const renomme = { ...recu, id: "b", name: "Kanto à moi", color: "#106048" };
+  assert.equal(B.receiveShared([renomme], recu).same, renomme, "nom et couleur changés : c'est le même classeur");
+  assert.equal(B.receiveShared([renomme, deja], recu).same, deja, "parmi plusieurs : celui du même nom");
+  const autre = { ...recu, id: "c", slots: ["sv01-002", "sv01-001", null, null] };
+  assert.deepEqual(B.receiveShared([autre], recu), { same: null, name: "Mon Kanto (2)" }, "cartes déplacées : une nouvelle copie, nommée à part");
+  assert.equal(B.receiveShared([autre, { ...autre, id: "d", name: "mon kanto (2) " }], recu).name, "Mon Kanto (3)", "noms comparés sans casse ni espaces");
+  const vide = B.create({ id: "v", cols: 2, rows: 2, sheets: 1, name: "Vide", content: [], source: { kind: "pick" } });
+  assert.equal(B.receiveShared([{ ...vide, id: "w" }], vide).same, null, "un classeur vide n'est jamais « identique »");
+  const long = { ...recu, name: "x".repeat(60) };
+  assert.ok(B.receiveShared([{ ...autre, name: "x".repeat(60) }], long).name.length <= 60);
+});
+
+test("noms tronqués à 60 : jamais un emoji coupé en deux (PostgreSQL refuserait toute la collection)", () => {
+  const isole = s => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+  const nom = "x" + "😀".repeat(29);   // 59 unités UTF-16
+  assert.equal(B.cutText(nom, 58), "x" + "😀".repeat(28) + "", "la paire n'est pas coupée");
+  assert.ok(!isole(B.cutText(nom, 58)));
+  assert.ok(!isole(B.normalize({ id: "n1", name: "x" + "😀".repeat(40), cols: 2, rows: 2, sheets: 1, slots: [] }).name), "normalize");
+  assert.ok(!isole(B.create({ name: "x" + "😀".repeat(40), cols: 2, rows: 2, sheets: 1, content: [], source: { kind: "pick" } }).name), "create");
+  const recu = B.create({ id: "r", cols: 2, rows: 2, sheets: 1, name: nom, content: ["sv01-001"], source: { kind: "pick" } });
+  const autre = { ...recu, id: "o", slots: ["sv01-002", null, null, null] };
+  const r = B.receiveShared([autre], recu);
+  assert.ok(!isole(r.name) && r.name.endsWith(" (2)") && r.name.length <= 60, r.name);
+  // Une feuille ajoutée à sa copie (mêmes cartes aux mêmes places) : c'est toujours le même classeur
+  assert.ok(B.receiveShared([{ ...recu, id: "f", sheets: 3, slots: recu.slots.concat([null, null, null, null, null, null, null, null]) }], recu).same);
+});

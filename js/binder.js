@@ -99,6 +99,12 @@
     const pre = "pk.binderImg." + id + ".";
     return (keys || []).filter(k => typeof k === "string" && k.startsWith(pre) && k.length > pre.length);
   }
+  // Coupe un texte à n unités sans laisser une moitié d'emoji (paire de substitution) : un caractère isolé est
+  // refusé par PostgreSQL (jsonb), et toute la collection ne partirait plus (relecteur et testeur).
+  function cutText(s, n) {
+    const t = String(s ?? "").slice(0, n);
+    return /[\uD800-\uDBFF]$/.test(t) ? t.slice(0, -1) : t;
+  }
   function newId(now, rand) {
     const r = typeof rand === "function" ? rand : Math.random;
     return (now || Date.now()).toString(36) + (seq++).toString(36) + Math.floor(r() * 1e6).toString(36);
@@ -112,7 +118,7 @@
     while (content.length && content[content.length - 1] == null) content.pop();
     const need = sheetsFor(content.length, d.cols, d.rows, d.duplex);
     const sheets = o.autoFit ? need : Math.max(d.sheets, need);
-    const b = { id: o.id || newId(o.now), name: String(o.name || "Mon classeur").slice(0, 60), cols: d.cols, rows: d.rows,
+    const b = { id: o.id || newId(o.now), name: cutText(o.name || "Mon classeur", 60), cols: d.cols, rows: d.rows,
       sheets, duplex: d.duplex, autoFit: !!o.autoFit, color: o.color || "#ae321f", bg: o.bg || null, pattern: o.pattern || null,
       cover: o.cover || null, pageBg: {}, source: o.source || { kind: "empty" }, invested: null,
       created: o.now || Date.now(), updated: o.now || Date.now(), slots: [], tray: [] };
@@ -137,7 +143,7 @@
     const d = dims(b);
     const pageBg = {};
     if (b.pageBg && typeof b.pageBg === "object") for (const k of Object.keys(b.pageBg)) { const c = safeColor(b.pageBg[k]); if (c && /^\d+$/.test(k)) pageBg[k] = c; }
-    const out = { ...b, ...d, name: String(b.name || "Mon classeur").slice(0, 60), pageBg,
+    const out = { ...b, ...d, name: cutText(b.name || "Mon classeur", 60), pageBg,
       color: safeColor(b.color) || "#ae321f", bg: safeColor(b.bg), pattern: PATTERNS.includes(b.pattern) ? b.pattern : null,
       cover: typeof b.cover === "string" && b.cover ? b.cover : null,
       invested: typeof b.invested === "number" && isFinite(b.invested) && b.invested > 0 ? b.invested : null,
@@ -629,6 +635,23 @@
     return { v: SHARE_V, n: n.name, c: n.cols, r: n.rows, s: n.sheets, d: n.duplex ? 1 : 0,
       k: n.color, bg: n.bg, p: n.pattern, pb: n.pageBg, cv: safeCard(n.cover) ? n.cover : null, slots, o };
   }
+  // Copie reçue par un lien : l'a-t-on déjà ? « Identique » = même grille (colonnes, lignes, recto-verso) et mêmes
+  // cartes aux mêmes places — une feuille vide ajoutée ne compte pas
+  // (classeur non vide) ; le nom, les couleurs, le bac et les cartes possédées par l'ami ne comptent pas. Parmi
+  // plusieurs, celui du même nom. Sinon, un nom libre : « Nom (2) », « (3) »… (avant : deux copies indiscernables).
+  // Rend { same: classeur existant | null, name }.
+  function receiveShared(list, b) {
+    const forme = (x) => { const d = shareData(x); return d && d.slots.some(Boolean) ? JSON.stringify([d.c, d.r, d.d, d.slots]) : null; };
+    const cle = (nm) => String(nm || "").trim().toLowerCase();
+    const mien = forme(b), tous = (list || []).filter(Boolean);
+    const pareils = mien ? tous.filter((x) => forme(x) === mien) : [];
+    const same = pareils.find((x) => cle(x.name) === cle(b.name)) || pareils[0] || null;
+    const pris = new Set(tous.map((x) => cle(x.name)));
+    const base = String(b.name || "");
+    let name = base;
+    for (let k = 2; !same && pris.has(cle(name)); k++) name = cutText(base, 60 - (" (" + k + ")").length).trimEnd() + " (" + k + ")";
+    return { same, name };
+  }
   // États des pochettes d'un classeur reçu, du point de vue du DONNEUR (masque « 1 » = possédée) :
   // même forme que slotStates, sans rien lire de la collection de celui qui regarde.
   function sharedStates(slots, mask) {
@@ -703,7 +726,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2099,7 +2122,7 @@
       let fini = false;
       const done = ok => {
         if (fini) return; fini = true; renaming = false;
-        const x = store.get(b.id), v = inp.value.trim().slice(0, 60);
+        const x = store.get(b.id), v = B.cutText(inp.value.trim(), 60);
         if (ok && x && v && v !== initial.trim()) store.save({ ...x, name: v });
         // On a pu quitter la page, champ ouvert (bouton retour) : ne pas redessiner le classeur par-dessus
         if (location.hash === "#classeur-" + b.id) render(true);
@@ -2117,7 +2140,7 @@
       PrintUI.open({ dlg: document.getElementById("dlg"), set: { id: b.id, name: b.name }, cards, total: "", setName: b.name, imgOf, fbImg, lang, toast, track: window.track });
     },
     dup(b) {
-      const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: (b.name + " (copie)").slice(0, 60), created: Date.now() };
+      const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: B.cutText(b.name + " (copie)", 60), created: Date.now() };
       store.save(c);
       // Les photos (couverture, fond, pages) suivent la copie ; stockage plein : la copie est gardée, et on le dit
       let manque = 0;
@@ -2161,7 +2184,8 @@
   // Le résumé s'accompagne d'un lien qui CONTIENT le classeur (fragment #voir-…, jamais envoyé à un
   // serveur) : la personne qui l'ouvre voit un aperçu et peut en ajouter une copie à ses classeurs.
   async function share(b) {
-    const s = B.stats(B.allCards(b), ctx);
+    // Comme le lien : les cartes rangées dans les pages, sans le bac (avant : 2/3 annoncé, 1/2 à l'arrivée)
+    const s = B.stats(b.slots.filter(Boolean), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
     const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
     // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
@@ -2248,9 +2272,12 @@
     feuille();
     ensureMeta(nb, () => { if (location.hash.slice(1) === "voir-" + code) feuille(); });   // noms et images des cartes
     main.querySelector("[data-act=add-shared]").onclick = () => {
-      const b = { ...nb, created: Date.now() };
+      // Revérifié au toucher (une synchro a pu arriver entre-temps) : pas de deuxième copie identique
+      const r = B.receiveShared(store.all(), nb);
+      if (r.same) { toast(`Tu as déjà ce classeur : « ${r.same.name} »`); location.hash = "classeur-" + r.same.id; return; }
+      const b = { ...nb, name: r.name, created: Date.now() };
       store.save(b);
-      toast("Copie ajoutée à tes classeurs");
+      toast(r.name === nb.name ? "Copie ajoutée à tes classeurs" : `Copie ajoutée : « ${r.name} »`);
       location.hash = "classeur-" + b.id;
     };
   }

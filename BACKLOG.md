@@ -19,15 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [testeur] Passe du 2026-12-24 (0 h), 2e évolution : trouvé par le testeur en vérifiant #103 — la couverture et le
-  fond en photo d'un classeur ne s'affichaient JAMAIS : `url("data:…")` à l'intérieur d'un attribut `style="…"`
-  coupait l'attribut (original comme copie, liste comme classeur ouvert). Livré : `cssUrl` (`js/binder.js`) —
-  l'URL entre apostrophes, guillemets, apostrophes, barres obliques inverses et retours à la ligne encodés. Rétablit
-  ce que l'utilisateur a choisi (aucun nouveau style) ; e2e sur le style calculé (rouge avant). Testeur ROUGE puis
-  corrigé : « &#39; » est décodé par le HTML avant le CSS → `&` et `\f` encodés aussi, e2e d'injection.
+- [avocat-utilisateur + architecte] Passe du 2026-12-24 (2 h). Lien de partage d'un classeur ajouté deux fois →
+  deux copies indiscernables (mesuré). L'architecte rappelait que la troncature à 200 feuilles est plus grave mais
+  quasi théorique ; d'accord pour le lien cette passe. Désaccord sur « identique » : l'architecte voulait le même
+  nom et les mêmes couleurs ; retenu l'avocat — même format et mêmes cartes aux mêmes places (non vide), nom et
+  couleurs ignorés (une copie renommée reste « la tienne »). Livré : `receiveShared` (`js/binder.js`, testé) —
+  déjà là : « Tu as déjà ce classeur : « X » » et on l'ouvre, rien n'est écrit ; homonyme différent : « Nom (2) ».
+  Le message de partage ne compte plus le bac (comme le lien). Écarté : changer le texte et le bouton de la page
+  de lecture avant le toucher (« Voir mon classeur ») — suite possible. Relecteur NO-GO / testeur ROUGE : « Nom (2) »
+  coupait un emoji en deux (refusé par PostgreSQL → plus aucune synchro) — aussi dans `normalize`/`create`, antérieur
+  → `cutText` partout (testé) ; une feuille vide ajoutée ne compte plus dans « identique ».
 
 ## Idées
 
+- [relecteur + testeur] Demi-caractères (paires de substitution isolées) au MILIEU d'un texte synchronisé : un
+  nom de classeur forgé par un lien (`"a\ud800b"`) ou déjà abîmé est gardé tel quel, et PostgreSQL refuserait toute
+  la collection. Piste : remplacer toute moitié isolée dans `normalize` (équivalent de `toWellFormed`), réparation
+  enregistrée, avec un test. Même coupe possible : `sanitizeEvent` (`js/core.js`, journal) et le motif de
+  signalement (`js/trade.js`, 500 caractères).
 - [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
   peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
   Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
@@ -44,9 +53,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   est vidée avant que la cible tronque). Piste : refuser (`resize`/`setDuplex` inchangés si débordement, `append`
   rend `left`, appelants qui abandonnent avant d'écrire), sans relever `MAX_SHEETS`. Réordonner les pages
   déplace `pageBg` mais pas les photos `p<n>` (lu).
-- [avocat-utilisateur] Lien de partage d'un classeur : ajouter deux fois le même lien crée deux copies indiscernables
-  (attendu : « Tu as déjà ce classeur » s'il est identique, sinon « Nom (2) ») ; le message compte le bac (1/3), la
-  page non (1/2). Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
+- [avocat-utilisateur] Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
 - [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
   fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
 - [relecteur] Déploiement (accord du propriétaire : les workflows font partie du harnais) : le 2026-12-23, 3 des 8
@@ -88,6 +95,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [testeur] Passe du 2026-12-24 (0 h), 2e évolution, PR #104 : trouvé par le testeur en vérifiant #103 — la couverture et le
+  fond en photo d'un classeur ne s'affichaient JAMAIS : `url("data:…")` à l'intérieur d'un attribut `style="…"`
+  coupait l'attribut (original comme copie, liste comme classeur ouvert). Livré : `cssUrl` (`js/binder.js`) —
+  l'URL entre apostrophes, guillemets, apostrophes, barres obliques inverses et retours à la ligne encodés. Rétablit
+  ce que l'utilisateur a choisi (aucun nouveau style) ; e2e sur le style calculé (rouge avant). Testeur ROUGE puis
+  corrigé : « &#39; » est décodé par le HTML avant le CSS → `&` et `\f` encodés aussi, e2e d'injection.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (0 h), PR #103. Classeurs. L'architecte classait d'abord la
   troncature à 200 feuilles (seule perte réelle de cartes d'un classeur, mais au-delà de 1 600 à 3 600 cartes ; le
   correctif touche six appelants) ; l'avocat d'abord le lien de partage ajouté deux fois (fréquence supposée, sans
