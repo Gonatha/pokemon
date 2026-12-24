@@ -19,24 +19,25 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (8 h). L'architecte a reproduit la troncature des
-  classeurs au-delà de 200 feuilles : format 1×1 (atteignable à la poignée) 450 → 400 cartes, recto seul 900 → 800,
-  ajout ou bac vidé dans un classeur plein : rien ajouté, création de 4 000 cartes en 3×3 → 3 600 — sans un mot.
-  L'avocat proposait « Annuler » après « Tout cocher » (erreur rare mais coûteuse, ci-dessous) → retenue la perte.
-  Plutôt que refuser (six appelants, nouveaux messages) : un classeur peut DÉPASSER 200 feuilles quand son contenu
-  l'exige (`js/binder.js` : `dims`, `sheetsFor`, `setSheets`, `create`) ; la saisie reste bornée à 200, un nombre
-  hostile aussi. Limite : un appareil resté sur l'ancienne version retronque un tel classeur à la lecture (perte
-  déjà existante aujourd'hui). Testeur ROUGE puis corrigé : la borne suivait la longueur des pochettes, vides
-  comprises (lien forgé de 475 octets → 28 800 feuilles) → elle suit la dernière pochette OCCUPÉE ; relecteur :
-  feuilles annoncées ≠ feuilles réelles (225 pour 200) → alignées. Restent : le champ « Feuilles » (`max=200`)
-  au-delà de 200 et une carte forgée en position 57 599 (borné, 57 600 pochettes).
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (10 h). « Annuler » après « Tout cocher » (proposé par
+  l'avocat ; l'architecte n'a reproduit aucune perte plus prioritaire). Retenu avec leurs retouches : 30 s au lieu
+  de 10 (le bouton est dans « Actions », qui se referme), toast « Pour annuler : « Actions », puis « Annuler » »,
+  double toucher ignoré (le bouton apparaît sous le doigt, aussi après « Tout décocher »), annulation des cartes
+  du geste même masquées par un filtre, oubli du geste après une synchro (`collectionReplaced`), détails d'avant
+  remis en réserve (`retiredCards`). « Inchangée » = aucune entrée dans `items` (exemplaires, état, échange) ; la
+  fiche automatique (nom, image) ne compte pas : écarté la comparaison de `ownedMeta` (rafraîchie en silence).
+  Logique pure `CardfolioCore.undoCheckAll`, testée avec la propagation par la synchro. Écarté pour l'instant :
+  « − » puis « + » sur la fiche (réel selon l'avocat, une seule carte, réparable en deux gestes).
+  Relecteur NO-GO puis corrigé : une carte reprise à la main (case, fiche, scanner) restait dans le lot — « Annuler »
+  retirait une carte décochée puis recochée, ou ressuscitait après « Tout décocher » une carte cochée puis
+  décochée → `oublierDuLot` la sort du geste, le compte du bouton suit. Limite : un redessin complet de la page
+  (mode de prix, autre extension) fait disparaître « Annuler » avant 30 s, comme avant.
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE. « Annuler » après « Tout cocher » (il existe après « Tout décocher ») : une erreur
-  sur 200 cartes se répare carte par carte, et « Tout décocher » retirerait aussi les cartes possédées avant.
-  Même bouton, « Annuler (N cartes cochées) » pendant 10 s ; ne retirer que les cartes ajoutées, garder celles
-  modifiées entre-temps. Ensuite : fiche, « − » puis « + » efface l'état propre du dernier double (« PL » perdu).
+- [avocat-utilisateur] PROCHAINE. Fiche : « − » puis « + » efface l'état propre du dernier double (`normalizeItem`
+  le coupe, « + » le recrée « comme le 1er ») ; le nombre à échanger baisse et ne remonte pas quand tout était
+  proposé.
 - [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
   peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
   Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
@@ -90,6 +91,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (8 h), PR #108. L'architecte a reproduit la troncature des
+  classeurs au-delà de 200 feuilles : format 1×1 (atteignable à la poignée) 450 → 400 cartes, recto seul 900 → 800,
+  ajout ou bac vidé dans un classeur plein : rien ajouté, création de 4 000 cartes en 3×3 → 3 600 — sans un mot.
+  L'avocat proposait « Annuler » après « Tout cocher » (erreur rare mais coûteuse, ci-dessous) → retenue la perte.
+  Plutôt que refuser (six appelants, nouveaux messages) : un classeur peut DÉPASSER 200 feuilles quand son contenu
+  l'exige (`js/binder.js` : `dims`, `sheetsFor`, `setSheets`, `create`) ; la saisie reste bornée à 200, un nombre
+  hostile aussi. Limite : un appareil resté sur l'ancienne version retronque un tel classeur à la lecture (perte
+  déjà existante aujourd'hui). Testeur ROUGE puis corrigé : la borne suivait la longueur des pochettes, vides
+  comprises (lien forgé de 475 octets → 28 800 feuilles) → elle suit la dernière pochette OCCUPÉE ; relecteur :
+  feuilles annoncées ≠ feuilles réelles (225 pour 200) → alignées. Restent : le champ « Feuilles » (`max=200`)
+  au-delà de 200 et une carte forgée en position 57 599 (borné, 57 600 pochettes).
 - [architecte] Passe du 2026-12-24 (6 h), PR #107. La PROCHAINE notée : textes mal formés. Mesuré sur PostgreSQL 16 :
   `jsonb` refuse une moitié de paire de substitution (valeur ou clé) et `\u0000` → `saveCollection` échouerait
   sans fin (rien ne partirait plus). Entrées possibles : lien de partage forgé, import JSON, ancienne donnée.

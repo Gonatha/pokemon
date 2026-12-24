@@ -2430,7 +2430,10 @@ function refreshKpis(){
   const pm = $("#printMissing"); if(pm) pm.hidden = st.n >= st.total;
   syncCheckAll();
 }
-let checkAllUndo = null;   // cartes retirées par « Tout décocher », le temps de pouvoir « Annuler »
+// Le temps de pouvoir « Annuler » un geste en lot : { sens: "off", prev } après « Tout décocher »,
+// { sens: "on", ids, stash, t } après « Tout cocher ». 30 s : le bouton est dans « Actions », qui se referme.
+let checkAllUndo = null;
+const CHECK_ALL_UNDO_MS = 30000;
 // Le bouton annonce ce qu'il va faire : quand tout ce qui est affiché est déjà coché, il DÉCOCHE
 // (avant, il disait « Tout cocher » et retirait d'un toucher toutes les cartes affichées)
 // Une confirmation en cours est DÉSARMÉE dès que la liste affichée ou l'action change (filtre, recherche,
@@ -2472,7 +2475,19 @@ function refreshCardPrice(id){
 // que la collection est remplacée (synchro, import), pour ne rien ressusciter de périmé.
 const retiredCards = new Map();
 const detailsTxt = it => [it.q > 1 && `${it.q} exemplaires`, it.t > 0 && `${it.t} à l'échange`, it.c && `état ${CONDS_SHORT[it.c] || it.c}`].filter(Boolean).join(", ");
+// Une carte cochée ou décochée À LA MAIN sort du geste en lot : « Annuler » ne défait que ce que le lot a
+// fait et qui n'a pas été repris depuis (relecteur : décocher puis recocher X, « Annuler » retirait X)
+function oublierDuLot(id){
+  const u = checkAllUndo; if(!u) return;
+  if(u.sens === "on") u.ids = u.ids.filter(x => x !== id);
+  else if(u.prev) delete u.prev[id];
+  const n = u.sens === "on" ? u.ids.length : Object.keys(u.prev || {}).length;
+  const b = $("#checkAll"); if(!b || !b.dataset.undo) return;
+  if(!n){ delete b.dataset.undo; checkAllUndo = null; syncCheckAll(); return; }
+  b.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} ${u.sens === "off" ? "décochée" : "cochée"}${n > 1 ? "s" : ""})`;
+}
 function setOwned(id, val){
+  oublierDuLot(id);
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
   if(val){
     const c = current?.cards.find(x => x.id === id);
@@ -2526,14 +2541,30 @@ $("#main").addEventListener("click", async e => {
     const b = e.target;
     // « Annuler » juste après avoir tout décoché : on remet exactement ce qui a été retiré
     if(b.dataset.undo){
-      const prev = checkAllUndo; checkAllUndo = null;
+      // Le bouton « Annuler » apparaît sous le doigt : un double toucher (< 400 ms) ne l'actionne pas
+      if(checkAllUndo && Date.now() - checkAllUndo.t <= 400) return;
+      const u = checkAllUndo; checkAllUndo = null;
+      if(u && u.sens === "on"){
+        // Retire les cartes cochées par ce geste — même masquées par un filtre depuis —, sauf celles
+        // retouchées entre-temps (exemplaires, état, échange) ; leurs détails d'avant reviennent en réserve
+        const r = CardfolioCore.undoCheckAll({ owned, items, ownedMeta }, u.ids);
+        ({ owned, items, ownedMeta } = r.coll);
+        r.undone.forEach(id => { if(u.stash[id]) retiredCards.set(id, u.stash[id]); });
+        LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
+        renderSet(); updateGlobal(); renderSide(); $("#checkAll")?.focus();
+        const n = r.undone.length, k = u.ids.length - n;
+        toast(`${n} carte${n > 1 ? "s" : ""} décochée${n > 1 ? "s" : ""}` + (k ? ` · ${k} gardée${k > 1 ? "s" : ""} (modifiée${k > 1 ? "s" : ""} ou déjà décochée${k > 1 ? "s" : ""})` : ""));
+        return;
+      }
+      const prev = u && u.prev;
       if(prev){
         // Une carte recochée entre-temps garde ce qu'on lui a donné depuis
         for(const [id, v] of Object.entries(prev)){ retiredCards.delete(id); if(owned[id]) continue; owned[id] = true; if(v.meta) ownedMeta[id] = v.meta; if(v.item) items[id] = v.item; }
         LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
-        renderSet(); updateGlobal(); renderSide();
+        renderSet(); updateGlobal(); renderSide(); $("#checkAll")?.focus();
         toast(`${Object.keys(prev).length} carte${Object.keys(prev).length > 1 ? "s" : ""} remise${Object.keys(prev).length > 1 ? "s" : ""}`);
       }
+      else { delete b.dataset.undo; syncCheckAll(); }   // plus rien à défaire (synchro entre-temps)
       return;
     }
     const list = visibleCards();
@@ -2560,18 +2591,28 @@ $("#main").addEventListener("click", async e => {
         ({ owned, items, ownedMeta } = r.coll);
         if(r.stash) retiredCards.set(c.id, r.stash); else retiredCards.delete(c.id);
       });
-      checkAllUndo = retire;
+      checkAllUndo = { sens: "off", prev: retire, t: Date.now() };
     }
-    else list.forEach(c => { if(!owned[c.id]){ owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); retiredCards.delete(c.id); } });
+    else {
+      const ids = [], stash = Object.create(null);
+      list.forEach(c => {
+        if(owned[c.id]) return;
+        ids.push(c.id);
+        if(retiredCards.has(c.id)) stash[c.id] = retiredCards.get(c.id);
+        owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); retiredCards.delete(c.id);
+      });
+      checkAllUndo = { sens: "on", ids, stash, t: Date.now() };
+    }
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.items", items);
     renderSet(); updateGlobal(); renderSide();
-    if(allOwned){
-      const nb = $("#checkAll"); const n = Object.keys(checkAllUndo).length;
-      if(nb){
-        nb.dataset.undo = 1; nb.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} décochée${n > 1 ? "s" : ""})`;
-        setTimeout(() => { if(nb.isConnected && nb.dataset.undo){ delete nb.dataset.undo; checkAllUndo = null; syncCheckAll(); } }, 10000);
-        nb.focus();
-      }
+    const u = checkAllUndo, n = u.sens === "off" ? Object.keys(u.prev).length : u.ids.length;
+    const nb = $("#checkAll");
+    if(nb && n){
+      const mot = `carte${n > 1 ? "s" : ""} ${u.sens === "off" ? "décochée" : "cochée"}${n > 1 ? "s" : ""}`;
+      nb.dataset.undo = 1; nb.textContent = `Annuler (${n} ${mot})`;
+      setTimeout(() => { if(nb.isConnected && nb.dataset.undo && checkAllUndo === u){ delete nb.dataset.undo; checkAllUndo = null; syncCheckAll(); } }, CHECK_ALL_UNDO_MS);
+      nb.focus();
+      if(u.sens === "on") toast(`${n} ${mot}. Pour annuler : menu « ⋯ Actions », puis « Annuler ».`);
     }
   }
 });
@@ -3336,6 +3377,7 @@ function reloadFromStorage(){
 // l'écran est redessiné. Rien n'est écrit ici.
 function collectionReplaced(prev){
   retiredCards.clear();      // rien de périmé à rétablir en recochant
+  checkAllUndo = null;       // la collection a changé sous « Annuler » : plus rien à défaire
   try{ window.BinderUI?.replaced?.(prev.binders); }catch(e){ console.warn(e); }
   // Fiche ouverte d'une carte qui a changé : redessinée avec ses chiffres à jour
   const dlg = $("#dlg"), id = dlg.dataset.card, same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -3873,6 +3915,7 @@ async function readPhoto(img){
 // --- Ajout à la collection ---
 function markScanned(c){
   const id = c.id, st = briefSet(c.setId);
+  oublierDuLot(id);
   if(owned[id]) setItem(id, {q:qty(id) + 1});
   else {
     owned[id] = true; retiredCards.delete(id);   // un scan vaut un exemplaire, pas une restauration
