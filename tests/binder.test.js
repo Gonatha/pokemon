@@ -547,3 +547,36 @@ test("noms tronqués à 60 : jamais un emoji coupé en deux (PostgreSQL refusera
   // Une feuille ajoutée à sa copie (mêmes cartes aux mêmes places) : c'est toujours le même classeur
   assert.ok(B.receiveShared([{ ...recu, id: "f", sheets: 3, slots: recu.slots.concat([null, null, null, null, null, null, null, null]) }], recu).same);
 });
+
+test("au-delà de 200 feuilles : aucune carte ne quitte le classeur (format réduit, recto seul, ajout, bac, création)", () => {
+  const ids = n => Array.from({ length: n }, (_, i) => "c-" + i);
+  const nb = b => b.slots.filter(Boolean).length + (b.tray || []).length;
+  let b = B.create({ cols: 3, rows: 3, sheets: 1, autoFit: true, content: ids(450) });
+  assert.equal(nb(B.resize(b, 1, 1, "keep").binder), 450, "format 1×1 : 450 gardées (avant : 400)");
+  b = B.create({ cols: 2, rows: 2, sheets: 1, autoFit: true, content: ids(900) });
+  assert.equal(nb(B.setDuplex(b, false)), 900, "recto seul : 900 gardées (avant : 800)");
+  const plein = B.create({ cols: 2, rows: 2, sheets: 200, content: ids(1600) });
+  assert.equal(B.append(plein, ids(20).map(x => x + "z")).slots.filter(Boolean).length, 1620, "ajout à un classeur plein");
+  assert.equal(nb(B.emptyTray({ ...plein, tray: ["a", "b", "c", "d", "e"] })), 1605, "bac vidé dans un classeur plein");
+  assert.equal(nb(B.create({ cols: 3, rows: 3, autoFit: true, content: ids(4000) })), 4000, "création (avant : 3 600)");
+  // Après un aller-retour par le stockage ou la synchro, rien ne se perd non plus
+  const grand = B.resize(B.create({ cols: 3, rows: 3, autoFit: true, content: ids(450) }), 1, 1, "keep").binder;
+  assert.equal(nb(B.normalize(JSON.parse(JSON.stringify(grand)))), 450);
+  // Un nombre de feuilles hostile (lien piégé) reste borné, et la saisie aussi
+  assert.ok(B.fromShare({ v: 1, c: 12, r: 12, s: 1e9, slots: ["a"] }, "z1").binder.sheets <= B.MAX_SHEETS);
+  assert.ok(B.normalize({ id: "h", cols: 2, rows: 2, sheets: 1e9, slots: [] }).sheets <= B.MAX_SHEETS);
+  assert.equal(B.setSheets(B.create({ cols: 2, rows: 2, sheets: 3, content: [] }), 9999).sheets, B.MAX_SHEETS);
+
+  // Pochettes vides à la fin (lien forgé) : n'agrandissent pas le classeur
+  const forge = B.normalize({ id: "f", cols: 1, rows: 1, duplex: false, sheets: 1e9, slots: ["x"].concat(Array(57600).fill(null)) });
+  assert.ok(forge.sheets <= B.MAX_SHEETS, "pochettes vides : au plus " + B.MAX_SHEETS + " feuilles (obtenu " + forge.sheets + ")");
+  // Le nombre de feuilles annoncé est celui que la capacité retient
+  const enUn = B.resize(B.create({ cols: 3, rows: 3, sheets: 1, content: ids(450) }), 1, 1, "keep").binder;
+  const retour = B.resize(enUn, 3, 3, "keep").binder;
+  assert.equal(retour.sheets, B.MAX_SHEETS, "retour en 3×3 : 200 feuilles annoncées (avant : 225 pour 200 réelles)");
+  assert.equal(retour.sheets, B.normalize(JSON.parse(JSON.stringify(retour))).sheets, "feuilles stockées = feuilles relues");
+  assert.equal(retour.slots.length, B.capacity(retour), "pochettes = capacité annoncée");
+  const rv = B.setDuplex(B.setDuplex(B.create({ cols: 2, rows: 2, sheets: 1, content: ids(900) }), false), true);
+  assert.equal(rv.slots.length, B.capacity(rv), "recto seul puis recto-verso : feuilles cohérentes");
+  assert.equal(nb(rv), 900);
+});

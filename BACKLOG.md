@@ -19,20 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-24 (6 h). La PROCHAINE notée : textes mal formés. Mesuré sur PostgreSQL 16 :
-  `jsonb` refuse une moitié de paire de substitution (valeur ou clé) et `\u0000` → `saveCollection` échouerait
-  sans fin (rien ne partirait plus). Entrées possibles : lien de partage forgé, import JSON, ancienne donnée.
-  L'avocat le jugeait très improbable pour un vrai utilisateur (la saisie ne coupe pas un emoji) mais sans
-  objection. Livré : `wellFormed` (`js/core.js`, testé) — moitié isolée → U+FFFD, nul retiré, clés comprises, même
-  objet si rien à réparer ; appliqué au document fusionné dans `sync()` (réparation enregistrée), au journal
-  d'usage, au motif de signalement, aux listes publiées et aux propositions d'échange. Relecteur NO-GO sur la 1re
-  version : un « lookbehind » d'expression régulière cassait TOUT `js/core.js` sur Safari iOS < 16.4 → réécrit sans,
-  et un test refuse le lookbehind dans `js/*.js`. Limites (testeur) : une clé abîmée qui, réparée, rejoint une
-  clé existante l'écrase (théorique : identifiant forgé) ; ~50 ms par synchro à 20 000 cartes ; appels de
-  `trade.js` et `logEvents` non testés en e2e.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (8 h). L'architecte a reproduit la troncature des
+  classeurs au-delà de 200 feuilles : format 1×1 (atteignable à la poignée) 450 → 400 cartes, recto seul 900 → 800,
+  ajout ou bac vidé dans un classeur plein : rien ajouté, création de 4 000 cartes en 3×3 → 3 600 — sans un mot.
+  L'avocat proposait « Annuler » après « Tout cocher » (erreur rare mais coûteuse, ci-dessous) → retenue la perte.
+  Plutôt que refuser (six appelants, nouveaux messages) : un classeur peut DÉPASSER 200 feuilles quand son contenu
+  l'exige (`js/binder.js` : `dims`, `sheetsFor`, `setSheets`, `create`) ; la saisie reste bornée à 200, un nombre
+  hostile aussi. Limite : un appareil resté sur l'ancienne version retronque un tel classeur à la lecture (perte
+  déjà existante aujourd'hui). Testeur ROUGE puis corrigé : la borne suivait la longueur des pochettes, vides
+  comprises (lien forgé de 475 octets → 28 800 feuilles) → elle suit la dernière pochette OCCUPÉE ; relecteur :
+  feuilles annoncées ≠ feuilles réelles (225 pour 200) → alignées. Restent : le champ « Feuilles » (`max=200`)
+  au-delà de 200 et une carte forgée en position 57 599 (borné, 57 600 pochettes).
 
 ## Idées
 
+- [avocat-utilisateur] PROCHAINE. « Annuler » après « Tout cocher » (il existe après « Tout décocher ») : une erreur
+  sur 200 cartes se répare carte par carte, et « Tout décocher » retirerait aussi les cartes possédées avant.
+  Même bouton, « Annuler (N cartes cochées) » pendant 10 s ; ne retirer que les cartes ajoutées, garder celles
+  modifiées entre-temps. Ensuite : fiche, « − » puis « + » efface l'état propre du dernier double (« PL » perdu).
 - [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
   peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
   Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
@@ -44,11 +48,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Non tranché par la boucle : touche les données en production et le texte légal. À savoir (relecteur) : retirer
   `user_id` met à zéro « Utilisateurs connectés » d'`admin_dashboard` ; `delete_my_data` n'efface pas les
   `events`, qui gardent `user_id`.
-- [architecte] Classeurs, au-delà de 200 feuilles (rare : 1 600 à 3 600 cartes) : un redimensionnement annoncé
-  « sans perte » retire des cartes ; `append` / `emptyTray` / `moveToOther` sur un classeur plein aussi (la source
-  est vidée avant que la cible tronque). Piste : refuser (`resize`/`setDuplex` inchangés si débordement, `append`
-  rend `left`, appelants qui abandonnent avant d'écrire), sans relever `MAX_SHEETS`. Réordonner les pages
-  déplace `pageBg` mais pas les photos `p<n>` (lu).
 - [avocat-utilisateur] Calendrier : date de « Poings Fluides » (sam. 6/02/2027) à vérifier.
 - [architecte] Mesure (passe 16 h, Node) : synchro à 2 000 / 20 000 cartes — `sameContent` 17 / 224 ms par appel,
   fusion 7 / 107, `stampChanges` 4 / 59, `JSON.stringify` 3 / 39. Négligeable à 2 000.
@@ -91,6 +90,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-24 (6 h), PR #107. La PROCHAINE notée : textes mal formés. Mesuré sur PostgreSQL 16 :
+  `jsonb` refuse une moitié de paire de substitution (valeur ou clé) et `\u0000` → `saveCollection` échouerait
+  sans fin (rien ne partirait plus). Entrées possibles : lien de partage forgé, import JSON, ancienne donnée.
+  L'avocat le jugeait très improbable pour un vrai utilisateur (la saisie ne coupe pas un emoji) mais sans
+  objection. Livré : `wellFormed` (`js/core.js`, testé) — moitié isolée → U+FFFD, nul retiré, clés comprises, même
+  objet si rien à réparer ; appliqué au document fusionné dans `sync()` (réparation enregistrée), au journal
+  d'usage, au motif de signalement, aux listes publiées et aux propositions d'échange. Relecteur NO-GO sur la 1re
+  version : un « lookbehind » d'expression régulière cassait TOUT `js/core.js` sur Safari iOS < 16.4 → réécrit sans,
+  et un test refuse le lookbehind dans `js/*.js`. Limites (testeur) : une clé abîmée qui, réparée, rejoint une
+  clé existante l'écrase (théorique : identifiant forgé) ; ~50 ms par synchro à 20 000 cartes ; appels de
+  `trade.js` et `logEvents` non testés en e2e.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-24 (4 h), PR #106. L'avocat a mesuré au scanner, saisie à la main
   (caméra refusée, boutique) : « Pikachu » → « Oui, je l'ai » → le champ garde « Pikachu » ; taper « Mew » donne
   « PikachuMew » → « Aucune carte trouvée » (à chaque carte après la première). L'architecte proposait de réparer
