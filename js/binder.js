@@ -1157,17 +1157,22 @@
   }
 
   /* ---------- Apparence ---------- */
+  // Une image dans un attribut style="…" : entre apostrophes. Avec des guillemets, l'attribut était coupé et
+  // ni la couverture ni le fond en photo ne s'affichaient jamais (trouvé par le testeur).
+  // `&` aussi : dans un attribut HTML, « &#39; » redevient une apostrophe AVANT la lecture du CSS (testeur) ; \f :
+  // fin de ligne en CSS.
+  const cssUrl = u => "url('" + String(u).replace(/[&'"\\\n\r\f]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")) + "')";
   function coverStyle(b) {
     const img = localImg(b.id, "cover");
     const c = b.color || "#ae321f";
-    const bg = img ? `center/cover no-repeat url("${img}")` : c;
+    const bg = img ? `center/cover no-repeat ${cssUrl(img)}` : c;
     const ink = /gradient/.test(c) ? "#fff" : B.inkOn(c);
     return `--bd-cover:${c};background:${bg};color:${ink}`;
   }
   function innerStyle(b, face) {
     const pb = face != null && b.pageBg ? b.pageBg[face] : null;
     const val = pb || b.bg;
-    if (val === "img") { const img = localImg(b.id, pb ? "p" + face : "bg"); return img ? `background:center/cover no-repeat url("${img}")` : ""; }
+    if (val === "img") { const img = localImg(b.id, pb ? "p" + face : "bg"); return img ? `background:center/cover no-repeat ${cssUrl(img)}` : ""; }
     return val ? `background:${val}` : "";
   }
   const patternClass = b => (b.pattern ? ` pat-${b.pattern}` : "");
