@@ -3056,6 +3056,8 @@ async function openCard(id){
   // pour la déplier) ; un exemplaire qui vient d'être ajouté est mis en évidence.
   const MAX_COPIES = 30;
   let detail = false, lastQ = qty(id) || 1;
+  // Exemplaires retirés par « − » sur cette fiche : « + » juste après les rend à l'identique (CardfolioCore.stepQty)
+  let pileQ = [];
   function syncCopies(q, t){
     const list = dlg.querySelector("#mCopies"), it = CardfolioCore.normalizeItem(items[id]);
     list.hidden = !owned[id] || q < 2;
@@ -3085,7 +3087,15 @@ async function openCard(id){
   dlg.querySelector("#mine").addEventListener("click", e => {
     const b = e.target.closest("[data-step]"); if(!b) return;
     const k = b.dataset.step, d = +b.dataset.d;
-    setItem(id, {[k]: (k === "q" ? qty(id) : tradeN(id)) + d}); afterItem();
+    if(k === "q"){
+      const r = CardfolioCore.stepQty(items[id], d, pileQ);
+      pileQ = r.pile; items[id] = r.item; LS.set("pk.items", items); afterItem();
+      // L'exemplaire retiré avait un état propre ou était à l'échange : on le dit, et comment le remettre
+      const quoi = x => [x.c, x.t ? "à l'échange" : ""].filter(Boolean).join(", ");
+      if(r.lost) toast(`${r.lost.n}e exemplaire retiré (${quoi(r.lost)}). « + » le remet.`, 4000);
+      if(r.restored) toast(`${r.restored.n}e exemplaire rétabli (${quoi(r.restored)}).`, 4000);
+    }
+    else { setItem(id, {[k]: tradeN(id) + d}); afterItem(); }
     // Le résumé des doubles naît sous le bas de la fiche sur téléphone : on l'amène à l'écran (au plus près,
     // le bouton « + » reste visible) pour que le geste ait une réponse visible
     if(k === "q" && d > 0) dlg.querySelector("#mCopies:not([hidden]) .copies-head")?.scrollIntoView({block: "nearest"});

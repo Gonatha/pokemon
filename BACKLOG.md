@@ -19,25 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (10 h). « Annuler » après « Tout cocher » (proposé par
-  l'avocat ; l'architecte n'a reproduit aucune perte plus prioritaire). Retenu avec leurs retouches : 30 s au lieu
-  de 10 (le bouton est dans « Actions », qui se referme), toast « Pour annuler : « Actions », puis « Annuler » »,
-  double toucher ignoré (le bouton apparaît sous le doigt, aussi après « Tout décocher »), annulation des cartes
-  du geste même masquées par un filtre, oubli du geste après une synchro (`collectionReplaced`), détails d'avant
-  remis en réserve (`retiredCards`). « Inchangée » = aucune entrée dans `items` (exemplaires, état, échange) ; la
-  fiche automatique (nom, image) ne compte pas : écarté la comparaison de `ownedMeta` (rafraîchie en silence).
-  Logique pure `CardfolioCore.undoCheckAll`, testée avec la propagation par la synchro. Écarté pour l'instant :
-  « − » puis « + » sur la fiche (réel selon l'avocat, une seule carte, réparable en deux gestes).
-  Relecteur NO-GO puis corrigé : une carte reprise à la main (case, fiche, scanner) restait dans le lot — « Annuler »
-  retirait une carte décochée puis recochée, ou ressuscitait après « Tout décocher » une carte cochée puis
-  décochée → `oublierDuLot` la sort du geste, le compte du bouton suit. Limite : un redessin complet de la page
-  (mode de prix, autre extension) fait disparaître « Annuler » avant 30 s, comme avant.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (12 h). Fiche : « − » puis « + » sur la quantité perdait
+  l'état propre du dernier double (« PL ») et, quand tout était proposé, le nombre à l'échange. Retenu : « + »
+  juste après « − » (aucune autre retouche, fiche ouverte) rend l'exemplaire à l'identique, un par un dans l'ordre
+  inverse ; sinon « + » ajoute un exemplaire « comme le 1er » comme avant. Logique pure `CardfolioCore.stepQty`
+  (pile locale à la fiche, oubliée à la fermeture, à la synchro qui rouvre la fiche, ou dès qu'une retouche rend
+  la comparaison fausse). Avocat : le dire au « − » quand l'exemplaire avait un état propre ou était à l'échange
+  (« 3e exemplaire retiré (PL, à l'échange). « + » le remet. »), et au « + » qui le rétablit ; sinon silence.
+  Écartés : garder l'état dans `x` au-delà de q (format synchronisé, les anciennes versions le couperaient, et
+  `t` ne serait pas rendu — architecte) ; demander « lequel retirer ? » à chaque « − » (un toucher de plus pour
+  tous — avocat ; à revoir si des collectionneurs veulent retirer un double précis).
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE. Fiche : « − » puis « + » efface l'état propre du dernier double (`normalizeItem`
-  le coupe, « + » le recrée « comme le 1er ») ; le nombre à échanger baisse et ne remonte pas quand tout était
-  proposé.
+- [testeur] Design (accord du propriétaire) : dans une fiche défilée sur petit écran (360×640, 375×667), le toast
+  (bas de l'écran, 2-3 lignes) couvre quelques secondes « − », la quantité et « + » ; les touchers passent au
+  travers. Préexistant, plus visible avec les messages de 4 s de la fiche. Piste : toast au-dessus du dialogue.
 - [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
   peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
   Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
@@ -91,6 +88,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (10 h), PR #109. « Annuler » après « Tout cocher » (proposé par
+  l'avocat ; l'architecte n'a reproduit aucune perte plus prioritaire). Retenu avec leurs retouches : 30 s au lieu
+  de 10 (le bouton est dans « Actions », qui se referme), toast « Pour annuler : « Actions », puis « Annuler » »,
+  double toucher ignoré (le bouton apparaît sous le doigt, aussi après « Tout décocher »), annulation des cartes
+  du geste même masquées par un filtre, oubli du geste après une synchro (`collectionReplaced`), détails d'avant
+  remis en réserve (`retiredCards`). « Inchangée » = aucune entrée dans `items` (exemplaires, état, échange) ; la
+  fiche automatique (nom, image) ne compte pas : écarté la comparaison de `ownedMeta` (rafraîchie en silence).
+  Logique pure `CardfolioCore.undoCheckAll`, testée avec la propagation par la synchro. Écarté pour l'instant :
+  « − » puis « + » sur la fiche (réel selon l'avocat, une seule carte, réparable en deux gestes).
+  Relecteur NO-GO puis corrigé : une carte reprise à la main (case, fiche, scanner) restait dans le lot — « Annuler »
+  retirait une carte décochée puis recochée, ou ressuscitait après « Tout décocher » une carte cochée puis
+  décochée → `oublierDuLot` la sort du geste, le compte du bouton suit. Limite : un redessin complet de la page
+  (mode de prix, autre extension) fait disparaître « Annuler » avant 30 s, comme avant.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (8 h), PR #108. L'architecte a reproduit la troncature des
   classeurs au-delà de 200 feuilles : format 1×1 (atteignable à la poignée) 450 → 400 cartes, recto seul 900 → 800,
   ajout ou bac vidé dans un classeur plein : rien ajouté, création de 4 000 cartes en 3×3 → 3 600 — sans un mot.

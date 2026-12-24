@@ -2467,6 +2467,41 @@ test("serveur des cartes en panne (500) : même repli ; en ligne, une copie anci
   await page.context().close();
 });
 
+test("fiche : « − » puis « + » rend le dernier double à l'identique (état propre, échange), et le dit", async () => {
+  const item = { q: 3, c: "NM", t: 3, x: ["EX", "PL"] };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": item } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-open="sv01-001"]').first().click();
+  const moins = page.locator('#mine [data-step="q"][data-d="-1"]'), plus = page.locator('#mine [data-step="q"][data-d="1"]');
+  const it = async () => (await ls(page, "pk.items"))["sv01-001"];
+  await moins.click();
+  assert.deepEqual(await it(), { q: 2, c: "NM", t: 2, x: ["EX"] });
+  assert.match(await page.locator("#toast").innerText(), /3e exemplaire retiré \(PL, à l'échange\)\. « \+ » le remet/);
+  await moins.click();
+  await plus.click();
+  assert.deepEqual(await it(), { q: 2, c: "NM", t: 2, x: ["EX"] }, "« − − + » : l'état intermédiaire exact");
+  assert.match(await page.locator("#toast").innerText(), /2e exemplaire rétabli \(EX, à l'échange\)/);
+  await plus.click();
+  assert.deepEqual(await it(), item, "avant : « + » ajoutait un exemplaire « comme le 1er » et l'échange restait à 2");
+  assert.equal(await page.locator("#mQ").innerText(), "3");
+  // Pile vide : « + » ajoute un exemplaire neuf, comme avant
+  await plus.click();
+  assert.deepEqual(await it(), { q: 4, c: "NM", t: 3, x: ["EX", "PL"] });
+  // Une retouche entre « − » et « + » (échange) : « + » ordinaire, rien de périmé ne revient
+  await moins.click();
+  await page.locator('#mine [data-step="t"][data-d="-1"]').click();
+  await plus.click();
+  assert.deepEqual(await it(), { q: 4, c: "NM", t: 2, x: ["EX", "PL"] });
+  // Fiche fermée puis rouverte : la mémoire est oubliée
+  await moins.click();
+  await page.keyboard.press("Escape");
+  await page.locator('[data-open="sv01-001"]').first().click();
+  await plus.click();
+  assert.deepEqual(await it(), { q: 4, c: "NM", t: 2, x: ["EX", "PL"] }, "le 4e revient « comme le 1er », pas en échange");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le dit, le confirme, et s'annule", async () => {
   const items = { "sv01-001": { q: 3, c: "NM", t: 1 }, "sv01-002": { q: 1, c: "EX", t: 0 } };
   const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.items": items } });
