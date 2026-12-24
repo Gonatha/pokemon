@@ -754,6 +754,34 @@
   function exploreHash(q) {
     return q.kind === "pokemon" ? "pokemon-" + q.dexId : "illustrateur-" + encodeURIComponent(q.name);
   }
+  // Texte bien formé pour le cloud : PostgreSQL (jsonb) refuse une moitié de paire de substitution (demi-emoji)
+  // ou un caractère nul, dans une valeur comme dans une clé — et tout le document avec (mesuré : la synchro
+  // échouerait sans fin). Moitié isolée → « \uFFFD », nul retiré. Récursif ; rend l'objet d'origine (même
+  // référence) quand il n'y a rien à réparer. Une clé « __proto__ » reste une clé comme une autre.
+  // Sans « lookbehind » (regard en arrière) : il casse tout le fichier sur Safari iOS < 16.4 (relecteur). Une paire complète
+  // est capturée et rendue telle quelle ; toute autre moitié devient U+FFFD.
+  const repareTexte = s => {
+    if (!/[\uD800-\uDFFF\u0000]/.test(s)) return s;
+    const r = s.replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]|\u0000/g, (m, paire) => paire || (m === "\u0000" ? "" : "\uFFFD"));
+    return r === s ? s : r;
+  };
+  function wellFormed(v) {
+    if (typeof v === "string") return repareTexte(v);
+    if (Array.isArray(v)) {
+      let out = null;
+      v.forEach((x, i) => { const y = wellFormed(x); if (y !== x) { out = out || v.slice(); out[i] = y; } });
+      return out || v;
+    }
+    if (v && typeof v === "object") {
+      let change = false;
+      const paires = Object.keys(v).map(k => { const k2 = repareTexte(k), x = v[k], y = wellFormed(x); if (k2 !== k || y !== x) change = true; return [k2, y]; });
+      if (!change) return v;
+      const o = {};
+      for (const [k, y] of paires) Object.defineProperty(o, k, { value: y, enumerable: true, writable: true, configurable: true });
+      return o;
+    }
+    return v;
+  }
   // Recherche tapée par l'utilisateur : « ecarlate » trouve « Écarlate », « salameche » « Salamèche »,
   // « coeur » « Cœur », l'apostrophe courbe des téléphones vaut l'apostrophe droite. `q` vide : tout passe.
   function searchFold(s) {
@@ -1152,7 +1180,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, sortBySetThenNum,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

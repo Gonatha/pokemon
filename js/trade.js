@@ -259,7 +259,7 @@
       wants = wants.map(w => ({ ...w, img: safeImg(w.img) }));
       const h = hash(Cloud.user.id + JSON.stringify([offers, wants]));
       if(h === LS.get("pk.pubHash", "")) return;
-      await Cloud.api.publishLists(offers, wants);
+      await Cloud.api.publishLists(C.wellFormed(offers), C.wellFormed(wants));
       LS.set("pk.pubHash", h);
     })();
     try{ await publishing; } finally { publishing = null; }
@@ -469,7 +469,7 @@
   async function reportUser(prof, tradeId){
     const reason = prompt(`Pourquoi signales-tu ${prof.pseudo || prof.partner_pseudo || "cet utilisateur"} ? (comportement, pseudo inapproprié, arnaque…)`);
     if(!reason || !reason.trim()) return;
-    try{ await Cloud.api.report(prof.user_id, reason.trim().slice(0, 500), tradeId); toast("Signalement envoyé. Merci."); }
+    try{ await Cloud.api.report(prof.user_id, C.wellFormed(reason.trim().slice(0, 500)), tradeId); toast("Signalement envoyé. Merci."); }
     catch(e){ toast(Cloud.errText(e)); }
   }
   async function blockUser(prof){
@@ -561,7 +561,7 @@
       btn.disabled = true; dire("Envoi…");
       try{
         await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
-        await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
+        await Cloud.api.proposeTrade(partner.user_id, C.wellFormed(pick(give, "give").map(strip)), C.wellFormed(pick(get, "get").map(strip)), parent || null, token || null);
         const b = C.tradeBalance(pick(give, "give").map(c => c.value), pick(get, "get").map(c => c.value), tolerance);
         window.track?.("trade_proposed", { give: chosen.give.size, receive: chosen.get.size, gap_pct: Math.round(b.gapPct * 100),
           balanced: b.balanced, counter: !!parent, via_link: !!token, tolerance: Math.round(tolerance * 100) });

@@ -19,22 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-24 (4 h). L'avocat a mesuré au scanner, saisie à la main
-  (caméra refusée, boutique) : « Pikachu » → « Oui, je l'ai » → le champ garde « Pikachu » ; taper « Mew » donne
-  « PikachuMew » → « Aucune carte trouvée » (à chaque carte après la première). L'architecte proposait de réparer
-  les textes mal formés (demi-emoji, `\u0000`) qui bloqueraient la synchro : grave mais très improbable (l'avocat a
-  mesuré que la saisie ne coupe pas un emoji) → en second. Livré (`index.html`) : après un ajout issu d'une saisie,
-  le champ se vide s'il n'a pas changé ; une proposition de la caméra n'y touche pas ; pas de clavier rouvert ;
-  après « Non », le texte reste.
+- [architecte] Passe du 2026-12-24 (6 h). La PROCHAINE notée : textes mal formés. Mesuré sur PostgreSQL 16 :
+  `jsonb` refuse une moitié de paire de substitution (valeur ou clé) et `\u0000` → `saveCollection` échouerait
+  sans fin (rien ne partirait plus). Entrées possibles : lien de partage forgé, import JSON, ancienne donnée.
+  L'avocat le jugeait très improbable pour un vrai utilisateur (la saisie ne coupe pas un emoji) mais sans
+  objection. Livré : `wellFormed` (`js/core.js`, testé) — moitié isolée → U+FFFD, nul retiré, clés comprises, même
+  objet si rien à réparer ; appliqué au document fusionné dans `sync()` (réparation enregistrée), au journal
+  d'usage, au motif de signalement, aux listes publiées et aux propositions d'échange. Relecteur NO-GO sur la 1re
+  version : un « lookbehind » d'expression régulière cassait TOUT `js/core.js` sur Safari iOS < 16.4 → réécrit sans,
+  et un test refuse le lookbehind dans `js/*.js`. Limites (testeur) : une clé abîmée qui, réparée, rejoint une
+  clé existante l'écrase (théorique : identifiant forgé) ; ~50 ms par synchro à 20 000 cartes ; appels de
+  `trade.js` et `logEvents` non testés en e2e.
 
 ## Idées
 
-- [architecte] PROCHAINE. Mesuré sur PostgreSQL 16 : `jsonb` refuse une moitié de paire (valeur OU clé) et `\u0000` → `saveCollection` échouerait sans fin. Piste : `wellFormed(v)` (`js/core.js`, récursive, clés et valeurs, moitiés → U+FFFD, NUL retiré) appliquée au document fusionné dans `sync()` (réparation enregistrée par `applyLocal`), aux arguments de `logEvents` et `report`.
-- [relecteur + testeur] Demi-caractères (paires de substitution isolées) au MILIEU d'un texte synchronisé : un
-  nom de classeur forgé par un lien (`"a\ud800b"`) ou déjà abîmé est gardé tel quel, et PostgreSQL refuserait toute
-  la collection. Piste : remplacer toute moitié isolée dans `normalize` (équivalent de `toWellFormed`), réparation
-  enregistrée, avec un test. Même coupe possible : `sanitizeEvent` (`js/core.js`, journal) et le motif de
-  signalement (`js/trade.js`, 500 caractères).
 - [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
   peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
   Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
@@ -93,6 +91,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-24 (4 h), PR #106. L'avocat a mesuré au scanner, saisie à la main
+  (caméra refusée, boutique) : « Pikachu » → « Oui, je l'ai » → le champ garde « Pikachu » ; taper « Mew » donne
+  « PikachuMew » → « Aucune carte trouvée » (à chaque carte après la première). L'architecte proposait de réparer
+  les textes mal formés (demi-emoji, `\u0000`) qui bloqueraient la synchro : grave mais très improbable (l'avocat a
+  mesuré que la saisie ne coupe pas un emoji) → en second. Livré (`index.html`) : après un ajout issu d'une saisie,
+  le champ se vide s'il n'a pas changé ; une proposition de la caméra n'y touche pas ; pas de clavier rouvert ;
+  après « Non », le texte reste.
 - [avocat-utilisateur + architecte] Passe du 2026-12-24 (2 h), PR #105. Lien de partage d'un classeur ajouté deux fois →
   deux copies indiscernables (mesuré). L'architecte rappelait que la troncature à 200 feuilles est plus grave mais
   quasi théorique ; d'accord pour le lien cette passe. Désaccord sur « identique » : l'architecte voulait le même
