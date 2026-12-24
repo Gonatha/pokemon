@@ -19,6 +19,9 @@
   "use strict";
 
   const MAX_COLS = 12, MAX_ROWS = 12, MAX_SHEETS = 200;
+  // MAX_SHEETS borne ce qu'on SAISIT. Un classeur dont le contenu l'exige (format réduit, recto seul, ajout,
+  // bac…) peut dépasser : avant, les cartes au-delà de 200 feuilles quittaient le classeur sans un mot.
+  const HARD_SHEETS = MAX_SHEETS * 2 * MAX_COLS * MAX_ROWS;
   // Bac « Mis de côté » : plafond large, qui protège seulement d'une sauvegarde ou d'une synchro aberrante
   const MAX_TRAY = 1000;
   const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -36,16 +39,25 @@
   ];
   function dims(b) {
     const d = b || {};
-    return { cols: clampInt(d.cols, 1, MAX_COLS, 3), rows: clampInt(d.rows, 1, MAX_ROWS, 3),
-      sheets: clampInt(d.sheets, 1, MAX_SHEETS, 10), duplex: d.duplex !== false };
+    const cols = clampInt(d.cols, 1, MAX_COLS, 3), rows = clampInt(d.rows, 1, MAX_ROWS, 3), duplex = d.duplex !== false;
+    // Au-delà de 200 feuilles seulement si les pochettes du classeur l'exigent (un nombre hostile reste borné)
+    // Borne d'après la dernière pochette OCCUPÉE : des pochettes vides (lien forgé) n'agrandissent rien
+    const besoin = Array.isArray(d.slots) ? sheetsFor(occupied(d.slots), cols, rows, duplex) : 1;
+    return { cols, rows, sheets: clampInt(d.sheets, 1, Math.max(MAX_SHEETS, besoin), 10), duplex };
   }
   const perFace = (b) => { const d = dims(b); return d.cols * d.rows; };
   const faces = (b) => { const d = dims(b); return d.sheets * (d.duplex ? 2 : 1); };
   const capacity = (b) => perFace(b) * faces(b);
   // Nombre de feuilles nécessaires pour `n` cartes (au moins 1)
+  // Nombre de pochettes jusqu'à la dernière occupée (incluse)
+  function occupied(slots) {
+    let n = slots.length;
+    while (n > 0 && slots[n - 1] == null) n--;
+    return n;
+  }
   function sheetsFor(n, cols, rows, duplex) {
     const per = Math.max(1, cols * rows) * (duplex === false ? 1 : 2);
-    return Math.min(MAX_SHEETS, Math.max(1, Math.ceil(Math.max(0, n) / per)));
+    return Math.min(HARD_SHEETS, Math.max(1, Math.ceil(Math.max(0, n) / per)));
   }
   const facesFor = (n, cols, rows) => Math.max(1, Math.ceil(Math.max(0, n) / Math.max(1, cols * rows)));
   // « 4 colonnes × 5 lignes = 20 cartes par face »
@@ -121,8 +133,8 @@
     const b = { id: o.id || newId(o.now), name: cutText(o.name || "Mon classeur", 60), cols: d.cols, rows: d.rows,
       sheets, duplex: d.duplex, autoFit: !!o.autoFit, color: o.color || "#ae321f", bg: o.bg || null, pattern: o.pattern || null,
       cover: o.cover || null, pageBg: {}, source: o.source || { kind: "empty" }, invested: null,
-      created: o.now || Date.now(), updated: o.now || Date.now(), slots: [], tray: [] };
-    b.slots = fit(content, capacity(b));
+      created: o.now || Date.now(), updated: o.now || Date.now(), slots: content, tray: [] };
+    b.slots = fit(content, capacity(b));   // slots posés d'abord : la capacité suit le contenu, même au-delà de 200 feuilles
     return b;
   }
   // Tableau de `cap` pochettes rempli dans l'ordre (le surplus n'est jamais perdu : l'appelant agrandit d'abord)
@@ -293,16 +305,18 @@
     const need = sheetsFor(list.length, c, r, b.duplex);
     const sheets = b.autoFit ? need : Math.max(b.sheets, need);
     const out = { ...b, cols: c, rows: r, sheets };
+    out.sheets = dims(out).sheets;
     out.slots = fit(list, capacity(out));
-    return { binder: out, addedSheets: Math.max(0, sheets - b.sheets) };
+    return { binder: out, addedSheets: Math.max(0, out.sheets - b.sheets) };
   }
   // Change le nombre de feuilles sans jamais retirer une feuille qui contient une carte
   function setSheets(b, sheets) {
     let last = b.slots.length - 1;
     while (last >= 0 && b.slots[last] == null) last--;
     const min = sheetsFor(last + 1, b.cols, b.rows, b.duplex);
-    const s = Math.max(min, clampInt(sheets, 1, MAX_SHEETS, b.sheets));
+    const s = Math.max(min, clampInt(sheets, 1, Math.max(MAX_SHEETS, b.sheets), b.sheets));
     const out = { ...b, sheets: s };
+    out.sheets = dims(out).sheets;
     out.slots = fit(b.slots, capacity(out));
     return out;
   }
@@ -313,6 +327,7 @@
     while (last >= 0 && b.slots[last] == null) last--;
     out.sheets = Math.max(out.autoFit ? 1 : b.sheets, sheetsFor(last + 1, b.cols, b.rows, !!duplex));
     if (out.autoFit) out.sheets = sheetsFor(last + 1, b.cols, b.rows, !!duplex);
+    out.sheets = dims(out).sheets;
     out.slots = fit(b.slots, capacity(out));
     return out;
   }
