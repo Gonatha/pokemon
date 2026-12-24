@@ -19,31 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (20 h). Deux candidats : la fiche des classeurs (avocat) et
-  le compte à rebours du calendrier (architecte). L'architecte lui-même tranche pour la fiche : donnée synchronisée
-  et persistée, le calendrier n'est qu'un affichage. Une carte cochée depuis sa fiche hors extension (classeur,
-  « Voir les pages », `current` nul) n'écrivait ni nom ni image : « sv01-004 » sans image dans « À échanger », la
-  liste copiée et l'historique. `openCard` construit désormais la fiche dès que TCGdex a rendu la carte (même si
-  son prix échoue), jamais la fiche de secours hors ligne ; extension PROPRE de la carte et nom « Collection
-  Classique » des reprints (comme le scanner) ; `setOwned(id, val, fiche)` ne l'utilise que sans carte de
-  l'extension affichée. Rien n'est écrit à la simple ouverture. Limite : hors ligne, toujours sans fiche (assumé) ;
-  reprint non couvert en e2e (aucun dans les données de test).
-  Relecteur NO-GO puis corrigé : (1) carte sans image dans la langue (l'anglaise existe) : la fiche avait son
-  extension, donc le rattrapage à l'ouverture de l'extension ne la complétait plus jamais → `ficheIncomplete`
-  complète aussi une image manquante ; (2) décocher puis recocher depuis le classeur : la fiche ouverte écrasait
-  celle gardée au décochage (image retenue perdue) → la fiche gardée gagne. E2e « fiche prise hors extension ».
-  Explorer aligné. Testeur ROUGE sur le test (il appelait le vrai TCGdex) ; corrigé, il devenait intermittent à
-  cause d'un bug PRÉEXISTANT : quitter un classeur pendant le chargement de ses prix le redessinait par-dessus la
-  page suivante (`ui.id` reste posé en partant) → rendus d'arrière-plan et chargement conditionnés à l'adresse
-  (`affiche`, js/binder.js) ; e2e « quitter un classeur pendant le chargement de ses prix » (rouge 3/3 avant,
-  0 échec sur 8 répétitions après).
-  Relecteur : même garde sur « Actualiser les prix » de la valorisation (rendu après un `await`). Reste : des
-  cartes demandées deux fois quand on revient pendant le chargement (22 requêtes pour 18 cartes), préexistant.
+- [architecte] Passe du 2026-12-24 (22 h). Calendrier : le compte à rebours de la prochaine sortie arrondissait
+  une DURÉE au jour supérieur ; au changement d'heure (fin octobre) il disait « dans 14 jours » quand la frise
+  disait J-13 pour la même sortie. `CalendarKit.daysUntil(date, now)` compte les jours de calendrier, comme la
+  frise ; « Aujourd'hui » / « Demain » / « dans N jours » en découlent. Test en Europe/Paris (processus fils : la
+  CI tourne en UTC, où le défaut est invisible). Petit (affichage seul) : fait après la fiche des classeurs,
+  priorisée par l'architecte lui-même (donnée synchronisée). Relecteur GO, testeur VERT (au navigateur, horloge
+  figée en Europe/Paris : 13 jours / J-13, Demain / J-1, Aujourd'hui). Restent (préexistants, aux idées) : page
+  laissée ouverte à minuit et `countdown` devenu inutilisé.
 
 ## Idées
 
-- [architecte] PROCHAINE. Calendrier (Europe/Paris) : `countdown` compte la durée et non les jours (« dans 14 jours » à J-13
-  juste après minuit) → `daysBetween` dans `count()`, avec test.
+- [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
+  à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
+  devrait redessiner au changement de jour, sans remonter en haut de page ; test avec `page.clock`. `countdown`
+  n'est plus utilisé que par son test : à retirer à cette occasion.
 - [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
   qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
   « ✓ Je l'ai » (« ×2 ») en tête de la ligne `<small>`, mise à jour sur place après une synchro.
@@ -103,6 +93,26 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (20 h), PR #114. Deux candidats : la fiche des classeurs (avocat) et
+  le compte à rebours du calendrier (architecte). L'architecte lui-même tranche pour la fiche : donnée synchronisée
+  et persistée, le calendrier n'est qu'un affichage. Une carte cochée depuis sa fiche hors extension (classeur,
+  « Voir les pages », `current` nul) n'écrivait ni nom ni image : « sv01-004 » sans image dans « À échanger », la
+  liste copiée et l'historique. `openCard` construit désormais la fiche dès que TCGdex a rendu la carte (même si
+  son prix échoue), jamais la fiche de secours hors ligne ; extension PROPRE de la carte et nom « Collection
+  Classique » des reprints (comme le scanner) ; `setOwned(id, val, fiche)` ne l'utilise que sans carte de
+  l'extension affichée. Rien n'est écrit à la simple ouverture. Limite : hors ligne, toujours sans fiche (assumé) ;
+  reprint non couvert en e2e (aucun dans les données de test).
+  Relecteur NO-GO puis corrigé : (1) carte sans image dans la langue (l'anglaise existe) : la fiche avait son
+  extension, donc le rattrapage à l'ouverture de l'extension ne la complétait plus jamais → `ficheIncomplete`
+  complète aussi une image manquante ; (2) décocher puis recocher depuis le classeur : la fiche ouverte écrasait
+  celle gardée au décochage (image retenue perdue) → la fiche gardée gagne. E2e « fiche prise hors extension ».
+  Explorer aligné. Testeur ROUGE sur le test (il appelait le vrai TCGdex) ; corrigé, il devenait intermittent à
+  cause d'un bug PRÉEXISTANT : quitter un classeur pendant le chargement de ses prix le redessinait par-dessus la
+  page suivante (`ui.id` reste posé en partant) → rendus d'arrière-plan et chargement conditionnés à l'adresse
+  (`affiche`, js/binder.js) ; e2e « quitter un classeur pendant le chargement de ses prix » (rouge 3/3 avant,
+  0 échec sur 8 répétitions après).
+  Relecteur : même garde sur « Actualiser les prix » de la valorisation (rendu après un `await`). Reste : des
+  cartes demandées deux fois quand on revient pendant le chargement (22 requêtes pour 18 cartes), préexistant.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (18 h), PR #113. L'architecte a REPRODUIT sur l'API réelle : la
   recherche de cartes de l'accueil envoie le texte tel quel, or TCGdex mélange « ' » et « ’ » selon les
   extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrit « œ » (« coeur » : aucune). Un iPhone tape

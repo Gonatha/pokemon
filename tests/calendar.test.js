@@ -94,3 +94,24 @@ test("timeline : années, mois, repère du jour, du plus récent au plus ancien"
   const rows4 = K.timeline([jp("A", "2026-01-05")], "2026-01-15");
   assert.deepEqual(rows4.map(r => r.type === "year" ? r.year : r.type), ["2026", "today", "month"]);
 });
+
+test("daysUntil : jours de calendrier, comme la frise (J-13), même au changement d'heure", () => {
+  // Avant : 24/10 à 00 h 30 → 06/11, l'heure d'hiver ajoutait 1 h : « dans 14 jours » quand la frise disait J-13
+  assert.equal(K.daysUntil("2026-11-06", new Date(2026, 9, 24, 0, 30)), K.daysBetween("2026-10-24", "2026-11-06"));
+  assert.equal(K.daysUntil("2026-11-06", new Date(2026, 9, 24, 0, 30)), 13);
+  assert.equal(K.daysUntil("2026-11-06", new Date(2026, 9, 24, 23, 59)), 13, "toute la journée : le même nombre");
+  assert.equal(K.daysUntil("2026-06-12", new Date(2026, 5, 11, 23, 59)), 1, "demain");
+  assert.equal(K.daysUntil("2026-06-12", new Date(2026, 5, 12, 0, 1)), 0, "aujourd'hui");
+  assert.equal(K.daysUntil("2026-06-12", new Date(2026, 5, 14, 9)), -2, "passée");
+  // Changement d'heure de printemps (29/03/2026) : rien ne saute non plus
+  assert.equal(K.daysUntil("2026-04-02", new Date(2026, 2, 28, 0, 15)), 5);
+});
+
+test("daysUntil en Europe/Paris (la CI tourne en UTC, où le changement d'heure n'existe pas)", () => {
+  const { spawnSync } = require("node:child_process");
+  const code = `const K = require(${JSON.stringify(require.resolve("../js/calendar.js"))});
+    process.stdout.write(JSON.stringify([K.daysUntil("2026-11-06", new Date(2026, 9, 24, 0, 30)), K.daysUntil("2026-04-02", new Date(2026, 2, 28, 0, 15))]));`;
+  const r = spawnSync(process.execPath, ["-e", code], { env: { ...process.env, TZ: "Europe/Paris" }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [13, 5]);
+});
