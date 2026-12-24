@@ -19,6 +19,7 @@ test("menu « Actions » : il reste ouvert après « Tout décocher », pour mon
   await page.locator("#checkAll").click();
   assert.deepEqual(await ls(page, "pk.owned"), {});
   assert.equal(await page.locator("#checkAll").isVisible(), true, "« Annuler » se voit");
+  await page.waitForTimeout(450);   // « Annuler » apparaît sous le doigt : un double toucher ne l'actionne pas
   await page.locator("#checkAll").click();
   assert.equal(Object.keys(await ls(page, "pk.owned")).length, 2);
   await page.locator(".sethead h1").click();

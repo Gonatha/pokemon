@@ -480,6 +480,22 @@
     return { coll: { ...c, owned, items, ownedMeta }, restored };
   }
 
+  // « Annuler » après « Tout cocher » : retire les cartes que ce geste a cochées, SAUF celles retouchées
+  // depuis (un exemplaire, un état, un échange : une entrée dans items) ou déjà décochées. Les détails
+  // automatiques (nom, image dans ownedMeta) ne comptent pas comme une retouche. Rien n'est muté.
+  // Renvoie { coll, undone: [ids retirés] }.
+  function undoCheckAll(coll, ids) {
+    const c = coll || {};
+    const owned = { ...(c.owned || {}) }, items = c.items || {}, ownedMeta = { ...(c.ownedMeta || {}) };
+    const undone = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (typeof id !== "string" || !hasOwn(owned, id) || !owned[id] || hasOwn(items, id)) continue;
+      delete owned[id]; delete ownedMeta[id]; undone.push(id);
+    }
+    if (!undone.length) return { coll: c, undone };
+    return { coll: { ...c, owned, items: { ...items }, ownedMeta }, undone };
+  }
+
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
   // togglePriority renvoie de NOUVELLES préférences (rien n'est muté) ; on = true/false force l'état,
   // sinon on bascule. Un identifiant vide ou dangereux (« __proto__ »…) ne change rien.
@@ -1175,7 +1191,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard,
+    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade,

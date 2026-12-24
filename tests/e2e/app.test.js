@@ -2482,10 +2482,80 @@ test("« Tout cocher » ne retire plus toute la collection d'un toucher : il le 
   await toucherTout(page);
   assert.deepEqual(await ls(page, "pk.owned"), {}, "confirmé : décochées");
   assert.equal(await page.locator("#checkAll").textContent(), "Annuler (2 cartes décochées)");
+  await page.waitForTimeout(450);   // délibéré : « Annuler » apparaît sous le doigt, un double toucher ne l'actionne pas
   await toucherTout(page);
   assert.deepEqual(Object.keys(await ls(page, "pk.owned")).sort(), ["sv01-001", "sv01-002"], "annulé : remises");
   assert.deepEqual(await ls(page, "pk.items"), items, "exemplaires, états et échanges retrouvés à l'identique");
   assert.match(await page.locator("#toast").innerText(), /2 cartes remises/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Tout cocher » s'annule aussi : seules les cartes cochées par le geste repartent, sauf celles retouchées depuis", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const possede = async () => Object.keys(await ls(page, "pk.owned")).sort();
+  // Une carte décochée plus tôt avec ses détails : « Tout cocher » ne doit pas les perdre si on annule
+  await page.evaluate(() => retiredCards.set("sv01-003", { item: { q: 2, c: "NM", t: 1 }, meta: null }));
+  await page.locator('[data-f="missing"]').click();
+  await toucherTout(page);
+  await page.waitForTimeout(450);
+  await toucherTout(page);
+  assert.deepEqual(await possede(), ["sv01-001", "sv01-002", "sv01-003", "sv01-004"], "confirmé : cochées");
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (3 cartes cochées)");
+  assert.match(await page.locator("#toast").innerText(), /3 cartes cochées\. Pour annuler/);
+  // Double toucher : « Annuler » est apparu sous le doigt, il ne part pas
+  await toucherTout(page);
+  assert.equal((await possede()).length, 4, "un toucher sous 400 ms n'annule rien");
+  // Entre-temps : un double ajouté à sv01-002, et le filtre change (les cartes cochées restent concernées)
+  await page.evaluate(() => setItem("sv01-002", { q: 2 }));
+  await page.locator('[data-f="all"]').click();
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (3 cartes cochées)", "le bouton survit au changement de filtre");
+  await toucherTout(page);
+  assert.deepEqual(await possede(), ["sv01-001", "sv01-002"], "annulé, sauf la carte retouchée ; celle d'avant reste");
+  assert.match(await page.locator("#toast").innerText(), /2 cartes décochées · 1 gardée/);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "checkAll", "le focus reste sur le bouton (clavier, lecteur d'écran)");
+  assert.equal(await page.evaluate(() => retiredCards.get("sv01-003")?.item?.q), 2, "les détails d'avant reviennent en réserve");
+  // Recocher sv01-003 rend ses 2 exemplaires
+  await page.locator('[data-f="all"]').click();
+  await page.locator('.card[data-id="sv01-003"] input[type=checkbox], .card[data-id="sv01-003"] .own').first().click();
+  assert.equal((await ls(page, "pk.items"))["sv01-003"]?.q, 2);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Annuler » ne défait pas une carte reprise à la main entre-temps (cocher comme décocher)", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  const possede = async () => Object.keys(await ls(page, "pk.owned")).sort();
+  const coche = async id => { await page.locator(`input[data-own="${id}"]`).click(); };
+  // « Tout cocher », puis sv01-003 décochée et recochée à la main : c'est le dernier geste, il tient
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (3 cartes cochées)");
+  await coche("sv01-003"); await coche("sv01-003");
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (2 cartes cochées)", "le compte suit");
+  await page.waitForTimeout(450);
+  await toucherTout(page);
+  assert.deepEqual(await possede(), ["sv01-001", "sv01-003"], "la carte reprise à la main reste");
+  // « Tout décocher », puis sv01-001 cochée et décochée à la main : « Annuler » ne la ressuscite pas
+  await page.locator('[data-f="owned"]').click();
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  assert.deepEqual(await possede(), []);
+  await page.locator('[data-f="all"]').click();
+  await coche("sv01-001"); await coche("sv01-001");
+  assert.equal(await page.locator("#checkAll").textContent(), "Annuler (1 carte décochée)");
+  await page.waitForTimeout(450);
+  await toucherTout(page);
+  assert.deepEqual(await possede(), ["sv01-003"]);
+  // Le lot entièrement repris à la main : plus rien à annuler, le bouton redevient « Tout cocher »
+  await page.locator('[data-f="missing"]').click();
+  await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  await page.locator('[data-f="all"]').click();   // cochées, elles ont quitté « Il me manque »
+  for(const id of ["sv01-001", "sv01-002", "sv01-004"]) await coche(id);
+  assert.equal(await page.locator("#checkAll").textContent(), "Tout cocher");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
@@ -2511,6 +2581,7 @@ test("« Tout cocher » : la confirmation ne vaut que pour ce qu'elle annonce (f
   await page.waitForTimeout(450);
   await toucherTout(page);
   assert.deepEqual(await possede(), [], "confirmé malgré le rafraîchissement");
+  await page.waitForTimeout(450);
   await toucherTout(page);   // « Annuler »
   assert.deepEqual(await possede(), ["sv01-001"]);
   // Liste vide : rien à cocher ni décocher
@@ -2571,6 +2642,7 @@ test("décocher puis recocher : jamais de détails périmés (après « Annuler 
   // « Tout décocher » puis « Annuler » : la carte revient avec ses 3 exemplaires
   await page.locator('[data-f="owned"]').click();
   await toucherTout(page); await page.waitForTimeout(450); await toucherTout(page);
+  await page.waitForTimeout(450);   // « Annuler » apparaît sous le doigt : un double toucher ne l'actionne pas
   await toucherTout(page);   // « Annuler »
   assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], { q: 3, c: "NM", t: 1 });
   // On la ramène à 1 exemplaire sans état ni échange, puis on la décoche et la recoche

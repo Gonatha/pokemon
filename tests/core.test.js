@@ -1372,3 +1372,31 @@ test("wellFormed : demi-emoji et caractère nul réparés partout (clés compris
   // Le JSON produit ne contient plus de moitié isolée
   assert.doesNotMatch(JSON.stringify(r), /\\ud8[0-9a-f]{2}|\\udc[0-9a-f]{2}|\\u0000/i);
 });
+
+test("undoCheckAll : « Annuler » après « Tout cocher » ne retire que les cartes non retouchées", () => {
+  const coll = Object.freeze({
+    owned: Object.freeze({ "s1-1": true, "s1-2": true, "s1-3": true, "s1-9": true }),
+    items: Object.freeze({ "s1-2": { q: 2, c: "NM", t: 0 } }),
+    ownedMeta: Object.freeze({ "s1-1": meta("A", "s1", "1"), "s1-2": meta("B", "s1", "2"), "s1-3": meta("C (image à jour)", "s1", "3"), "s1-9": meta("Z", "s1", "9") }),
+    custom: { "s1-1": 4 }
+  });
+  // s1-9 était déjà possédée : elle n'est pas dans le geste ; s1-4 a été décochée entre-temps
+  const r = C.undoCheckAll(coll, ["s1-1", "s1-2", "s1-3", "s1-4", "__proto__", 7]);
+  assert.deepEqual(r.undone, ["s1-1", "s1-3"], "meta rafraîchie = pas une retouche ; un double, si");
+  assert.deepEqual(Object.keys(r.coll.owned).sort(), ["s1-2", "s1-9"]);
+  assert.deepEqual(Object.keys(r.coll.ownedMeta).sort(), ["s1-2", "s1-9"]);
+  assert.deepEqual(r.coll.items, { "s1-2": { q: 2, c: "NM", t: 0 } }, "exemplaires gardés");
+  assert.equal(r.coll.custom["s1-1"], 4, "le prix perso n'est pas touché");
+  assert.equal(coll.owned["s1-1"], true, "entrée non mutée");
+  assert.equal(C.undoCheckAll(coll, []).coll, coll, "rien à annuler : même référence");
+  assert.equal(C.undoCheckAll(coll, null).undone.length, 0);
+  // Le retrait se propage : tamponné ici, il l'emporte à la fusion sur la copie cloud plus ancienne
+  const stamps = {};
+  C.stampChanges(coll, r.coll, stamps, 200);
+  assert.equal(stamps["s1-1"], 200, "carte retirée tamponnée");
+  const ici = { ...r.coll, stamps }, cloud = { ...coll, stamps: { "s1-1": 100, "s1-3": 100 } };
+  const m = C.mergeCollections(ici, cloud);
+  assert.equal(!!m.owned["s1-1"], false, "le retrait gagne à la synchro");
+  assert.equal(!!m.owned["s1-3"], false);
+  assert.equal(m.owned["s1-2"], true);
+});

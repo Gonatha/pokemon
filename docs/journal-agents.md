@@ -599,3 +599,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : dans `js/*.js`, rester sur une syntaxe connue de Safari 15 (pas de lookbehind, pas de `?.=`, pas de
   méthodes trop récentes comme `toWellFormed` sans repli). Un test lit le fichier et refuse le lookbehind.
 - Action : expression sans lookbehind (paire capturée) ; test de garde sur `js/core.js`.
+
+### 2026-12-24 — [testeur + relecteur] Une borne calculée sur une longueur compte aussi le vide
+- Contexte : pour qu'un classeur puisse dépasser 200 feuilles, la borne suivait `slots.length`. Un lien de partage
+  forgé (475 octets : 1×1, 57 600 `null`) faisait un classeur de 28 800 feuilles ; la vue des pages gelait. Et
+  les feuilles stockées pouvaient différer de celles que la capacité retenait (225 annoncées, 200 réelles).
+- Leçon : une limite qui s'élargit selon le contenu se calcule sur le contenu RÉEL (dernière case occupée), et
+  la valeur stockée doit être celle que le reste du code relit (`out.sheets = dims(out).sheets`).
+- Action : `occupied(slots)` dans `js/binder.js` ; test du lien forgé et de la cohérence feuilles/capacité.
