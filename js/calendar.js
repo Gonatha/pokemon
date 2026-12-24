@@ -134,7 +134,11 @@
     return ahead.find(e => !e.rumor) || ahead[0] || null;
   }
 
-  // Compte à rebours jusqu'à minuit (heure locale) du jour de sortie
+  // Jours de CALENDRIER jusqu'à la sortie (0 = aujourd'hui, 1 = demain, négatif = passée), comme la frise (J-13).
+  // Le compte à rebours arrondissait une durée : quand un changement d'heure tombait avant la sortie (une
+  // journée de 25 h), il disait « dans 14 jours » quand la frise disait J-13 (architecte, Europe/Paris).
+  function daysUntil(date, now) { return daysBetween(isoDay(now), date); }
+  // Compte à rebours jusqu'à minuit (heure locale) du jour de sortie (durée détaillée ; l'affichage compte en jours)
   function countdown(date, now) {
     const m = ISO_RE.exec(date);
     const ms = new Date(+m[1], +m[2] - 1, +m[3]).getTime() - now.getTime();
@@ -230,7 +234,7 @@
 
   return {
     UPDATED, RELEASES, ERAS, COUNTRIES, MONTHS,
-    isoDay, validDay, daysBetween, status, nextRelease, countdown,
+    isoDay, validDay, daysBetween, status, nextRelease, countdown, daysUntil,
     delayDays, averageDelay, humanDelay, indexById, timeline, validate,
   };
 });
@@ -327,10 +331,10 @@
     </article>`;
   }
   function count(date) {
-    const t = K.countdown(date, new Date());
-    if (t.done) return `<b>Aujourd'hui</b>`;
-    if (t.days === 0) return `<b>Demain</b>`;
-    return `<span class="cal-in">dans</span><b>${t.days + (t.hours || t.minutes || t.seconds ? 1 : 0)}</b><span>jours</span>`;
+    const d = K.daysUntil(date, new Date());   // même compte que la frise (J-…)
+    if (d <= 0) return `<b>Aujourd'hui</b>`;
+    if (d === 1) return `<b>Demain</b>`;
+    return `<span class="cal-in">dans</span><b>${d}</b><span>jours</span>`;
   }
   function startTicking() {
     clearInterval(timer);
