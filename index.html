@@ -1632,7 +1632,7 @@ function renderShelves(shelves, sets){
       const sid = idSet(b.dataset.carte); openAfter = b.dataset.carte;
       location.hash = "set-" + encodeURIComponent(PARENT_OF[sid] || sid);
     });
-    $("#homeQ").addEventListener("input", () => { renderHomePoke(); renderAllSets(); renderHomeCards(); });
+    $("#homeQ").addEventListener("input", () => { homeScroll = null; renderHomePoke(); renderAllSets(); renderHomeCards(); });
     // Sur téléphone, le clavier cache le bas de l'écran : le champ monte en haut, pour que les
     // propositions et les extensions trouvées restent visibles au-dessus du clavier.
     $("#homeQ").addEventListener("focus", () => {
@@ -1696,10 +1696,13 @@ function renderHomePoke(){
 }
 // Les cartes dont le nom correspond, dans le même champ que les extensions
 let homeCardsTimer = 0, openAfter = null;   // openAfter : fiche à ouvrir une fois son extension affichée
+// Accueil quitté puis rendu par Précédent : sa recherche et sa position (voir route()). Déclarées ICI, avant tout
+// rendu de l'accueil (un `let` lu avant sa ligne lève une erreur).
+let homeMemo = null, homeScroll = null;   // homeScroll : position à rendre une fois les cartes trouvées affichées
 function renderHomeCards(){
   const box = $("#homeCards"), text = $("#homeQ").value.trim();
   clearTimeout(homeCardsTimer);
-  const cacher = () => { box.hidden = true; box.querySelector("div").innerHTML = ""; };
+  const cacher = () => { box.hidden = true; box.querySelector("div").innerHTML = ""; homeScroll = null; };
   if((text.match(/\p{L}/gu) || []).length < 3) return cacher();
   box.dataset.lang = lang;
   homeCardsTimer = setTimeout(async () => {
@@ -1708,7 +1711,8 @@ function renderHomeCards(){
     const noms = [...new Set([text, poke?.name].filter(Boolean))];
     let list = [], horsLigne = false;
     try{ list = (await Promise.all(noms.map(n => searchCards("name", n)))).flat(); }catch(e){ horsLigne = isNetError(e); }
-    if(!box.isConnected || $("#homeQ").value.trim() !== text) return;   // la saisie a changé entre-temps
+    if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
+    if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
     const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);
     if(!r.total && !horsLigne) return cacher();
     box.hidden = false;
@@ -1724,6 +1728,11 @@ function renderHomeCards(){
     // Champ en bas de l'écran (ordinateur) : il monte, sinon les cartes trouvées naîtraient hors de vue
     const f = $(".home-find");
     if(document.activeElement === $("#homeQ") && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
+    // Retour sur l'accueil : la position d'avant n'existait qu'avec ces cartes affichées. On la rend, sauf si
+    // l'utilisateur a touché, molette ou clavier entre-temps (on ne lui reprend pas la main). Pas de comparaison
+    // de scrollY : le navigateur le décale lui-même quand les cartes naissent au-dessus (ancrage, relecteur).
+    const retour = homeScroll; homeScroll = null;
+    if(retour) window.scrollTo({top: retour.y});
   }, 300);
 }
 function renderAllSets(){
@@ -1819,8 +1828,11 @@ function markSection(h){
     if(on && b.matches(on)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
 }
+// Accueil quitté (une carte trouvée, une extension…) : sa recherche et sa position, rendues au retour par
+// Précédent. Avant, on revenait en haut, champ vide : il fallait retaper pour vérifier la carte suivante.
 function route(){
   const h = decodeURIComponent(location.hash.slice(1));
+  if(h && $("#shelves")) homeMemo = { q: $("#homeQ")?.value || "", y: window.scrollY };
   markSection(h);
   // La liste des extensions à gauche n'accompagne que les pages d'extension (sur ordinateur) :
   // l'accueil « Collection » les présente déjà toutes, les autres pages n'en ont pas besoin.
@@ -1830,7 +1842,17 @@ function route(){
     view = "set";
     $("#main").innerHTML = '<div class="welcome" id="shelves"></div>';
     renderSide();
-    window.scrollTo({top:0});
+    const m = homeMemo; homeMemo = null; homeScroll = null;
+    if(m && m.q && $("#homeQ")){
+      // Sans focus : le clavier ne doit pas surgir au retour
+      $("#homeQ").value = m.q; renderHomePoke(); renderAllSets(); renderHomeCards();
+      if((m.q.match(/\p{L}/gu) || []).length >= 3){   // cartes cherchées : attendre qu'elles soient là
+        const r = homeScroll = { y: m.y };
+        const lacher = () => { if(homeScroll === r) homeScroll = null; };
+        for(const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(ev, lacher, { once: true, passive: true });
+      }
+    }
+    window.scrollTo({top: m ? m.y : 0});
     return;
   }
   if(window.Trade && Trade.route(h)) return;     // échanges, partenaires, page partagée (js/trade.js)

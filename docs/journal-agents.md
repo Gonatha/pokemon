@@ -622,3 +622,12 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   (double application). Leçon : un état serveur qui décide d'une écriture se RELIT juste avant (après la
   synchro), jamais sur la liste affichée → `myTrades()` relu dans le passage ; e2e « liste périmée » et
   « déjà appliqué par mon autre appareil ».
+
+### 2026-12-24 — [relecteur] « L'utilisateur a-t-il défilé ? » ne se lit pas dans scrollY
+- Contexte : pour rendre la position de l'accueil au retour, on la rendait une fois les cartes trouvées
+  affichées, « sauf si scrollY a bougé ». Mais Chromium décale scrollY tout seul quand du contenu naît au-dessus
+  de la vue (ancrage de défilement) : on concluait à un geste et la vue restait décalée de la hauteur des cartes.
+  Le premier e2e ne le voyait pas (une recherche sans extension trouvée, rien au-dessus de la vue).
+- Leçon : l'intention de l'utilisateur se lit dans ses gestes (touchstart, wheel, keydown, pointerdown), pas
+  dans un état que le navigateur modifie aussi. Un e2e de défilement doit faire naître du contenu AU-DESSUS.
+- Action : annulation sur vrai geste ; e2e « ancrage du navigateur » (cale, cartes retardées).

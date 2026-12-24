@@ -19,26 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (14 h). Backlog vide de travail autonome : chacun a cherché.
-  L'architecte a REPRODUIT une perte : un échange terminé dont la réponse « appliqué » se perd (coupure après
-  validation serveur) n'entrait jamais dans la collection — `autoApply` croyait à « appliqué ailleurs » et plus
-  aucun bouton ne permettait de le refaire. L'avocat proposait « ✓ Je l'ai » sur les cartes de la recherche de
-  l'accueil (friction réelle, l.1718-1719) → changement visible : accord design du propriétaire, noté ci-dessous.
-  Retenue la perte. Note locale `pk.tradePending` (compte:échange) posée avant l'appel ; refus « not allowed » →
-  oubliée ; coupure → gardée ; au passage suivant, après synchro, `CardfolioCore.tradeRecovery` : serveur
-  « appliqué » + cartes inchangées → appliqué ici une fois ; cartes changées → oublié et message « vérifie ».
-  Découvert en e2e : au démarrage, deux chargements lançaient `autoApply` en parallèle (le 2e effaçait la note
-  du 1er) → un seul passage à la fois. Limite : un autre appareil qui l'a appliqué sans avoir encore synchronisé
-  pourrait l'appliquer aussi (même résultat attendu par carte), ou des cartes revenues exactement à l'état noté.
-  Relecteur NO-GO puis corrigé : après la réponse perdue, la liste locale périmée montrait encore « Mettre à jour
-  ma collection » ; le clic recevait « not allowed » et effaçait la note. Second NO-GO : sur une liste périmée
-  (mon autre appareil l'avait appliqué et synchronisé), on notait un état DÉJÀ échangé, et une coupure faisait
-  appliquer une 2e fois → la liste des échanges est RELUE après la synchro, avant toute note (un appareil marque
-  le serveur avant d'envoyer sa collection) ; un refus efface simplement la note ; passage verrouillé entre
-  onglets (Web Locks, si disponible). E2e « liste périmée » et « déjà appliqué par mon autre appareil » (2 → 1).
-  Relecteur GO ; restent (à reprendre si un cas réel se présente) : deux échanges partageant une carte dont la
-  réponse du 1er s'est perdue → « changed » et message de vérification au lieu d'appliquer ; un appel réseau
-  bloqué garde le verrou des autres onglets jusqu'à son expiration.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (16 h). L'architecte n'a reproduit AUCUN défaut de données
+  (20 000 scénarios de synchro à 3 appareils : cartes, prix perso, priorités, classeurs — aucune divergence ;
+  import/restauration et classeurs relus) ; piste faible non reproduite : `pk.binderHist` réécrit par un 2e onglet
+  (graphique local seulement). Retenue la friction de l'avocat : accueil, je cherche « Dracaufeu », j'ouvre une
+  carte, Précédent → champ vide et retour en haut, il fallait retaper pour la carte suivante. Désormais l'accueil
+  quitté retient sa recherche et sa position (mémoire de la séance) ; au retour, le texte revient sans focus (pas
+  de clavier), les résultats se redessinent et la position est rendue une fois les cartes trouvées affichées —
+  sauf si l'utilisateur a défilé ou tapé entre-temps. Écartés : garder la recherche après fermeture de l'app, les
+  filtres d'extension ; « ✓ Je l'ai » sur les vignettes (design, ci-dessous). Relecteur NO-GO puis corrigé :
+  « l'utilisateur a-t-il défilé ? » se jugeait en comparant scrollY, mais le navigateur le décale lui-même
+  quand les cartes naissent au-dessus de la vue (ancrage) → on abandonnait, vue décalée de leur hauteur
+  (e2e : 1890 au lieu de 1614) ; désormais seul un vrai geste (doigt, molette, clavier) l'annule.
+  Limites connues : tirer la barre de défilement d'un ordinateur avant l'arrivée des cartes n'est pas vu comme
+  un geste (ramené à la position d'avant, une fois) ; tout retour à l'accueil dans la séance (pas seulement
+  Précédent) retrouve la recherche — voulu.
 
 ## Idées
 
@@ -101,6 +96,26 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (14 h), PR #111. Backlog vide de travail autonome : chacun a cherché.
+  L'architecte a REPRODUIT une perte : un échange terminé dont la réponse « appliqué » se perd (coupure après
+  validation serveur) n'entrait jamais dans la collection — `autoApply` croyait à « appliqué ailleurs » et plus
+  aucun bouton ne permettait de le refaire. L'avocat proposait « ✓ Je l'ai » sur les cartes de la recherche de
+  l'accueil (friction réelle, l.1718-1719) → changement visible : accord design du propriétaire, noté ci-dessous.
+  Retenue la perte. Note locale `pk.tradePending` (compte:échange) posée avant l'appel ; refus « not allowed » →
+  oubliée ; coupure → gardée ; au passage suivant, après synchro, `CardfolioCore.tradeRecovery` : serveur
+  « appliqué » + cartes inchangées → appliqué ici une fois ; cartes changées → oublié et message « vérifie ».
+  Découvert en e2e : au démarrage, deux chargements lançaient `autoApply` en parallèle (le 2e effaçait la note
+  du 1er) → un seul passage à la fois. Limite : un autre appareil qui l'a appliqué sans avoir encore synchronisé
+  pourrait l'appliquer aussi (même résultat attendu par carte), ou des cartes revenues exactement à l'état noté.
+  Relecteur NO-GO puis corrigé : après la réponse perdue, la liste locale périmée montrait encore « Mettre à jour
+  ma collection » ; le clic recevait « not allowed » et effaçait la note. Second NO-GO : sur une liste périmée
+  (mon autre appareil l'avait appliqué et synchronisé), on notait un état DÉJÀ échangé, et une coupure faisait
+  appliquer une 2e fois → la liste des échanges est RELUE après la synchro, avant toute note (un appareil marque
+  le serveur avant d'envoyer sa collection) ; un refus efface simplement la note ; passage verrouillé entre
+  onglets (Web Locks, si disponible). E2e « liste périmée » et « déjà appliqué par mon autre appareil » (2 → 1).
+  Relecteur GO ; restent (à reprendre si un cas réel se présente) : deux échanges partageant une carte dont la
+  réponse du 1er s'est perdue → « changed » et message de vérification au lieu d'appliquer ; un appel réseau
+  bloqué garde le verrou des autres onglets jusqu'à son expiration.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (12 h), PR #110. Fiche : « − » puis « + » sur la quantité perdait
   l'état propre du dernier double (« PL ») et, quand tout était proposé, le nombre à l'échange. Retenu : « + »
   juste après « − » (aucune autre retouche, fiche ouverte) rend l'exemplaire à l'identique, un par un dans l'ordre
