@@ -19,19 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (0 h). Classeurs. L'architecte classait d'abord la
-  troncature à 200 feuilles (seule perte réelle de cartes d'un classeur, mais au-delà de 1 600 à 3 600 cartes ; le
-  correctif touche six appelants) ; l'avocat d'abord le lien de partage ajouté deux fois (fréquence supposée, sans
-  perte). Tous deux plaçaient les photos en 2e : mesuré, petit et sûr → retenu. Livré : `imageKeys`
-  (`js/binder.js`, testé) — « Dupliquer » copie couverture, fond et pages (stockage plein : copie gardée, « sans
-  toutes ses images », dit) ; « Supprimer » retire toutes les photos du classeur (les pages restaient). Restent
-  (relecteur) : un classeur supprimé par synchro ou depuis un autre appareil laisse ses photos ici ; l'onglet voisin
-  ne voit les photos copiées qu'au rendu suivant ; pas d'e2e « stockage plein » pour la duplication (vérifié à la
-  main par le testeur). Trouvé par le testeur, antérieur : couverture et fond en photo ne s'affichent JAMAIS
-  (`url("data:…")` dans un attribut `style="…"` le coupe) → PR suivante.
+- [testeur] Passe du 2026-12-24 (0 h), 2e évolution : trouvé par le testeur en vérifiant #103 — la couverture et le
+  fond en photo d'un classeur ne s'affichaient JAMAIS : `url("data:…")` à l'intérieur d'un attribut `style="…"`
+  coupait l'attribut (original comme copie, liste comme classeur ouvert). Livré : `cssUrl` (`js/binder.js`) —
+  l'URL entre apostrophes, guillemets, apostrophes, barres obliques inverses et retours à la ligne encodés. Rétablit
+  ce que l'utilisateur a choisi (aucun nouveau style) ; e2e sur le style calculé (rouge avant). Testeur ROUGE puis
+  corrigé : « &#39; » est décodé par le HTML avant le CSS → `&` et `\f` encodés aussi, e2e d'injection.
 
 ## Idées
 
+- [testeur] Design (accord du propriétaire) : maintenant que la photo de couverture s'affiche, le nom du classeur
+  peut être illisible (encre calculée sur la couleur choisie, pas sur la photo : « #f3efe4 » sur une photo sombre).
+  Piste : avec une photo, encre blanche et léger voile sombre sous le nom.
 - [architecte] DÉCISION DU PROPRIÉTAIRE (vie privée, passe 22 h, vérifié dans le code) : le journal d'usage présenté
   comme « anonyme » (Mentions : « statistiques anonymes… identifiant d'appareil tiré au hasard », principe 6 de
   CLAUDE.md) enregistre `user_id = auth.uid()` (`log_events`, table `events`), et `admin_events` joint `profiles` :
@@ -89,6 +88,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-24 (0 h), PR #103. Classeurs. L'architecte classait d'abord la
+  troncature à 200 feuilles (seule perte réelle de cartes d'un classeur, mais au-delà de 1 600 à 3 600 cartes ; le
+  correctif touche six appelants) ; l'avocat d'abord le lien de partage ajouté deux fois (fréquence supposée, sans
+  perte). Tous deux plaçaient les photos en 2e : mesuré, petit et sûr → retenu. Livré : `imageKeys`
+  (`js/binder.js`, testé) — « Dupliquer » copie couverture, fond et pages (stockage plein : copie gardée, « sans
+  toutes ses images », dit) ; « Supprimer » retire toutes les photos du classeur (les pages restaient). Restent
+  (relecteur) : un classeur supprimé par synchro ou depuis un autre appareil laisse ses photos ici ; l'onglet voisin
+  ne voit les photos copiées qu'au rendu suivant ; pas d'e2e « stockage plein » pour la duplication (vérifié à la
+  main par le testeur). Trouvé par le testeur, antérieur : couverture et fond en photo ne s'affichent JAMAIS
+  (`url("data:…")` dans un attribut `style="…"` le coupe) → PR suivante.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-23 (22 h), PR #102. L'avocat a mesuré : extension ouverte sans prix
   connus (hors ligne, ou pendant le chargement) → « 0,00 € coût des manquantes » ; 2 prix sur 3 inconnus → « 2,00 € »
   sans avertissement (on croit pouvoir finir l'extension pour 2 €). L'architecte proposait la copie de classeur qui

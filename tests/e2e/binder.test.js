@@ -689,3 +689,40 @@ test("dupliquer un classeur copie ses photos ; supprimer la copie retire toutes 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("couverture et fond en photo : ils s'affichent vraiment (liste des classeurs et classeur ouvert)", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const b = { id: "b1", name: "Photos", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, bg: "img",
+    slots: ["sv01-001", null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } },
+    prepare: async ctx => { await ctx.addInitScript(u => { localStorage.setItem("pk.binderImg.b1.cover", u); localStorage.setItem("pk.binderImg.b1.bg", u); }, png); } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // La liste peut se redessiner après son premier affichage : on attend une couverture qui porte la photo
+  const photo = sel => page.waitForFunction(s => [...document.querySelectorAll(s)]
+    .some(e => /^url\("data:image\/png;base64,/.test(getComputedStyle(e).backgroundImage)), sel, { timeout: 5000 });
+  await page.locator(".bl-cover").first().waitFor();
+  await photo(".bl-cover");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-stage").waitFor();
+  await photo(".bd-stage");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("photo de classeur : une valeur de stockage piégée n'injecte aucun style", async () => {
+  const piege = "data:image/png;base64,AAAA&#39;);background:red;a:url(&#39;";
+  const b = { id: "b1", name: "Piège", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, bg: "img", color: "#243549",
+    slots: [null, null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.binders": { b1: b } },
+    prepare: async ctx => { await ctx.addInitScript(u => { for(const k of ["cover", "bg"]) localStorage.setItem("pk.binderImg.b1." + k, u); }, piege); } });
+  await page.locator(".bl-cover").first().waitFor();
+  await new Promise(r => setTimeout(r, 300));
+  const rouge = sel => page.evaluate(s => [...document.querySelectorAll(s)].some(e => getComputedStyle(e).backgroundColor === "rgb(255, 0, 0)"), sel);
+  assert.equal(await rouge(".bl-cover"), false, "couverture : pas de fond rouge injecté");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-stage").waitFor();
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await rouge(".bd-stage"), false, "scène : pas de fond rouge injecté");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
