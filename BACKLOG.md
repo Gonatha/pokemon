@@ -19,21 +19,28 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (10 h). L'architecte a REPRODUIT (faux Supabase) deux
-  défauts autour de « Effacer mes données en ligne ». (1) Profil recréé ensuite sur le même appareil : les listes
-  d'échange n'étaient jamais republiées — l'empreinte gardée (`pk.pubHash`, compte + listes) ne changeait pas ;
-  les partenaires ne voyaient plus rien. (2) Plus grave, ci-dessous : un autre appareil connecté RENVOIE toute la
-  collection effacée. L'avocat proposait : Précédent depuis Explorer (« Toutes les cartes de Pikachu » ouvert
-  depuis une fiche) remonte l'extension en haut et efface sa recherche (idées). Retenu (1), petit et sûr :
-  l'empreinte inclut le profil (code ami, date de création) ; (2) demande un choix de comportement de la synchro.
+- [architecte + avocat-utilisateur] Passe du 2026-12-25 (12 h). Le défaut GRAVE noté : après « Effacer mes données
+  en ligne », un autre appareil encore connecté renvoyait toute la collection. Question posée au propriétaire,
+  sans réponse : choisie la forme la plus prudente, qui respecte l'intention d'effacement sans rien supprimer.
+  Avocat : pas de « Remettre en ligne ? » (un toucher distrait annulerait l'effacement) ; message qui reste
+  jusqu'à fermeture ; confirmation d'effacement précisée (« reste sur tes appareils, mais ils ne seront plus
+  synchronisés »). Architecte : repère local `enLigne` (posé après une lecture non vide ou un envoi réussi) ; si
+  la collection a disparu → rien d'envoyé, déconnexion hors de la synchro, message ; une lecture vide SANS
+  session valide n'est pas un effacement ; repère oublié à la connexion par le formulaire (geste qui remet en
+  ligne). Aussi corrigé : l'appareil qui efface renvoyait ses modifications en attente en se déconnectant.
+  Limites : course lecture/effacement/envoi (seul un jalon serveur la fermerait) ; appareils pas resynchronisés
+  depuis le déploiement non protégés (repère absent).
+  Relecteur NO-GO puis corrigé : (1) le repère était oublié à la déconnexion — une session survivante (autre
+  onglet, déconnexion ratée, rechargement) aurait tout renvoyé → seul le formulaire l'oublie ; (2) rien ne
+  verrouillait l'effacement → aucune synchro ne démarre pendant « Effacer… » (drapeau + attente de celle en
+  cours). Repère posé dès une lecture non vide ; message « depuis cet appareil ou un autre » ; fenêtre fermée.
+  Second NO-GO puis corrigé : le lien « mot de passe oublié » sur un appareil portant le repère déconnectait aussitôt,
+  en boucle → le lien (geste volontaire) oublie le repère comme le formulaire. Reste (rare, noté) : le formulaire
+  oublie le repère avant que la connexion réussisse ; session survivante + mauvais mot de passe + rechargement
+  renverrait la collection.
 
 ## Idées
 
-- [architecte] PROCHAINE, GRAVE (vie privée). Après « Effacer mes données en ligne », un AUTRE appareil (ou onglet)
-  encore connecté renvoie toute sa collection au prochain envoi (reproduit, faux Supabase : 17 s après). Son jeton
-  reste valable ~1 h. Piste : mémoriser « une collection existait en ligne pour ce compte » ; si elle a disparu
-  à la lecture, ne rien envoyer, se déconnecter et le dire (« Tes données en ligne ont été effacées depuis un autre
-  appareil »). Remettre le repère à zéro à la connexion. Test à deux pages. Choix de comportement : à confirmer.
 - [avocat-utilisateur] Extension : fiche → « Toutes les cartes de Pikachu » (Explorer) → Précédent : l'extension
   repart en haut et sa recherche est effacée (index.html ~1981, ~1991, ~2037). Rendre recherche et position au
   retour par Précédent (comme l'accueil), sans clavier ; un choix neuf d'extension commence en haut.
@@ -101,6 +108,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (10 h), PR #121. L'architecte a REPRODUIT (faux Supabase) deux
+  défauts autour de « Effacer mes données en ligne ». (1) Profil recréé ensuite sur le même appareil : les listes
+  d'échange n'étaient jamais republiées — l'empreinte gardée (`pk.pubHash`, compte + listes) ne changeait pas ;
+  les partenaires ne voyaient plus rien. (2) Plus grave, ci-dessous : un autre appareil connecté RENVOIE toute la
+  collection effacée. L'avocat proposait : Précédent depuis Explorer (« Toutes les cartes de Pikachu » ouvert
+  depuis une fiche) remonte l'extension en haut et efface sa recherche (idées). Retenu (1), petit et sûr :
+  l'empreinte inclut le profil (code ami, date de création) ; (2) demande un choix de comportement de la synchro.
 - [relecteur + testeur, architecte] Passe du 2026-12-25 (8 h), PR #120. L'idée en tête : une nouvelle version du service
   worker installée pendant une panne du serveur tolérait les fichiers manquants (`allSettled`) puis `activate`
   supprimait l'ancienne coquille → hors ligne cassé jusqu'à la version suivante. L'architecte : installation tout

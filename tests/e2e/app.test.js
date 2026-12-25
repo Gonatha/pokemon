@@ -706,6 +706,111 @@ test("données en ligne effacées puis profil recréé : les listes d'échange s
   await page.context().close();
 });
 
+test("« Effacer mes données en ligne » : un autre appareil encore connecté ne renvoie pas la collection, il se déconnecte et le dit", { timeout: 90000 }, async () => {
+  const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!(await cond()) && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const storage = { "pk.owned": { "sv01-001": true, "sv01-002": true } };
+  // Le téléphone et la tablette, connectés au même compte
+  const tel = await openApp(env.browser, env.url, { fake, user: ALICE, storage });
+  const tab = await openApp(env.browser, env.url, { fake, user: ALICE, storage });
+  for(const p of [tel, tab]) await p.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.lastSyncFrom > 0);
+  assert.ok(fake.collections.get(ALICE), "collection en ligne");
+  // La tablette a une modification en attente
+  await tab.evaluate(() => { owned["sv01-003"] = true; LS.set("pk.owned", owned); });
+  // Effacement depuis le téléphone, par l'interface
+  tel.on("dialog", d => d.accept());
+  await tel.locator("#accountBtn").click();
+  await tel.locator("#acDelete").click();
+  await attendre(() => !fake.collections.get(ALICE) && !fake.profiles.get(ALICE));
+  await tel.waitForTimeout(500);
+  assert.equal(fake.collections.get(ALICE), undefined, "le téléphone n'a rien renvoyé en se déconnectant");
+  // La tablette vérifie le cloud : avant, elle renvoyait toute la collection
+  let message = null;
+  tab.on("dialog", d => { message = d.message(); d.accept(); });
+  await tab.evaluate(() => Cloud.checkRemote());
+  assert.ok(await attendre(async () => !!message), "message affiché");
+  assert.match(message, /effacées [\s\S]*reconnecte-toi/);
+  assert.equal(fake.collections.get(ALICE), undefined, "rien de renvoyé");
+  assert.equal(await tab.evaluate(() => !!Cloud.user), false, "tablette déconnectée");
+  // Le repère survit à la déconnexion : une session restée ouverte ailleurs (autre onglet, page rechargée) refuse
+  // toujours d'envoyer ; seule une connexion au formulaire l'oublie
+  assert.equal((await ls(tab, "pk.cloudMeta")).enLigne, ALICE);
+  assert.deepEqual(Object.keys(await ls(tab, "pk.owned")).sort(), ["sv01-001", "sv01-002", "sv01-003"], "collection gardée sur l'appareil");
+  await tab.waitForTimeout(800);
+  assert.equal(fake.collections.get(ALICE), undefined, "toujours rien en ligne");
+  // Le lien « mot de passe oublié » (geste volontaire) : pas de déconnexion en boucle, la fenêtre reste ouverte
+  message = null;
+  await tab.evaluate(async id => { await Cloud.api.signIn("alice@example.test", "secret-pass"); window.__authCb("PASSWORD_RECOVERY", { id, email: "alice@example.test" }); }, ALICE);
+  await tab.waitForTimeout(1500);
+  assert.equal(message, null, "pas de message « effacées » sur le lien de récupération");
+  assert.equal(await tab.evaluate(() => !!Cloud.user), true, "reste connecté pour changer son mot de passe");
+  assert.equal((await ls(tab, "pk.cloudMeta")).enLigne, ALICE, "repère reposé : la collection est de nouveau en ligne");
+  // Un appareil déconnecté qui porte le repère, données de nouveau effacées : la reconnexion par le
+  // formulaire (geste volontaire) remet sa collection en ligne
+  fake.collections.delete(ALICE);
+  const autre = await openApp(env.browser, env.url, { fake, storage: { ...storage, "pk.cloudMeta": { enLigne: ALICE, syncedWith: ALICE } } });
+  await autre.waitForFunction(() => window.Cloud && Cloud.ready);
+  await autre.locator("#accountBtn").click();
+  await autre.locator('#authForm [name="email"]').fill("alice@example.test");
+  await autre.locator('#authForm [name="password"]').fill("secret-pass");
+  await autre.locator('#authForm button[type="submit"]').click();
+  assert.ok(await attendre(() => !!fake.collections.get(ALICE)), "collection remise en ligne");
+  assert.deepEqual(Object.keys(fake.collections.get(ALICE).owned).sort(), ["sv01-001", "sv01-002"]);
+  assert.deepEqual(autre.errors, []);
+  await autre.context().close();
+  assert.deepEqual(tab.errors, []);
+  assert.deepEqual(tel.errors, []);
+  await tel.context().close(); await tab.context().close();
+});
+
+test("« Effacer mes données en ligne » pendant un envoi lent : aucune synchro ne recrée la collection", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-001": true } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.lastSyncFrom > 0);
+  // Serveur lent : effacement 2 s, envoi 5 s
+  const orig = fake.handle.bind(fake), pause = ms => new Promise(r => setTimeout(r, ms));
+  fake.handle = async (me, m, a) => {
+    if(m === "deleteMyData") await pause(2000);
+    if(m === "saveCollection") await pause(5000);
+    return orig(me, m, a);
+  };
+  // Une modification part, et l'utilisateur efface aussitôt
+  await page.evaluate(() => { owned["sv01-002"] = true; LS.set("pk.owned", owned); });
+  page.on("dialog", d => d.accept());
+  await page.locator("#accountBtn").click();
+  await page.locator("#acDelete").click();
+  await page.waitForTimeout(10000);
+  assert.equal(fake.collections.get(ALICE), undefined, "la collection n'est pas recréée après l'effacement");
+  assert.equal(await page.evaluate(() => !!Cloud.user), false, "déconnecté");
+  fake.handle = orig;
+  await page.context().close();
+});
+
+test("lecture vide SANS session valide : ce n'est pas un effacement (ni message, ni envoi, ni déconnexion)", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, storage: { "pk.owned": { "sv01-001": true } } });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.lastSyncFrom > 0);
+  // La collection disparaît ET la session aussi (jeton expiré) : la lecture rend « rien » sans erreur
+  fake.collections.delete(ALICE);
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => (m === "session" ? null : orig(me, m, a));
+  let message = null;
+  page.on("dialog", d => { message = d.message(); d.accept(); });
+  await page.evaluate(() => Cloud.sync());
+  await page.waitForTimeout(500);
+  assert.equal(message, null, "pas de faux message");
+  assert.equal(await page.evaluate(() => !!Cloud.user), true, "pas de déconnexion");
+  assert.equal(fake.collections.get(ALICE), undefined, "rien d'envoyé sans session");
+  fake.handle = orig;
+  await page.context().close();
+});
+
 test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
   const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
   // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent

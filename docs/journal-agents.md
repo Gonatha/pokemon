@@ -662,3 +662,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : drapeau `tape` dans `openCard` ; e2e « fermer sans rien taper n'écrase pas un prix changé ailleurs ».
   Piège de test : l'événement `close` d'un `<dialog>` arrive APRÈS coup (tâche) ; l'e2e lisait le stockage juste
   avant et passait aussi sur la version fautive — le contrôle négatif l'a révélé (attente ajoutée).
+
+### 2026-12-25 — [relecteur ×3] Un garde-fou qui déconnecte : penser à tous les chemins d'entrée
+- Contexte : pour qu'un appareil ne renvoie pas une collection effacée ailleurs, un repère local refuse l'envoi et
+  déconnecte. Trois relectures : (1) le repère était oublié à la déconnexion — une session survivante (autre onglet,
+  déconnexion ratée) aurait tout renvoyé ; (2) rien ne verrouillait l'effacement contre une synchro concurrente ;
+  (3) le lien « mot de passe oublié » relançait la synchro et déconnectait aussitôt, en boucle.
+- Leçon : un mécanisme qui coupe ou déconnecte se teste contre CHAQUE porte d'entrée (formulaire, session
+  retrouvée, lien de confirmation, lien de récupération, autre onglet) ; et un état qui protège (le repère) ne
+  s'efface que sur un geste explicite de l'utilisateur, jamais sur un effet de bord (déconnexion).
+- Action : repère `enLigne` (js/cloud.js), oublié seulement par le formulaire et le lien de récupération ; drapeau
+  `effacement` ; e2e à deux appareils, lecture vide sans session, lien de récupération.
