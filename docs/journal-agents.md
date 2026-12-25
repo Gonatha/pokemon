@@ -651,3 +651,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   et un e2e de position doit se placer là où le contenu au-dessus peut changer de hauteur. Toujours faire le
   contrôle négatif : un test qui passe sur l'ancien code ne prouve rien.
 - Action : `rendrePosition` (js/calendar.js) ; e2e aux deux tiers de la frise, logos absents.
+
+### 2026-12-25 — [relecteur] Enregistrer « tout seul » : seulement ce que l'utilisateur a tapé
+- Contexte : pour que le prix tapé dans la fiche ne se perde plus, il s'enregistrait à la sortie du champ et à
+  la fermeture. Le champ, pré-rempli, était réécrit même sans saisie : un prix changé entre-temps sur un autre
+  onglet ou appareil était écrasé (ou un prix retiré ressuscité), puis synchronisé.
+- Leçon : un enregistrement implicite (blur, fermeture) ne part que si l'utilisateur a modifié le champ (événement
+  `input`) ; la valeur affichée n'est pas une intention. Et un champ numérique rend `""` pour une saisie illisible :
+  regarder `validity.badInput`.
+- Action : drapeau `tape` dans `openCard` ; e2e « fermer sans rien taper n'écrase pas un prix changé ailleurs ».
+  Piège de test : l'événement `close` d'un `<dialog>` arrive APRÈS coup (tâche) ; l'e2e lisait le stockage juste
+  avant et passait aussi sur la version fautive — le contrôle négatif l'a révélé (attente ajoutée).
