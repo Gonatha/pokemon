@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.20.37";
+const VERSION = "v1.20.38";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -141,7 +141,11 @@ self.addEventListener("fetch", (event) => {
       try {
         const res = await fetch(req);
         const cache = await caches.open(SHELL);
-        cache.put("./index.html", res.clone());
+        // Seule une VRAIE page de l'app remplace la copie hors ligne. Avant, toute réponse la remplaçait : une
+        // panne du serveur (503) ou un autre fichier ouvert (README.md) devenait « l'app » une fois hors ligne.
+        const app = new URL("./", self.location.href).pathname;
+        if (res.ok && (url.pathname === app || url.pathname === app + "index.html")) cache.put("./index.html", res.clone());
+        else if (res.status >= 500) return (await cache.match("./index.html")) || (await cache.match("./")) || res;
         return res;
       } catch {
         const cache = await caches.open(SHELL);
@@ -182,7 +186,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       try {
         const res = await fetch(req);
-        const c = await caches.open(SHELL); c.put(req, res.clone());
+        const c = await caches.open(SHELL);
+        // Erreur du serveur : la dernière bonne version plutôt que la page d'erreur (jamais mise en cache)
+        if (res.ok) c.put(req, res.clone());
+        else if (res.status >= 500) return (await c.match(req)) || res;
         return res;
       } catch {
         const c = await caches.open(SHELL);

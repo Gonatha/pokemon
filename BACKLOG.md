@@ -19,22 +19,30 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs testeur] Passe du 2026-12-25 (0 h). En tête : le calendrier laissé ouvert à minuit
-  (testeur). L'avocat le juge de très faible valeur (il faut garder la page à l'écran à minuit ; rouvrir suffit) →
-  reste aux idées. Retenue son alternative : je descends dans la frise, « Ouvrir l'extension », Précédent → retour
-  tout en haut (`render` faisait `scrollTo(0)` à chaque arrivée), il fallait redescendre chercher la suivante.
-  La position de lecture est relevée en continu sur le calendrier et rendue au retour (le temps de la séance) ;
-  1re visite et changement de pays affiché : en haut, comme avant. Aucun changement visuel. Rendue à toute arrivée
-  sur le calendrier pendant la séance (menu « Plus » compris). Testeur ROUGE puis corrigé : des logos
-  introuvables (hors ligne) disparaissent après coup ; un scrollY rendu tel quel tombait jusqu'à 782 px à côté →
-  carte repère et sa hauteur à l'écran, recalée tant que la page change de hauteur (3 s, sauf geste). E2e
-  descendu aux deux tiers, logos absents (ancienne version : 714 au lieu de 346 ; 0 échec sur 5 après).
-  Relecteur NO-GO puis corrigé : retirer le calendrier du document déclenche l'observateur ; repartir pendant le
-  recalage faisait défiler la page suivante à la position du calendrier → le recalage s'arrête dès que la page
-  n'est plus affichée (e2e : Classeurs restée en haut) ; arrivée directe : `render()` sans l'événement en argument.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (2 h). L'architecte a REPRODUIT (vrai sw.js, faux cache
+  et réseau) une faille du hors-ligne d'abord : le service worker mettait en cache TOUTE réponse — une panne du
+  serveur (503) devenait la page de l'app et ses scripts une fois hors ligne, et un autre fichier ouvert dans la
+  portée (README.md) remplaçait l'app. L'avocat proposait : dans la fiche, « Corriger le prix » ne s'enregistre
+  qu'au bouton — Entrée ou fermer la fiche perd le prix tapé, sans un mot (le montant investi des classeurs, lui,
+  s'enregistre seul) → PROCHAINE. Retenu le service worker (invariant hors-ligne). Seule une vraie page de l'app
+  (racine ou index.html, 2xx) remplace la copie hors ligne ; scripts et données : seulement 2xx ; erreur 5xx →
+  la dernière bonne version. Tests `tests/sw.test.js` (le vrai sw.js dans `node:vm`, rouges 3/3 avant). Mineur
+  relevé : `signup` absent de `FEATURES` (js/admin.js), aux idées.
+  Relecteur GO ; testeur VERT avec le vrai service worker (Chromium, sous /pokemon/) : 503 puis hors ligne →
+  l'app (main : « ERREUR 503 ») ; README ouvert puis hors ligne → l'app. Restent, préexistants : un portail
+  captif qui répond 200 à l'URL de l'app remplace encore la copie ; une mise à jour installée pendant une panne
+  purge l'ancienne coquille (`install` tolère les échecs, `activate` supprime) ; 403/429 non rattrapés.
 
 ## Idées
 
+- [avocat-utilisateur] PROCHAINE. Fiche : « Corriger le prix » ne s'enregistre qu'au bouton « Utiliser ce prix »
+  (index.html ~3051, ~3172) ; Entrée ou fermer la fiche perd le prix tapé sans un mot. Entrée et la sortie du
+  champ enregistrent (« Prix enregistré ») ; champ vide : rien d'effacé ; mise à jour sur place (ne pas avaler
+  le toucher sur « × »), test à 390 px.
+- [relecteur + testeur] Service worker : une nouvelle version installée pendant une panne du serveur purge
+  l'ancienne coquille alors que la nouvelle est incomplète (`install` en `allSettled`, `activate` supprime) →
+  hors ligne cassé jusqu'à la version suivante. Piste : n'activer que si la coquille est complète.
+- [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
   devrait redessiner au changement de jour, sans remonter en haut de page ; test avec `page.clock`. `countdown`
@@ -98,6 +106,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs testeur] Passe du 2026-12-25 (0 h), PR #116. En tête : le calendrier laissé ouvert à minuit
+  (testeur). L'avocat le juge de très faible valeur (il faut garder la page à l'écran à minuit ; rouvrir suffit) →
+  reste aux idées. Retenue son alternative : je descends dans la frise, « Ouvrir l'extension », Précédent → retour
+  tout en haut (`render` faisait `scrollTo(0)` à chaque arrivée), il fallait redescendre chercher la suivante.
+  La position de lecture est relevée en continu sur le calendrier et rendue au retour (le temps de la séance) ;
+  1re visite et changement de pays affiché : en haut, comme avant. Aucun changement visuel. Rendue à toute arrivée
+  sur le calendrier pendant la séance (menu « Plus » compris). Testeur ROUGE puis corrigé : des logos
+  introuvables (hors ligne) disparaissent après coup ; un scrollY rendu tel quel tombait jusqu'à 782 px à côté →
+  carte repère et sa hauteur à l'écran, recalée tant que la page change de hauteur (3 s, sauf geste). E2e
+  descendu aux deux tiers, logos absents (ancienne version : 714 au lieu de 346 ; 0 échec sur 5 après).
+  Relecteur NO-GO puis corrigé : retirer le calendrier du document déclenche l'observateur ; repartir pendant le
+  recalage faisait défiler la page suivante à la position du calendrier → le recalage s'arrête dès que la page
+  n'est plus affichée (e2e : Classeurs restée en haut) ; arrivée directe : `render()` sans l'événement en argument.
 - [architecte] Passe du 2026-12-24 (22 h), PR #115. Calendrier : le compte à rebours de la prochaine sortie arrondissait
   une DURÉE au jour supérieur ; au changement d'heure (fin octobre) il disait « dans 14 jours » quand la frise
   disait J-13 pour la même sortie. `CalendarKit.daysUntil(date, now)` compte les jours de calendrier, comme la
