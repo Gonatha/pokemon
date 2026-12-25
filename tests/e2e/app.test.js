@@ -78,6 +78,51 @@ test("prix corrigé dans la fiche : gardé en fermant la fiche ou par Entrée, s
   await page.context().close();
 });
 
+test("extension : fiche → toutes les cartes du Pokémon → Précédent rend la recherche et la position", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  // Une page haute (extension de 200 cartes) : une cale sous la grille
+  await page.evaluate(() => { const d = document.createElement("div"); d.style.height = "3000px"; document.body.append(d); });
+  await page.locator('.card[data-id="sv01-004"]').evaluate(e => { e.scrollIntoView({ block: "start" }); scrollBy(0, -120); });
+  await page.waitForTimeout(400);
+  const avant = await page.locator('.card[data-id="sv01-004"]').evaluate(e => e.getBoundingClientRect().top);
+  await page.locator('[data-open="sv01-004"]').first().click();
+  await page.locator('#dlg a[data-explore]').first().click();
+  await page.waitForFunction(() => /^#(pokemon|illustr)/.test(location.hash));
+  await page.locator("#grid .card").first().waitFor();
+  await page.goBack();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  await page.waitForTimeout(400);
+  const apres = await page.locator('.card[data-id="sv01-004"]').evaluate(e => e.getBoundingClientRect().top);
+  assert.ok(Math.abs(apres - avant) < 4, `même carte au même endroit : ${apres} au lieu de ${avant} (avant : en haut)`);
+  // La recherche revient aussi
+  await page.locator("#q").fill("dracau");
+  await page.locator('[data-open="sv01-004"]').first().click();
+  await page.locator('#dlg a[data-explore]').first().click();
+  await page.waitForFunction(() => /^#(pokemon|illustr)/.test(location.hash));
+  await page.goBack();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#q").inputValue(), "dracau", "avant : recherche effacée");
+  assert.notEqual(await page.evaluate(() => document.activeElement?.id), "q", "pas de clavier");
+  // Recherche vidée ensuite, puis aller-retour : elle ne revient pas (testeur)
+  await page.locator("#q").fill("");
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  await page.goBack();
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#q").inputValue(), "", "la recherche effacée ne revient pas");
+  // Un lien neuf vers l'extension (pas Précédent) : en haut, recherche vide
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  assert.equal(await page.locator("#q").inputValue(), "");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("état de chaque exemplaire : les doubles prennent l'état du 1er par défaut", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();

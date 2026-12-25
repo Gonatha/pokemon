@@ -19,31 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte + avocat-utilisateur] Passe du 2026-12-25 (12 h). Le défaut GRAVE noté : après « Effacer mes données
-  en ligne », un autre appareil encore connecté renvoyait toute la collection. Question posée au propriétaire,
-  sans réponse : choisie la forme la plus prudente, qui respecte l'intention d'effacement sans rien supprimer.
-  Avocat : pas de « Remettre en ligne ? » (un toucher distrait annulerait l'effacement) ; message qui reste
-  jusqu'à fermeture ; confirmation d'effacement précisée (« reste sur tes appareils, mais ils ne seront plus
-  synchronisés »). Architecte : repère local `enLigne` (posé après une lecture non vide ou un envoi réussi) ; si
-  la collection a disparu → rien d'envoyé, déconnexion hors de la synchro, message ; une lecture vide SANS
-  session valide n'est pas un effacement ; repère oublié à la connexion par le formulaire (geste qui remet en
-  ligne). Aussi corrigé : l'appareil qui efface renvoyait ses modifications en attente en se déconnectant.
-  Limites : course lecture/effacement/envoi (seul un jalon serveur la fermerait) ; appareils pas resynchronisés
-  depuis le déploiement non protégés (repère absent).
-  Relecteur NO-GO puis corrigé : (1) le repère était oublié à la déconnexion — une session survivante (autre
-  onglet, déconnexion ratée, rechargement) aurait tout renvoyé → seul le formulaire l'oublie ; (2) rien ne
-  verrouillait l'effacement → aucune synchro ne démarre pendant « Effacer… » (drapeau + attente de celle en
-  cours). Repère posé dès une lecture non vide ; message « depuis cet appareil ou un autre » ; fenêtre fermée.
-  Second NO-GO puis corrigé : le lien « mot de passe oublié » sur un appareil portant le repère déconnectait aussitôt,
-  en boucle → le lien (geste volontaire) oublie le repère comme le formulaire. Reste (rare, noté) : le formulaire
-  oublie le repère avant que la connexion réussisse ; session survivante + mauvais mot de passe + rechargement
-  renverrait la collection.
+- [avocat-utilisateur] Passe du 2026-12-25 (14 h). Pas de réponse du propriétaire sur le comportement après effacement
+  (#122 gardé tel quel). Retenue l'idée de l'avocat en tête : dans une extension, fiche → « Toutes les cartes de
+  Pikachu » (Explorer) → Précédent : l'extension repartait en haut, recherche effacée. La position (carte repère et
+  sa hauteur à l'écran, leçon du calendrier) et la recherche sont rangées DANS l'entrée d'historique
+  (`history.replaceState`), relevées au défilement et à l'ouverture d'une fiche ; Précédent les rend, sans clavier,
+  recalées tant que la grille bouge (3 s, sauf geste, jamais sur une autre page) ; un lien neuf vers l'extension a
+  une entrée vierge : en haut, recherche vide (avocat). Écarté : une mémoire de séance comme l'accueil (ne
+  distingue pas Précédent d'un nouveau choix).
+  Relecteur GO ; testeur ROUGE puis corrigé : une recherche vidée revenait (la saisie ne relevait pas la position) ;
+  à 1280 px la carte tombait 10 px à côté (le haut de page bougeait aussi → on observe #main) ; position lue avant
+  le chargement ; relevé aussi au clic (départ avant la fin de l'anti-rebond).
+  Testeur VERT (0-2 px à 390 et 1280). Reste : quitter moins de 250 ms après un défilement SANS clic (geste retour) rend
+  l'ancienne position.
 
 ## Idées
 
-- [avocat-utilisateur] Extension : fiche → « Toutes les cartes de Pikachu » (Explorer) → Précédent : l'extension
-  repart en haut et sa recherche est effacée (index.html ~1981, ~1991, ~2037). Rendre recherche et position au
-  retour par Précédent (comme l'accueil), sans clavier ; un choix neuf d'extension commence en haut.
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
@@ -108,6 +99,25 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-25 (12 h), PR #122. Le défaut GRAVE noté : après « Effacer mes données
+  en ligne », un autre appareil encore connecté renvoyait toute la collection. Question posée au propriétaire,
+  sans réponse : choisie la forme la plus prudente, qui respecte l'intention d'effacement sans rien supprimer.
+  Avocat : pas de « Remettre en ligne ? » (un toucher distrait annulerait l'effacement) ; message qui reste
+  jusqu'à fermeture ; confirmation d'effacement précisée (« reste sur tes appareils, mais ils ne seront plus
+  synchronisés »). Architecte : repère local `enLigne` (posé après une lecture non vide ou un envoi réussi) ; si
+  la collection a disparu → rien d'envoyé, déconnexion hors de la synchro, message ; une lecture vide SANS
+  session valide n'est pas un effacement ; repère oublié à la connexion par le formulaire (geste qui remet en
+  ligne). Aussi corrigé : l'appareil qui efface renvoyait ses modifications en attente en se déconnectant.
+  Limites : course lecture/effacement/envoi (seul un jalon serveur la fermerait) ; appareils pas resynchronisés
+  depuis le déploiement non protégés (repère absent).
+  Relecteur NO-GO puis corrigé : (1) le repère était oublié à la déconnexion — une session survivante (autre
+  onglet, déconnexion ratée, rechargement) aurait tout renvoyé → seul le formulaire l'oublie ; (2) rien ne
+  verrouillait l'effacement → aucune synchro ne démarre pendant « Effacer… » (drapeau + attente de celle en
+  cours). Repère posé dès une lecture non vide ; message « depuis cet appareil ou un autre » ; fenêtre fermée.
+  Second NO-GO puis corrigé : le lien « mot de passe oublié » sur un appareil portant le repère déconnectait aussitôt,
+  en boucle → le lien (geste volontaire) oublie le repère comme le formulaire. Reste (rare, noté) : le formulaire
+  oublie le repère avant que la connexion réussisse ; session survivante + mauvais mot de passe + rechargement
+  renverrait la collection.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-25 (10 h), PR #121. L'architecte a REPRODUIT (faux Supabase) deux
   défauts autour de « Effacer mes données en ligne ». (1) Profil recréé ensuite sur le même appareil : les listes
   d'échange n'étaient jamais republiées — l'empreinte gardée (`pk.pubHash`, compte + listes) ne changeait pas ;
