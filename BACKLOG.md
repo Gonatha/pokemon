@@ -19,21 +19,26 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur vs architecte] Passe du 2026-12-25 (18 h). La PROCHAINE notée : « Annuler » une proposition
-  d'échange envoyée, EN ATTENTE, la détruisait d'un seul toucher (confirmation seulement pour un échange accepté),
-  alors qu'ailleurs « Annuler » défait un geste. Désormais « Retirer ta proposition envoyée à X ? Elle ne pourra pas
-  être rétablie. » ; refus = rien ; message « Proposition retirée ». L'architecte écarte l'annulation différée
-  façon « Annuler 10 s » : envoi perdu si l'onglet ferme ou hors ligne, l'autre peut accepter entre-temps, aucun
-  rétablissement côté serveur. Cohérent avec « Refuser », déjà confirmé.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (20 h). Désaccord : l'avocat voulait d'abord le compositeur
+  d'échange (sélection perdue à la fermeture : coûte tout un tri), l'architecte la page Partenaires (gêne à CHAQUE
+  action, correctif local et sûr). Retenue la page Partenaires : après une action (ami accepté, refusé, demande
+  envoyée…), elle se redessine sur place — sans écran « Recherche de partenaires… » ni remontée en haut ; boutons
+  inactifs pendant l'appel (pas de double envoi). Compositeur → PROCHAINE, avec le plan des deux.
+  Relecteur GO ; testeur ROUGE puis corrigé : la position était lue avant l'appel (défiler pendant un appel lent
+  ramenait en arrière) → lue juste avant le redessin ; focus clavier rendu après une erreur. Restent : focus après
+  un succès (déjà perdu sur main) ; une coupure après l'action remplace encore les listes par une erreur.
 
 ## Idées
 
+- [avocat-utilisateur + architecte] PROCHAINE. Compositeur d'échange : × , « Annuler », Échap (retour Android) le
+  ferment et perdent une sélection faite à la main. Sans confirmation : la garder en mémoire pour la séance (Map
+  dans trade.js, clé partenaire + contre-proposition ; ni localStorage ni synchro), seulement si modifiée à la main,
+  la rendre à la réouverture avec « Ta sélection a été reprise » ; vidée après envoi et au changement de compte ;
+  cartes devenues indisponibles ignorées. Test : décocher, Échap, rouvrir.
 - [relecteur + testeur] Échange : écran périmé — si le destinataire a ACCEPTÉ juste avant mon « Retirer ma
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
   par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord). Aussi :
   le compositeur d'échange se ferme sans confirmation, sélection perdue.
-- [avocat-utilisateur] Page Partenaires : après chaque action (ami ajouté, refusé…) elle se recharge et remonte en
-  haut (js/trade.js ~410, ~443).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
@@ -98,6 +103,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-25 (18 h), PR #125. La PROCHAINE notée : « Annuler » une proposition
+  d'échange envoyée, EN ATTENTE, la détruisait d'un seul toucher (confirmation seulement pour un échange accepté),
+  alors qu'ailleurs « Annuler » défait un geste. Désormais « Retirer ta proposition envoyée à X ? Elle ne pourra pas
+  être rétablie. » ; refus = rien ; message « Proposition retirée ». L'architecte écarte l'annulation différée
+  façon « Annuler 10 s » : envoi perdu si l'onglet ferme ou hors ligne, l'autre peut accepter entre-temps, aucun
+  rétablissement côté serveur. Cohérent avec « Refuser », déjà confirmé.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-25 (16 h), PR #124. L'architecte a REPRODUIT (faux serveur) : dans
   js/trade.js, `renderSeq` n'avançait qu'à l'ouverture d'une autre page d'ÉCHANGE ; une réponse tardive
   (partenaires, page d'un ami, lien partagé — y compris son erreur) remplaçait l'accueil, une extension ou les

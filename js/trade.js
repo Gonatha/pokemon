@@ -35,10 +35,10 @@
   // dépend pas de l'ordre des écouteurs « hashchange » (variable selon les navigateurs — relecteur).
   let renderHash = "";
   const perime = seq => seq !== renderSeq || location.hash !== renderHash;
-  function begin(){
+  function begin({ garderPosition = false } = {}){
     view = "trades"; current = null;
     renderSide();
-    window.scrollTo({ top: 0 });
+    if(!garderPosition) window.scrollTo({ top: 0 });
     renderHash = location.hash;
     return ++renderSeq;
   }
@@ -406,15 +406,17 @@
     return "";
   }
 
-  async function renderPartners(){
-    const seq = begin();
-    window.track?.("partners_view");
+  // doux : après une action sur la page (ami accepté, demande refusée…), on redessine sur place — sans écran
+  // « Recherche… » ni remontée en haut, qui faisaient perdre sa place à chaque geste (avocat)
+  async function renderPartners({ doux = false } = {}){
+    const seq = begin({ garderPosition: doux });
+    if(!doux) window.track?.("partners_view");
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Partenaires d'échange</h1>
       <div class="sub">Les collectionneurs qui ont des cartes qu'il te manque, et qui cherchent tes doubles.</div></div></section>`;
     if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(perime(seq)) return; }
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
-    main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
+    if(!doux) main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
     let friends = [], matches = [], err = "";
     try{
       await publishNow();
@@ -445,10 +447,22 @@
         ${outgoing.length ? `<h3>Demandes envoyées</h3><ul class="people">${outgoing.map(f => `<li><span class="who">${esc(f.pseudo)} <small>en attente</small></span>
             <button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Annuler</button></li>`).join("")}</ul>` : ""}
       </div>`;
+    const y = window.scrollY;   // lue au dernier moment : défiler pendant l'appel ne ramène pas en arrière (testeur)
     main().innerHTML = html;
+    if(doux) window.scrollTo({ top: y });   // même hauteur qu'avant le redessin
     const m = main();
     // Redessiner seulement si l'on est resté sur la page (sinon la page quittée revenait par-dessus la suivante)
-    const act = async (fn, ok) => { const ici = location.hash; try{ await fn(); if(ok) toast(ok); if(location.hash === ici) renderPartners(); }catch(e){ toast(Cloud.errText(e)); } };
+    // Boutons inactifs pendant l'appel (pas de double envoi), puis redessin sur place à la même hauteur
+    const act = async (fn, ok) => {
+      const ici = location.hash, boutons = [...m.querySelectorAll("button")], focus = document.activeElement;
+      boutons.forEach(b => { b.disabled = true; });
+      try{ await fn(); if(ok) toast(ok); if(location.hash === ici) await renderPartners({ doux: true }); }
+      catch(e){
+        toast(Cloud.errText(e));
+        boutons.forEach(b => { if(b.isConnected) b.disabled = false; });
+        if(focus && focus.isConnected) focus.focus({ preventScroll: true });   // le clavier reprend là où il était
+      }
+    };
     m.querySelector("#copyCode").onclick = () => copyText(p.friend_code, "Code ami copié");
     m.querySelector("#addFriend").onsubmit = e => {
       e.preventDefault();

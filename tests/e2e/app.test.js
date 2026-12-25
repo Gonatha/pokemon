@@ -923,6 +923,41 @@ test("proposition envoyée en attente : « Annuler » demande confirmation avant
   await page.context().close();
 });
 
+test("partenaires : accepter un ami redessine sur place, sans remonter en haut ni écran « Recherche… »", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE); fake.addUser(BOB);
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "friends" });
+  fake.setProfile(BOB, { pseudo: "Bob", visibility: "friends" });
+  fake.friendships.push({ requester: ALICE, addressee: BOB, status: "pending" });
+  const bob = await openApp(env.browser, env.url, { fake, user: BOB, hash: "echanges/partenaires" });
+  await bob.setViewportSize({ width: 390, height: 844 });
+  const ok = bob.locator("[data-friend-ok]");
+  await ok.waitFor();
+  // Une page haute (beaucoup de partenaires) : une cale, et la demande amenée au milieu de l'écran
+  await bob.evaluate(() => { for(const ou of ["prepend", "append"]){ const d = document.createElement("div"); d.style.height = "3000px"; document.body[ou](d); } });
+  await ok.evaluate(e => e.scrollIntoView({ block: "center" }));
+  const y = await bob.evaluate(() => scrollY);
+  assert.ok(y > 1000, `page descendue (${y})`);
+  // Rechargement lent après l'action : l'utilisateur continue de défiler pendant ce temps
+  const orig = fake.handle.bind(fake);
+  fake.handle = async (me, m, a) => { if(m === "findMatches") await new Promise(r => setTimeout(r, 1200)); return orig(me, m, a); };
+  let chargement = false;
+  await bob.evaluate(() => { new MutationObserver(() => { if(/Recherche de partenaires/.test(document.querySelector("#main").textContent)) window.__charge = true; }).observe(document.querySelector("#main"), { childList: true, subtree: true }); });
+  await ok.click();
+  await bob.waitForTimeout(300);
+  await bob.evaluate(() => scrollBy(0, 600));   // pendant l'appel
+  const y2 = await bob.evaluate(() => scrollY);
+  await bob.locator(".people li", { hasText: "Voir ses cartes" }).waitFor();
+  fake.handle = orig;
+  chargement = await bob.evaluate(() => !!window.__charge);
+  assert.equal(chargement, false, "avant : écran « Recherche de partenaires… »");
+  const fin = await bob.evaluate(() => scrollY);
+  assert.ok(fin > y - 4, `pas de retour en haut (${fin})`);
+  assert.ok(Math.abs(fin - y2) < 4, `la position prise pendant l'appel est gardée : ${fin} au lieu de ${y2}`);
+  assert.deepEqual(bob.errors, []);
+  await bob.context().close();
+});
+
 test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
   const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
   // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent
