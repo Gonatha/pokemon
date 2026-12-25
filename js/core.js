@@ -1256,6 +1256,20 @@
     return Math.max(0, best);
   }
 
+  // Compositeur d'échange : une sélection faite à la main et gardée pour la séance, reprise à la réouverture.
+  // Seules les cartes encore proposées des deux côtés reviennent ; `dropped` compte celles qui ont disparu.
+  // null : rien de gardé, ou plus rien de disponible (on repart alors de la proposition de l'app).
+  function restoreSelection(saved, give, get){
+    if(!saved || typeof saved !== "object") return null;
+    const ids = l => new Set((Array.isArray(l) ? l : []).map(c => c && c.card_id).filter(Boolean));
+    const g = ids(give), r = ids(get);
+    const keep = (list, set) => [...new Set(Array.isArray(list) ? list : [])].filter(id => set.has(id));
+    const out = { give: keep(saved.give, g), receive: keep(saved.receive, r) };
+    const before = new Set(Array.isArray(saved.give) ? saved.give : []).size + new Set(Array.isArray(saved.receive) ? saved.receive : []).size;
+    out.dropped = before - out.give.length - out.receive.length;
+    return out.give.length || out.receive.length ? out : null;
+  }
+
   // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
   // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
   function cardNeighbors(list, id){
@@ -1300,7 +1314,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict,
+    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

@@ -673,3 +673,22 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   s'efface que sur un geste explicite de l'utilisateur, jamais sur un effet de bord (déconnexion).
 - Action : repère `enLigne` (js/cloud.js), oublié seulement par le formulaire et le lien de récupération ; drapeau
   `effacement` ; e2e à deux appareils, lecture vide sans session, lien de récupération.
+
+### 2026-12-25 — [relecteur] Un cache mémoire devant un chargement existant : clé, péremption, fraîcheur
+- Contexte : PR #127 (passer d'une fiche à l'autre). Pour un passage immédiat, les cartes voisines étaient
+  préchargées dans une Map… que `openCard` consultait aussi pour TOUTE ouverture, sans langue dans la clé ni durée.
+  Une fiche rouverte des jours plus tard resservait l'ancienne réponse : `priceFromCard` réécrivait un vieux prix
+  avec la date du jour (il passait pour frais, KPI compris), et la fiche française revenait après passage en anglais.
+- Leçon : un cache ajouté pour UN chemin (préchargement) ne doit pas changer le chemin normal. Clé complète
+  (langue…), durée courte, entrée consommée à l'usage ; et chercher qui retamponne la donnée comme fraîche.
+- Action : `prechargerFiche`/`chargerFiche` (clé `langue:id`, 2 min, consommée) ; e2e « une voisine préchargée
+  n'est jamais resservie périmée » ; point ajouté à la liste du relecteur.
+
+### 2026-12-25 — [architecte] Deux ouvertures d'une même fenêtre : la plus récente gagne
+- Contexte : même famille que les rendus d'échange périmés (#124) et la fiche (#127) : le compositeur d'échange
+  attend le calcul des prix ; fermé puis rouvert pour un autre partenaire, le premier rendu, plus lent, écrasait le
+  second. Trouvé en relisant le code pour une autre évolution (sélection gardée).
+- Leçon : toute fenêtre réutilisée (`#dlg`, `#composer`) qui attend avant de se dessiner porte un compteur
+  d'ouverture vérifié après chaque `await`, et ne se dessine pas si elle a été fermée entre-temps.
+- Action : `compSeq` dans `openComposer` ; `ficheSeq` dans `openCard`.
+

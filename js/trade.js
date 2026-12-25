@@ -556,13 +556,22 @@
   // Les prix perso ne comptent pas : les deux personnes doivent voir les mêmes valeurs.
   const valueOf = (id, cond) => C.cardValue(C.marketPrice(prices[id]), cond);
 
-  async function openComposer({ partner, iGive, iGet, token, parent, preselect }){
+  // Sélection faite à la main, gardée pour la séance : fermer le compositeur (×, Annuler, Échap, retour) ne la
+  // perd plus. Par compte, partenaire et contre-proposition ; ni stockage ni synchro (perdue au rechargement).
+  // Écrite à chaque case touchée ; effacée par « Équilibrer automatiquement » et après un envoi réussi.
+  const brouillons = new Map();
+  let compSeq = 0;
+  async function openComposer({ partner, iGive, iGet, token, parent, preselect, incomplet }){
     const dlg = $("#composer");
+    const n = ++compSeq;   // un compositeur ouvert après celui-ci (autre partenaire) le remplace
+    const cle = `${me() || ""}|${partner.user_id}|${parent || ""}`;
+    dlg.dataset.cle = cle;   // quel échange la fenêtre montre (pour la fermer après un envoi, même rouverte)
     dlg.innerHTML = `<div class="compose">${loader("Calcul de la valeur des cartes…")}</div>`;
     if(!dlg.open) dlg.showModal();
     const give = iGive.map(c => ({ ...c, cond: items[c.card_id] ? C.tradeCond(items[c.card_id]) : (c.cond ?? "") }));
     const get = iGet.map(c => ({ ...c }));
     await priceQueue([...new Set([...give, ...get].map(c => c.card_id))], false);
+    if(n !== compSeq || !dlg.open) return;   // fermé pendant le calcul, ou remplacé par un autre
     [...give, ...get].forEach(c => { c.value = valueOf(c.card_id, c.cond); });
     let tolerance = C.DEFAULT_TOLERANCE;
     const chosen = { give: new Set(), get: new Set() };
@@ -571,8 +580,18 @@
       chosen.give = new Set(p ? p.give : []); chosen.get = new Set(p ? p.receive : []);
       return p;
     }
-    if(preselect){ chosen.give = new Set(preselect.give); chosen.get = new Set(preselect.receive); }
+    const gardee = brouillons.get(cle), reprise = C.restoreSelection(gardee, give, get);
+    if(reprise){
+      chosen.give = new Set(reprise.give); chosen.get = new Set(reprise.receive);
+      if(typeof gardee.tolerance === "number") tolerance = gardee.tolerance;
+    }
+    else if(preselect){ chosen.give = new Set(preselect.give); chosen.get = new Set(preselect.receive); }
     else auto();
+    // Listes du partenaire illisibles (contre-proposition hors ligne) : les cartes gardées qui ne sont pas affichées
+    // restent gardées, pour la prochaine ouverture où ses listes se liront
+    const ici = (list, id) => list.some(c => c.card_id === id);
+    const horsVue = incomplet && gardee ? { give: (gardee.give || []).filter(id => !ici(give, id)), receive: (gardee.receive || []).filter(id => !ici(get, id)) } : { give: [], receive: [] };
+    const garder = () => brouillons.set(cle, { give: [...chosen.give, ...horsVue.give], receive: [...chosen.get, ...horsVue.receive], tolerance });
 
     const row = (c, side) => `<li><label>
         <input type="checkbox" data-side="${side}" value="${esc(c.card_id)}"${chosen[side].has(c.card_id) ? " checked" : ""}>
@@ -617,11 +636,23 @@
     refresh();
     dlg.querySelector(".close").onclick = dlg.querySelector("#cancelBtn").onclick = () => dlg.close();
     dlg.querySelectorAll("input[data-side]").forEach(x => x.onchange = () => {
-      const s = chosen[x.dataset.side]; if(x.checked) s.add(x.value); else s.delete(x.value); refresh();
+      const s = chosen[x.dataset.side]; if(x.checked) s.add(x.value); else s.delete(x.value); refresh(); garder();
     });
+    // Dit, pour que le choix repris ne passe pas pour celui de l'app ; et si des cartes ont disparu entre-temps
+    // (sauf si ses listes n'ont pas pu être relues : on ne sait alors rien de leur disponibilité)
+    // Court : sur téléphone il passe sur le bilan d'équilibre (« Équilibrer automatiquement » repart de zéro)
+    if(reprise){
+      const d = incomplet ? 0 : reprise.dropped;
+      toast(`Ta sélection a été reprise${d ? ` (${d} carte${d > 1 ? "s ne sont" : " n'est"} plus disponible${d > 1 ? "s" : ""})` : ""}.`, 4000);
+    }
+    else if(gardee && !incomplet && (gardee.give?.length || gardee.receive?.length)){
+      brouillons.delete(cle);
+      toast("Les cartes que tu avais choisies ne sont plus disponibles : voici la proposition de l'app.", 4000);
+    }
     const sync = () => dlg.querySelectorAll("input[data-side]").forEach(x => { x.checked = chosen[x.dataset.side].has(x.value); });
-    dlg.querySelector("#tol").onchange = e => { tolerance = +e.target.value; refresh(); };
+    dlg.querySelector("#tol").onchange = e => { tolerance = +e.target.value; refresh(); garder(); };   // un choix à la main aussi
     dlg.querySelector("#autoBtn").onclick = () => {
+      brouillons.delete(cle);   // repartir de zéro : rien à reprendre ensuite
       const p = auto(); sync(); refresh();
       if(!p) toast("Il faut des cartes avec un prix des deux côtés");
       else if(!p.balanced) toast("Pas d'échange dans l'écart accepté : voici le plus proche");
@@ -638,7 +669,10 @@
         const b = C.tradeBalance(pick(give, "give").map(c => c.value), pick(get, "get").map(c => c.value), tolerance);
         window.track?.("trade_proposed", { give: chosen.give.size, receive: chosen.get.size, gap_pct: Math.round(b.gapPct * 100),
           balanced: b.balanced, counter: !!parent, via_link: !!token, tolerance: Math.round(tolerance * 100) });
-        dlg.close();
+        brouillons.delete(cle);   // envoyée : plus rien à reprendre
+        // Fermée et rouverte sur le MÊME échange pendant l'envoi : fermée aussi (sinon « Envoyer » restait actif,
+        // et un second toucher créait la proposition en double) ; un autre partenaire reste ouvert
+        if(n === compSeq || dlg.dataset.cle === cle) dlg.close();
         toast("Proposition envoyée ✓");
         await loadTrades().catch(() => {});
         location.hash = "echanges/propositions";
@@ -744,11 +778,11 @@
     if(theirs){
       const m = C.matchLists({ offers: mineOffers, wants: myWantsList }, theirs);
       iGive = m.iGive; iGet = m.iGet;
-    } else { iGive = []; iGet = []; }
+    } else { iGive = []; iGet = []; }   // listes illisibles : la sélection reprise n'annonce aucune carte disparue
     const add = (list, cards) => { const ids = new Set(list.map(c => c.card_id)); cards.forEach(c => { if(!ids.has(c.card_id)){ list.push(c); ids.add(c.card_id); } }); };
     add(iGive, give.filter(c => mineOffers.some(o => o.card_id === c.card_id)));
     add(iGet, receive);
-    openComposer({ partner, iGive, iGet, parent: t.id,
+    openComposer({ partner, iGive, iGet, parent: t.id, incomplet: !theirs,
       preselect: { give: give.map(c => c.card_id).filter(id => iGive.some(c => c.card_id === id)), receive: receive.map(c => c.card_id) } });
   }
 
