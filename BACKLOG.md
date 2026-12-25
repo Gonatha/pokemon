@@ -19,22 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [testeur vs avocat-utilisateur] Passe du 2026-12-25 (6 h). La PROCHAINE notée : les champs de montant (prix
-  perso de la fiche, montant investi des classeurs) étaient `type=number`, lus selon la langue du navigateur :
-  en anglais « 4,50 » → 450, « 1e3 » → 1000 ; et une saisie rejetée arrivait vide et EFFAÇAIT le montant investi
-  sans un mot (avocat). `CardfolioCore.parseEuros` : virgule ou point, espaces des milliers et « € » tolérés,
-  deux décimales au plus ; « 4,555 » et « 1.200 » refusés plutôt que devinés (avocat) ; illisible → « Montant non
-  compris. Exemple : 4,50 ou 1200,50. », rien de changé ; seul un champ vidé efface. Champs texte au clavier
-  décimal, réaffichés avec une virgule.
-  Relecteur NO-GO (deux e2e attendaient l'ancien message : alignés) puis GO ; testeur VERT (en-US et fr-FR
-  identiques) avec une réserve corrigée : « 4 50 » était lu 450 → espaces seulement entre groupes de trois
-  chiffres, un seul « € ».
+- [relecteur + testeur, architecte] Passe du 2026-12-25 (8 h). L'idée en tête : une nouvelle version du service
+  worker installée pendant une panne du serveur tolérait les fichiers manquants (`allSettled`) puis `activate`
+  supprimait l'ancienne coquille → hors ligne cassé jusqu'à la version suivante. L'architecte : installation tout
+  ou rien (`cache.addAll`) — une panne ou un 404 passager la fait échouer, le navigateur GARDE l'ancienne version
+  et réessaie ; écartés : garder l'ancienne coquille (le `fetch` ne lit que la nouvelle), copier les manquants
+  (versions mélangées). Garde-fou contre un blocage définitif : un test vérifie que chaque fichier listé existe
+  et que chaque script local d'index.html y est. Limite : à la toute première visite, un échec laisse l'app sans
+  hors-ligne jusqu'à la visite suivante.
+  Relecteur GO ; testeur VERT avec le vrai service worker (Chromium, sous /pokemon/) : version B avec
+  js/core.js en 503 → main : B activée, hors ligne cassé (« CardfolioCore is not defined ») ; branche : B rejetée,
+  A marche hors ligne, puis B s'installe au retour du réseau. Reste (préexistant) : pendant la panne, l'ancien
+  worker (réseau d'abord) peut ranger des scripts B réussis dans le cache A — versions mélangées hors ligne.
 
 ## Idées
 
-- [relecteur + testeur] Service worker : une nouvelle version installée pendant une panne du serveur purge
-  l'ancienne coquille alors que la nouvelle est incomplète (`install` en `allSettled`, `activate` supprime) →
-  hors ligne cassé jusqu'à la version suivante. Piste : n'activer que si la coquille est complète.
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
@@ -99,6 +98,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [testeur vs avocat-utilisateur] Passe du 2026-12-25 (6 h), PR #119. La PROCHAINE notée : les champs de montant (prix
+  perso de la fiche, montant investi des classeurs) étaient `type=number`, lus selon la langue du navigateur :
+  en anglais « 4,50 » → 450, « 1e3 » → 1000 ; et une saisie rejetée arrivait vide et EFFAÇAIT le montant investi
+  sans un mot (avocat). `CardfolioCore.parseEuros` : virgule ou point, espaces des milliers et « € » tolérés,
+  deux décimales au plus ; « 4,555 » et « 1.200 » refusés plutôt que devinés (avocat) ; illisible → « Montant non
+  compris. Exemple : 4,50 ou 1200,50. », rien de changé ; seul un champ vidé efface. Champs texte au clavier
+  décimal, réaffichés avec une virgule.
+  Relecteur NO-GO (deux e2e attendaient l'ancien message : alignés) puis GO ; testeur VERT (en-US et fr-FR
+  identiques) avec une réserve corrigée : « 4 50 » était lu 450 → espaces seulement entre groupes de trois
+  chiffres, un seul « € ».
 - [avocat-utilisateur] Passe du 2026-12-25 (4 h), PR #118. La PROCHAINE notée : dans la fiche, « Corriger le prix » ne
   s'enregistrait qu'au bouton ; taper 4,50 puis fermer la fiche ou valider au clavier perdait le prix sans un mot
   (le montant investi des classeurs, lui, s'enregistre seul). Le prix tapé s'enregistre désormais en quittant le
