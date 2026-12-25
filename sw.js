@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.20.40";
+const VERSION = "v1.20.41";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -53,8 +53,11 @@ const MAX_API = 400;
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
-    // addAll échoue si un seul fichier manque : on tolère les absences.
-    await Promise.allSettled(SHELL_ASSETS.map((u) => cache.add(new Request(u, { cache: "reload" }))));
+    // Tout ou rien : si un seul fichier manque (panne du serveur, 404 passager), l'installation échoue et le
+    // navigateur GARDE l'ancienne version, intacte, puis réessaiera. Avant, les absences étaient tolérées puis
+    // `activate` supprimait l'ancienne coquille : hors ligne cassé jusqu'à la version suivante. Chaque fichier
+    // listé doit donc exister (tests/sw.test.js le vérifie).
+    await cache.addAll(SHELL_ASSETS.map((u) => new Request(u, { cache: "reload" })));
     await self.skipWaiting();
   })());
 });
