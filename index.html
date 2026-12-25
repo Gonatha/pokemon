@@ -1957,6 +1957,37 @@ function appliquerComplement(){
   refreshKpis();
   autoPriceSet(current);
 }
+// Position d'une extension rangée DANS L'ENTRÉE D'HISTORIQUE (history.state) : au retour par Précédent (fiche →
+// « Toutes les cartes de Pikachu » → Précédent), la recherche et la carte repère reviennent ; avant, on repartait
+// en haut, recherche effacée, parmi 200 cartes (avocat). Un lien neuf vers l'extension a une entrée vierge : en haut.
+// Repère = une carte et sa hauteur à l'écran (pas un scrollY : des images qui tombent décaleraient tout).
+let memoSetTimer = 0;
+function memoriserSet(){
+  if(view !== "set" || !current || current.virtual || location.hash !== "#set-" + encodeURIComponent(current.id)) return;
+  const repere = [...document.querySelectorAll("#grid .card[data-id]")].find(x => x.getBoundingClientRect().bottom > 0);
+  const setPos = { set: current.id, q: query, y: window.scrollY, ancre: repere ? { id: repere.dataset.id, top: repere.getBoundingClientRect().top } : null };
+  try{ history.replaceState({ ...(history.state || {}), setPos }, ""); }catch(e){ /* navigateur qui refuse : sans effet */ }
+}
+addEventListener("scroll", () => { clearTimeout(memoSetTimer); memoSetTimer = setTimeout(memoriserSet, 250); }, { passive: true });
+// Un clic peut faire quitter la page avant la fin de l'anti-rebond : on relève d'abord (phase de capture)
+document.addEventListener("click", () => { clearTimeout(memoSetTimer); memoriserSet(); }, true);
+function rendrePositionSet(p){
+  const grille = $("#grid"); if(!grille) return;
+  const ici = location.hash;
+  let ro = null;
+  const fin = () => { ro?.disconnect(); for(const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) removeEventListener(ev, fin); };
+  const caler = () => {
+    if(!grille.isConnected || location.hash !== ici){ fin(); return; }   // page quittée : ne rien défiler ailleurs
+    const el = p.ancre && grille.querySelector(`.card[data-id="${CSS.escape(p.ancre.id)}"]`);
+    if(el) window.scrollBy(0, el.getBoundingClientRect().top - p.ancre.top); else window.scrollTo({top: p.y || 0});
+  };
+  caler();
+  if(typeof ResizeObserver !== "function") return;
+  // #main entier : le haut de page (bandeaux, logos) bouge aussi, pas seulement la grille (testeur, 1280 px)
+  ro = new ResizeObserver(caler); ro.observe($("#main"));
+  for(const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(ev, fin, { once: true, passive: true });
+  setTimeout(fin, 3000);
+}
 async function openSet(id){
   // Une sous-extension regroupée (ex. Collection Classique) s'ouvre dans son extension principale
   if(PARENT_OF[id]){ location.replace("#set-" + PARENT_OF[id]); return; }
@@ -1964,6 +1995,8 @@ async function openSet(id){
   // La page demandée peut changer pendant le chargement : on n'affiche alors plus rien
   const ici = location.hash, parti = () => location.hash !== ici;
   const fiche = openAfter; openAfter = null;   // ne sert qu'une fois, même si le chargement échoue
+  // Lu AVANT le chargement : le défilement causé par l'indicateur de chargement le réécrirait (relecteur)
+  const retourLu = history.state?.setPos?.set === id ? history.state.setPos : null;
   main.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
   try{
     const set = await fetchSet(id);
@@ -1979,6 +2012,8 @@ async function openSet(id){
     }
     if(parti()) return;
     if(current?.id !== set.id) query = "";   // la recherche d'une extension ne suit pas dans la suivante
+    const retour = retourLu && retourLu.set === set.id ? retourLu : null;   // Précédent : sa recherche
+    if(retour && typeof retour.q === "string") query = retour.q;
     current = set; view = "set";
     window.track?.("set_open", { set: set.id, name: set.name });
     let metaChanged = false;
@@ -1988,7 +2023,7 @@ async function openSet(id){
     if(current !== set || parti()) return;                         // l'utilisateur a changé d'extension entre-temps
     renderSet();
     renderSide();
-    window.scrollTo({top:0});
+    if(retour && !fiche) rendrePositionSet(retour); else window.scrollTo({top:0});
     if(fiche && set.cards.some(c => c.id === fiche)) openCard(fiche);
     if(set.sansAnglais) completerPlusTard(set);
     autoPriceSet(set);
@@ -2555,7 +2590,7 @@ $("#main").addEventListener("change", e => {
   if(e.target.id === "sort"){ sortBy = e.target.value; appliquerComplement(); renderGrid(); }
 });
 $("#main").addEventListener("input", e => {
-  if(e.target.id === "q"){ query = e.target.value; appliquerComplement(); renderGrid(); }
+  if(e.target.id === "q"){ query = e.target.value; appliquerComplement(); renderGrid(); memoriserSet(); }
 });
 $("#main").addEventListener("click", async e => {
   const f = e.target.closest("[data-f]");
@@ -2568,7 +2603,7 @@ $("#main").addEventListener("click", async e => {
   }
   const op = e.target.closest("[data-open]");
   if(op){ openCard(op.dataset.open); return; }
-  if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); $("#q").focus(); return; }
+  if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); memoriserSet(); $("#q").focus(); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
   if(e.target.id === "keepOffline") keepOffline(e.target);
   if(e.target.id === "printMissing") printMissing();
@@ -2973,6 +3008,7 @@ function showArtwork(dlg, rarity){
 }
 
 async function openCard(id){
+  memoriserSet();   // la fiche peut mener ailleurs (Explorer) : la position de l'extension est gardée pour le retour
   const dlg = $("#dlg");
   dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
