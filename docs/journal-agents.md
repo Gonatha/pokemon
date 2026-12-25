@@ -641,3 +641,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   « page affichée » qui survivait au départ de la page) avant tout.
 - Action : `affiche(id)` dans js/binder.js (identifiant ET adresse) ; e2e à réponses retardées.
   Relecteur : chercher TOUT `render` après un `await` (pas seulement les rappels) — « Actualiser les prix » aussi.
+
+### 2026-12-25 — [testeur] Rendre une position : une carte repère, pas un nombre de pixels
+- Contexte : pour rendre la position du calendrier au retour, on rendait le scrollY d'avant. Les logos
+  introuvables (hors ligne) réapparaissent au redessin puis disparaissent : même scrollY, autre contenu à l'écran,
+  jusqu'à 782 px d'écart. Notre premier e2e ne descendait pas assez loin pour le voir et passait sur l'ancienne
+  version : le contrôle négatif l'a révélé.
+- Leçon : une position se rend par un élément repère et sa hauteur à l'écran, recalée tant que la page bouge ;
+  et un e2e de position doit se placer là où le contenu au-dessus peut changer de hauteur. Toujours faire le
+  contrôle négatif : un test qui passe sur l'ancien code ne prouve rien.
+- Action : `rendrePosition` (js/calendar.js) ; e2e aux deux tiers de la frise, logos absents.

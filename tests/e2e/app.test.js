@@ -1110,6 +1110,43 @@ test("calendrier des sorties : France et Japon, filtres et liens vers les extens
   await page.context().close();
 });
 
+test("calendrier : Précédent après « Ouvrir l'extension » rend la position dans la frise (logos introuvables compris)", async () => {
+  // Les logos ne se chargent pas ici (comme hors ligne) : leurs blocs disparaissent après coup
+  const page = await openApp(env.browser, env.url, { hash: "calendrier" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#cal-sv01 .cal-open").waitFor();
+  // Défiler progressivement jusqu'aux deux tiers de la frise (les logos tombent en chemin)
+  const max = await page.evaluate(() => document.documentElement.scrollHeight);
+  for(let y = 0; y < max * 0.6; y += 500){ await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(30); }
+  await page.waitForTimeout(600);
+  const repere = await page.evaluate(() => { const e = [...document.querySelectorAll(".cal-set[id]")].find(x => x.getBoundingClientRect().top > 150); return { id: e.id, top: e.getBoundingClientRect().top }; });
+  assert.ok(await page.evaluate(() => scrollY) > 1000, "frise descendue");
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.goBack();
+  await page.locator("#" + repere.id).waitFor();
+  await page.waitForTimeout(800);   // le temps que les logos introuvables tombent
+  const top = await page.evaluate(id => document.getElementById(id).getBoundingClientRect().top, repere.id);
+  assert.ok(Math.abs(top - repere.top) < 4, `même carte au même endroit : ${top} au lieu de ${repere.top} (avant : retour tout en haut)`);
+  // Changer de pays affiché repart en haut (la liste change), comme avant
+  await page.locator('[data-cal-show="jp"]').click();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.locator('[data-cal-show="both"]').click();
+  // Revenir puis repartir aussitôt (pendant le recalage) : la page suivante n'est pas défilée à sa place
+  for(let y = 0; y < max * 0.6; y += 500){ await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(30); }
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { const d = document.createElement("div"); d.id = "cale"; d.style.height = "20000px"; document.body.append(d); location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  await page.evaluate(() => { location.hash = "calendrier"; });
+  await page.locator("#main > .cal").waitFor();
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  await page.waitForTimeout(1000);
+  assert.ok(await page.evaluate(() => scrollY) < 50, "la page Classeurs reste en haut (avant : défilée à la position du calendrier)");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("imprimer les cartes manquantes : filigrane choisi, PDF à taille réelle et impression directe", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   // Images des cartes : une vraie image (servie en CORS) sauf pour Dracaufeu, introuvable → fiche de remplacement
