@@ -19,24 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (16 h). L'architecte a REPRODUIT (faux serveur) : dans
-  js/trade.js, `renderSeq` n'avançait qu'à l'ouverture d'une autre page d'ÉCHANGE ; une réponse tardive
-  (partenaires, page d'un ami, lien partagé — y compris son erreur) remplaçait l'accueil, une extension ou les
-  classeurs ouverts entre-temps. Même famille que le classeur redessiné après départ (#114). L'avocat proposait :
-  « Annuler » une proposition d'échange EN ATTENTE la détruit d'un toucher, sans confirmation (js/trade.js ~689)
-  → PROCHAINE. Retenu le défaut reproduit : le compteur avance à TOUTE navigation (hashchange en capture, avant
-  route()), les erreurs vérifient aussi le compteur, et les redessins après une action (amis, propositions) ne se
-  font que si l'on est resté sur la page.
-  Relecteur GO, avec un risque relevé : compter sur l'ordre des écouteurs « hashchange » (capture avant cible) ne
-  tient pas sur les moteurs anciens (chargement sans fin) → chaque rendu retient l'adresse à son début, et
-  `perime(seq)` compare aussi l'adresse : indépendant de l'ordre. Restent (préexistants) : la fenêtre de
-  contre-proposition peut s'ouvrir après départ ; `blockUser` redirige vers Partenaires même si l'on est parti.
+- [avocat-utilisateur vs architecte] Passe du 2026-12-25 (18 h). La PROCHAINE notée : « Annuler » une proposition
+  d'échange envoyée, EN ATTENTE, la détruisait d'un seul toucher (confirmation seulement pour un échange accepté),
+  alors qu'ailleurs « Annuler » défait un geste. Désormais « Retirer ta proposition envoyée à X ? Elle ne pourra pas
+  être rétablie. » ; refus = rien ; message « Proposition retirée ». L'architecte écarte l'annulation différée
+  façon « Annuler 10 s » : envoi perdu si l'onglet ferme ou hors ligne, l'autre peut accepter entre-temps, aucun
+  rétablissement côté serveur. Cohérent avec « Refuser », déjà confirmé.
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE. « Annuler » une proposition d'échange EN ATTENTE la détruit d'un seul toucher
-  (js/trade.js ~689 : confirmation seulement pour un échange accepté), alors qu'ailleurs « Annuler » défait un
-  geste. Demander « Retirer ta proposition envoyée à X ? Elle ne pourra pas être rétablie. » ; refus = rien.
+- [relecteur + testeur] Échange : écran périmé — si le destinataire a ACCEPTÉ juste avant mon « Retirer ma
+  proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
+  par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord). Aussi :
+  le compositeur d'échange se ferme sans confirmation, sélection perdue.
 - [avocat-utilisateur] Page Partenaires : après chaque action (ami ajouté, refusé…) elle se recharge et remonte en
   haut (js/trade.js ~410, ~443).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
@@ -103,6 +98,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (16 h), PR #124. L'architecte a REPRODUIT (faux serveur) : dans
+  js/trade.js, `renderSeq` n'avançait qu'à l'ouverture d'une autre page d'ÉCHANGE ; une réponse tardive
+  (partenaires, page d'un ami, lien partagé — y compris son erreur) remplaçait l'accueil, une extension ou les
+  classeurs ouverts entre-temps. Même famille que le classeur redessiné après départ (#114). L'avocat proposait :
+  « Annuler » une proposition d'échange EN ATTENTE la détruit d'un toucher, sans confirmation (js/trade.js ~689)
+  → PROCHAINE. Retenu le défaut reproduit : le compteur avance à TOUTE navigation (hashchange en capture, avant
+  route()), les erreurs vérifient aussi le compteur, et les redessins après une action (amis, propositions) ne se
+  font que si l'on est resté sur la page.
+  Relecteur GO, avec un risque relevé : compter sur l'ordre des écouteurs « hashchange » (capture avant cible) ne
+  tient pas sur les moteurs anciens (chargement sans fin) → chaque rendu retient l'adresse à son début, et
+  `perime(seq)` compare aussi l'adresse : indépendant de l'ordre. Restent (préexistants) : la fenêtre de
+  contre-proposition peut s'ouvrir après départ ; `blockUser` redirige vers Partenaires même si l'on est parti.
 - [avocat-utilisateur] Passe du 2026-12-25 (14 h), PR #123. Pas de réponse du propriétaire sur le comportement après effacement
   (#122 gardé tel quel). Retenue l'idée de l'avocat en tête : dans une extension, fiche → « Toutes les cartes de
   Pikachu » (Explorer) → Précédent : l'extension repartait en haut, recherche effacée. La position (carte repère et
