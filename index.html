@@ -347,6 +347,24 @@ dialog[open]{animation:dlgpop .28s cubic-bezier(.2,.75,.25,1)}
 .holo-open{position:absolute;inset:0;border:0;background:transparent;cursor:zoom-in;border-radius:inherit}
 .holo-open:focus-visible{outline-offset:-5px}
 .art-tools{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;flex-wrap:wrap}
+/* Passer d'une fiche à l'autre : flèches à hauteur du milieu de la carte, glissé du doigt, arrivée par le côté */
+#dlg:has(.card-sheet){overflow-x:hidden}
+.card-sheet{touch-action:pan-y pinch-zoom}
+.fiche-nav{position:absolute;z-index:2;top:calc(var(--nav-y, 40%) - 22px);width:44px;height:44px;padding:0;border-radius:50%;
+  border:1px solid var(--line);background:var(--surface);color:var(--fg);display:grid;place-items:center;box-shadow:0 4px 14px #0003;cursor:pointer}
+.fiche-nav.prev{left:max(4px, calc(var(--nav-g, 0px) - 50px))}
+.fiche-nav.next{right:max(4px, calc(var(--nav-g, 0px) - 50px))}
+.fiche-nav:disabled{opacity:.3;cursor:default;box-shadow:none}
+.fiche-nav .ico{width:22px;height:22px;stroke-width:2.4}
+.fiche-nav:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.fiche-pos{position:absolute;z-index:2;top:3px;left:12px;padding:1px 8px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow);
+  font:600 13px var(--f-mono);font-variant-numeric:tabular-nums}
+.card-sheet h2[tabindex="-1"]:focus{outline:none}   /* focus posé pour l'annonce de la carte, pas un repère visuel */
+.fiche-pos small{font-size:12px;color:var(--muted)}
+.entre-droite{animation:ficheDroite .24s cubic-bezier(.2,.75,.25,1)}
+.entre-gauche{animation:ficheGauche .24s cubic-bezier(.2,.75,.25,1)}
+@keyframes ficheDroite{from{transform:translateX(56px);opacity:0}}
+@keyframes ficheGauche{from{transform:translateX(-56px);opacity:0}}
 .art-tools .btn{display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:var(--shadow);background:var(--surface)}
 .art-stage:not(.ready) .art-tools,.art-stage:not(.ready) .holo-open{display:none}
 .art-stage:not(.rare) .replay{display:none}
@@ -2024,7 +2042,7 @@ async function openSet(id){
     renderSet();
     renderSide();
     if(retour && !fiche) rendrePositionSet(retour); else window.scrollTo({top:0});
-    if(fiche && set.cards.some(c => c.id === fiche)) openCard(fiche);
+    if(fiche && set.cards.some(c => c.id === fiche)) openCard(fiche, { suite: suiteDe($("#grid [data-open]")) });
     if(set.sansAnglais) completerPlusTard(set);
     autoPriceSet(set);
   }catch(e){
@@ -2602,7 +2620,7 @@ $("#main").addEventListener("click", async e => {
     refreshCardPrice(id); refreshKpis(); updateGlobal(); return;
   }
   const op = e.target.closest("[data-open]");
-  if(op){ openCard(op.dataset.open); return; }
+  if(op){ openCard(op.dataset.open, { suite: suiteDe(op) }); return; }
   if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); memoriserSet(); $("#q").focus(); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
   if(e.target.id === "keepOffline") keepOffline(e.target);
@@ -2999,7 +3017,7 @@ function showArtwork(dlg, rarity){
   },options);
   motion.addEventListener("change", reset, options);
   zone.addEventListener("pointermove", e => {
-    if(motion.matches || !stage.classList.contains("rare")) return;
+    if(motion.matches || !stage.classList.contains("rare") || dlg.classList.contains("glisse")) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => tiltMove(card,e.clientX,e.clientY,9));
   }, options);
@@ -3007,23 +3025,55 @@ function showArtwork(dlg, rarity){
   return dispose;
 }
 
-async function openCard(id){
+// Défilement d'une fiche à l'autre : la suite est celle de la grille d'où la fiche a été ouverte (extension,
+// collection, recherche), figée à l'ouverture — cocher ou décocher sous un filtre ne fait pas sauter de carte.
+let ficheSuite = null, ficheDepart = null, ficheSeq = 0;
+// Voisines préchargées : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
+// comme avant (relecteur : un cache permanent aurait resservi la fiche d'une autre langue et retamponné un vieux prix)
+const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, t }
+function suiteDe(el){
+  const g = el?.closest?.("#grid");
+  return g ? [...new Set([...g.querySelectorAll("[data-open]")].map(b => b.dataset.open))] : null;
+}
+function prechargerFiche(id){
+  const k = lang + ":" + id, e = ficheCache.get(k);
+  if(e && Date.now() - e.t < 120000) return;
+  const p = getCard(id);
+  p.catch(() => { if(ficheCache.get(k)?.p === p) ficheCache.delete(k); });
+  ficheCache.set(k, { p, t: Date.now() });
+  while(ficheCache.size > 6) ficheCache.delete(ficheCache.keys().next().value);
+}
+function chargerFiche(id){
+  const k = lang + ":" + id, e = ficheCache.get(k);
+  ficheCache.delete(k);
+  return e && Date.now() - e.t < 120000 ? e.p : getCard(id);
+}
+async function openCard(id, opts = {}){
   memoriserSet();   // la fiche peut mener ailleurs (Explorer) : la position de l'extension est gardée pour le retour
   const dlg = $("#dlg");
+  const seq = ++ficheSeq;   // une fiche demandée après celle-ci (défilement rapide) la remplace : la plus récente gagne
+  if(opts.suite){ ficheSuite = opts.suite; ficheDepart = id; }
+  else if(!dlg.open || !ficheSuite?.includes(id)) ficheSuite = ficheDepart = null;
   dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
   const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
   const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
   const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
-  dlg.innerHTML = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
+  const LOADER = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
+  // En passant d'une fiche à l'autre, l'ancienne vient de glisser hors de vue : le chargement ne s'affiche
+  // que s'il traîne (une voisine préchargée arrive aussitôt, sans clignotement)
+  let lent = 0;
+  if(opts.nav && dlg.open) lent = setTimeout(() => { if(seq === ficheSeq) dlg.innerHTML = LOADER; }, 250);
+  else dlg.innerHTML = LOADER;
   if(!dlg.open) dlg.showModal();
   let card = null, charge = null;   // charge : la carte telle que TCGdex l'a rendue (jamais la fiche de secours)
   try{
-    card = charge = await getCard(id);
+    card = charge = await chargerFiche(id);
     await priceFromCard(card, id);
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
+  if(seq !== ficheSeq){ return; }
   // Hors extension : la fiche de la carte chargée (jamais celle de secours, qui a l'identifiant pour nom).
   // Comme le scanner : l'extension propre de la carte, et le nom « Collection Classique » des reprints.
   // Rempli dès que la carte est chargée, même si son prix a échoué ensuite (architecte).
@@ -3032,6 +3082,19 @@ async function openCard(id){
     setId: sid, n: charge.localId || c.localId, img: charge.image || ownedMeta[id]?.img || null } : null;
   const p = prices[id] || {};
   await fbReady;
+  clearTimeout(lent);
+  if(seq !== ficheSeq || !dlg.open) return;   // une autre fiche a été demandée, ou la fiche a été fermée
+  const nb = CardfolioCore.cardNeighbors(ficheSuite, id), navOk = nb.i >= 0 && nb.n > 1;
+  const navBtn = (dir, cible) => {
+    const m = cible && (current?.cards.find(x => x.id === cible) || ownedMeta[cible]);
+    const nom = m?.name ? ` : ${m.name}` : "";
+    return `<button type="button" class="fiche-nav ${dir}" data-nav="${dir}" aria-label="${dir === "prev" ? "Carte précédente" : "Carte suivante"}${esc(nom)}"${cible ? "" : " disabled"}>
+      <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
+  };
+  // Les écouteurs de la fiche précédente ne s'accumulent pas ; retirés seulement maintenant, quand elle est
+  // remplacée : jusque-là, la fermer (Échap) garde encore le prix qu'on y a tapé (relecteur)
+  dlg.ficheCtl?.abort();
+  const ctl = dlg.ficheCtl = new AbortController();
   const im = imgOf(id, card.image || c.image);
   const cm = p.cm, tp = p.tp;
   const row = (label, v, f = fmtEur) => v != null ? `<tr><th>${label}</th><td>${f(v)}</td></tr>` : "";
@@ -3054,6 +3117,7 @@ async function openCard(id){
           <span class="glints" aria-hidden="true">${[[4,24],[85,18],[63,7],[20,78],[89,70],[42,92],[8,56],[81,40]]
             .map(([x,y],i) => `<i style="--x:${x}%;--y:${y}%;--delay:${.22+i*.07}s"></i>`).join("")}</span>
         </div>
+        ${navOk ? navBtn("prev", nb.prev) + navBtn("next", nb.next) + `<span class="fiche-pos" title="Fais glisser la fiche vers la gauche ou la droite pour passer d'une carte à l'autre">${nb.i + 1}<small> / ${nb.n}</small></span>` : ""}
         <div class="art-tools">
           <button type="button" class="btn" data-enlarge>
             <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg>
@@ -3104,6 +3168,34 @@ async function openCard(id){
       </div>
     </div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
+  if(opts.nav){
+    // La nouvelle fiche arrive du côté où le doigt l'a poussée, en haut de la fiche
+    dlg.scrollTop = 0;
+    const sh = dlg.querySelector(".card-sheet");
+    if(!REDUIT.matches){ sh.classList.add(opts.nav === "next" ? "entre-droite" : "entre-gauche"); sh.addEventListener("animationend", () => sh.classList.remove("entre-droite", "entre-gauche"), { once: true }); }
+    // Venu d'une flèche : le focus y reste (ou passe sur la croix au bout de la suite) pour enchaîner.
+    // Venu du clavier ou du doigt : sur le titre, que les lecteurs d'écran annoncent la carte affichée
+    if(opts.focus === "bouton") (dlg.querySelector(`.fiche-nav[data-nav="${opts.nav}"]:not(:disabled)`) || dlg.querySelector(".close")).focus({ preventScroll: true });
+    else { const h = dlg.querySelector(".card-sheet h2"); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
+  if(navOk){
+    // Flèches à mi-hauteur de la carte et contre ses bords, quelle que soit la largeur (l'image peut arriver après)
+    const st = dlg.querySelector(".art-stage"), hc = st.querySelector(".holo-card");
+    // Position de mise en page (hors reflets et animation), cumulée jusqu'à la scène : .holo (perspective) est un relais
+    const placer = () => {
+      let x = 0, y = 0, el = hc;
+      while(el && el !== st){ x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; }
+      st.style.setProperty("--nav-y", y + hc.offsetHeight / 2 + "px"); st.style.setProperty("--nav-g", x + "px");
+    };
+    placer();
+    if(typeof ResizeObserver === "function"){ const ro = new ResizeObserver(placer); ro.observe(hc); ro.observe(st); ctl.signal.addEventListener("abort", () => ro.disconnect()); dlg.addEventListener("close", () => ro.disconnect(), { once: true, signal: ctl.signal }); }
+  }
+  // Les voisines se préparent pendant qu'on regarde celle-ci : passer à la suivante est immédiat
+  if(navOk) for(const v of [nb.next, nb.prev]) if(v){
+    prechargerFiche(v);
+    const vc = current?.cards.find(x => x.id === v), vi = imgOf(v, vc?.image || ownedMeta[v]?.img);
+    if(vi?.l) new Image().src = vi.l;
+  }
   // Les tableaux de prix dépliés le restent (autre carte, fiche reconstruite après « Utiliser ce prix »).
   // « Corriger le prix » n'est ouvert que si la carte a un prix perso.
   dlg.querySelectorAll('details.pmore[data-k="cm"], details.pmore[data-k="tp"]').forEach(d => d.addEventListener("toggle", () => {
@@ -3244,9 +3336,110 @@ async function openCard(id){
     return true;
   };
   champ.addEventListener("change", garder);
+  dlg.addEventListener("fiche:quitte", garder, { once: true, signal: ctl.signal });   // passage à une autre fiche : comme une fermeture
   champ.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); if(garder()) afterCustom(); } });
-  dlg.addEventListener("close", garder, { once: true });
+  dlg.addEventListener("close", garder, { once: true, signal: ctl.signal });
 }
+/* ---------- Passer d'une fiche à l'autre : glisser du doigt, flèches, clavier ---------- */
+const REDUIT = matchMedia("(prefers-reduced-motion: reduce)");
+function allerFiche(dir, focus){
+  const dlg = $("#dlg"), nb = CardfolioCore.cardNeighbors(ficheSuite, dlg.dataset.card);
+  const cible = dir === "next" ? nb.next : nb.prev;
+  if(!dlg.open || !cible) return false;
+  dlg.dispatchEvent(new Event("fiche:quitte"));   // un prix tapé dans la fiche quittée est gardé
+  openCard(cible, { nav: dir, focus: focus || "titre" });
+  return true;
+}
+(() => {
+  const dlg = $("#dlg");
+  let g = null, glisseA = 0;
+  const fiche = () => dlg.dataset.card && ficheSuite && ficheSuite.length > 1 ? dlg.querySelector(".card-sheet") : null;
+  // Fiche remise en place (geste abandonné, second doigt, pincement)
+  const remettre = s => {
+    dlg.classList.remove("glisse");
+    if(s.axe !== "x") return;
+    s.sh.style.transition = "transform .22s cubic-bezier(.2,.75,.25,1), opacity .22s";
+    s.sh.style.transform = ""; s.sh.style.opacity = "";
+  };
+  dlg.addEventListener("pointerdown", e => {
+    if(e.pointerType === "mouse") return;   // à la souris : les flèches et le clavier
+    if(!e.isPrimary){ if(g){ remettre(g); g = null; } return; }   // un second doigt annule le geste en cours
+    g = null; glisseA = 0;   // un nouveau toucher n'est jamais avalé
+    const sh = fiche(); if(!sh || !sh.contains(e.target)) return;
+    if(e.target.closest("input[type=text], textarea, select, .fiche-nav")) return;   // sélectionner du texte reste possible
+    g = { pid: e.pointerId, sh, id: dlg.dataset.card, x: e.clientX, y: e.clientY, t: e.timeStamp, axe: null, dx: 0, pts: [], w: dlg.clientWidth };
+  });
+  dlg.addEventListener("pointermove", e => {
+    if(!g || g.axe === "y" || e.pointerId !== g.pid) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if(!g.axe){
+      g.axe = CardfolioCore.swipeAxis(dx, dy);
+      if(g.axe !== "x") return;
+      dlg.classList.add("glisse");   // les reflets de la carte se taisent pendant le geste
+      const hc = dlg.querySelector(".holo-card"); if(hc){ tiltReset(hc); requestAnimationFrame(() => tiltReset(hc)); }   // un reflet déjà programmé aussi
+      g.sh.style.transition = "none";
+      try{ dlg.setPointerCapture(e.pointerId); }catch(err){}
+    }
+    const nb = CardfolioCore.cardNeighbors(ficheSuite, g.id), bout = dx < 0 ? !nb.next : !nb.prev;
+    g.dx = dx;
+    const x = bout ? dx * 0.25 : dx;   // au bout de la suite, la fiche résiste : rien après la dernière
+    g.sh.style.transform = `translateX(${x}px)`;
+    g.sh.style.opacity = String(1 - Math.min(Math.abs(x) / g.w, 1) * 0.35);
+    g.pts.push([e.timeStamp, e.clientX]); if(g.pts.length > 6) g.pts.shift();
+  });
+  const fin = e => {
+    if(!g || e.pointerId !== g.pid) return;
+    const s = g; g = null;
+    if(s.axe !== "x") return;
+    glisseA = Date.now();   // le toucher qui finit un geste n'est pas un clic (bouton, case, fond de la fenêtre)
+    dlg.classList.remove("glisse");
+    const recent = s.pts.filter(p => e.timeStamp - p[0] <= 100), a = recent[0], b = recent[recent.length - 1];
+    const vx = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : undefined;
+    const dir = e.type === "pointerup" ? CardfolioCore.swipeVerdict({ dx: s.dx, ms: e.timeStamp - s.t, width: s.w, vx }) : null;
+    const nb = CardfolioCore.cardNeighbors(ficheSuite, s.id), cible = dir === "next" ? nb.next : dir === "prev" ? nb.prev : null;
+    if(!cible || dlg.dataset.card !== s.id){ remettre(s); return; }
+    if(REDUIT.matches){ allerFiche(dir); return; }
+    s.sh.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+    s.sh.style.transform = `translateX(${dir === "next" ? -s.w : s.w}px)`; s.sh.style.opacity = "0";
+    let parti = false;
+    const go = () => { if(parti) return; parti = true; if(dlg.dataset.card === s.id) allerFiche(dir); };
+    s.sh.addEventListener("transitionend", go, { once: true });
+    setTimeout(go, 200);
+  };
+  dlg.addEventListener("pointerup", fin);
+  dlg.addEventListener("pointercancel", fin);
+  // Enregistré avant la fermeture par le fond (plus bas) : stopImmediatePropagation l'arrête aussi
+  dlg.addEventListener("click", e => { if(glisseA && Date.now() - glisseA < 400){ glisseA = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // Un appui commencé sur une flèche compte même si la fiche a bougé sous le doigt avant qu'il se lève : quitter
+  // le champ du prix l'enregistre, la fenêtre grandit d'une ligne et se recentre (le clic tombe alors sur un parent)
+  let appui = null;
+  dlg.addEventListener("pointerdown", e => { const b = e.target.closest?.(".fiche-nav"); appui = b ? { b, x: e.clientX, y: e.clientY } : null; }, true);
+  dlg.addEventListener("click", e => {
+    // Seulement si le pointeur n'a presque pas bougé : glisser hors de la flèche pour annuler reste possible
+    const ok = appui && appui.b.isConnected && e.target.contains(appui.b) && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) < 12;
+    const b = e.target.closest(".fiche-nav") || (ok ? appui.b : null);
+    appui = null;
+    if(!b || b.disabled) return;
+    e.stopImmediatePropagation();   // rattrapé sur le fond de la fenêtre : il ne la ferme pas
+    allerFiche(b.dataset.nav, "bouton");
+  });
+  dlg.addEventListener("keydown", e => {
+    if(e.key !== "ArrowLeft" && e.key !== "ArrowRight" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !fiche()) return;
+    // Les flèches gardent leur rôle dans un champ et entre les états (boutons radio) ; une case à cocher n'en fait rien
+    if(e.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
+    if(allerFiche(e.key === "ArrowRight" ? "next" : "prev", "titre")) e.preventDefault();
+  });
+  // En fermant après avoir défilé : la grille montre la dernière carte vue, et le focus y revient
+  dlg.addEventListener("close", () => {
+    // L'événement arrive après coup : une fiche rouverte entre-temps garde sa suite et son chargement
+    if(dlg.open) return;
+    const id = dlg.dataset.card, depart = ficheDepart, suite = ficheSuite;
+    ficheSuite = ficheDepart = null; ficheSeq++;
+    if(!suite || !id || id === depart) return;
+    const b = [...document.querySelectorAll("#grid [data-open]")].find(x => x.dataset.open === id);
+    if(b){ b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest" }); }
+  });
+})();
 $("#dlg").addEventListener("click", e => {
   if(e.target.closest("a[data-explore]")){ e.currentTarget.close(); return; }   // le lien change d'adresse, la page suit
   if(e.target === e.currentTarget && !e.currentTarget.dataset.locked) e.currentTarget.close();

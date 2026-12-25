@@ -1505,3 +1505,41 @@ test("parseEuros : un montant se lit pareil quelle que soit la langue du navigat
   assert.equal(ok("€ 12,00"), 12);
   assert.equal(ok("1 200"), 1200);
 });
+
+test("cardNeighbors : la carte d'avant et d'après dans la grille affichée, sans boucler", () => {
+  const l = ["a", "b", "c"];
+  assert.deepEqual(C.cardNeighbors(l, "b"), { i: 1, n: 3, prev: "a", next: "c" });
+  assert.deepEqual(C.cardNeighbors(l, "a"), { i: 0, n: 3, prev: null, next: "b" }, "première : pas de précédente");
+  assert.deepEqual(C.cardNeighbors(l, "c"), { i: 2, n: 3, prev: "b", next: null }, "dernière : pas de suivante (pas de bouclage)");
+  assert.deepEqual(C.cardNeighbors(l, "z"), { i: -1, n: 3, prev: null, next: null }, "hors de la suite : aucune voisine");
+  assert.deepEqual(C.cardNeighbors(["a"], "a"), { i: 0, n: 1, prev: null, next: null });
+  assert.deepEqual(C.cardNeighbors(null, "a"), { i: -1, n: 0, prev: null, next: null });
+  assert.deepEqual(C.cardNeighbors(l, null), { i: -1, n: 3, prev: null, next: null });
+});
+
+test("swipeAxis : l'axe n'est décidé qu'après 10 px, un défilement en biais reste vertical", () => {
+  assert.equal(C.swipeAxis(5, 5), null, "trop court");
+  assert.equal(C.swipeAxis(9, 0), null);
+  assert.equal(C.swipeAxis(12, 0), "x");
+  assert.equal(C.swipeAxis(-12, 3), "x");
+  assert.equal(C.swipeAxis(3, 14), "y");
+  assert.equal(C.swipeAxis(11, 10), "y", "à peu près en diagonale : on laisse défiler");
+  assert.equal(C.swipeAxis(13, 10), "x", "nettement plus horizontal");
+  assert.equal(C.swipeAxis(NaN, 0), null);
+});
+
+test("swipeVerdict : assez loin ou lancé vite, dans le bon sens", () => {
+  const w = 390;
+  assert.equal(C.swipeVerdict({ dx: -120, ms: 600, width: w }), "next", "un quart de la largeur vers la gauche : suivante");
+  assert.equal(C.swipeVerdict({ dx: 120, ms: 600, width: w }), "prev", "vers la droite : précédente");
+  assert.equal(C.swipeVerdict({ dx: -80, ms: 600, width: w }), null, "lent et court : la fiche revient en place");
+  assert.equal(C.swipeVerdict({ dx: -40, ms: 60, width: w }), "next", "lancer rapide");
+  assert.equal(C.swipeVerdict({ dx: -25, ms: 20, width: w }), null, "un frôlement, même rapide, n'enchaîne pas");
+  assert.equal(C.swipeVerdict({ dx: -70, ms: 900, width: 200 }), "next", "fenêtre étroite : 60 px suffisent");
+  assert.equal(C.swipeVerdict({ dx: -59, ms: 900, width: 200 }), null);
+  assert.equal(C.swipeVerdict({ dx: -150, ms: 900, width: w, vx: 0.3 }), null, "ramené vers la droite avant de lâcher : annulé");
+  assert.equal(C.swipeVerdict({ dx: -150, ms: 900, width: w, vx: 0.05 }), "next", "un tremblement final ne compte pas");
+  assert.equal(C.swipeVerdict({ dx: -40, ms: 900, width: w, vx: -0.6 }), "next", "vitesse finale fournie : elle prime");
+  assert.equal(C.swipeVerdict({ dx: 0, ms: 10, width: w }), null);
+  assert.equal(C.swipeVerdict(), null);
+});

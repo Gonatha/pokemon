@@ -1256,6 +1256,30 @@
     return Math.max(0, best);
   }
 
+  // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
+  // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
+  function cardNeighbors(list, id){
+    const l = Array.isArray(list) ? list : [], i = id == null ? -1 : l.indexOf(id);
+    return { i, n: l.length, prev: i > 0 ? l[i - 1] : null, next: i >= 0 && i < l.length - 1 ? l[i + 1] : null };
+  }
+  // Geste du doigt sur la fiche. L'axe n'est décidé qu'au-delà de 10 px : un défilement vertical un peu
+  // en biais reste un défilement (il faut un geste nettement plus horizontal que vertical).
+  function swipeAxis(dx, dy){
+    if(!(Math.hypot(dx, dy) >= 10)) return null;
+    return Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+  }
+  // Geste horizontal lâché : carte suivante (vers la gauche) ou précédente (vers la droite) s'il a été
+  // assez loin (un quart de la largeur, 60 px au moins) ou lancé vite (0,45 px/ms sur 30 px au moins).
+  // Un geste ramené en arrière avant de lâcher (sens du lancer opposé au déplacement) n'enchaîne pas.
+  function swipeVerdict({ dx, ms, width, vx } = {}){
+    const d = Math.abs(+dx || 0);
+    if(!d) return null;
+    const v = typeof vx === "number" ? vx : (+dx || 0) / Math.max(+ms || 0, 1);
+    if(v && Math.sign(v) !== Math.sign(dx) && Math.abs(v) > 0.1) return null;
+    const loin = d >= Math.max(60, (+width || 0) * 0.25), vite = d >= 30 && Math.abs(v) >= 0.45;
+    return loin || vite ? (dx < 0 ? "next" : "prev") : null;
+  }
+
   // Chiffres que l'OCR confond souvent (petits caractères en italique) : 8↔5↔6↔3↔0, 1↔7…
   const DIGIT_CONF = {"0":"868", "1":"7", "2":"7", "3":"8", "5":"86", "6":"85", "7":"12", "8":"3560", "9":"8"};
   function totalVariants(t){
@@ -1276,6 +1300,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
+    cardNeighbors, swipeAxis, swipeVerdict,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
