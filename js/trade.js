@@ -257,7 +257,11 @@
         wants = C.wantsToPublish(wants, incertaines, avant, collection(), wantPrefs);
       }
       wants = wants.map(w => ({ ...w, img: safeImg(w.img) }));
-      const h = hash(Cloud.user.id + JSON.stringify([offers, wants]));
+      // Empreinte liée au PROFIL, pas seulement au compte : après « Effacer mes données en ligne », le profil
+      // recréé n'a plus de listes en ligne, mais l'empreinte gardée (mêmes listes) empêchait de les republier —
+      // les partenaires ne voyaient plus rien (architecte). Un profil recréé a un nouveau code ami.
+      const p = Cloud.profile || {};
+      const h = hash(Cloud.user.id + (p.friend_code || "") + (p.created_at || "") + JSON.stringify([offers, wants]));
       if(h === LS.get("pk.pubHash", "")) return;
       await Cloud.api.publishLists(C.wellFormed(offers), C.wellFormed(wants));
       LS.set("pk.pubHash", h);
