@@ -253,9 +253,44 @@
   let timer = null, observer = null;
 
   injectStyles();
-  window.addEventListener("hashchange", () => { if (location.hash === "#calendrier") render(); });
+  // Position de lecture dans la frise, rendue à chaque arrivée sur le calendrier pendant la séance (Précédent
+  // après « Ouvrir l'extension », ou le menu « Plus ») : avant, on retombait tout en haut et il fallait
+  // redescendre chercher la suivante (avocat). Relevée en continu (la page suivante remonte déjà en haut avant
+  // qu'on sache qu'on est parti), sous forme d'une CARTE REPÈRE et de sa hauteur à l'écran, pas d'un scrollY :
+  // des logos introuvables disparaissent après coup et décalaient tout (jusqu'à 782 px, testeur).
+  let lu = null, releve = 0;
+  window.addEventListener("scroll", () => {
+    if (releve) return;
+    releve = requestAnimationFrame(() => {
+      releve = 0;
+      const cal = document.querySelector("#main > .cal");
+      if (location.hash !== "#calendrier" || !cal) return;
+      const repere = [...cal.querySelectorAll(".cal-set[id]")].find(x => x.getBoundingClientRect().bottom > 0);
+      lu = { y: window.scrollY, id: repere?.id || null, top: repere ? repere.getBoundingClientRect().top : 0 };
+    });
+  }, { passive: true });
+  // Ramène la carte repère à sa hauteur d'avant ; recommence tant que la page change de hauteur (logos qui
+  // tombent) pendant 3 s, sauf si l'utilisateur touche, défile ou tape entre-temps
+  function rendrePosition(m, cal) {
+    let ro = null;
+    const caler = () => {
+      // Page quittée pendant le recalage (Précédent rapide) : surtout ne pas défiler la page suivante (relecteur)
+      if (!cal.isConnected || location.hash !== "#calendrier") { fin(); return; }
+      const el = m.id && document.getElementById(m.id);
+      if (el) window.scrollBy(0, el.getBoundingClientRect().top - m.top); else window.scrollTo({ top: m.y });
+    };
+    const fin = () => { ro?.disconnect(); for (const ev of GESTES) removeEventListener(ev, fin); };
+    caler();
+    if (typeof ResizeObserver !== "function") return;
+    ro = new ResizeObserver(caler);
+    ro.observe(cal);
+    for (const ev of GESTES) addEventListener(ev, fin, { once: true, passive: true });
+    setTimeout(fin, 3000);
+  }
+  const GESTES = ["wheel", "touchstart", "keydown", "pointerdown"];
+  window.addEventListener("hashchange", () => { if (location.hash === "#calendrier") render(lu); });
   if (location.hash === "#calendrier") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render, { once: true });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(), { once: true });
     else render();
   }
 
@@ -276,7 +311,8 @@
   }
 
   /* ---------- Page ---------- */
-  function render() {
+  // m : position à rendre (arrivée sur la page) ; sans elle, en haut (1re visite, autre pays affiché)
+  function render(m) {
     const main = document.getElementById("main");
     if (!main) return;
     try { view = "calendar"; current = null; } catch (e) { /* globales absentes */ }
@@ -312,7 +348,7 @@
     </div>`;
     bind(main.querySelector(".cal"));
     startTicking();
-    window.scrollTo({ top: 0 });
+    if (m) rendrePosition(m, main.querySelector(".cal")); else window.scrollTo({ top: 0 });
   }
 
   function years() {

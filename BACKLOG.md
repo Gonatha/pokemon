@@ -19,14 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [architecte] Passe du 2026-12-24 (22 h). Calendrier : le compte à rebours de la prochaine sortie arrondissait
-  une DURÉE au jour supérieur ; au changement d'heure (fin octobre) il disait « dans 14 jours » quand la frise
-  disait J-13 pour la même sortie. `CalendarKit.daysUntil(date, now)` compte les jours de calendrier, comme la
-  frise ; « Aujourd'hui » / « Demain » / « dans N jours » en découlent. Test en Europe/Paris (processus fils : la
-  CI tourne en UTC, où le défaut est invisible). Petit (affichage seul) : fait après la fiche des classeurs,
-  priorisée par l'architecte lui-même (donnée synchronisée). Relecteur GO, testeur VERT (au navigateur, horloge
-  figée en Europe/Paris : 13 jours / J-13, Demain / J-1, Aujourd'hui). Restent (préexistants, aux idées) : page
-  laissée ouverte à minuit et `countdown` devenu inutilisé.
+- [avocat-utilisateur vs testeur] Passe du 2026-12-25 (0 h). En tête : le calendrier laissé ouvert à minuit
+  (testeur). L'avocat le juge de très faible valeur (il faut garder la page à l'écran à minuit ; rouvrir suffit) →
+  reste aux idées. Retenue son alternative : je descends dans la frise, « Ouvrir l'extension », Précédent → retour
+  tout en haut (`render` faisait `scrollTo(0)` à chaque arrivée), il fallait redescendre chercher la suivante.
+  La position de lecture est relevée en continu sur le calendrier et rendue au retour (le temps de la séance) ;
+  1re visite et changement de pays affiché : en haut, comme avant. Aucun changement visuel. Rendue à toute arrivée
+  sur le calendrier pendant la séance (menu « Plus » compris). Testeur ROUGE puis corrigé : des logos
+  introuvables (hors ligne) disparaissent après coup ; un scrollY rendu tel quel tombait jusqu'à 782 px à côté →
+  carte repère et sa hauteur à l'écran, recalée tant que la page change de hauteur (3 s, sauf geste). E2e
+  descendu aux deux tiers, logos absents (ancienne version : 714 au lieu de 346 ; 0 échec sur 5 après).
+  Relecteur NO-GO puis corrigé : retirer le calendrier du document déclenche l'observateur ; repartir pendant le
+  recalage faisait défiler la page suivante à la position du calendrier → le recalage s'arrête dès que la page
+  n'est plus affichée (e2e : Classeurs restée en haut) ; arrivée directe : `render()` sans l'événement en argument.
 
 ## Idées
 
@@ -93,6 +98,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [architecte] Passe du 2026-12-24 (22 h), PR #115. Calendrier : le compte à rebours de la prochaine sortie arrondissait
+  une DURÉE au jour supérieur ; au changement d'heure (fin octobre) il disait « dans 14 jours » quand la frise
+  disait J-13 pour la même sortie. `CalendarKit.daysUntil(date, now)` compte les jours de calendrier, comme la
+  frise ; « Aujourd'hui » / « Demain » / « dans N jours » en découlent. Test en Europe/Paris (processus fils : la
+  CI tourne en UTC, où le défaut est invisible). Petit (affichage seul) : fait après la fiche des classeurs,
+  priorisée par l'architecte lui-même (donnée synchronisée). Relecteur GO, testeur VERT (au navigateur, horloge
+  figée en Europe/Paris : 13 jours / J-13, Demain / J-1, Aujourd'hui). Restent (préexistants, aux idées) : page
+  laissée ouverte à minuit et `countdown` devenu inutilisé.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-24 (20 h), PR #114. Deux candidats : la fiche des classeurs (avocat) et
   le compte à rebours du calendrier (architecte). L'architecte lui-même tranche pour la fiche : donnée synchronisée
   et persistée, le calendrier n'est qu'un affichage. Une carte cochée depuis sa fiche hors extension (classeur,
