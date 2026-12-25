@@ -1485,3 +1485,23 @@ test("nameVariants / rankCardsByName : apostrophes droite et courbe, « oe » et
   assert.deepEqual(C.rankCardsByName(cartes, ["coeur"], () => 1, 6).cards.map(c => c.id), ["sv01-002"]);
   assert.equal(C.rankCardsByName(cartes, ["pika"], () => 1, 6).total, 1, "le reste inchangé");
 });
+
+test("parseEuros : un montant se lit pareil quelle que soit la langue du navigateur", () => {
+  const ok = t => { const p = C.parseEuros(t); assert.equal(p.ok, true, t); return p.value; };
+  const non = t => assert.deepEqual(C.parseEuros(t), { ok: false }, t);
+  assert.equal(ok("4,50"), 4.5, "virgule (avant, en anglais : 450)");
+  assert.equal(ok("4.50"), 4.5);
+  assert.equal(ok(" 4,5 € "), 4.5);
+  assert.equal(ok("1 200,50"), 1200.5, "espace des milliers");
+  assert.equal(ok("1\u202f200,50"), 1200.5, "espace fine insécable");
+  assert.equal(ok("0"), 0);
+  assert.equal(ok("12"), 12);
+  assert.equal(ok(""), null, "vide : rien");
+  assert.equal(ok("   "), null);
+  assert.equal(ok(null), null);
+  for(const t of ["4,,5", "4..5", "1e3", "-5", "abc", "4,555", "1.200", "1.200,50", "4,", ",5", "99999999",
+    "4 50", "1 2,5", "12 00", "€4€"]) non(t);   // espaces : seulement entre groupes de trois chiffres
+  non("12 345 678");   // bien formé mais trop grand
+  assert.equal(ok("€ 12,00"), 12);
+  assert.equal(ok("1 200"), 1200);
+});

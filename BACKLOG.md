@@ -19,23 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-25 (4 h). La PROCHAINE notée : dans la fiche, « Corriger le prix » ne
-  s'enregistrait qu'au bouton ; taper 4,50 puis fermer la fiche ou valider au clavier perdait le prix sans un mot
-  (le montant investi des classeurs, lui, s'enregistre seul). Le prix tapé s'enregistre désormais en quittant le
-  champ, à la fermeture de la fiche et par Entrée, sans redessiner la fiche (le toucher sur « × » n'est pas
-  avalé) ; champ vide : rien d'effacé ; saisie invalide : le message d'avant ; un seul « Prix enregistré » avec le
-  bouton. Écartés (avocat) : position dans une extension après Échanges, filtre conservé entre extensions.
-  Relecteur NO-GO puis corrigé : fermer la fiche SANS rien taper réécrivait la valeur affichée — un prix changé
-  ou retiré ailleurs (autre onglet, synchro) était écrasé ou ressuscité → seule une saisie de l'utilisateur
-  s'enregistre ; saisie illisible (« - », « 4..5 ») : le message au lieu d'une perte muette ; « Revenir au prix du
-  marché » apparaît aussitôt.
+- [testeur vs avocat-utilisateur] Passe du 2026-12-25 (6 h). La PROCHAINE notée : les champs de montant (prix
+  perso de la fiche, montant investi des classeurs) étaient `type=number`, lus selon la langue du navigateur :
+  en anglais « 4,50 » → 450, « 1e3 » → 1000 ; et une saisie rejetée arrivait vide et EFFAÇAIT le montant investi
+  sans un mot (avocat). `CardfolioCore.parseEuros` : virgule ou point, espaces des milliers et « € » tolérés,
+  deux décimales au plus ; « 4,555 » et « 1.200 » refusés plutôt que devinés (avocat) ; illisible → « Montant non
+  compris. Exemple : 4,50 ou 1200,50. », rien de changé ; seul un champ vidé efface. Champs texte au clavier
+  décimal, réaffichés avec une virgule.
+  Relecteur NO-GO (deux e2e attendaient l'ancien message : alignés) puis GO ; testeur VERT (en-US et fr-FR
+  identiques) avec une réserve corrigée : « 4 50 » était lu 450 → espaces seulement entre groupes de trois
+  chiffres, un seul « € ».
 
 ## Idées
 
-- [testeur] PROCHAINE. Prix perso : le champ `type=number` dépend de la langue du navigateur. En anglais, « 4,50 »
-  devient 450 (virgule ignorée), « 4,,5 » 45, « 1e3 » 1000 — déjà vrai avec le bouton, plus exposé depuis
-  l'enregistrement à la sortie du champ. Piste : champ texte `inputmode="decimal"` lu par une fonction pure
-  (virgule ou point, deux décimales, refus du reste), testée.
 - [relecteur + testeur] Service worker : une nouvelle version installée pendant une panne du serveur purge
   l'ancienne coquille alors que la nouvelle est incomplète (`install` en `allSettled`, `activate` supprime) →
   hors ligne cassé jusqu'à la version suivante. Piste : n'activer que si la coquille est complète.
@@ -103,6 +99,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-25 (4 h), PR #118. La PROCHAINE notée : dans la fiche, « Corriger le prix » ne
+  s'enregistrait qu'au bouton ; taper 4,50 puis fermer la fiche ou valider au clavier perdait le prix sans un mot
+  (le montant investi des classeurs, lui, s'enregistre seul). Le prix tapé s'enregistre désormais en quittant le
+  champ, à la fermeture de la fiche et par Entrée, sans redessiner la fiche (le toucher sur « × » n'est pas
+  avalé) ; champ vide : rien d'effacé ; saisie invalide : le message d'avant ; un seul « Prix enregistré » avec le
+  bouton. Écartés (avocat) : position dans une extension après Échanges, filtre conservé entre extensions.
+  Relecteur NO-GO puis corrigé : fermer la fiche SANS rien taper réécrivait la valeur affichée — un prix changé
+  ou retiré ailleurs (autre onglet, synchro) était écrasé ou ressuscité → seule une saisie de l'utilisateur
+  s'enregistre ; saisie illisible (« - », « 4..5 ») : le message au lieu d'une perte muette ; « Revenir au prix du
+  marché » apparaît aussitôt.
 - [architecte vs avocat-utilisateur] Passe du 2026-12-25 (2 h), PR #117. L'architecte a REPRODUIT (vrai sw.js, faux cache
   et réseau) une faille du hors-ligne d'abord : le service worker mettait en cache TOUTE réponse — une panne du
   serveur (503) devenait la page de l'app et ses scripts une fois hors ligne, et un autre fichier ouvert dans la

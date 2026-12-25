@@ -2535,7 +2535,7 @@
       ${chartHTML(h)}
       <h3>Évolution</h3><div class="bf-evos">${evo}</div>
       <h3>Investissement</h3>
-      <div class="bf-inv"><label>Montant total investi <input type="number" id="bfInv" min="0" step="0.01" inputmode="decimal" value="${typeof b.invested === "number" ? b.invested : ""}" placeholder="non renseigné"> €</label>
+      <div class="bf-inv"><label>Montant total investi <input type="text" id="bfInv" inputmode="decimal" autocomplete="off" value="${typeof b.invested === "number" ? String(b.invested).replace(".", ",") : ""}" placeholder="non renseigné"> €</label>
         <span>${perf ? `Plus-value théorique : <b class="${perf.gain >= 0 ? "up" : "down"}">${perf.gain >= 0 ? "+" : "−"}${eur(Math.abs(perf.gain))} (${perf.pct >= 0 ? "+" : ""}${String(perf.pct).replace(".", ",")} %)</b>` : "Indique ce que tu as dépensé pour voir ta plus-value."}</span></div>
       <h3>Détail</h3>
       <dl class="bf-list">
@@ -2549,7 +2549,13 @@
       <p class="bf-note">${typeof MODE_LABEL === "object" ? enc(MODE_LABEL[priceMode] || "") : ""}${upd ? ` · prix actualisés le ${upd}` : ""}. Seuls les exemplaires possédés sont valorisés, une seule fois chacun, avec une décote selon leur état. La langue, la version et la gradation ne sont pas encore suivies : les cartes sont estimées au prix de leur version standard. Un prix inconnu n'est jamais compté comme zéro.</p>
       <div class="bw-foot"><span></span><button type="button" class="btn" id="bfRefresh">Actualiser les prix</button></div>`);
     const inv = d.querySelector("#bfInv");
-    inv.onchange = () => { const x = store.get(b.id); const n = parseFloat(String(inv.value).replace(",", ".")); x.invested = isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; store.save(x); financeDialog(x); };
+    // Lu pareil quelle que soit la langue du navigateur ; une saisie illisible n'efface plus le montant (avant :
+    // le champ numérique la rendait vide → montant effacé, sans un mot — avocat). Seul un champ vidé l'efface.
+    inv.onchange = () => {
+      const p = C.parseEuros(inv.value);
+      if (!p.ok) { toast("Montant non compris. Exemple : 4,50 ou 1200,50."); return; }
+      const x = store.get(b.id); x.invested = p.value != null && p.value > 0 ? p.value : null; store.save(x); financeDialog(x);
+    };
     if (focusInvested) inv.focus();
     d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
