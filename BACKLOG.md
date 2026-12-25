@@ -19,22 +19,26 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [avocat-utilisateur] Passe du 2026-12-25 (14 h). Pas de réponse du propriétaire sur le comportement après effacement
-  (#122 gardé tel quel). Retenue l'idée de l'avocat en tête : dans une extension, fiche → « Toutes les cartes de
-  Pikachu » (Explorer) → Précédent : l'extension repartait en haut, recherche effacée. La position (carte repère et
-  sa hauteur à l'écran, leçon du calendrier) et la recherche sont rangées DANS l'entrée d'historique
-  (`history.replaceState`), relevées au défilement et à l'ouverture d'une fiche ; Précédent les rend, sans clavier,
-  recalées tant que la grille bouge (3 s, sauf geste, jamais sur une autre page) ; un lien neuf vers l'extension a
-  une entrée vierge : en haut, recherche vide (avocat). Écarté : une mémoire de séance comme l'accueil (ne
-  distingue pas Précédent d'un nouveau choix).
-  Relecteur GO ; testeur ROUGE puis corrigé : une recherche vidée revenait (la saisie ne relevait pas la position) ;
-  à 1280 px la carte tombait 10 px à côté (le haut de page bougeait aussi → on observe #main) ; position lue avant
-  le chargement ; relevé aussi au clic (départ avant la fin de l'anti-rebond).
-  Testeur VERT (0-2 px à 390 et 1280). Reste : quitter moins de 250 ms après un défilement SANS clic (geste retour) rend
-  l'ancienne position.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (16 h). L'architecte a REPRODUIT (faux serveur) : dans
+  js/trade.js, `renderSeq` n'avançait qu'à l'ouverture d'une autre page d'ÉCHANGE ; une réponse tardive
+  (partenaires, page d'un ami, lien partagé — y compris son erreur) remplaçait l'accueil, une extension ou les
+  classeurs ouverts entre-temps. Même famille que le classeur redessiné après départ (#114). L'avocat proposait :
+  « Annuler » une proposition d'échange EN ATTENTE la détruit d'un toucher, sans confirmation (js/trade.js ~689)
+  → PROCHAINE. Retenu le défaut reproduit : le compteur avance à TOUTE navigation (hashchange en capture, avant
+  route()), les erreurs vérifient aussi le compteur, et les redessins après une action (amis, propositions) ne se
+  font que si l'on est resté sur la page.
+  Relecteur GO, avec un risque relevé : compter sur l'ordre des écouteurs « hashchange » (capture avant cible) ne
+  tient pas sur les moteurs anciens (chargement sans fin) → chaque rendu retient l'adresse à son début, et
+  `perime(seq)` compare aussi l'adresse : indépendant de l'ordre. Restent (préexistants) : la fenêtre de
+  contre-proposition peut s'ouvrir après départ ; `blockUser` redirige vers Partenaires même si l'on est parti.
 
 ## Idées
 
+- [avocat-utilisateur] PROCHAINE. « Annuler » une proposition d'échange EN ATTENTE la détruit d'un seul toucher
+  (js/trade.js ~689 : confirmation seulement pour un échange accepté), alors qu'ailleurs « Annuler » défait un
+  geste. Demander « Retirer ta proposition envoyée à X ? Elle ne pourra pas être rétablie. » ; refus = rien.
+- [avocat-utilisateur] Page Partenaires : après chaque action (ami ajouté, refusé…) elle se recharge et remonte en
+  haut (js/trade.js ~410, ~443).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
@@ -99,6 +103,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [avocat-utilisateur] Passe du 2026-12-25 (14 h), PR #123. Pas de réponse du propriétaire sur le comportement après effacement
+  (#122 gardé tel quel). Retenue l'idée de l'avocat en tête : dans une extension, fiche → « Toutes les cartes de
+  Pikachu » (Explorer) → Précédent : l'extension repartait en haut, recherche effacée. La position (carte repère et
+  sa hauteur à l'écran, leçon du calendrier) et la recherche sont rangées DANS l'entrée d'historique
+  (`history.replaceState`), relevées au défilement et à l'ouverture d'une fiche ; Précédent les rend, sans clavier,
+  recalées tant que la grille bouge (3 s, sauf geste, jamais sur une autre page) ; un lien neuf vers l'extension a
+  une entrée vierge : en haut, recherche vide (avocat). Écarté : une mémoire de séance comme l'accueil (ne
+  distingue pas Précédent d'un nouveau choix).
+  Relecteur GO ; testeur ROUGE puis corrigé : une recherche vidée revenait (la saisie ne relevait pas la position) ;
+  à 1280 px la carte tombait 10 px à côté (le haut de page bougeait aussi → on observe #main) ; position lue avant
+  le chargement ; relevé aussi au clic (départ avant la fin de l'anti-rebond).
+  Testeur VERT (0-2 px à 390 et 1280). Reste : quitter moins de 250 ms après un défilement SANS clic (geste retour) rend
+  l'ancienne position.
 - [architecte + avocat-utilisateur] Passe du 2026-12-25 (12 h), PR #122. Le défaut GRAVE noté : après « Effacer mes données
   en ligne », un autre appareil encore connecté renvoyait toute la collection. Question posée au propriétaire,
   sans réponse : choisie la forme la plus prudente, qui respecte l'intention d'effacement sans rien supprimer.

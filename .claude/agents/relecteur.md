@@ -85,6 +85,9 @@ parte en Pull Request. Tu es sceptique par métier.
   affiché, autre onglet) et les déclenchements parallèles (ready, auth, visibilité, minuteur) : aucun ne doit
   effacer ce que le premier a noté (échange appliqué mais jamais reçu, 2026-12-24). L'état serveur qui
   décide d'une écriture se relit APRÈS la synchro, avant de noter quoi que ce soit (sinon double application).
+- **Rendu après un `await` (chargement, action) ?** Il doit vérifier que la page affichée est toujours la sienne
+  (compteur avancé à TOUTE navigation, ou adresse inchangée), erreurs comprises — sinon une réponse tardive
+  remplace la page où l'utilisateur est allé (classeurs #114, échanges 2026-12-25).
 
 ## Ce que tu produis
 

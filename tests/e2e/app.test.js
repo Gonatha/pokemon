@@ -856,6 +856,46 @@ test("lecture vide SANS session valide : ce n'est pas un effacement (ni message,
   await page.context().close();
 });
 
+test("échanges : une réponse lente n'écrase plus la page ouverte entre-temps (partenaires, lien partagé en erreur)", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice", visibility: "public" });
+  const orig = fake.handle.bind(fake);
+  let lacher; const retenue = () => new Promise(r => { lacher = r; });
+  let retenir = null;
+  fake.handle = async (me, m, a) => {
+    if(m === retenir){ await retenue(); if(m === "getShared") throw new Error("erreur serveur"); }
+    return orig(me, m, a);
+  };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.profile);
+  // Partenaires : la recherche traîne, on part vers les classeurs, puis la réponse arrive
+  retenir = "findMatches";
+  await page.evaluate(() => { location.hash = "echanges/partenaires"; });
+  await page.locator("#main .loader").waitFor();
+  await page.evaluate(() => { location.hash = "classeurs"; });
+  await page.locator(".bl-head").waitFor();
+  lacher(); await page.waitForTimeout(600);
+  assert.equal(await page.locator(".bl-head").isVisible(), true, "les classeurs restent affichés");
+  assert.equal(await page.locator("h1", { hasText: "Partenaires d'échange" }).count(), 0, "avant : la page Partenaires revenait par-dessus");
+  // Lien partagé en erreur pendant qu'on est revenu à l'accueil
+  retenir = "getShared";
+  await page.evaluate(() => { location.hash = "u/abcdefabcdefabcdefabcdef"; });
+  await page.locator("#main .loader").waitFor();
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#homeQ").waitFor();
+  lacher(); await page.waitForTimeout(600);
+  assert.equal(await page.locator("#main .error").count(), 0, "avant : l'erreur remplaçait l'accueil");
+  assert.equal(await page.locator("#homeQ").isVisible(), true);
+  // Témoin : en restant sur la page, elle s'affiche bien
+  retenir = null;
+  await page.evaluate(() => { location.hash = "echanges/partenaires"; });
+  await page.locator("h1", { hasText: "Partenaires d'échange" }).waitFor();
+  assert.deepEqual(page.errors, []);
+  fake.handle = orig;
+  await page.context().close();
+});
+
 test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
   const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
   // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent
