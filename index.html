@@ -3172,10 +3172,46 @@ async function openCard(id){
   dlg.querySelector("#myPriceSave").onclick = () => {
     const v = parseFloat(String(dlg.querySelector("#myPrice").value).replace(",", "."));
     if(isNaN(v) || v < 0){ toast("Entre un prix en euros, par exemple 4.50"); return; }
-    custom[id] = Math.round(v * 100) / 100; afterCustom(); toast("Prix enregistré");
+    const deja = custom[id] === Math.round(v * 100) / 100;   // déjà gardé en quittant le champ : un seul message
+    custom[id] = Math.round(v * 100) / 100; afterCustom(); if(!deja) toast("Prix enregistré");
   };
   const clr = dlg.querySelector("#myPriceClear");
   if(clr) clr.onclick = () => { delete custom[id]; afterCustom(); };
+  // Le prix tapé s'enregistre aussi en quittant le champ, à la fermeture de la fiche et par Entrée (avocat :
+  // avant, seul le bouton l'enregistrait — taper 4,50 puis fermer la fiche le perdait sans un mot). Sans
+  // redessiner la fiche (un toucher sur « × » ou sur le bouton ne doit pas être avalé) ; champ vide : rien
+  // d'effacé ; un champ d'une fiche précédente (détaché) n'enregistre jamais rien.
+  const champ = dlg.querySelector("#myPrice");
+  // Seulement ce que l'utilisateur a TAPÉ : sans saisie, la valeur affichée a pu changer ailleurs (autre onglet,
+  // synchro) et la réécrire écraserait — ou ressusciterait — ce prix (relecteur)
+  let tape = false;
+  champ.addEventListener("input", () => { tape = true; });
+  const garder = () => {
+    if(!champ.isConnected || !tape) return false;
+    // Saisie illisible (« - », « 4..5 ») : le champ numérique rend une valeur vide ; le dire plutôt que perdre
+    if(champ.validity && champ.validity.badInput){ toast("Entre un prix en euros, par exemple 4.50"); return false; }
+    const t = String(champ.value).trim();
+    if(!t) return false;
+    const v = parseFloat(t.replace(",", "."));
+    if(isNaN(v) || v < 0){ toast("Entre un prix en euros, par exemple 4.50"); return false; }
+    const r = Math.round(v * 100) / 100;
+    if(custom[id] === r) return false;
+    tape = false;
+    custom[id] = r; LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal();
+    const pm = dlg.querySelector(".price-main"); if(pm) pm.innerHTML = `<b>${esc(fmtEur(r))}</b><small>mon prix</small>`;
+    // « Revenir au prix du marché » tout de suite, sans redessiner la fiche
+    if(!dlg.querySelector("#myPriceClear")){
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn"; b.id = "myPriceClear"; b.textContent = "Revenir au prix du marché";
+      b.onclick = () => { delete custom[id]; afterCustom(); };
+      dlg.querySelector("#myPriceSave").after(b);
+    }
+    toast("Prix enregistré");
+    return true;
+  };
+  champ.addEventListener("change", garder);
+  champ.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); if(garder()) afterCustom(); } });
+  dlg.addEventListener("close", garder, { once: true });
 }
 $("#dlg").addEventListener("click", e => {
   if(e.target.closest("a[data-explore]")){ e.currentTarget.close(); return; }   // le lien change d'adresse, la page suit

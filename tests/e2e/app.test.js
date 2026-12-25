@@ -13,6 +13,58 @@ let env;
 test.before(async () => { env = await setup(); });
 test.after(async () => { await env.close(); });
 
+test("prix corrigé dans la fiche : gardé en fermant la fiche ou par Entrée, sans bouton ; champ vide : rien d'effacé", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ouvrir = async () => {
+    await page.locator('[data-open="sv01-001"]').first().click();
+    await page.locator("#dlg .price-main").waitFor();
+    if(!await page.locator("#myPrice").isVisible()) await page.locator('#dlg details[data-k="own"] > summary').click();
+  };
+  const custom = async () => (await ls(page, "pk.custom") || {})["sv01-001"];
+  // Taper puis fermer par « × » (un seul toucher) : avant, le prix était perdu sans un mot
+  await ouvrir();
+  await page.locator("#myPrice").fill("4.5");
+  await page.locator("#dlg .close").click();
+  assert.equal(await page.locator("#dlg").isVisible(), false, "le toucher sur « × » ferme bien la fiche");
+  assert.equal(await custom(), 4.5);
+  // Entrée : enregistré, et la fiche le montre
+  await ouvrir();
+  await page.locator("#myPrice").fill("3");
+  await page.locator("#myPrice").press("Enter");
+  await page.locator("#myPriceClear").waitFor();
+  assert.equal(await custom(), 3);
+  assert.match(await page.locator("#dlg .price-main").innerText(), /3,00\s*€[\s\S]*mon prix/);
+  // Champ vidé puis fermé (Échap) : le prix gardé n'est pas effacé
+  await page.locator("#myPrice").fill("");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  assert.equal(await custom(), 3, "rien d'effacé");
+  // Fermer SANS rien taper ne réécrit pas le prix : changé ailleurs entre-temps (autre onglet), il n'est pas écrasé
+  await ouvrir();
+  await page.evaluate(() => { const c = JSON.parse(localStorage.getItem("pk.custom")); c["sv01-001"] = 5; localStorage.setItem("pk.custom", JSON.stringify(c)); custom["sv01-001"] = 5; });
+  await page.locator("#myPrice").focus();
+  await page.locator("#dlg .close").click();
+  await page.waitForTimeout(300);   // l'événement « close » d'un dialogue arrive après coup
+  assert.equal(await custom(), 5, "avant ce garde-fou : l'ancienne valeur affichée (3) revenait");
+  // Quitter le champ enregistre et montre aussitôt « Revenir au prix du marché »
+  await ouvrir();
+  await page.locator("#myPrice").fill("2");
+  await page.locator("#myPrice").blur();
+  assert.equal(await custom(), 2);
+  await page.locator("#myPriceClear").click();
+  assert.equal(await custom(), undefined, "revenu au prix du marché");
+  await page.locator("#dlg .close").click();
+  // Le bouton marche toujours, un seul message
+  await ouvrir();
+  await page.locator("#myPrice").fill("6");
+  await page.locator("#myPriceSave").click();
+  await page.locator("#myPriceClear").waitFor();
+  assert.equal(await custom(), 6);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("état de chaque exemplaire : les doubles prennent l'état du 1er par défaut", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
