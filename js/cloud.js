@@ -264,8 +264,16 @@
   Cloud.lastSyncAt = 0;
   // Début de la lecture du cloud de la dernière synchro réussie : ce qui a été écrit avant y est forcément
   Cloud.lastSyncFrom = 0;
+  // Données en ligne effacées depuis un autre appareil (« Effacer mes données en ligne ») : cet appareil, encore
+  // connecté, renvoyait toute sa collection au prochain envoi (architecte, reproduit). Repère local
+  // `enLigne` = « une collection existait en ligne pour ce compte » ; si elle a disparu, rien n'est envoyé et
+  // l'appareil se déconnecte. Se reconnecter par le formulaire (geste volontaire) la remet en ligne.
+  // Le repère n'est oublié QUE par une connexion au formulaire : une session qui survit (autre onglet, déconnexion
+  // ratée, page rechargée) doit continuer à refuser d'envoyer (relecteur). `effacement` : aucune synchro pendant
+  // « Effacer mes données en ligne » (elle renverrait la collection, ou se croirait effacée ailleurs).
+  let effaceAilleurs = false, effacement = false;
   async function sync(){
-    if(!Cloud.user) return;
+    if(!Cloud.user || effacement) return;
     if(stampQueued) stampNow();
     if(syncing){ again = true; return syncing; }
     clearTimeout(pushTimer); clearTimeout(retryTimer);
@@ -275,6 +283,15 @@
       const debutLecture = Date.now();
       try{
         const remote = await Cloud.api.loadCollection();
+        if(!remote && LS.get(CLOUD_META, {}).enLigne === Cloud.user.id){
+          // Sans session valide, la lecture rend « rien » sans erreur : ce n'est pas un effacement
+          const s = await Cloud.api.session();
+          if(!s || s.id !== Cloud.user.id) throw new Error("session perdue");
+          effaceAilleurs = true;
+          return;
+        }
+        // Une collection existe en ligne pour ce compte (même si l'envoi qui suit échoue)
+        if(remote){ const m = LS.get(CLOUD_META, {}); if(m.enLigne !== Cloud.user.id){ m.enLigne = Cloud.user.id; LS.set(CLOUD_META, m); } }
         dirty = false;              // une modification faite pendant l'envoi le remettra à true (et relancera un envoi)
         // Première synchro après une connexion PAR LE FORMULAIRE, sur un appareil qui n'a jamais fusionné
         // avec ce compte : le compte l'emporte sur ce qui a été saisi avant de se connecter
@@ -295,6 +312,7 @@
           await Cloud.api.saveCollection(doc);
           remoteStamp = doc.updatedAt;
         } else remoteStamp = remote.updatedAt ?? null;
+        { const m = LS.get(CLOUD_META, {}); if(m.enLigne !== uid){ m.enLigne = uid; LS.set(CLOUD_META, m); } }
         failures = 0;
         Cloud.lastSyncAt = Date.now();
         Cloud.lastSyncFrom = debutLecture;
@@ -310,7 +328,16 @@
     })();
     await syncing;
     syncing = null;
+    // Hors de la synchro (signOut en relancerait une) : déconnexion sans rien envoyer, message qui reste
+    if(effaceAilleurs){ effaceAilleurs = false; again = false; await effaceDepuisAilleurs(); return; }
     if(again){ again = false; await sync(); }
+  }
+  async function effaceDepuisAilleurs(){
+    dirty = false; stampQueued = false; clearTimeout(pushTimer);   // rien ne doit repartir (le repère reste)
+    if(dlg.open) dlg.close();
+    signedOut();
+    try{ await Cloud.api.signOut(); }catch(e){ console.warn(e); }
+    alert("Tes données en ligne ont été effacées (depuis cet appareil ou un autre). Tu es déconnecté ; ta collection reste sur cet appareil. Pour la remettre en ligne, reconnecte-toi.");
   }
   Cloud.sync = sync;
   function schedulePush(){
@@ -708,8 +735,17 @@
     dlg.querySelector("#acPw").onclick = openNewPasswordDialog;
     dlg.querySelector("#acOut").onclick = () => signOut();
     dlg.querySelector("#acDelete").onclick = () => {
-      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur cet appareil.")) return;
-      run(async () => { await Cloud.api.deleteMyData(); Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut(); }, "Données en ligne effacées");
+      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur tes appareils, mais ils ne seront plus synchronisés. Se reconnecter sur l'un d'eux la remet en ligne.")) return;
+      run(async () => {
+        effacement = true;   // plus aucune synchro ne démarre…
+        try{
+          while(syncing) await syncing.catch(() => {});   // …et celle en cours se termine avant l'effacement
+          await Cloud.api.deleteMyData();
+          // Rien ne repart en se déconnectant (avant : des modifications en attente recréaient la collection)
+          dirty = false; stampQueued = false; clearTimeout(pushTimer); clearTimeout(retryTimer);
+          Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut();
+        } finally { effacement = false; }
+      }, "Données en ligne effacées");
     };
     dlg.querySelector("#acBackups").onclick = () => run(async () => {
       const list = await Cloud.api.listBackups();
@@ -750,7 +786,8 @@
   let activeUser = null;
   // Connexion par le formulaire : la prochaine synchro (la première avec ce compte, si l'appareil ne l'a
   // jamais fusionné) cède au compte ce qui a été saisi avant (voir sync)
-  function cederAuCompte(){ const m = LS.get(CLOUD_META, {}); m.cede = true; LS.set(CLOUD_META, m); }
+  // Le repère « en ligne » est oublié : se reconnecter est le geste qui remet la collection en ligne
+  function cederAuCompte(){ const m = LS.get(CLOUD_META, {}); m.cede = true; delete m.enLigne; LS.set(CLOUD_META, m); }
   // Appelé une seule fois par connexion (formulaire, lien de confirmation, session déjà ouverte)
   async function signedIn(user, { quiet = false } = {}){
     if(!user) return;
@@ -763,6 +800,7 @@
     updateAccountUI();
     if(!quiet){ toast("Connecté ✓"); window.track?.("signin"); }
     await sync();
+    if(!Cloud.user) return;   // déconnecté par la synchro (données effacées ailleurs)
     await loadProfile();
     if(Cloud.ready) emit("auth");
     requireCompletion();
@@ -789,6 +827,10 @@
   (async () => {
     // Lien « mot de passe oublié » : repéré avant que Supabase ne nettoie l'adresse
     const recovering = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+    // Le lien « mot de passe oublié » est un geste volontaire, comme le formulaire : il oublie le repère « en ligne »
+    // (sinon un appareil dont les données ont été effacées se déconnectait aussitôt, en boucle — relecteur)
+    const oublierEnLigne = () => { const m = LS.get(CLOUD_META, {}); if("enLigne" in m){ delete m.enLigne; LS.set(CLOUD_META, m); } };
+    if(recovering) oublierEnLigne();
     // Aucune synchro avant que TOUS les scripts de la page aient tourné : une collection reçue du cloud
     // avant le module des classeurs (js/binder.js, chargé après celui-ci) perdait ses classeurs en mémoire
     // mais gardait leurs tampons — et la synchro suivante les supprimait du cloud.
@@ -812,7 +854,7 @@
     let recoveryShown = false;
     const showRecovery = () => { if(!recoveryShown){ recoveryShown = true; openNewPasswordDialog(); } };
     Cloud.api.onAuth((event, user) => {
-      if(event === "PASSWORD_RECOVERY"){ if(user) signedIn(user, { quiet: true }); showRecovery(); }
+      if(event === "PASSWORD_RECOVERY"){ oublierEnLigne(); if(user) signedIn(user, { quiet: true }); showRecovery(); }
       else if(event === "SIGNED_IN" || event === "INITIAL_SESSION"){ if(user) signedIn(user, { quiet: !Cloud.ready || event === "INITIAL_SESSION" }); }
       else if(event === "SIGNED_OUT") signedOut();
       else if(user && Cloud.user && user.id === Cloud.user.id) Cloud.user = user;   // jeton renouvelé, e-mail modifié…
