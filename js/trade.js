@@ -29,10 +29,17 @@
     if(h.startsWith("p/")){ renderPartner(h.slice(2)); return true; }
     return false;
   }
+  // Un rendu d'échange est obsolète si une autre page a été ouverte OU si l'adresse a changé depuis son début :
+  // avant, seul begin() avançait le compteur, et une réponse tardive (partenaires, page d'un ami, lien partagé)
+  // remplaçait l'accueil, une extension ou les classeurs ouverts entre-temps (architecte). Comparer l'adresse ne
+  // dépend pas de l'ordre des écouteurs « hashchange » (variable selon les navigateurs — relecteur).
+  let renderHash = "";
+  const perime = seq => seq !== renderSeq || location.hash !== renderHash;
   function begin(){
     view = "trades"; current = null;
     renderSide();
     window.scrollTo({ top: 0 });
+    renderHash = location.hash;
     return ++renderSeq;
   }
   function render(){
@@ -111,9 +118,9 @@
     main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
     const all = C.startedSets(collection(), []);
     const { setCards, failed } = await loadSets(all, (d, n) => {
-      if(seq === renderSeq){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
+      if(!perime(seq)){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
     });
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const excluded = new Set(wantPrefs.excluded || []);
     const wants = C.computeWants(collection(), setCards, wantPrefs);
     const bySet = new Map();
@@ -187,7 +194,7 @@
     if(onlyPrio){
       let attente = false;
       total = () => {
-        const el = m.querySelector("#prioTotal"); if(!el || seq !== renderSeq) return;
+        const el = m.querySelector("#prioTotal"); if(!el || perime(seq)) return;
         if(!ids.length){ el.textContent = "Plus aucune carte prioritaire : touche « Mes priorités » pour revoir toute la liste."; return; }
         const t = C.priceTotal(ids, refPrice);
         el.textContent = t.known ? `Environ ${fmtEur(t.total)} pour ${ids.length > 1 ? `tes ${ids.length} cartes prioritaires` : "ta carte prioritaire"}${t.unknown ? ` (prix connu pour ${t.known} sur ${ids.length})` : ""}${attente ? " — chargement des autres prix…" : "."}`
@@ -196,7 +203,7 @@
       // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit. La file ne s'arrête qu'en
       // quittant l'onglet (pas quand la vue est redessinée) ; une 2e tentative reprend ce qui manque encore.
       const charger = tour => {
-        if(seq !== renderSeq) return;
+        if(perime(seq)) return;
         const manque = ids.filter(id => refPrice(id) == null);
         attente = !!manque.length && navigator.onLine !== false && tour < 2;
         total();
@@ -404,7 +411,7 @@
     window.track?.("partners_view");
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Partenaires d'échange</h1>
       <div class="sub">Les collectionneurs qui ont des cartes qu'il te manque, et qui cherchent tes doubles.</div></div></section>`;
-    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(perime(seq)) return; }
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
     main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
@@ -413,7 +420,7 @@
       await publishNow();
       [friends, matches] = await Promise.all([Cloud.api.myFriends(), Cloud.api.findMatches()]);
     }catch(e){ err = Cloud.errText(e); }
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const incoming = friends.filter(f => f.status === "pending" && f.direction === "incoming");
     const outgoing = friends.filter(f => f.status === "pending" && f.direction === "outgoing");
     const accepted = friends.filter(f => f.status === "accepted");
@@ -440,7 +447,8 @@
       </div>`;
     main().innerHTML = html;
     const m = main();
-    const act = async (fn, ok) => { try{ await fn(); if(ok) toast(ok); renderPartners(); }catch(e){ toast(Cloud.errText(e)); } };
+    // Redessiner seulement si l'on est resté sur la page (sinon la page quittée revenait par-dessus la suivante)
+    const act = async (fn, ok) => { const ici = location.hash; try{ await fn(); if(ok) toast(ok); if(location.hash === ici) renderPartners(); }catch(e){ toast(Cloud.errText(e)); } };
     m.querySelector("#copyCode").onclick = () => copyText(p.friend_code, "Code ami copié");
     m.querySelector("#addFriend").onsubmit = e => {
       e.preventDefault();
@@ -457,12 +465,12 @@
     Trade.tab = "partenaires";
     const seq = begin();
     main().innerHTML = tabsHTML() + loader("Chargement…");
-    await whenReady(); if(seq !== renderSeq) return;
+    await whenReady(); if(perime(seq)) return;
     const gate = gateHTML();
     if(gate){ main().innerHTML = tabsHTML() + gate; return; }
     let data = null;
-    try{ data = await Cloud.api.getUserLists(id); }catch(e){ main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
-    if(seq !== renderSeq) return;
+    try{ data = await Cloud.api.getUserLists(id); }catch(e){ if(perime(seq)) return; main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(perime(seq)) return;
     if(!data){ main().innerHTML = tabsHTML() + `<div class="empty">Ce profil n'est pas visible (privé, réservé à ses amis, ou indisponible).</div>`; return; }
     window.track?.("partner_view", { friend: !!data.profile.is_friend, offers: (data.offers || []).length });
     showLists(seq, data, { tabs: true });
@@ -471,11 +479,11 @@
     Trade.tab = "partage";
     const seq = begin();
     main().innerHTML = loader("Chargement de la liste partagée…");
-    await whenReady(); if(seq !== renderSeq) return;
+    await whenReady(); if(perime(seq)) return;
     if(!Cloud.enabled){ main().innerHTML = `<div class="empty">Les listes partagées nécessitent la synchronisation en ligne.</div>`; return; }
     let data = null;
-    try{ data = await Cloud.api.getShared(token); }catch(e){ main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
-    if(seq !== renderSeq) return;
+    try{ data = await Cloud.api.getShared(token); }catch(e){ if(perime(seq)) return; main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(perime(seq)) return;
     if(!data){ main().innerHTML = `<div class="empty">Ce lien de partage n'existe pas ou n'est plus actif.</div>`; return; }
     window.track?.("shared_view", { logged: !!Cloud.user });
     showLists(seq, data, { token });
@@ -486,7 +494,7 @@
     const isMe = me() === prof.user_id;
     main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
     const mine = { offers: C.computeOffers(collection()), wants: await myWants() };
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const m = C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] });
     const iGetIds = new Set(m.iGet.map(c => c.card_id)), myOfferIds = new Set(mine.offers.map(o => o.card_id));
     const canPropose = !isMe && Cloud.user && Cloud.profile && prof.accepts_trades;
@@ -663,13 +671,13 @@
     const seq = begin();
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Mes propositions d'échange</h1>
       <div class="sub">Réponds aux propositions reçues et suis tes échanges en cours.</div></div></section>`;
-    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(perime(seq)) return; }
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
     if(!tradesLoaded) main().innerHTML = head + loader("Chargement des propositions…");
     let err = "";
     try{ await loadTrades(); }catch(e){ err = Cloud.errText(e); }
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const todo = trades.filter(needsMe);
     const waiting = trades.filter(t => !needsMe(t) && (t.status === "pending" || t.status === "accepted"));
     const past = trades.filter(t => !["pending", "accepted"].includes(t.status));
@@ -683,6 +691,7 @@
 
   async function onTradeAction(id, act, btn){
     const t = trades.find(x => x.id === id); if(!t) return;
+    const ici = location.hash;   // page d'où part le geste : on ne redessine qu'elle
     const partner = { user_id: C.tradeSides(t, me()).partner, pseudo: t.partner_pseudo };
     if(act === "report") return reportUser(partner, id);
     if(act === "counter") return counter(t, partner);
@@ -700,7 +709,7 @@
       }
       await loadTrades();
     }catch(e){ toast(Cloud.errText(e)); }
-    if(Trade.tab === "propositions"){
+    if(Trade.tab === "propositions" && location.hash === ici){
       await renderProposals();
       // Ses actions redessinées (ex. « Échange fait » après « Accepter ») restent sous les yeux
       main().querySelector(`.trade[data-trade="${CSS.escape(id)}"] .trade-acts`)?.scrollIntoView({ block: "nearest" });
