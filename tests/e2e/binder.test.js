@@ -475,6 +475,20 @@ test("valorisation : prix inconnu jamais compté zéro, un exemplaire compté un
   await page.locator("#bfInv").dispatchEvent("change");
   assert.match(await page.locator("#bdDlg").innerText(), /Plus-value théorique : \+15,00\s€ \(\+75\s%\)/);
   assert.equal((await first(page)).invested, 20);
+  // Une saisie illisible n'efface plus le montant (avant : champ numérique vide → montant effacé, sans un mot)
+  await page.locator("#bfInv").fill("20,,5");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.match(await page.locator("#toast").innerText(), /Montant non compris/);
+  assert.equal((await first(page)).invested, 20, "montant gardé");
+  // Virgule et espace des milliers, quelle que soit la langue du navigateur
+  await page.locator("#bfInv").fill("1 200,50");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.equal((await first(page)).invested, 1200.5);
+  assert.equal(await page.locator("#bfInv").inputValue(), "1200,5", "réaffiché avec une virgule");
+  // Vider le champ efface, comme avant
+  await page.locator("#bfInv").fill("");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.equal((await first(page)).invested, null);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

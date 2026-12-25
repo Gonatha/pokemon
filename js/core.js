@@ -445,6 +445,22 @@
     return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
   }
 
+  // Montant en euros tapé par l'utilisateur (prix perso, montant investi), lu de la même façon quelle que soit
+  // la langue du navigateur : un champ numérique ignorait la virgule en anglais (« 4,50 » → 450) et lisait
+  // « 1e3 » comme 1000. Virgule ou point décimal, espaces (milliers) et « € » tolérés ; deux décimales au plus :
+  // « 4,555 » ou « 1.200 » (mille deux cents ou 1,2 ?) sont refusés plutôt que devinés (avocat).
+  // Rend { ok: true, value } (value = null si le champ est vide) ou { ok: false } (saisie illisible ou négative).
+  function parseEuros(texte) {
+    // Espaces seulement entre groupes de trois chiffres (« 1 200,50 ») : « 4 50 » n'est pas deviné en 450 (testeur)
+    let brut = String(texte ?? "").trim();
+    if (brut.startsWith("€")) brut = brut.slice(1).trim(); else if (brut.endsWith("€")) brut = brut.slice(0, -1).trim();   // un seul « € »
+    if (!brut) return { ok: true, value: null };
+    if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(brut)) return { ok: false };
+    const t = brut.replace(/[ \u00a0\u202f]/g, "");
+    const v = Math.round(Number(t.replace(",", ".")) * 100) / 100;
+    return isFinite(v) && v <= 1e7 ? { ok: true, value: v } : { ok: false };
+  }
+
   // Écriture dans un stockage plein (localStorage, ~5 Mo) : les CACHES réseau volumineux (extensions,
   // illustrateurs, puis prix en dernier) sont libérés pour faire de la place aux données de
   // l'utilisateur — jamais l'inverse. Une écriture de cache qui échoue ne purge rien.
@@ -1254,7 +1270,7 @@
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, stepQty, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, isCacheKey, retireCard, restoreCard, undoCheckAll,
+    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,

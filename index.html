@@ -3048,7 +3048,7 @@ async function openCard(id){
         ${cm && typeof cm.trend === "number" ? `<div class="price-line">Cardmarket · tendance <b>${esc(fmtEur(cm.trend))}</b>${cm.u ? ` <span class="note">(${esc(dateF(cm.u))})</span>` : ""}</div>` : ""}
         <details class="pmore" data-k="own"${typeof custom[id] === "number" ? " open" : ""}><summary>Corriger le prix <span class="note">(mon prix)</span></summary>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">
-          <input type="number" id="myPrice" min="0" step="0.01" inputmode="decimal" placeholder="ex. 4,50" value="${typeof custom[id] === "number" ? custom[id] : ""}"
+          <input type="text" id="myPrice" inputmode="decimal" autocomplete="off" placeholder="ex. 4,50" value="${typeof custom[id] === "number" ? String(custom[id]).replace(".", ",") : ""}"
             style="width:110px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2)" aria-label="Mon prix en euros"> €
           <button type="button" class="btn primary" id="myPriceSave">Utiliser ce prix</button>
           ${typeof custom[id] === "number" ? `<button type="button" class="btn" id="myPriceClear">Revenir au prix du marché</button>` : ""}
@@ -3170,10 +3170,10 @@ async function openCard(id){
   };
   const afterCustom = () => { LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal(); openCard(id); };
   dlg.querySelector("#myPriceSave").onclick = () => {
-    const v = parseFloat(String(dlg.querySelector("#myPrice").value).replace(",", "."));
-    if(isNaN(v) || v < 0){ toast("Entre un prix en euros, par exemple 4.50"); return; }
-    const deja = custom[id] === Math.round(v * 100) / 100;   // déjà gardé en quittant le champ : un seul message
-    custom[id] = Math.round(v * 100) / 100; afterCustom(); if(!deja) toast("Prix enregistré");
+    const p = CardfolioCore.parseEuros(dlg.querySelector("#myPrice").value);
+    if(!p.ok || p.value == null){ toast("Montant non compris. Exemple : 4,50 ou 1200,50."); return; }
+    const deja = custom[id] === p.value;   // déjà gardé en quittant le champ : un seul message
+    custom[id] = p.value; afterCustom(); if(!deja) toast("Prix enregistré");
   };
   const clr = dlg.querySelector("#myPriceClear");
   if(clr) clr.onclick = () => { delete custom[id]; afterCustom(); };
@@ -3188,13 +3188,11 @@ async function openCard(id){
   champ.addEventListener("input", () => { tape = true; });
   const garder = () => {
     if(!champ.isConnected || !tape) return false;
-    // Saisie illisible (« - », « 4..5 ») : le champ numérique rend une valeur vide ; le dire plutôt que perdre
-    if(champ.validity && champ.validity.badInput){ toast("Entre un prix en euros, par exemple 4.50"); return false; }
-    const t = String(champ.value).trim();
-    if(!t) return false;
-    const v = parseFloat(t.replace(",", "."));
-    if(isNaN(v) || v < 0){ toast("Entre un prix en euros, par exemple 4.50"); return false; }
-    const r = Math.round(v * 100) / 100;
+    // Lu pareil quelle que soit la langue du navigateur (CardfolioCore.parseEuros) ; illisible : le dire
+    const p = CardfolioCore.parseEuros(champ.value);
+    if(!p.ok){ toast("Montant non compris. Exemple : 4,50 ou 1200,50."); return false; }
+    if(p.value == null) return false;   // champ vide : rien d'effacé
+    const r = p.value;
     if(custom[id] === r) return false;
     tape = false;
     custom[id] = r; LS.set("pk.custom", custom); refreshCardPrice(id); refreshKpis(); updateGlobal();

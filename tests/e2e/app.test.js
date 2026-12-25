@@ -55,6 +55,19 @@ test("prix corrigé dans la fiche : gardé en fermant la fiche ou par Entrée, s
   await page.locator("#myPriceClear").click();
   assert.equal(await custom(), undefined, "revenu au prix du marché");
   await page.locator("#dlg .close").click();
+  // Virgule lue comme une virgule quelle que soit la langue ; saisie illisible : message, rien de changé
+  await ouvrir();
+  await page.locator("#myPrice").fill("4,50");
+  await page.locator("#myPrice").press("Enter");
+  await page.locator("#myPriceClear").waitFor();
+  assert.equal(await custom(), 4.5);
+  assert.equal(await page.locator("#myPrice").inputValue(), "4,5", "réaffiché avec une virgule");
+  await page.locator("#myPrice").fill("4,,5");
+  await page.locator("#myPrice").blur();
+  assert.match(await page.locator("#toast").innerText(), /Montant non compris/);
+  assert.equal(await custom(), 4.5, "rien de changé");
+  await page.locator("#dlg .close").click();
+  await page.waitForTimeout(300);
   // Le bouton marche toujours, un seul message
   await ouvrir();
   await page.locator("#myPrice").fill("6");
@@ -1495,7 +1508,7 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
     const r = t.getBoundingClientRect(), devant = eval(f)(t);
     return { texte: t.textContent, devant, dansEcran: r.top >= 0 && r.bottom <= innerHeight, fenetre: !!document.querySelector("dialog[open]") };
   }, auPremierPlan.toString());
-  assert.deepEqual(vu, { texte: "Entre un prix en euros, par exemple 4.50", devant: true, dansEcran: true, fenetre: true });
+  assert.deepEqual(vu, { texte: "Montant non compris. Exemple : 4,50 ou 1200,50.", devant: true, dansEcran: true, fenetre: true });
   assert.equal(await page.locator("#toast").getAttribute("role"), "status", "annoncé aux lecteurs d'écran");
   // Il disparaît toujours tout seul
   await page.locator("#toast").waitFor({ state: "hidden" });
@@ -1517,7 +1530,7 @@ test("message par-dessus une fenêtre : une erreur de saisie dans la fiche carte
   await page.evaluate(() => { document.querySelector("#myPrice").closest("details").open = true; });
   await page.locator("#myPrice").fill("-3");
   await page.locator("#myPriceSave").click();
-  assert.equal(await page.locator("#toast").evaluate(t => t.checkVisibility() && !!t.closest("dialog[open]") && t.textContent), "Entre un prix en euros, par exemple 4.50");
+  assert.equal(await page.locator("#toast").evaluate(t => t.checkVisibility() && !!t.closest("dialog[open]") && t.textContent), "Montant non compris. Exemple : 4,50 ou 1200,50.");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
