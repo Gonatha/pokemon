@@ -684,6 +684,28 @@ test("restaurer une sauvegarde : jamais sur une copie en retard ; le message dit
   await page.context().close();
 });
 
+test("données en ligne effacées puis profil recréé : les listes d'échange sont republiées", { timeout: 60000 }, async () => {
+  const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE,
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "NM", t: 1 } } } });
+  assert.ok(await attendre(() => (fake.offers.get(ALICE) || []).length > 0), "doubles publiés");
+  // « Effacer mes données en ligne » puis un nouveau profil, sur le même appareil (listes inchangées)
+  await page.evaluate(async () => { await Cloud.api.deleteMyData(); Cloud.profile = await Cloud.api.createProfile("Alice2"); });
+  assert.equal(fake.offers.get(ALICE), undefined, "plus rien en ligne");
+  await page.evaluate(() => Trade.publishNow());
+  assert.ok(await attendre(() => (fake.offers.get(ALICE) || []).length > 0, 5000), "avant : jamais republiées (empreinte inchangée)");
+  assert.deepEqual(fake.offers.get(ALICE).map(o => o.card_id), ["sv01-001"]);
+  // Rien de changé ensuite : pas de republication inutile
+  const n = fake.calls.filter(c => c.method === "publishLists").length;
+  await page.evaluate(() => Trade.publishNow());
+  assert.equal(fake.calls.filter(c => c.method === "publishLists").length, n, "même empreinte : rien de renvoyé");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
   const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
   // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent

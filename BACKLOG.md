@@ -19,21 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
-- [relecteur + testeur, architecte] Passe du 2026-12-25 (8 h). L'idée en tête : une nouvelle version du service
-  worker installée pendant une panne du serveur tolérait les fichiers manquants (`allSettled`) puis `activate`
-  supprimait l'ancienne coquille → hors ligne cassé jusqu'à la version suivante. L'architecte : installation tout
-  ou rien (`cache.addAll`) — une panne ou un 404 passager la fait échouer, le navigateur GARDE l'ancienne version
-  et réessaie ; écartés : garder l'ancienne coquille (le `fetch` ne lit que la nouvelle), copier les manquants
-  (versions mélangées). Garde-fou contre un blocage définitif : un test vérifie que chaque fichier listé existe
-  et que chaque script local d'index.html y est. Limite : à la toute première visite, un échec laisse l'app sans
-  hors-ligne jusqu'à la visite suivante.
-  Relecteur GO ; testeur VERT avec le vrai service worker (Chromium, sous /pokemon/) : version B avec
-  js/core.js en 503 → main : B activée, hors ligne cassé (« CardfolioCore is not defined ») ; branche : B rejetée,
-  A marche hors ligne, puis B s'installe au retour du réseau. Reste (préexistant) : pendant la panne, l'ancien
-  worker (réseau d'abord) peut ranger des scripts B réussis dans le cache A — versions mélangées hors ligne.
+- [architecte vs avocat-utilisateur] Passe du 2026-12-25 (10 h). L'architecte a REPRODUIT (faux Supabase) deux
+  défauts autour de « Effacer mes données en ligne ». (1) Profil recréé ensuite sur le même appareil : les listes
+  d'échange n'étaient jamais republiées — l'empreinte gardée (`pk.pubHash`, compte + listes) ne changeait pas ;
+  les partenaires ne voyaient plus rien. (2) Plus grave, ci-dessous : un autre appareil connecté RENVOIE toute la
+  collection effacée. L'avocat proposait : Précédent depuis Explorer (« Toutes les cartes de Pikachu » ouvert
+  depuis une fiche) remonte l'extension en haut et efface sa recherche (idées). Retenu (1), petit et sûr :
+  l'empreinte inclut le profil (code ami, date de création) ; (2) demande un choix de comportement de la synchro.
 
 ## Idées
 
+- [architecte] PROCHAINE, GRAVE (vie privée). Après « Effacer mes données en ligne », un AUTRE appareil (ou onglet)
+  encore connecté renvoie toute sa collection au prochain envoi (reproduit, faux Supabase : 17 s après). Son jeton
+  reste valable ~1 h. Piste : mémoriser « une collection existait en ligne pour ce compte » ; si elle a disparu
+  à la lecture, ne rien envoyer, se déconnecter et le dire (« Tes données en ligne ont été effacées depuis un autre
+  appareil »). Remettre le repère à zéro à la connexion. Test à deux pages. Choix de comportement : à confirmer.
+- [avocat-utilisateur] Extension : fiche → « Toutes les cartes de Pikachu » (Explorer) → Précédent : l'extension
+  repart en haut et sa recherche est effacée (index.html ~1981, ~1991, ~2037). Rendre recherche et position au
+  retour par Précédent (comme l'accueil), sans clavier ; un choix neuf d'extension commence en haut.
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
@@ -98,6 +101,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [relecteur + testeur, architecte] Passe du 2026-12-25 (8 h), PR #120. L'idée en tête : une nouvelle version du service
+  worker installée pendant une panne du serveur tolérait les fichiers manquants (`allSettled`) puis `activate`
+  supprimait l'ancienne coquille → hors ligne cassé jusqu'à la version suivante. L'architecte : installation tout
+  ou rien (`cache.addAll`) — une panne ou un 404 passager la fait échouer, le navigateur GARDE l'ancienne version
+  et réessaie ; écartés : garder l'ancienne coquille (le `fetch` ne lit que la nouvelle), copier les manquants
+  (versions mélangées). Garde-fou contre un blocage définitif : un test vérifie que chaque fichier listé existe
+  et que chaque script local d'index.html y est. Limite : à la toute première visite, un échec laisse l'app sans
+  hors-ligne jusqu'à la visite suivante.
+  Relecteur GO ; testeur VERT avec le vrai service worker (Chromium, sous /pokemon/) : version B avec
+  js/core.js en 503 → main : B activée, hors ligne cassé (« CardfolioCore is not defined ») ; branche : B rejetée,
+  A marche hors ligne, puis B s'installe au retour du réseau. Reste (préexistant) : pendant la panne, l'ancien
+  worker (réseau d'abord) peut ranger des scripts B réussis dans le cache A — versions mélangées hors ligne.
 - [testeur vs avocat-utilisateur] Passe du 2026-12-25 (6 h), PR #119. La PROCHAINE notée : les champs de montant (prix
   perso de la fiche, montant investi des classeurs) étaient `type=number`, lus selon la langue du navigateur :
   en anglais « 4,50 » → 450, « 1e3 » → 1000 ; et une saisie rejetée arrivait vide et EFFAÇAIT le montant investi
