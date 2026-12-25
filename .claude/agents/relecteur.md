@@ -29,6 +29,9 @@ parte en Pull Request. Tu es sceptique par métier.
    - Le journal d'usage reste-t-il anonyme ?
 4. **Principes du projet** (`CLAUDE.md`) : toujours statique, vanilla, sans build ;
    modules utilisables sous Node ; tout en français.
+   - Un cache mémoire ajouté devant un chargement existant : clé complète (langue…), péremption, entrée
+     consommée ? Le chemin normal (hors préchargement) recharge-t-il toujours ? Qui retamponne la donnée comme
+     fraîche (`t: Date.now()`) ?
 5. **Tests** : la nouveauté est-elle couverte ? La suite est-elle verte (preuve à
    l'appui) ?
 

@@ -1543,3 +1543,20 @@ test("swipeVerdict : assez loin ou lancé vite, dans le bon sens", () => {
   assert.equal(C.swipeVerdict({ dx: 0, ms: 10, width: w }), null);
   assert.equal(C.swipeVerdict(), null);
 });
+
+test("restoreSelection : la sélection gardée revient, sans les cartes devenues indisponibles", () => {
+  const give = [{ card_id: "a" }, { card_id: "b" }], get = [{ card_id: "x" }, { card_id: "y" }];
+  assert.deepEqual(C.restoreSelection({ give: ["a"], receive: ["y"] }, give, get), { give: ["a"], receive: ["y"], dropped: 0 });
+  assert.deepEqual(C.restoreSelection({ give: ["a", "z"], receive: ["y", "w"] }, give, get), { give: ["a"], receive: ["y"], dropped: 2 },
+    "cartes qui ne sont plus proposées : retirées et comptées");
+  assert.deepEqual(C.restoreSelection({ give: ["a", "a"], receive: [] }, give, get), { give: ["a"], receive: [], dropped: 0 }, "doublons ignorés");
+  assert.deepEqual(C.restoreSelection({ give: [], receive: ["x"] }, give, get), { give: [], receive: ["x"], dropped: 0 }, "un seul côté suffit");
+  assert.equal(C.restoreSelection({ give: ["z"], receive: ["w"] }, give, get), null, "plus rien de disponible : on repart de la proposition");
+  assert.equal(C.restoreSelection({ give: [], receive: [] }, give, get), null, "tout décoché : rien à reprendre");
+  assert.equal(C.restoreSelection(null, give, get), null, "rien de gardé");
+  assert.equal(C.restoreSelection(undefined, give, get), null);
+  assert.equal(C.restoreSelection({ give: ["a"] }, null, undefined), null, "listes absentes");
+  const saved = { give: ["a", "z"], receive: ["y"] };
+  C.restoreSelection(saved, give, get);
+  assert.deepEqual(saved, { give: ["a", "z"], receive: ["y"] }, "la sélection gardée n'est pas modifiée");
+});

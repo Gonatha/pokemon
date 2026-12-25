@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-25 (22 h). La PROCHAINE : le compositeur d'échange garde la
+  sélection faite à la main pour la séance (Map dans js/trade.js, clé compte|partenaire|contre-proposition ; ni
+  stockage ni synchro), écrite à chaque case touchée (×, Annuler, Échap, retour Android et navigation couverts),
+  avec l'écart accepté ; rendue à la réouverture sans les cartes devenues indisponibles
+  (`CardfolioCore.restoreSelection`) ; effacée par « Équilibrer automatiquement » et après un envoi réussi.
+  Désaccord sur le message : l'avocat voulait un bandeau sous le titre, l'architecte un toast (mise en page
+  inchangée, pas d'accord design). Retenu le toast, qui dit aussi « N cartes ne sont plus disponibles » — sauf
+  quand les listes du partenaire n'ont pas pu être relues (contre-proposition hors ligne : on ne sait rien).
+  Écartés : confirmation à la fermeture (punit le coup d'œil), garde entre séances (listes qui ont bougé),
+  nouveau bouton « Repartir de la proposition » (« Équilibrer automatiquement » le fait déjà). Au passage : garde
+  `compSeq` — fermer pendant « Calcul de la valeur… » puis ouvrir un autre partenaire laissait le premier écraser
+  le second. Limite : perdue si le téléphone recharge l'app.
+- [propriétaire] PR #127 (fusionnée par le propriétaire) : passer d'une fiche à l'autre (glisser, flèches, clavier)
+  dans une extension ou une collection. Reste à décider : la même chose pour « Mes cartes à échanger » et les
+  classeurs (question posée au propriétaire).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-25 (20 h). Désaccord : l'avocat voulait d'abord le compositeur
   d'échange (sélection perdue à la fermeture : coûte tout un tri), l'architecte la page Partenaires (gêne à CHAQUE
   action, correctif local et sûr). Retenue la page Partenaires : après une action (ami accepté, refusé, demande
@@ -30,15 +45,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [avocat-utilisateur + architecte] PROCHAINE. Compositeur d'échange : × , « Annuler », Échap (retour Android) le
-  ferment et perdent une sélection faite à la main. Sans confirmation : la garder en mémoire pour la séance (Map
-  dans trade.js, clé partenaire + contre-proposition ; ni localStorage ni synchro), seulement si modifiée à la main,
-  la rendre à la réouverture avec « Ta sélection a été reprise » ; vidée après envoi et au changement de compte ;
-  cartes devenues indisponibles ignorées. Test : décocher, Échap, rouvrir.
 - [relecteur + testeur] Échange : écran périmé — si le destinataire a ACCEPTÉ juste avant mon « Retirer ma
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
-  par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord). Aussi :
-  le compositeur d'échange se ferme sans confirmation, sélection perdue.
+  par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
 - [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
   à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
