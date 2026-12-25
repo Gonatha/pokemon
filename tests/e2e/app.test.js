@@ -896,6 +896,33 @@ test("échanges : une réponse lente n'écrase plus la page ouverte entre-temps 
   await page.context().close();
 });
 
+test("proposition envoyée en attente : « Annuler » demande confirmation avant de la retirer", { timeout: 60000 }, async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test"); fake.addUser(BOB, "bob@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" }); fake.setProfile(BOB, { pseudo: "Bob" });
+  const now = new Date().toISOString();
+  fake.trades.push({ id: "t1", proposer: ALICE, recipient: BOB,
+    give: [{ card_id: "sv01-001", name: "Pikachu", cond: "NM" }], receive: [{ card_id: "sv01-003", name: "Carapuce", cond: "EX" }],
+    status: "pending", proposer_done: false, recipient_done: false, proposer_applied: false, recipient_applied: false, created_at: now, updated_at: now });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions" });
+  const annuler = page.locator('.trade [data-act="cancel"]');
+  await annuler.waitFor();
+  // Refus de la question : rien ne change (avant : retirée d'un seul toucher)
+  let question = null;
+  page.once("dialog", d => { question = d.message(); d.dismiss(); });
+  await annuler.click();
+  await page.waitForTimeout(300);
+  assert.match(question || "", /Retirer ta proposition envoyée à Bob \? Elle ne pourra pas être rétablie/);
+  assert.equal(fake.trades[0].status, "pending", "toujours en attente");
+  // Acceptation : retirée, et c'est dit
+  page.once("dialog", d => d.accept());
+  await annuler.click();
+  await page.locator("#toast", { hasText: "Proposition retirée" }).waitFor();
+  assert.equal(fake.trades[0].status, "cancelled");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("listes d'échange publiées : une extension en panne garde ses recherches ; un appareil qui n'a pas lu le compte ne publie rien", { timeout: 60000 }, async () => {
   const attendre = async (cond, ms = 15000) => { const fin = Date.now() + ms; while(!cond() && Date.now() < fin) await new Promise(r => setTimeout(r, 100)); return cond(); };
   // 1. TCGdex en panne pour Écarlate et Violet : les recherches déjà publiées de l'extension restent

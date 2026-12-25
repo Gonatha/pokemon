@@ -696,6 +696,8 @@
     if(act === "report") return reportUser(partner, id);
     if(act === "counter") return counter(t, partner);
     if(act === "cancel" && t.status === "accepted" && !confirm("Annuler cet échange accepté ?")) return;
+    // Une proposition envoyée, encore en attente, partait d'un seul toucher — à recomposer carte par carte (avocat)
+    if(act === "cancel" && t.status === "pending" && !confirm(`Retirer ta proposition envoyée à ${partner.pseudo || "ton partenaire"} ? Elle ne pourra pas être rétablie.`)) return;
     if(act === "decline" && !confirm("Refuser cette proposition ?")) return;
     btn.disabled = true;
     try{
@@ -705,7 +707,7 @@
       else{
         await Cloud.api.respondTrade(id, act === "done" ? "done" : act);
         window.track?.("trade_action", { action: act });
-        toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
+        toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: t.status === "pending" ? "Proposition retirée" : "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
       }
       await loadTrades();
     }catch(e){ toast(Cloud.errText(e)); }
