@@ -9,9 +9,9 @@ Le pas à pas technique (build, signature, envoi) est dans [`mobile/README.md`](
       la fonction `delete_my_account`, sans laquelle « Supprimer mon compte » échoue.
 - [ ] Brancher le domaine **pokeclat.fr** (voir « Nom de domaine » dans le README) et vérifier
       que `https://pokeclat.fr/confidentialite.html` est en ligne, en HTTPS.
-- [ ] Remplacer le contact (ticket GitHub) par une **adresse e-mail d'assistance** dédiée, par
-      exemple `contact@pokeclat.fr` (redirection e-mail souvent offerte par le registraire) :
-      les deux stores demandent un e-mail de contact, affiché publiquement.
+- [ ] Créer la boîte **`contact@pokeclat.fr`** dans la messagerie OVH (Zimbra) et vérifier
+      qu'elle reçoit bien : c'est l'adresse affichée dans la politique de confidentialité et
+      à donner aux deux stores comme e-mail de contact (public).
 - [ ] Créer un **compte de démonstration** (e-mail + mot de passe, profil public, quelques
       cartes en double) pour la relecture d'Apple et de Google.
 - [ ] Captures d'écran (voir plus bas) **sans visuels officiels mis en avant**.
@@ -73,6 +73,8 @@ collection,cartes,classeur,TCG,échange,doubles,cote,prix,scanner,extension
 **URL de confidentialité** : `https://pokeclat.fr/confidentialite.html`
 
 **URL d'assistance** : `https://pokeclat.fr/confidentialite.html#contact`
+
+**E-mail de contact (affiché dans les stores)** : `contact@pokeclat.fr`
 
 **URL de suppression du compte (Google Play)** :
 `https://pokeclat.fr/confidentialite.html#suppression`

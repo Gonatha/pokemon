@@ -54,6 +54,8 @@ test("politique de confidentialité : en cache hors ligne, liée depuis l'app, a
   const page = read("confidentialite.html");
   for(const id of ["donnees", "suppression", "contact"]) assert.match(page, new RegExp(`id="${id}"`), `section ${id}`);
   assert.match(page, /Supprimer mon compte/);
+  const host = new URL(/SITE_URL:\s*"([^"]+)"/.exec(read("config.js"))[1]).hostname;
+  assert.match(page, new RegExp(`href="mailto:contact@${host.replace(/\./g, "\\.")}"`), "e-mail de contact sur le domaine du site");
   assert.match(read("index.html"), /href="confidentialite\.html"/);
   assert.match(read("js/cloud.js"), /href="confidentialite\.html"/);
 });
