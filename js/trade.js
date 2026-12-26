@@ -417,25 +417,31 @@
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
     if(!doux) main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
-    let friends = [], matches = [], err = "";
-    try{
-      await publishNow();
-      [friends, matches] = await Promise.all([Cloud.api.myFriends(), Cloud.api.findMatches()]);
-    }catch(e){ err = Cloud.errText(e); }
+    // Chaque lecture compte à part : un échec (hors ligne, panne) donne `null` — on n'affirme alors ni « Personne
+    // pour l'instant » ni une liste d'amis vide (avant : l'erreur ET « Personne… », les amis semblaient disparus ;
+    // et un échec de la publication empêchait même de lire les amis — architecte)
+    let friends = null, matches = null, err = "";
+    // La publication des doubles a échoué : le dire précisément (les partenaires sont alors calculés sur les listes
+    // déjà en ligne, peut-être anciennes — relecteur)
+    try{ await publishNow(); }catch(e){ err = `Tes doubles n'ont pas pu être mis à jour en ligne : ${Cloud.errText(e)}`; }
+    const [lusAmis, lusPartenaires] = await Promise.allSettled([Cloud.api.myFriends(), Cloud.api.findMatches()]);
+    if(lusAmis.status === "fulfilled") friends = lusAmis.value || []; else err = err || Cloud.errText(lusAmis.reason);
+    if(lusPartenaires.status === "fulfilled") matches = lusPartenaires.value || []; else err = err || Cloud.errText(lusPartenaires.reason);
     if(perime(seq)) return;
-    const incoming = friends.filter(f => f.status === "pending" && f.direction === "incoming");
-    const outgoing = friends.filter(f => f.status === "pending" && f.direction === "outgoing");
-    const accepted = friends.filter(f => f.status === "accepted");
+    const amis = friends || [];
+    const incoming = amis.filter(f => f.status === "pending" && f.direction === "incoming");
+    const outgoing = amis.filter(f => f.status === "pending" && f.direction === "outgoing");
+    const accepted = amis.filter(f => f.status === "accepted");
     const p = Cloud.profile;
     let html = head + privacyHint() + (err ? `<div class="error">${esc(err)}</div>` : "");
-    html += `<div class="panel"><h2>Partenaires possibles</h2>
+    html += (matches === null ? "" : `<div class="panel"><h2>Partenaires possibles</h2>
       ${matches.length ? `<ul class="people">${matches.map(m => `<li>
           <span class="who">${esc(m.pseudo)} ${m.is_friend ? `<span class="pill ok">ami</span>` : ""}
             <small>${m.they_have} carte${m.they_have > 1 ? "s" : ""} qu'il te manque · ${m.i_have} de tes doubles qu'il cherche</small></span>
           ${m.they_have && m.i_have ? `<span class="pill ok">échange possible</span>` : ""}
           <a class="btn primary" href="#p/${esc(m.user_id)}">Voir</a></li>`).join("")}</ul>`
         : `<p class="note">Personne pour l'instant. Ajoute des amis avec leur code, ou passe ton profil en « Public » pour être trouvé par plus de monde. Pense aussi à indiquer tes doubles : <a href="#echanges">choisir mes doubles</a>.</p>`}
-      </div>
+      </div>`) + `
       <div class="panel"><h2>Mes amis</h2>
         <p>Mon code ami : <b style="font:700 15px var(--f-mono);letter-spacing:.08em">${esc(p.friend_code)}</b> <button class="btn" id="copyCode">Copier</button></p>
         <form class="row" id="addFriend"><input class="field" id="friendCode" maxlength="8" placeholder="Code ami (8 caractères)" aria-label="Code ami" autocomplete="off" style="text-transform:uppercase">
@@ -443,7 +449,7 @@
         ${incoming.length ? `<h3>Demandes reçues</h3><ul class="people">${incoming.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
             <button class="btn primary" data-friend-ok="${esc(f.user_id)}">Accepter</button><button class="btn" data-friend-no="${esc(f.user_id)}">Refuser</button></li>`).join("")}</ul>` : ""}
         ${accepted.length ? `<h3>Amis</h3><ul class="people">${accepted.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
-            <a class="btn" href="#p/${esc(f.user_id)}">Voir ses cartes</a><button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Retirer</button></li>`).join("")}</ul>` : `<p class="note">Partage ton code ami avec les personnes avec qui tu veux échanger.</p>`}
+            <a class="btn" href="#p/${esc(f.user_id)}">Voir ses cartes</a><button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Retirer</button></li>`).join("")}</ul>` : friends === null ? "" : `<p class="note">Partage ton code ami avec les personnes avec qui tu veux échanger.</p>`}
         ${outgoing.length ? `<h3>Demandes envoyées</h3><ul class="people">${outgoing.map(f => `<li><span class="who">${esc(f.pseudo)} <small>en attente</small></span>
             <button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Annuler</button></li>`).join("")}</ul>` : ""}
       </div>`;
@@ -730,6 +736,8 @@
     const waiting = trades.filter(t => !needsMe(t) && (t.status === "pending" || t.status === "accepted"));
     const past = trades.filter(t => !["pending", "accepted"].includes(t.status));
     const section = (title, list, empty) => `<h2 class="setgroup-head"><span>${title} (${list.length})</span></h2>${list.length ? list.map(tradeHTML).join("") : `<p class="note">${empty}</p>`}`;
+    // Jamais lues (hors ligne, panne) : l'erreur seule — pas « Rien à faire » ni « Aucune proposition en cours »
+    if(err && !tradesLoaded){ main().innerHTML = head + `<div class="error">${esc(err)}</div>`; return; }
     main().innerHTML = head + (err ? `<div class="error">${esc(err)}</div>` : "")
       + section("À traiter", todo, "Rien à faire pour l'instant.")
       + section("En cours", waiting, `Aucune proposition en cours. Va dans <a href="#echanges/partenaires">Partenaires</a> pour en faire une.`)
