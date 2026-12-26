@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte] Passe du 2026-12-26 (20 h). La PROCHAINE : hors ligne ou en panne, la page Partenaires affichait
+  l'erreur ET « Personne pour l'instant… » / « Partage ton code ami… » (les amis semblaient disparus), et un échec
+  de la publication des doubles empêchait même de lire les amis ;
+  Propositions jamais lues : « Rien à faire » / « Aucune proposition en cours ». Désormais : publication à part,
+  amis et partenaires lus chacun de leur côté (`Promise.allSettled`) — une lecture en échec n'affirme rien (pas de
+  panneau « Partenaires possibles », pas de « Partage ton code ami »), le code ami (local) et le formulaire restent ;
+  Propositions jamais lues : l'en-tête et l'erreur seuls. Écartés (architecte, contre l'avocat) : bouton
+  « Réessayer » (design), redessin au retour du réseau (une saisie de code ami serait effacée), cache des amis
+  hors ligne (état à invalider par compte) — retoucher l'onglet recharge.
+  Testeur VERT (sondes : pannes partielles, propositions déjà lues, #u/ #p/ inchangés) ; relecteur GO. Retouches :
+  publication en échec dite précisément (« Tes doubles n'ont pas pu être mis à jour en ligne : … ») ; e2e des
+  pannes partielles. Reste : un redessin doux en échec (après « Accepter ») efface encore la liste lue (sans plus
+  rien affirmer) — garder la dernière liste lue demanderait un petit état par page.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-26 (18 h). L'avocat : dans un classeur, « Vers un autre
   classeur » puis « Annuler » rétablissait le classeur de départ mais laissait les cartes dans l'autre — en double
   dans deux classeurs (synchronisé, valeur faussée), avec « Modification annulée ». L'architecte : la page
@@ -181,13 +194,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [architecte] PROCHAINE. Hors ligne ou en panne, la page Partenaires (js/trade.js `renderPartners` ~413-445)
-  affiche l'erreur ET « Personne pour l'instant. Ajoute des amis… » / « Partage ton code ami… » : les amis semblent
-  disparus (un redessin `doux` qui échoue efface aussi la liste) ; un échec de `publishNow` empêche même de lire
-  les amis. Propositions : « Rien à faire » / « Aucune proposition » si le 1er `loadTrades` échoue. Plan :
-  `publishNow` à part, `Promise.allSettled([myFriends, findMatches])` (échec → null : pas de panneau / pas de
-  « Personne ») ; Propositions : si erreur et rien jamais lu, l'en-tête et l'erreur seulement. Écartés : bouton
-  « Réessayer » (design), redessin au retour du réseau (saisie de code ami effacée), cache des amis.
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
