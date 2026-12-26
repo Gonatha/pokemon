@@ -51,11 +51,11 @@
   // (≈ 20 min en 1080p), et un téléphone qui manque de mémoire fermerait la page — tout serait perdu.
   const MAX_BYTES = 1.5e9;
   const pad2 = n => String(n).padStart(2, "0");
-  // « cardfolio-scan-2026-12-21-14h05.mp4 » (heure locale)
+  // « pokeclat-scan-2026-12-21-14h05.mp4 » (heure locale)
   function recordingName(date, ext) {
     const d = date instanceof Date && !isNaN(date) ? date : new Date();
     const e = /^[a-z0-9]{2,4}$/.test(ext || "") ? ext : "webm";
-    return `cardfolio-scan-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}h${pad2(d.getMinutes())}.${e}`;
+    return `pokeclat-scan-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}h${pad2(d.getMinutes())}.${e}`;
   }
   // Durée « 0:07 », « 12:34 », « 1:02:03 »
   function fmtClock(ms) {

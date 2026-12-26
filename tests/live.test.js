@@ -30,10 +30,10 @@ test("débit vidéo : bonne qualité en 1080p, borné pour les petites et très 
 
 test("nom du fichier : date et heure locales, extension sûre", () => {
   const d = new Date(2026, 11, 21, 9, 5);   // 21 décembre 2026, 9 h 05 (heure locale)
-  assert.equal(L.recordingName(d, "mp4"), "cardfolio-scan-2026-12-21-09h05.mp4");
-  assert.equal(L.recordingName(d, "webm"), "cardfolio-scan-2026-12-21-09h05.webm");
-  assert.equal(L.recordingName(d, "../x"), "cardfolio-scan-2026-12-21-09h05.webm", "extension douteuse remplacée");
-  assert.match(L.recordingName(new Date("invalide"), "mp4"), /^cardfolio-scan-\d{4}-\d\d-\d\d-\d\dh\d\d\.mp4$/);
+  assert.equal(L.recordingName(d, "mp4"), "pokeclat-scan-2026-12-21-09h05.mp4");
+  assert.equal(L.recordingName(d, "webm"), "pokeclat-scan-2026-12-21-09h05.webm");
+  assert.equal(L.recordingName(d, "../x"), "pokeclat-scan-2026-12-21-09h05.webm", "extension douteuse remplacée");
+  assert.match(L.recordingName(new Date("invalide"), "mp4"), /^pokeclat-scan-\d{4}-\d\d-\d\d-\d\dh\d\d\.mp4$/);
 });
 
 test("durée et taille affichées pendant l'enregistrement", () => {

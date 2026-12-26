@@ -118,7 +118,7 @@ test("mode continu : filmer la séance et télécharger la vidéo (MP4 ou WebM, 
   assert.match(await page.locator(".live-ready").innerText(), /Ta vidéo est prête · 0:0\d · .*(Ko|Mo) · (MP4|WEBM)/);
 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("[data-live-dl]").click()]);
-  assert.match(dl.suggestedFilename(), /^cardfolio-scan-\d{4}-\d\d-\d\d-\d\dh\d\d\.(mp4|webm)$/);
+  assert.match(dl.suggestedFilename(), /^pokeclat-scan-\d{4}-\d\d-\d\d-\d\dh\d\d\.(mp4|webm)$/);
   const file = await dl.path();
   assert.ok(fs.statSync(file).size > 5000, "vidéo non vide");
   await page.locator(".live-ready").getByText("Vidéo enregistrée ✓").waitFor();
