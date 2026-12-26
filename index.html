@@ -4537,9 +4537,12 @@ async function onScanManual(e){
   scan.paused = true; clearTimeout(scan.timer);
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
-  let nums = parseNums(q);
-  if(!nums.length && /^[A-Za-z]{0,4}\s?\d{1,3}$/.test(q)) nums = [{num:q.toUpperCase().replace(/\s/g, ""), total:null, raw:q}];
-  const nameText = q.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
+  // « 025 165 », « 025-165 »… valent « 025/165 » (le « / » est loin sur un clavier de téléphone) ; `q` reste la
+  // saisie d'origine (scan.tape)
+  const qn = CardfolioCore.saisieNumero(q);
+  let nums = parseNums(qn);
+  if(!nums.length && /^[A-Za-z]{0,4}\s?\d{1,3}$/.test(qn)) nums = [{num:qn.toUpperCase().replace(/\s/g, ""), total:null, raw:qn}];
+  const nameText = qn.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
   try{
     const cands = await findCards({nums, nameText});
     if(cands.length){ showCands(cands, nums[0]?.raw); scan.tape = q; }   // proposition issue de la saisie

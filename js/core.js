@@ -1308,6 +1308,18 @@
     return null;
   }
 
+  // Saisie manuelle du scanner : sur téléphone le « / » est sur la 2e page du clavier — « 025 165 », « 025-165 »,
+  // « 025.165 », « TG05 TG30 » valent « 025/165 » (avocat). Seulement la saisie ENTIÈRE de cette forme ; tout le
+  // reste est rendu tel quel (« Pikachu », « Porygon 2 », « SWSH 050 », « 25 »). La lecture par caméra n'y passe
+  // pas : deux nombres séparés d'un espace y sont souvent des PV ou des dégâts.
+  function saisieNumero(q) {
+    const t = String(q ?? "").trim();
+    // Même préfixe de lettres des deux côtés (« TG05 TG30 ») : « me02 025 » (code d'extension + numéro) n'est pas
+    // un numéro imprimé « n°/total » (relecteur)
+    const m = /^([A-Za-z]{0,4})(\d{1,3})\s*[\s.,\-–]\s*([A-Za-z]{0,4})(\d{2,3})$/.exec(t);
+    return m && m[1].toLowerCase() === m[3].toLowerCase() ? `${m[1]}${m[2]}/${m[3]}${m[4]}` : t;
+  }
+
   // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
   // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
   function cardNeighbors(list, id){
@@ -1352,7 +1364,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne,
+    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
