@@ -1783,7 +1783,7 @@ function renderHomeCards(){
     const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);
     if(!r.total && !horsLigne && !enPanne) return cacher();
     box.hidden = false;
-    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? "Cartes : le service ne répond pas pour le moment" : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
+    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? `Cartes : ${Number(enPanne.status) ? "le service ne répond pas pour le moment" : esc(causeRecherche(enPanne))}` : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
     box.querySelector("div").innerHTML = r.cards.map(c => {
       const im = imgOf(c.id, c.image), ext = briefSet(idSet(c.id))?.name || idSet(c.id);
       return `<button type="button" data-carte="${esc(c.id)}" aria-label="${esc(`${c.name}, ${ext}, n° ${c.localId}${owned[c.id] ? ", je l'ai" : ""}`)}">
@@ -2151,9 +2151,11 @@ async function illustratorList(){
 }
 // Devine le n° du Pokédex d'un nom tapé (« pikachu », « Évoli »…) : nom exact, sinon approchant
 async function findPokemon(text){
-  let cards = await searchCards("name", "eq:" + text).catch(() => []);
+  // Réseau coupé partout : l'erreur remonte (Explorer dit « pas de connexion ») — avant, avalée, elle devenait
+  // « Aucun Pokémon trouvé… Vérifie l'orthographe »
+  let cards = await searchCards("name", "eq:" + text);
   const panne1 = cards.panne || null;
-  if(!cards.length) cards = await searchCards("name", text).catch(() => []);
+  if(!cards.length) cards = await searchCards("name", text);
   const best = CardfolioCore.bestNameMatch(cards, text);
   // Rien, mais une recherche n'a pas eu de réponse : Explorer dit pourquoi, au lieu de « Aucun Pokémon trouvé »
   if(!best && (cards.panne || (!cards.length && panne1))) throw cards.panne || panne1;
