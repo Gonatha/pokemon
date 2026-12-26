@@ -712,3 +712,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : `route()` aussi après la panne ; message gardé (`seriesPanne`) et remontré par la barre latérale et
   l'accueil tant que la liste est vide ; e2e « extension ouverte par son adresse » pendant la panne.
 
+### 2026-12-26 — [testeur] Un état qui alterne ne se lit pas à un instant donné
+- Contexte : `tests/e2e/live.test.js` (« mode continu… une seule fois ») a fait rougir `main` deux fois (après
+  #129 et #131), vert à la relance et en local. Carte gardée devant la caméra : à chaque relecture, l'app écrit
+  « N° lu : 001/165 — recherche… » PUIS « Pikachu déjà reconnue » ; le test lisait le message 1,5 s après, et
+  tombait parfois sur le premier.
+- Leçon : un échec intermittent qui revient a une cause ; la chercher dès la deuxième fois au lieu de relancer.
+  Un état qui alterne par conception (statut, bandeau, toast) s'attend (`waitFor` avec le texte voulu) ; ne le
+  lire instantanément que s'il est stable.
+- Action : le test attend « Pikachu déjà reconnue » (5 s) ; la garde « pas de 2e gling » est inchangée.
+
