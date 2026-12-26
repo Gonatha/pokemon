@@ -19,6 +19,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-26 (10 h). Explorer SANS RÉSEAU disait « Aucun Pokémon
+  trouvé… Vérifie l'orthographe » pour un nom absent de la liste locale (la coupure était avalée par deux
+  `.catch(() => [])` de `findPokemon`) → retirés : « Recherche impossible : pas de connexion internet » ; et
+  l'accueil, une langue coupée par le réseau + l'autre vide, dit « le réseau ne répond pas » (plus « le service »).
+  Désaccord : l'avocat voulait y joindre l'infobulle EN (« Affichée en anglais ») ; l'architecte : invisible au
+  doigt, et le texte actuel est plus informatif hors panne → écartée. Carte cochée pendant une panne française
+  (nom anglais gardé) : réelle, mais passe dédiée (voir Idées).
 - [architecte + avocat-utilisateur] Passe du 2026-12-26 (8 h). La PROCHAINE : recherche pendant une panne du
   service des cartes. Un 503 rendait « rien trouvé » : Explorer disait « Aucun Pokémon… Vérifie l'orthographe »,
   l'accueil faisait disparaître le bloc Cartes sans un mot, le scanner disait « aucune carte trouvée », et ce vide
@@ -121,13 +128,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [architecte] Pendant une panne de la base française : l'infobulle EN dit « absente de la base française » (dire
-  « Affichée en anglais ») ; une carte cochée pendant la panne garde peut-être nom et extension anglais dans
-  `ownedMeta` (`ficheIncomplete` ne la rafraîchit que si l'image manque) — à vérifier.
-- [relecteur] Explorer SANS RÉSEAU (préexistant) : `findPokemon` avale `offlineError` (`.catch(() => [])`) et dit
-  encore « Aucun Pokémon trouvé… Vérifie l'orthographe » pour un nom absent de la liste locale (seul le 503 est
-  traité, passe 8 h). Piste : `.catch(e => Object.assign([], isNetError(e) ? { panne: e } : {}))`. Aussi : à
-  l'accueil, une langue coupée par le réseau + l'autre vide dit « le service ne répond pas ».
+- [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
+  `ownedMeta` (vérifié, passe 10 h : `metaFrom` en repli, `ficheIncomplete` ne rafraîchit que si fiche/setId/image
+  manquent) — synchronisé et publié dans les échanges. Rare (panne FR + extension sans copie + cochage). Passe
+  dédiée : marquer `en:true` dans `ownedMeta`, rafraîchir si `m.en && !c.en` SEULEMENT si `lang !== "en"` (sinon
+  va-et-vient entre deux appareils de langues différentes — avocat), couvrir le scanner (`markScanned`) et la
+  fiche ; fonction pure testée avec `stampChanges`. Mieux encore (avocat) : ne pas enregistrer le nom anglais.
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».

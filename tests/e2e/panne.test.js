@@ -174,3 +174,37 @@ test("recherche du scanner pendant une panne partielle : un numéro parasite ne 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("Explorer SANS RÉSEAU : « pas de connexion », pas « Aucun Pokémon… Vérifie l'orthographe » ; au retour du réseau, la vraie réponse", async () => {
+  let coupe = true;
+  const page = await openApp(env.browser, env.url, { hash: "explorer", prepare: async ctx => {
+    await ctx.route(/\/v2\/(fr|en)\/cards\?/, route => coupe ? route.abort() : route.fallback());
+  } });
+  await page.locator("#exPokeQ").waitFor();
+  await page.context().setOffline(true);
+  await page.locator("#exPokeQ").fill("Zzzorglub");
+  await page.locator("#exPoke button").click();
+  const msg = page.locator("#exPoke .msg");
+  await msg.filter({ hasText: /Recherche impossible/ }).waitFor();
+  assert.match(await msg.innerText(), /pas de connexion internet/);
+  assert.doesNotMatch(await msg.innerText(), /orthographe/);
+  coupe = false;
+  await page.context().setOffline(false);
+  await page.locator("#exPoke button").click();
+  await msg.filter({ hasText: /Aucun Pokémon trouvé pour « Zzzorglub »/ }).waitFor();
+  assert.deepEqual(page.errors.filter(e => !/Failed to fetch|ERR_INTERNET/i.test(e)), []);
+  await page.context().close();
+});
+
+test("accueil : une langue coupée par le réseau, l'autre vide → « le réseau ne répond pas », pas « le service »", async () => {
+  const page = await openApp(env.browser, env.url, { prepare: async ctx => {
+    await ctx.route(/\/v2\/fr\/cards\?/, route => route.abort());   // coupure réseau (sans statut)
+    await ctx.route(/\/v2\/en\/cards\?/, route => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("dracaufeu");
+  await page.locator("#homeCardsT", { hasText: "le réseau ne répond pas" }).waitFor();
+  assert.doesNotMatch(await page.locator("#homeCardsT").innerText(), /service/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
