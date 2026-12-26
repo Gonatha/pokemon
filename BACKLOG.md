@@ -19,6 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-26 (16 h). La PROCHAINE : sous « Il me manque », une carte
+  cochée disparaissait sous le doigt sans un mot (erreur de toucher introuvable), et la dernière laissait une
+  grille BLANCHE. Désaccord : l'avocat voulait le message long à chaque carte ; l'architecte : bruit à chaque carte
+  d'un booster, mais « une seule fois » laisserait muette une erreur à la 5e → aide la 1re fois de la séance
+  (« Carte ajoutée : Dracaufeu. Pour la revoir ou la décocher : filtre « Je l'ai ». », 5 s), puis court (« Carte
+  ajoutée : Dracaufeu. », 2,2 s) ; même chose au décochage sous « Je l'ai » sans détails ; « Détails retrouvés »
+  fusionné ; un retrait avec détails garde son message. Seulement depuis la case de la grille (pas la fiche,
+  « Tout cocher », la synchro, le scanner). Grille vidée → `renderGrid()` (« Bravo, l'extension est complète ! »).
+  Écartés : bouton « Annuler » dans le message, mémoire entre séances. Test existant ajusté au nouveau texte exact
+  (app.test.js, « Détails retrouvés » désormais précédé de « Carte ajoutée : Pikachu… »).
+  Testeur VERT ; relecteur NO-GO : « Bravo » restait affiché après avoir décoché la dernière carte dans sa fiche
+  (la carte ne revenait pas) → grille redessinée quand une carte doit y revenir sur un message vide (e2e).
+  Aussi : espaces insécables dans les guillemets du message, extension précisée dans Explorer. Reste : le message
+  long couvre des cartes pendant 5 s sur écran étroit (largeur du toast = design, accord du propriétaire).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-26 (14 h). L'architecte : un prix connu EFFACÉ quand la
   version anglaise (seule cotée pour les vieilles cartes) ne répond pas — `priceFromCard` avalait l'échec puis
   écrivait une entrée sans prix datée de maintenant (« pas de prix » frais 24 h, valeur de la collection en
@@ -153,13 +167,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [avocat-utilisateur] PROCHAINE. Sous « Il me manque », cocher une carte la fait disparaître sous le doigt sans
-  un mot (`refreshCardEl` fait `el.remove()`, l'animation ne se voit pas) : une erreur de toucher est introuvable
-  pour un débutant ; la dernière carte cochée laisse une grille VIDE (`renderGrid` pas rappelée). Attendu : toast
-  « Dracaufeu ajoutée. Pour la revoir ou la décocher : filtre « Je l'ai ». » (≈ 5 s, fusionné avec « Détails
-  retrouvés ») ; sous « Je l'ai », décochage sans détails : « Carte retirée. Pour la recocher : filtre « Il me
-  manque ». » ; grille sans carte → `renderGrid()` (« Bravo, l'extension est complète ! »). Test : clic sur
-  `input[data-own]`, toast exact à 390×844 ; tout cocher → « Bravo » ; sous « Toutes », aucun message.
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||

@@ -2601,10 +2601,19 @@ function syncCheckAll(){
 function refreshCardEl(id){
   if(view === "trades"){ renderTrades(); return; }
   const el = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
-  if(!el || !current) return;
+  if(!current) return;
   const c = current.cards.find(x => x.id === id); if(!c) return;
   const hide = (filter === "owned" && !owned[id]) || (filter === "missing" && owned[id]) || (filter === "trade" && !tradeN(id));
-  if(hide){ el.remove(); return; }
+  // Carte absente de la grille qui doit y revenir (décochée dans sa fiche après « Bravo, l'extension est complète ! »,
+  // « + » sous « À échanger »…) alors que la grille affiche son message vide : redessinée, sinon le message mentirait
+  if(!el){ if(!hide && document.querySelector("#grid > .empty")) renderGrid(); return; }
+  if(hide){
+    el.remove();
+    // La dernière carte affichée vient de partir (cochée sous « Il me manque »…) : la grille dit pourquoi elle est
+    // vide (« Bravo, l'extension est complète ! »…) au lieu de rester blanche
+    if(!document.querySelector("#grid .card")) renderGrid();
+    return;
+  }
   const tmp = document.createElement("div"); tmp.innerHTML = cardHTML(c);
   el.replaceWith(tmp.firstElementChild);
 }
@@ -2629,9 +2638,28 @@ function oublierDuLot(id){
   if(!n){ delete b.dataset.undo; checkAllUndo = null; syncCheckAll(); return; }
   b.textContent = `Annuler (${n} carte${n > 1 ? "s" : ""} ${u.sens === "off" ? "décochée" : "cochée"}${n > 1 ? "s" : ""})`;
 }
+// Case « Je l'ai » de la grille sous un filtre que la carte quitte (cochée sous « Il me manque », décochée sous
+// « Je l'ai ») : elle disparaît sous le doigt — le dire, pour qu'une erreur de toucher se retrouve (avocat). L'aide
+// (quel filtre) la 1re fois de la séance, puis un message court. Seulement depuis la grille (pas la fiche, « Tout
+// cocher », la synchro ni le scanner) ; un retrait qui garde des détails a déjà son propre message.
+const aideFiltreVue = { on: false, off: false };
+function annonceFiltre(id, val, r){
+  if(view !== "set" || !current || !((filter === "missing" && val) || (filter === "owned" && !val))) return;
+  if(!val && r && r.stash) return;   // « Carte retirée. Recoche-la (filtre « Il me manque »)… » le dit déjà
+  const nom = current.cards.find(c => c.id === id)?.name || id, cle = val ? "on" : "off", aide = !aideFiltreVue[cle];
+  aideFiltreVue[cle] = true;
+  const retrouves = val && r && r.restored ? ` Détails retrouvés : ${detailsTxt(r.restored)}.` : "";
+  // Explorer (plusieurs cartes du même nom) : son extension ; espaces insécables dans les guillemets (pas de
+  // « « » seul en fin de ligne sur un écran étroit — testeur)
+  const carte = current.cards.find(c => c.id === id), ext = current.virtual && carte?.set?.name ? ` (${carte.set.name})` : "";
+  const texte = val ? `Carte ajoutée : ${nom}${ext}.${aide ? " Pour la revoir ou la décocher : filtre «\u00a0Je l'ai\u00a0»." : ""}${retrouves}`
+    : `Carte retirée : ${nom}${ext}.${aide ? " Pour la recocher : filtre «\u00a0Il me manque\u00a0»." : ""}`;
+  toast(texte, aide || retrouves ? 5000 : 2200);
+}
 // `fiche` : nom, extension, numéro et image de la carte quand aucune extension n'est affichée (fiche ouverte
 // depuis un classeur, « Voir les pages »…). Avant, rien n'était écrit : « sv03-025 » sans image dans « À échanger ».
 function setOwned(id, val, fiche){
+  let r0 = null;   // rendu à l'appelant : détails retrouvés ou mis de côté (voir annonceFiltre)
   oublierDuLot(id);
   window.track?.(val ? "card_owned" : "card_unowned", { set: idSet(id) });
   if(val){
@@ -2639,12 +2667,13 @@ function setOwned(id, val, fiche){
     // La fiche gardée au décochage gagne sur celle de la fiche ouverte (relecteur : l'image retenue se perdait)
     const garde = retiredCards.get(id);
     const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, garde, c ? metaFrom(c, c.set || current) : (garde?.meta ? null : fiche || null));
-    ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id);
+    ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id); r0 = r;
     if(r.restored){ LS.set("pk.items", items); toast(`Détails retrouvés : ${detailsTxt(r.restored)}.`); }
   } else {
     const r = CardfolioCore.retireCard({ owned, items, ownedMeta }, id);
     ({ owned, items, ownedMeta } = r.coll); LS.set("pk.items", items);
     retiredCards.delete(id);   // une ancienne entrée ne doit jamais ressurgir (relecteur et testeur, PR #74)
+    r0 = r;
     if(r.stash){
       retiredCards.set(id, r.stash);
       const ailleurs = view === "set" && (filter === "owned" || filter === "trade");   // elle quitte la grille
@@ -2658,12 +2687,16 @@ function setOwned(id, val, fiche){
     if(el){ el.classList.add("just-owned"); setTimeout(() => el.classList.remove("just-owned"), 1000); }
   }
   refreshKpis(); updateGlobal(); renderSide();
+  return r0;
 }
 
 
 /* ================= Événements de la zone principale ================= */
 $("#main").addEventListener("change", e => {
-  if(e.target.matches("input[data-own]")) setOwned(e.target.dataset.own, e.target.checked);
+  if(e.target.matches("input[data-own]")){
+    const id = e.target.dataset.own, val = e.target.checked;
+    annonceFiltre(id, val, setOwned(id, val));
+  }
   if(e.target.id === "sort"){ sortBy = e.target.value; appliquerComplement(); renderGrid(); }
 });
 $("#main").addEventListener("input", e => {
