@@ -701,3 +701,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   attendre la page d'arrivée (ce que voit l'utilisateur) avant toute navigation du test.
 - Action : l'e2e attend « En attente de réponse » sur la page Propositions avant d'ouvrir la page de Bob.
 
+### 2026-12-26 — [testeur] Une fonction qui se met à lever une erreur : tout ce que l'appelant saute
+- Contexte : pour qu'une panne de toutes les séries ne donne plus « Aucune extension trouvée » sans un mot,
+  `seriesFor` s'est mise à lever une erreur là où elle rendait une liste vide. Suites vertes ; mais la sonde du
+  testeur a ouvert chaque page par son adresse : `loadSeries` sautait désormais `route()`, et une extension, les
+  échanges ou Explorer ouverts par lien ne montraient plus que le message (avant : la page, liste vide).
+- Leçon : quand un chemin « vide » devient un chemin « erreur », relire tout ce que l'appelant fait après l'appel
+  (ici l'affichage de la page demandée) et ouvrir chaque page par son adresse. Et un message affiché à la place
+  d'un contenu doit survivre aux redessins de ce contenu (`renderSide` remettait « Aucune extension »).
+- Action : `route()` aussi après la panne ; message gardé (`seriesPanne`) et remontré par la barre latérale et
+  l'accueil tant que la liste est vide ; e2e « extension ouverte par son adresse » pendant la panne.
+

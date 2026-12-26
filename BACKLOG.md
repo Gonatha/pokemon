@@ -19,6 +19,29 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-26 (4 h). Candidats : messages de panne d'Explorer et de la
+  liste des extensions, totaux accueil/extension, `signup` admin, démarrage plus rapide. Accord des deux sur la
+  panne : si TOUTES les séries échouent, l'accueil disait « Aucune extension trouvée » sans message ni nouvel
+  essai (le débutant croit l'app vide) ; une panne 503 d'Explorer disait « le réseau ne répond pas ». Désormais
+  `seriesFor` remonte la première erreur quand aucune série ne répond (une panne partielle reste muette, les
+  autres s'affichent) ; base française en panne → les extensions anglaises la remplacent et l'erreur ne se montre
+  que si rien n'arrive (piège relevé par l'architecte) ; `exploreCards` garde le statut. Messages et nouvel essai :
+  ceux de `messageChargement`. Écartés : totaux (l'architecte : l'accueil prend `cardCount.total`, l'écart vient
+  d'une information absente avant la 1re ouverture ; en inventer serait pire), `signup` (la tuile « Nouveaux
+  comptes » couvre le besoin), démarrage (gain non mesuré, zone qui protège les classeurs et le lien de
+  récupération). Restent : la recherche d'Explorer dit « Vérifie ta connexion » quelle que soit l'erreur (le
+  message partagé promet un nouvel essai qu'elle n'a pas) ; `autoPriceSet` d'une extension A efface le
+  `setPricing` de B (une ligne, à tester avec prix retardés).
+  Testeur ROUGE (sonde, suites vertes) : une page ouverte par son adresse ne montrait plus que le message → corrigé
+  (voir journal). Relecteur GO ; ses remarques traitées (erreur d'un chargement dépassé par un changement de
+  langue ignorée, garde `throw null`). Reste : pendant une panne de la base française, les extensions affichées
+  portent l'étiquette EN « absente de la base française » (vrai seulement hors panne) ; le français n'est
+  réessayé qu'au rechargement. Relecteur NO-GO puis GO : un nouvel essai raté rechargeait la page en cours et la
+  remontait en haut → `route()` du catch une seule fois (`pageMontree`), e2e « nouvel essai raté ». Restes : une
+  page dont le chargement a échoué n'est pas réessayée tant que les séries sont en panne (`reessaiChargement`
+  privilégie les séries ; piste : `if(!pageMontree || $("#main .error[data-reessai='page']"))`) ; un changement de
+  langue raté laisse l'ancienne liste remplacer le message sur une page d'extension (plus de nouvel essai) ;
+  Explorer ouvert par son adresse pendant la panne annonce 0 carte (déjà le cas avant).
 - [avocat-utilisateur vs architecte] Passe du 2026-12-26 (2 h). La PROCHAINE : demander au navigateur de ne pas
   effacer les données du site (`navigator.storage.persist()`), pour une collection sans compte qui ne vit que dans
   le localStorage. Désaccord sur le branchement : l'avocat voulait des appels geste par geste (« Je l'ai »,
@@ -118,9 +141,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [avocat-utilisateur] Vu (passe 14 h) : réseau normal, l'accueil dit 2/4 et l'extension 2/6 (totaux
   différents : l'accueil prend le total officiel, l'extension le nombre de cartes chargées). `autoPriceSet`
   ne remet `setPricing = null` que si `setPricing === set`.
-- [testeur + relecteur] Suite de la passe 6 h : Explorer en panne du service (503) ou 404 dit « le réseau ne
-  répond pas » (le statut se perd dans `exploreCards`) ; si tous les `/series/{id}` échouent mais pas
-  `/series`, la liste des extensions est vide sans message (antérieur).
 - [humain] Classeurs, suite : galeries artistiques (composition libre, emplacements fusionnés, tailles variables,
   valeur représentée vs détenue) ; suivi de la langue, de la version et de la gradation par exemplaire pour les
   valoriser ; glisser une carte directement vers un autre classeur (aujourd'hui : sélection → « Vers un autre

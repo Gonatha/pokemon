@@ -1518,10 +1518,14 @@ let _ps; function savePricesSoon(){ clearTimeout(_ps); _ps = setTimeout(() => LS
 
 /* ================= Barre latérale ================= */
 // Séries d'une langue, dans l'ordre chronologique (TCG Pocket exclu)
+// Une série qui ne répond pas est ignorée (les autres s'affichent) ; mais si AUCUNE ne répond, c'est une panne :
+// sa première erreur remonte (avec son statut), au lieu d'une liste vide « Aucune extension » sans un mot.
 async function seriesFor(l){
-  const list = await getJSON(`/${l}/series`, `pk.series.${l}`, 3*DAY);
-  const details = await Promise.all(list.filter(s => s.id !== "tcgp").map(s =>
-    getJSON(`/${l}/series/${encodeURIComponent(s.id)}`, `pk.serie.${l}.${s.id}`, 3*DAY).catch(() => null)));
+  const list = (await getJSON(`/${l}/series`, `pk.series.${l}`, 3*DAY)).filter(s => s.id !== "tcgp");
+  let panne = null;
+  const details = await Promise.all(list.map(s =>
+    getJSON(`/${l}/series/${encodeURIComponent(s.id)}`, `pk.serie.${l}.${s.id}`, 3*DAY).catch(e => { panne = panne || e; return null; })));
+  if(list.length && panne && details.every(d => !d)) throw panne;
   return details.filter(Boolean).filter(s => s.sets && s.sets.length);
 }
 // Ajoute à `base` les éléments de `extra` qu'il n'a pas, chacun placé juste après son voisin dans `extra`
@@ -1535,30 +1539,48 @@ function mergeOrdered(base, extra, mark, skip){
   });
   return out;
 }
+// Message de la dernière panne de la liste des extensions : tant qu'elle est vide, la barre latérale et l'accueil
+// le remontrent (avec son nouvel essai) au lieu de « Aucune extension trouvée », même redessinés par une page
+let seriesPanne = null, pageMontree = false;   // pageMontree : la page demandée a déjà été affichée une fois
 async function loadSeries(){
   const box = $("#series");
   const askedLang = lang;
   try{
-    const mine = await seriesFor(lang);
-    seriesData = mine.slice().reverse();
-    renderSide();
-    route();
+    // Base française en panne : les extensions anglaises la remplacent ; l'erreur ne se montre que si rien n'arrive
+    let mine = [], panneFr = null;
+    try{ mine = await seriesFor(lang); }catch(e){ if(lang === "en") throw e; panneFr = e; }
+    if(!panneFr){
+      seriesPanne = null;
+      seriesData = mine.slice().reverse();
+      renderSide();
+      route(); pageMontree = true;
+    }
     if(lang === "en") return;
     // La base française est incomplète : on ajoute les extensions qui n'existent qu'en anglais
-    const en = await seriesFor("en").catch(() => null);
-    if(!en || lang !== askedLang) return;
+    const en = await seriesFor("en").catch(e => { if(panneFr) throw panneFr; return null; });
+    if(lang !== askedLang) return;
+    if(!en) return;
     const known = new Set(mine.flatMap(s => s.sets.map(x => x.id)));
     const enById = Object.fromEntries(en.map(s => [s.id, s]));
     const markSet = x => ({...x, en:true});
     let merged = mine.map(s => enById[s.id] ? {...s, sets:mergeOrdered(s.sets, enById[s.id].sets, markSet, known)} : s);
     merged = mergeOrdered(merged, en, s => ({...s, sets:s.sets.filter(x => !known.has(x.id)).map(markSet)}));
     seriesData = merged.filter(s => s.sets.length).reverse();
+    seriesPanne = null;
     renderSide();
+    if(panneFr){ route(); pageMontree = true; }   // la page n'a pas encore été affichée
     if(current?.virtual) openExplore(current.q);   // des cartes d'extensions anglaises peuvent s'ajouter
   }catch(e){
+    if(lang !== askedLang) return;   // un chargement dépassé (autre langue) n'écrase pas la liste du nouveau
     const m = CardfolioCore.messageChargement("la liste des extensions", e, navigator.onLine);
-    box.innerHTML = `<div class="error"${m.reessai ? ' data-reessai="series"' : ""}>${esc(m.texte)}</div>`;
-    if($("#shelves")) $("#shelves").innerHTML = box.innerHTML;
+    seriesPanne = `<div class="error"${m.reessai ? ' data-reessai="series"' : ""}>${esc(m.texte)}</div>`;
+    box.innerHTML = seriesPanne;
+    if($("#shelves")) $("#shelves").innerHTML = seriesPanne;
+    // La page demandée s'ouvre quand même (une extension par son adresse, les échanges… n'ont pas besoin de la
+    // liste) — avant ce correctif, une panne des seules séries l'ouvrait déjà, avec une liste vide (testeur).
+    // Une seule fois : un nouvel essai raté (retour sur l'app pendant la panne) ne recharge pas la page en cours,
+    // ni ne la remonte en haut (relecteur)
+    if(!pageMontree){ pageMontree = true; try{ route(); }catch(err){ console.warn(err); } }
   }
 }
 
@@ -1807,7 +1829,7 @@ function renderAllSets(){
       <div class="hsets">${items}</div>
     </details>`;
   }
-  box.innerHTML = html || `<div class="empty">Aucune extension trouvée.</div>`;
+  box.innerHTML = html || (!seriesData.length && seriesPanne) || `<div class="empty">Aucune extension trouvée.</div>`;
 }
 
 function renderSide(event){
@@ -1846,7 +1868,7 @@ function renderSide(event){
     html += `</div></div>`;
   });
   if(shelves) renderShelves(shelves, albums);
-  box.innerHTML = html || `<div class="empty">Aucune extension trouvée.</div>`;
+  box.innerHTML = html || (!seriesData.length && seriesPanne) || `<div class="empty">Aucune extension trouvée.</div>`;
   window.BinderUI?.refreshSummary();   // résumé de la collection en tête des classeurs
 }
 
@@ -2078,9 +2100,9 @@ const EXPLORE_ICO = {
 async function exploreCards(q){
   const param = q.kind === "pokemon" ? "dexId=eq:" + q.dexId : "illustrator=eq:" + encodeURIComponent(q.name);
   const langs = lang === "en" ? ["en"] : [lang, "en"];
-  let ok = 0;
-  const lists = await Promise.all(langs.map(l => getJSON(`/${l}/cards?${param}`).then(d => { ok++; return d; }).catch(() => [])));
-  if(!ok) throw new Error("connexion impossible");
+  let ok = 0, panne = null;
+  const lists = await Promise.all(langs.map(l => getJSON(`/${l}/cards?${param}`).then(d => { ok++; return d; }).catch(e => { panne = panne || e; return []; })));
+  if(!ok) throw panne;   // avec son statut : une panne du service n'est pas « le réseau ne répond pas »
   return CardfolioCore.mergeLangCards(lists).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
 }
 // Rang chronologique de chaque extension (la plus ancienne d'abord) ; seriesData va de la plus récente à la plus ancienne
