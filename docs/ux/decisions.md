@@ -11,3 +11,7 @@ Format : date — question — choix — raison.
 - 2026-12-22 — « Ce qu'il me manque » passe-t-il dans Collection ? — **Non**, il reste sous Échanges — « ça donne la
   possibilité d'aller vite pour l'échange ».
 - 2026-12-22 — Le résumé des classeurs ? — **Réduit** à « N cartes à ranger ».
+- 2026-12-26 — Avec l'identité Pokéclat, de quelle couleur est ce qui est choisi (onglet, filtre) ? — **Bleu pâle**
+  (`--sel` sur `--tint`), le bleu plein (`--accent`) pour l'action principale. Remplace le rouge et le vert du
+  22 décembre : le vert veut désormais toujours dire « je l'ai » ou la progression ; erreurs, suppressions et
+  baisses de prix restent rouges (`--bad`). Le nom « Pokéclat » et la mise en ligne restent à décider.
