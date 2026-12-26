@@ -53,12 +53,6 @@ test("nextRelease préfère la prochaine date officielle, puis la rumeur", () =>
   assert.equal(K.nextRelease([jp("r", "2026-07-01", { rumor: true })], "jp", "2026-06-10").id, "r");
 });
 
-test("countdown jusqu'à minuit le jour de sortie", () => {
-  const t = K.countdown("2026-06-12", new Date(2026, 5, 10, 22, 30, 15));
-  assert.deepEqual(t, { done: false, days: 1, hours: 1, minutes: 29, seconds: 45 });
-  assert.equal(K.countdown("2026-06-10", new Date(2026, 5, 10, 8)).done, true);
-});
-
 test("délai Japon → France depuis la première extension d'origine", () => {
   const list = [jp("A", "2024-01-10"), jp("B", "2024-03-01"), fr("f", "2024-04-09", ["B", "A"]), fr("g", "2024-05-01", [])];
   const byId = K.indexById(list);

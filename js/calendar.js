@@ -138,15 +138,6 @@
   // Le compte à rebours arrondissait une durée : quand un changement d'heure tombait avant la sortie (une
   // journée de 25 h), il disait « dans 14 jours » quand la frise disait J-13 (architecte, Europe/Paris).
   function daysUntil(date, now) { return daysBetween(isoDay(now), date); }
-  // Compte à rebours jusqu'à minuit (heure locale) du jour de sortie (durée détaillée ; l'affichage compte en jours)
-  function countdown(date, now) {
-    const m = ISO_RE.exec(date);
-    const ms = new Date(+m[1], +m[2] - 1, +m[3]).getTime() - now.getTime();
-    if (ms <= 0) return { done: true, days: 0, hours: 0, minutes: 0, seconds: 0 };
-    const s = Math.floor(ms / 1000);
-    return { done: false, days: Math.floor(s / 86400), hours: Math.floor(s / 3600) % 24,
-      minutes: Math.floor(s / 60) % 60, seconds: s % 60 };
-  }
 
   /* ============ Japon → France ============ */
   // Jours écoulés entre la première extension japonaise d'origine et la sortie française
@@ -234,7 +225,7 @@
 
   return {
     UPDATED, RELEASES, ERAS, COUNTRIES, MONTHS,
-    isoDay, validDay, daysBetween, status, nextRelease, countdown, daysUntil,
+    isoDay, validDay, daysBetween, status, nextRelease, daysUntil,
     delayDays, averageDelay, humanDelay, indexById, timeline, validate,
   };
 });
@@ -250,7 +241,7 @@
   const LSget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const LSset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage plein ou bloqué */ } };
   let show = ["both", "jp", "fr"].includes(LSget("pk.calShow", "both")) ? LSget("pk.calShow", "both") : "both";
-  let timer = null, observer = null;
+  let timer = null, observer = null, jour = null;   // jour : la date avec laquelle la page a été dessinée
 
   injectStyles();
   // Position de lecture dans la frise, rendue à chaque arrivée sur le calendrier pendant la séance (Précédent
@@ -259,14 +250,18 @@
   // qu'on sache qu'on est parti), sous forme d'une CARTE REPÈRE et de sa hauteur à l'écran, pas d'un scrollY :
   // des logos introuvables disparaissent après coup et décalaient tout (jusqu'à 782 px, testeur).
   let lu = null, releve = 0;
+  // Carte repère : la première visible, et sa hauteur à l'écran
+  function relever(cal) {
+    const repere = [...cal.querySelectorAll(".cal-set[id]")].find(x => x.getBoundingClientRect().bottom > 0);
+    return { y: window.scrollY, id: repere?.id || null, top: repere ? repere.getBoundingClientRect().top : 0 };
+  }
   window.addEventListener("scroll", () => {
     if (releve) return;
     releve = requestAnimationFrame(() => {
       releve = 0;
       const cal = document.querySelector("#main > .cal");
       if (location.hash !== "#calendrier" || !cal) return;
-      const repere = [...cal.querySelectorAll(".cal-set[id]")].find(x => x.getBoundingClientRect().bottom > 0);
-      lu = { y: window.scrollY, id: repere?.id || null, top: repere ? repere.getBoundingClientRect().top : 0 };
+      lu = relever(cal);
     });
   }, { passive: true });
   // Ramène la carte repère à sa hauteur d'avant ; recommence tant que la page change de hauteur (logos qui
@@ -317,7 +312,7 @@
     if (!main) return;
     try { view = "calendar"; current = null; } catch (e) { /* globales absentes */ }
     try { if (typeof renderSide === "function") renderSide(); } catch (e) { /* barre latérale pas prête */ }
-    const today = K.isoDay(new Date());
+    const today = jour = K.isoDay(new Date());
     const nJp = K.RELEASES.filter(e => e.c === "jp" && !e.rumor).length;
     const nFr = K.RELEASES.filter(e => e.c === "fr" && !e.rumor).length;
     const avg = K.averageDelay(K.RELEASES);
@@ -372,13 +367,42 @@
     if (d === 1) return `<b>Demain</b>`;
     return `<span class="cal-in">dans</span><b>${d}</b><span>jours</span>`;
   }
+  // Chaque minute, et au retour de l'app au premier plan : un nouveau jour redessine toute la page (frise,
+  // repère « Aujourd'hui », étiquettes J-n, prochaine sortie) à la même position de lecture. Avant, seuls les
+  // comptes à rebours suivaient : laissé ouvert la veille, le calendrier disait « Aujourd'hui » pour une sortie
+  // passée (testeur, architecte).
+  function tick() {
+    const cal = document.querySelector("#main > .cal");
+    if (!cal || location.hash !== "#calendrier") { clearInterval(timer); timer = null; observer?.disconnect(); return; }
+    if (document.hidden) return;   // onglet caché : le retour au premier plan (visibilitychange) s'en charge
+    if (K.isoDay(new Date()) !== jour) {
+      // Tout en haut : on y reste (la carte repère, en bas d'écran, ferait défiler si les prochaines sorties
+      // changent de hauteur — testeur). Le focus clavier revient sur le même bouton ou la même carte.
+      const f = document.activeElement, cle = f && cal.contains(f) ? focusCle(f) : null;
+      render(window.scrollY > 0 ? relever(cal) : null);
+      const neuf = document.querySelector("#main > .cal");
+      if (cle && neuf) cle(neuf)?.focus({ preventScroll: true });
+      return;
+    }
+    cal.querySelectorAll(".cal-next-card[data-date]").forEach(t => { t.querySelector(".cal-count").innerHTML = count(t.dataset.date); });
+  }
+  // Retrouve, après un redessin, l'élément qui avait le focus : bouton du calendrier (par son attribut), ou le
+  // même lien/bouton de la même carte (par son rang dans la carte)
+  function focusCle(el) {
+    for (const k of ["calShow", "calYear", "calGoto", "calToday"]) {
+      if (!(k in el.dataset)) continue;
+      const attr = "data-" + k.replace(/[A-Z]/g, c => "-" + c.toLowerCase()), v = el.dataset[k];
+      return cal => [...cal.querySelectorAll(`[${attr}]`)].find(x => x.getAttribute(attr) === v);
+    }
+    const carte = el.closest(".cal-set[id]");
+    if (!carte) return null;
+    const rang = [...carte.querySelectorAll("a, button")].indexOf(el);
+    return rang < 0 ? null : cal => cal.querySelector(`[id="${carte.id}"]`)?.querySelectorAll("a, button")[rang];
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && timer) tick(); });
   function startTicking() {
     clearInterval(timer);
-    timer = setInterval(() => {
-      const cal = document.querySelector(".cal");
-      if (!cal) { clearInterval(timer); timer = null; observer?.disconnect(); return; }
-      cal.querySelectorAll(".cal-next-card[data-date]").forEach(t => { t.querySelector(".cal-count").innerHTML = count(t.dataset.date); });
-    }, 60000);
+    timer = setInterval(tick, 60000);
   }
 
   function row(r, today) {

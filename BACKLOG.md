@@ -19,6 +19,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-26 (0 h). Candidats : calendrier laissé ouvert à minuit, et
+  `signup` absent du tableau de bord admin. L'avocat : valeur faible pour les deux (« rouvrir suffit ») et propose
+  mieux, `navigator.storage.persist()` (collection sans compte effaçable par le navigateur) → PROCHAINE, avec la
+  question Firefox à trancher. L'architecte : une PWA reprise depuis l'arrière-plan n'est ni rechargée ni
+  « hashchange » — laissée ouverte la veille, la page annonçait « Aujourd'hui » pour une sortie PASSÉE ; et pas
+  seulement le compte à rebours : frise, repère, étiquettes J-n et prochaine sortie restaient sur la veille.
+  Retenu le calendrier (défaut reproduit, information fausse, sans accord requis) : au changement de jour (minuteur
+  d'une minute et retour au premier plan), la page se redessine à la même position de lecture (carte repère).
+  `countdown`, code mort, retiré avec son seul test. `signup` admin : reste aux idées (seul l'admin le voit).
 - [avocat-utilisateur + architecte] Passe du 2026-12-25 (22 h). La PROCHAINE : le compositeur d'échange garde la
   sélection faite à la main pour la séance (Map dans js/trade.js, clé compte|partenaire|contre-proposition ; ni
   stockage ni synchro), écrite à chaque case touchée (×, Annuler, Échap, retour Android et navigation couverts),
@@ -49,10 +58,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
   par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
-- [testeur] Calendrier laissé ouvert à minuit : le compte à rebours passe à « Aujourd'hui » mais la frise reste
-  à J-1 et le repère sur la veille (et le lendemain, une sortie passée dit encore « Aujourd'hui »). `startTicking`
-  devrait redessiner au changement de jour, sans remonter en haut de page ; test avec `page.clock`. `countdown`
-  n'est plus utilisé que par son test : à retirer à cette occasion.
+- [avocat-utilisateur] PROCHAINE. Demander au navigateur de conserver les données du site
+  (`navigator.storage.persist()`) : sans compte, la collection ne vit que dans le localStorage, qu'un navigateur
+  peut effacer après des semaines sans visite. Une fois, après une carte cochée et enregistrée ; sans message.
+  À trancher avec l'architecte : Firefox affiche une demande d'autorisation (ne pas la faire surgir en cochant),
+  Chrome peut refuser en silence, effet incertain sur iPhone ; ne rien promettre à l'écran. Test : faux
+  `navigator.storage`, un seul appel, aucun au chargement, aucune erreur si l'API manque.
 - [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
   qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
   « ✓ Je l'ai » (« ×2 ») en tête de la ligne `<small>`, mise à jour sur place après une synchro.
