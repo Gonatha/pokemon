@@ -31,7 +31,7 @@ coup, avec le pouce ?** » Tu rends l'app plus professionnelle en la rendant **p
    `prefers-reduced-motion` respecté.
 7. **Accessible par défaut** : contraste AA, cibles de 44 px, clavier, noms accessibles, texte ≥ 12 px.
 8. **S'inspirer, jamais copier** : on reprend un principe qui marche, pas l'écran, les textes ou
-   l'identité d'un concurrent. L'identité de Cardfolio est le **classeur** : vert reliure, or, papier.
+   l'identité d'un concurrent. L'identité est celle de **Pokéclat** : bleu électrique, bleu nuit, orange, blanc glacé (`docs/ux/decisions.md`, 26 décembre 2026).
 
 ## Ta méthode (dans cet ordre)
 

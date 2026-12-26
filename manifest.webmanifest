@@ -1,6 +1,6 @@
 {
-  "name": "Cardfolio",
-  "short_name": "Cardfolio",
+  "name": "Pokéclat",
+  "short_name": "Pokéclat",
   "description": "Recense tes cartes à collectionner : rangement par série et extension, suivi de ta collection et des prix du marché.",
   "lang": "fr",
   "dir": "ltr",
@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
   "orientation": "any",
-  "background_color": "#f5f4ef",
-  "theme_color": "#143f35",
+  "background_color": "#f3f6ff",
+  "theme_color": "#3256ff",
   "categories": ["utilities", "lifestyle"],
   "icons": [
     { "src": "icons/favicon-16.png", "sizes": "16x16", "type": "image/png" },

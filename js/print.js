@@ -98,7 +98,7 @@
     const add = parts => { objs.push(parts); return objs.length; };
     const catalog = add(null), pagesId = add(null), info = add(null);
     objs[catalog - 1] = [`<< /Type /Catalog /Pages ${pagesId} 0 R >>`];
-    objs[info - 1] = [`<< /Title ${pdfText(doc.title || "Cartes manquantes")} /Producer (Cardfolio) >>`];
+    objs[info - 1] = [`<< /Title ${pdfText(doc.title || "Cartes manquantes")} /Producer (Pokeclat) >>`];
     const imgIds = images.map(im => add([
       `<< /Type /XObject /Subtype /Image /Width ${im.width} /Height ${im.height} /ColorSpace /DeviceRGB` +
       ` /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n`, im.data, "\nendstream",
