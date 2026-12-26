@@ -1586,3 +1586,25 @@ test("messageFiltre : une carte cachée par le filtre est signalée, pas « aucu
   assert.equal(C.messageFiltre("  ", "missing", 2), null, "pas de recherche");
   assert.equal(C.messageFiltre("Mew", "inconnu", 2), null);
 });
+
+test("prixApresPanne : la version anglaise injoignable n'efface pas un prix connu", () => {
+  const ancien = { v: 2, t: 1000, cm: { avg30: 12 }, tp: { u: 1, v: { normal: { m: 9 } } }, r: "Rare" };
+  const neuf = { v: 2, t: 99999, r: "Rare Holo" };
+  const g = C.prixApresPanne(ancien, neuf);
+  assert.deepEqual(g.cm, { avg30: 12 }, "le prix Cardmarket connu est gardé");
+  assert.equal(g.t, 1000, "sa date est gardée : il reste à actualiser");
+  assert.equal(g.r, "Rare Holo", "la rareté du jour est prise");
+  assert.deepEqual(g.tp, ancien.tp);
+  assert.deepEqual(C.prixApresPanne(ancien, { ...neuf, tp: { u: 2, v: {} } }).tp, { u: 2, v: {} }, "un prix américain neuf remplace l'ancien");
+  // Sans prix connu : un prix américain seul est gardé mais jamais « frais »
+  const tp = C.prixApresPanne(null, { v: 2, t: 99999, tp: { u: 3, v: {} }, r: null });
+  assert.equal(tp.t, 0); assert.deepEqual(tp.tp, { u: 3, v: {} });
+  // Rien de connu ni de neuf : ne rien écrire (pas de faux « pas de prix » frais 24 h)
+  assert.equal(C.prixApresPanne(undefined, neuf), null);
+  assert.equal(C.prixApresPanne({ v: 2, t: 5, r: null }, neuf), null, "ancienne entrée sans prix : rien de mieux à garder");
+  // Un neuf avec prix Cardmarket passe tel quel
+  const avec = { v: 2, t: 7, cm: { avg30: 3 } };
+  assert.equal(C.prixApresPanne(ancien, avec), avec);
+  // Rien n'est modifié
+  assert.equal(ancien.t, 1000); assert.equal(neuf.t, 99999); assert.equal(neuf.cm, undefined);
+});

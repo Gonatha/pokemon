@@ -1294,6 +1294,20 @@
     return `« ${t} » : ${cartes} trouvée${k > 1 ? "s" : ""}, ${filter === "owned" ? `aucune cochée` : `aucune à échanger`}.`;
   }
 
+  // Prix d'une carte quand sa version anglaise (seule cotée pour les vieilles cartes) n'a PAS PU répondre (panne,
+  // réseau) : ne pas effacer un prix connu ni déclarer « pas de prix » frais pour 24 h (architecte). `ancien` :
+  // l'entrée gardée ; `neuf` : celle qu'on allait écrire (sans `cm`). Rend l'entrée à garder, ou null (ne rien
+  // écrire : un nouvel essai aura lieu). Ne modifie ni l'un ni l'autre.
+  function prixApresPanne(ancien, neuf) {
+    if (neuf && neuf.cm) return neuf;
+    if (ancien && ancien.cm) {
+      // prix connu gardé, avec sa date : il reste « à actualiser », un nouvel essai aura lieu
+      return { ...ancien, r: neuf ? neuf.r ?? ancien.r ?? null : ancien.r ?? null, tp: (neuf && neuf.tp) || ancien.tp };
+    }
+    if (neuf && neuf.tp) return { ...neuf, t: 0 };   // prix américain seul : affiché, mais jamais « frais »
+    return null;
+  }
+
   // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
   // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
   function cardNeighbors(list, id){
@@ -1338,7 +1352,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre,
+    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

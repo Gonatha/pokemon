@@ -1475,7 +1475,7 @@ const MODE_LABEL = {avg30:"Moyenne 30 jours Cardmarket", trend:"Tendance Cardmar
 const PV = 2; // version du cache de prix
 function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.now() - c.t < DAY; }
 async function priceFromCard(card, id){
-  let p = compactPricing(card.pricing) || {};
+  let p = compactPricing(card.pricing) || {}, enEnPanne = false;
   // Les vieilles cartes n'ont parfois un prix que dans la version anglaise de la base
   if(!p.cm && lang !== "en"){
     try{
@@ -1483,9 +1483,18 @@ async function priceFromCard(card, id){
       const pe = compactPricing(en.pricing) || {};
       if(pe.cm) p.cm = pe.cm;
       if(!p.tp && pe.tp) p.tp = pe.tp;
-    }catch(e){}
+    }catch(e){ enEnPanne = CardfolioCore.estInjoignable(e); }   // un 404 reste une vraie absence de prix
   }
-  prices[id] = {v:PV, t:Date.now(), ...p, r:card.rarity || null};
+  const neuf = {v:PV, t:Date.now(), ...p, r:card.rarity || null};
+  // Version anglaise injoignable (panne, réseau) : un prix connu n'est ni effacé ni remplacé par un « pas de prix »
+  // déclaré frais pour 24 h — avant, la valeur de la collection baissait sans raison (architecte)
+  if(enEnPanne && !neuf.cm){
+    const garde = CardfolioCore.prixApresPanne(prices[id], neuf);
+    if(!garde) return neuf;   // rien d'utile à écrire : un nouvel essai aura lieu
+    prices[id] = garde; savePricesSoon();
+    return garde;
+  }
+  prices[id] = neuf;
   savePricesSoon();
   return prices[id];
 }
@@ -2666,7 +2675,9 @@ $("#main").addEventListener("click", async e => {
   const pb = e.target.closest("[data-price]");
   if(pb){
     const id = pb.dataset.price; pb.textContent = "…";
-    try{ await fetchPrice(id); }catch(err){ toast("Prix indisponible pour le moment"); }
+    // Aucun prix enregistré après coup (version anglaise injoignable, rien d'utile à garder) : le dire aussi —
+    // sinon « … » revenait à « voir le prix » sans un mot (relecteur)
+    try{ await fetchPrice(id); if(!prices[id]) toast("Prix indisponible pour le moment"); }catch(err){ toast("Prix indisponible pour le moment"); }
     refreshCardPrice(id); refreshKpis(); updateGlobal(); return;
   }
   const op = e.target.closest("[data-open]");
