@@ -9,7 +9,7 @@ Application web (PWA) pour recenser ses cartes à collectionner : rangement par 
 - Toutes les séries et extensions, avec une barre de progression par extension
 - Grille des cartes avec image ; les cartes manquantes sont grisées
 - Filtres « Toutes / Je l'ai / Il me manque », recherche par nom ou numéro, tri par prix
-- Fiche détaillée : tendance, prix moyen, prix bas, moyenne 30 jours, version holo, prix TCGplayer
+- Fiche détaillée : tendance, prix moyen, prix bas, moyenne 30 jours, version holo, prix TCGplayer. On passe d'une carte à l'autre sans revenir en arrière (glisser du doigt, flèches ‹ ›, flèches du clavier) — dans une extension, une recherche ou un **classeur** (dans l'ordre des pochettes, d'une page à l'autre ; en refermant, le classeur s'ouvre à la page de la dernière carte vue)
 - Valeur de ta collection et coût des cartes manquantes
 - Quantité, état et cartes à échanger
 - Cartes en français ou en anglais

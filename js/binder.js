@@ -176,6 +176,21 @@
   function page(b, i) { const n = perFace(b); return b.slots.slice(i * n, (i + 1) * n); }
   // Double page affichée : sur ordinateur, faces (0,1), (2,3)… ; sur mobile une seule face
   function spreadOf(i, two) { return two ? [i - (i % 2), i - (i % 2) + 1] : [i]; }
+  // Fiche d'une carte : on passe à la voisine (glisser, flèches) dans l'ordre de lecture du classeur, page
+  // après page et pochette après pochette ; ou dans l'ordre du bac « Mis de côté ». Pochettes vides sautées ;
+  // une carte rangée deux fois n'y figure qu'une fois (à sa première place).
+  function ficheOrder(b, where) {
+    const src = !b ? [] : where === "tray" ? (b.tray || []) : (b.slots || []);
+    return [...new Set(src.filter(Boolean))];
+  }
+  // Face où se trouve une carte (-1 si aucune pochette ne la contient). Une carte rangée plusieurs fois :
+  // on reste sur la face affichée si elle y est (prefer : face ou liste de faces), sinon sa première place.
+  function faceOf(b, id, prefer) {
+    if (!b || !id) return -1;
+    for (const f of [].concat(prefer == null ? [] : prefer)) if (f >= 0 && page(b, f).includes(id)) return f;
+    const i = (b.slots || []).indexOf(id);
+    return i < 0 ? -1 : Math.floor(i / perFace(b));
+  }
   // Déplace une face entière (réorganiser ses pages)
   function movePage(b, from, to) {
     const n = perFace(b), f = faces(b);
@@ -750,7 +765,7 @@
 
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
-    page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
+    page, spreadOf, ficheOrder, faceOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
     autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
@@ -758,7 +773,7 @@
 
 /* ================= Interface (navigateur uniquement) =================
  * Utilise les globales de index.html : binders, owned, ownedMeta, items, prices, refPrice, qty, copyConds,
- * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, setRank, idSet, LS, esc,
+ * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, ficheVue, setRank, idSet, LS, esc,
  * fmtEur, toast, lang, priceMode, MODE_LABEL, SET_GROUPS, PARENT_OF, renderSide, view, current.
  */
 (function initBinderUI(){
@@ -1896,16 +1911,27 @@
       <div class="bd-tray-cards">${cards}</div>
     </div>`;
   }
-  // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page
-  function openFiche(id) {
+  // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page.
+  // suite : les cartes entre lesquelles la fiche défile (glisser, flèches ‹ ›, clavier) — par défaut l'ordre de
+  // lecture du classeur ; depuis le bac, celui du bac. En la fermant après avoir défilé, le classeur s'ouvre à
+  // la page de la dernière carte vue, et le focus revient sur sa pochette (comme la grille d'une extension).
+  function openFiche(id, suite) {
     const b = store.get(ui.id);
     const before = b ? pageDone(b) : null;
-    openCard(id);
+    const list = suite || (b ? B.ficheOrder(b) : []);
+    openCard(id, list.length > 1 && list.includes(id) ? { suite: list, infos: cardMeta } : {});
     const d = document.getElementById("dlg");
     d.addEventListener("close", () => {
       if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
       const nb = store.get(ui.id);
+      const last = typeof ficheVue === "string" ? ficheVue : d.dataset.card;
+      const moved = last && last !== id;
+      if (nb && moved) { const f = B.faceOf(nb, last, B.spreadOf(ui.face, wide())); if (f >= 0) ui.face = f; }
       render(true);
+      if (moved) {
+        const pk = [...document.querySelectorAll(".bd-stage .bd-pocket[data-id]")].find(x => x.dataset.id === last);
+        if (pk) { pk.focus({ preventScroll: true }); pk.scrollIntoView({ block: "nearest" }); }
+      }
       if (!nb || !before) return;
       const after = pageDone(nb);
       const done = after.findIndex((x, i) => x && !before[i]);
@@ -1945,7 +1971,7 @@
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, s = swipe; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { turn(dx < 0 ? 1 : -1); return; }
       if (Math.hypot(dx, dy) < 8 && s.p && s.p.dataset.id) openFiche(s.p.dataset.id);
-      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id); }
+      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id, B.ficheOrder(store.get(ui.id), "tray")); }
     });
   }
   function dragMove(e) {
@@ -2588,7 +2614,8 @@
       const x = store.get(b.id); x.invested = p.value != null && p.value > 0 ? p.value : null; store.save(x); financeDialog(x);
     };
     if (focusInvested) inv.focus();
-    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
+    const listed = [...new Set([...d.querySelectorAll("[data-card]")].map(x => x.dataset.card))];
+    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card, listed); });
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
     d.querySelector("#bfRefresh").onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;

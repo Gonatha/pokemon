@@ -608,3 +608,30 @@ test("undoAppend : annuler un déplacement vers un autre classeur retire seuleme
   assert.equal(B.isEmpty(o), false);
   assert.equal(B.isEmpty({ ...B.create({ id: "t", cols: 3, rows: 3, sheets: 1, content: [] }), tray: ["a"] }), false, "une carte dans le bac compte");
 });
+
+test("fiche depuis un classeur : ordre de lecture des pochettes, vides sautées, doublons une fois", () => {
+  const b = B.normalize({ id: "b", name: "x", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
+    slots: ["a", null, "b", "c", null, null, "d", "b", "e"], tray: ["t1", "a", null, "t1", "t2"] });
+  assert.deepEqual(B.ficheOrder(b), ["a", "b", "c", "d", "e"], "page après page, sans vides ni doublon");
+  assert.deepEqual(B.ficheOrder(b, "slots"), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(B.ficheOrder(b, "tray"), ["t1", "a", "t2"], "le bac, dans son ordre");
+  assert.deepEqual(B.ficheOrder(B.normalize({ id: "v", name: "v", cols: 3, rows: 3, sheets: 1, duplex: false, created: 1, updated: 1, slots: [] })), []);
+  assert.deepEqual(B.ficheOrder(null), []);
+});
+
+test("fiche depuis un classeur : la page où revenir après avoir défilé", () => {
+  // 4 pochettes par face : faces 0 = a,·,b,c — 1 = ·,·,d,b — 2 = e
+  const b = B.normalize({ id: "b", name: "x", cols: 2, rows: 2, sheets: 2, duplex: true, created: 1, updated: 1,
+    slots: ["a", null, "b", "c", null, null, "d", "b", "e"] });
+  assert.equal(B.faceOf(b, "a"), 0);
+  assert.equal(B.faceOf(b, "d"), 1);
+  assert.equal(B.faceOf(b, "e"), 2);
+  assert.equal(B.faceOf(b, "b"), 0, "rangée deux fois : sa première place");
+  assert.equal(B.faceOf(b, "b", 1), 1, "… sauf si la face affichée la contient déjà");
+  assert.equal(B.faceOf(b, "b", [2, 3]), 0, "double page affichée sans elle : sa première place");
+  assert.equal(B.faceOf(b, "b", [0, 1]), 0);
+  assert.equal(B.faceOf(b, "zz"), -1, "pas dans les pochettes (ex. dans le bac)");
+  assert.equal(B.faceOf(b, null), -1);
+  assert.equal(B.faceOf(null, "a"), -1);
+  assert.equal(B.faceOf(b, "a", [-1, 99]), 0, "faces hors du classeur ignorées");
+});

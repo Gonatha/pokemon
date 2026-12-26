@@ -131,7 +131,7 @@ test("fiche : un défilement rapide affiche toujours la dernière carte demandé
   await page.context().close();
 });
 
-test("fiche ouverte hors d'une grille (classeur, historique) : pas de flèches", async () => {
+test("fiche ouverte sans suite de cartes (historique, appel direct) : pas de flèches", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('#grid [data-open="sv01-004"]').waitFor();
   await page.evaluate(() => openCard("sv01-002"));
@@ -218,5 +218,63 @@ test("fiche : une voisine préchargée n'est jamais resservie périmée (langue,
   await page.locator('#dlg .fiche-nav[data-nav="next"]').click();
   await attendreTitre(page, /Carapuce/);
   assert.ok(appels.some(a => a.startsWith("/v2/en/cards/sv01-003")), `rechargée en anglais : ${appels.join(", ")}`);
+  await page.context().close();
+});
+
+// Classeur de 2 faces de 4 pochettes : face 1 = Pikachu, ·, Salamèche, Carapuce — face 2 = Évoli, Dracaufeu ex.
+// Seul Pikachu est possédé : les autres sont des cartes manquantes (ni dans la collection, ni dans une extension ouverte).
+const CLASSEUR = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 2, duplex: false, created: 1, updated: 1,
+  slots: ["sv01-001", null, "sv01-002", "sv01-003", "sv02-001", "sv01-004", null, null], tray: ["sv02-002", "sv01-001"] };
+const position = async page => (await page.locator("#dlg .fiche-pos").innerText()).replace(/\s/g, "");
+
+test("fiche ouverte depuis un classeur : on défile dans l'ordre des pochettes, d'une page à l'autre, et on y revient", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: CLASSEUR } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const poche = id => page.locator(`.bd-stage .bd-pocket[data-id="${id}"]`);
+  await poche("sv01-002").click();
+  await page.locator("#dlg .price-main").waitFor();
+  assert.match(await titre(page), /Salamèche/);
+  assert.equal(await position(page), "2/5", "pochettes vides sautées, cartes du bac à part");
+  // Clavier : la suivante, puis celle de la page d'après
+  await page.keyboard.press("ArrowRight");
+  await attendreTitre(page, /Carapuce/);
+  await page.keyboard.press("ArrowRight");
+  await attendreTitre(page, /Évoli/);
+  assert.equal(await position(page), "4/5");
+  // Carte manquante qu'aucune extension ouverte ne connaît : la flèche la nomme quand même
+  await page.waitForFunction(() => /Dracaufeu ex/.test(document.querySelector('#dlg .fiche-nav[data-nav="next"]')?.getAttribute("aria-label") || ""));
+  // Doigt : vers la gauche, la dernière ; pas de bouclage
+  const box = await page.locator("#dlg .card-sheet h2").boundingBox();
+  const y = box.y + box.height / 2;
+  await glisser(page, { de: [300, y], a: [90, y] });
+  await attendreTitre(page, /Dracaufeu ex/);
+  assert.equal(await position(page), "5/5");
+  assert.equal(await page.locator('#dlg .fiche-nav[data-nav="next"]').isDisabled(), true);
+  // Fermer : le classeur montre la page de la dernière carte vue, focus sur sa pochette
+  await page.keyboard.press("Escape");
+  await poche("sv01-004").waitFor();
+  assert.equal(await poche("sv01-001").count(), 0, "on a tourné la page");
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.id), "sv01-004");
+  // Rien n'a été coché ni déplacé par les gestes
+  assert.deepEqual(await ls(page, "pk.owned"), { "sv01-001": true });
+  assert.deepEqual((await ls(page, "pk.binders")).b1.slots, CLASSEUR.slots);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("fiche ouverte depuis le bac « Mis de côté » d'un classeur : on défile entre les cartes du bac", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: CLASSEUR } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('.bd-tcard[data-id="sv02-002"]').click();
+  await page.locator("#dlg .price-main").waitFor();
+  assert.match(await titre(page), /Mew/);
+  assert.equal(await position(page), "1/2");
+  await page.locator('#dlg .fiche-nav[data-nav="next"]').click();
+  await attendreTitre(page, /Pikachu/);
+  assert.equal(await position(page), "2/2");
+  // Fermer : le classeur ne change pas de page pour une carte du bac… sauf si elle est aussi en pochette (Pikachu, page 1)
+  await page.keyboard.press("Escape");
+  await page.locator('.bd-stage .bd-pocket[data-id="sv01-001"]').waitFor();
+  assert.deepEqual(page.errors, []);
   await page.context().close();
 });

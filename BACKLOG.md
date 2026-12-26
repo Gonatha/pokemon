@@ -265,6 +265,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [humain] 2026-12-26 : la fiche défile aussi dans un **classeur** (demande du propriétaire, suite de #127).
+  Ouverte d'une pochette : glisser, flèches ‹ › et clavier passent à la carte voisine dans l'ordre de lecture
+  (page après page, pochettes vides sautées, carte rangée deux fois comptée une fois) ; ouverte du bac « Mis de
+  côté » : entre les cartes du bac ; ouverte de la liste de valorisation : dans l'ordre de la liste. En
+  refermant, le classeur tourne jusqu'à la page de la dernière carte vue (celle affichée si la carte y est en
+  double) et rend le focus à sa pochette. Les cartes manquantes, inconnues de l'extension ouverte, sont nommées
+  sur les flèches (`openCard(…, {infos})`). Piège trouvé : `dlg.dataset.card` est effacé à la fermeture avant
+  les écouteurs ajoutés plus tard → `ficheVue`. Logique pure `ficheOrder` / `faceOf` (tests/binder.test.js) ;
+  e2e rouges sans le branchement ; passage a11y ajouté.
 - [relecteur] 2026-12-21 : suivi de la PR #66 (remarques non bloquantes du relecteur). Données d'un
   enregistrement abandonné ignorées (plus de reste en mémoire) ; URL de la vidéo révoquée après 1 min
   (téléchargement Safari pas coupé) ; moteur de son fermé avec le scanner ; pistes du canevas arrêtées si
