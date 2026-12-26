@@ -1283,6 +1283,17 @@
     return out.give.length || out.receive.length ? out : null;
   }
 
+  // Recherche dans une extension sans résultat SOUS UN FILTRE alors que des cartes correspondent hors du filtre :
+  // dire où elles sont (« tu l'as déjà ») au lieu de « Aucune carte ne correspond » — en boutique, filtre « Il me
+  // manque », on cherchait une carte déjà possédée et on croyait qu'elle n'existait pas (avocat). null : rien à dire.
+  function messageFiltre(q, filter, n) {
+    const t = String(q || "").trim(), k = Math.max(0, Math.floor(Number(n) || 0));
+    if (!t || !k || !["missing", "owned", "trade"].includes(filter)) return null;
+    const cartes = `${k} carte${k > 1 ? "s" : ""}`;
+    if (filter === "missing") return `« ${t} » : tu ${k > 1 ? "les as" : "l'as"} déjà (${cartes}).`;
+    return `« ${t} » : ${cartes} trouvée${k > 1 ? "s" : ""}, ${filter === "owned" ? `aucune cochée` : `aucune à échanger`}.`;
+  }
+
   // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
   // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
   function cardNeighbors(list, id){
@@ -1327,7 +1338,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection,
+    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
