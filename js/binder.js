@@ -309,6 +309,17 @@
     out.slots = fit(list, capacity(out));
     return { binder: out, addedSheets: Math.max(0, out.sheets - b.sheets) };
   }
+  // « Annuler » un déplacement « Vers un autre classeur » : retire du classeur cible les cartes que ce geste y avait
+  // posées (pochettes at…at+n-1, seulement si elles y sont encore — une synchro a pu changer le reste), puis revient
+  // à son nombre de feuilles d'avant sans jamais perdre une carte (setSheets). Avant, seul le classeur de départ était
+  // rétabli : les cartes se retrouvaient dans les deux (avocat).
+  function undoAppend(b, at, ids, sheetsBefore) {
+    const slots = b.slots.slice();
+    (ids || []).forEach((id, i) => { if (slots[at + i] === id) slots[at + i] = null; });
+    return setSheets({ ...b, slots }, sheetsBefore || b.sheets);
+  }
+  // Classeur sans aucune carte (pochettes et bac) : un « Nouveau classeur » créé par un geste annulé peut disparaître
+  function isEmpty(b) { return !b.slots.some(Boolean) && !(b.tray || []).length; }
   // Change le nombre de feuilles sans jamais retirer une feuille qui contient une carte
   function setSheets(b, sheets) {
     let last = b.slots.length - 1;
@@ -739,7 +750,7 @@
 
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
-    page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
+    page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
     autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
@@ -2091,8 +2102,20 @@
     undo() {
       const r = B.popUndo(ui.undo, store.get(ui.id));
       if (!r.state) return;
+      const renvoi = r.state._renvoi; delete r.state._renvoi;
       ui.undo = r.stack; ui.sel = new Set();
-      store.save(B.normalize(r.state)); render(true); toast("Modification annulée");
+      store.save(B.normalize(r.state));
+      let msg = "Modification annulée";
+      const cible = renvoi && store.get(renvoi.to);
+      if (cible) {
+        const back = B.undoAppend(cible, renvoi.at, renvoi.ids, renvoi.sheets);
+        const n = cible.slots.filter(Boolean).length - back.slots.filter(Boolean).length;
+        // Un « Nouveau classeur » créé par ce geste et resté vide disparaît ; il est gardé s'il a reçu autre chose
+        if (renvoi.created && B.isEmpty(back)) store.remove(cible.id);
+        else if (n) store.save(B.normalize(back));   // rien à retirer : le classeur cible n'est pas réécrit
+        if (n) msg = `Déplacement annulé : ${plural(n, "carte revenue", "cartes revenues")} de « ${cible.name} »`;
+      }
+      render(true); toast(msg);
     },
     finance(b) { financeDialog(b); },
     style(b) { styleDialog(b); },
@@ -2310,12 +2333,20 @@
         <button type="button" class="bd-choice" data-to=""><b>Un nouveau classeur</b><span>Créé avec ces cartes, au même format.</span></button></div>`);
     d.querySelectorAll("[data-to]").forEach(x => x.onclick = () => {
       const ids = sel.map(k => b.slots[k]);
-      snapshot(b);
+      let target, renvoi;
+      if (x.dataset.to) {
+        const o = store.get(x.dataset.to); const p = B.append(o, ids);
+        target = { ...o, slots: p.slots, sheets: p.sheets };
+        renvoi = { to: o.id, at: p.at, ids, sheets: o.sheets, created: false };
+      } else {
+        target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
+        renvoi = { to: target.id, at: 0, ids, sheets: target.sheets, created: true };
+      }
+      // L'instantané d'« Annuler » emporte où sont parties les cartes : annuler les retire aussi du classeur cible
+      // (avant, elles se retrouvaient dans les deux). Retiré avant tout enregistrement (jamais synchronisé).
+      ui.undo = B.pushUndo(ui.undo, { ...b, _renvoi: renvoi }, 60);
       sel.forEach(k => { b.slots[k] = null; });
       store.save(b);
-      let target;
-      if (x.dataset.to) { const o = store.get(x.dataset.to); const p = B.append(o, ids); target = { ...o, slots: p.slots, sheets: p.sheets }; }
-      else target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
       store.save(target);
       ui.sel = new Set();
       d.close();

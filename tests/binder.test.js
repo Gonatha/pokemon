@@ -580,3 +580,31 @@ test("au-delà de 200 feuilles : aucune carte ne quitte le classeur (format réd
   assert.equal(rv.slots.length, B.capacity(rv), "recto seul puis recto-verso : feuilles cohérentes");
   assert.equal(nb(rv), 900);
 });
+
+test("undoAppend : annuler un déplacement vers un autre classeur retire seulement les cartes posées par ce geste", () => {
+  const o = B.create({ id: "b", cols: 3, rows: 3, sheets: 1, content: ids(8, "o") });   // 8 cartes sur 9 pochettes (recto-verso : 18)
+  const p = B.append(o, ["x-1", "x-2", "x-3"]);
+  const cible = { ...o, slots: p.slots, sheets: p.sheets };
+  const back = B.undoAppend(cible, p.at, ["x-1", "x-2", "x-3"], o.sheets);
+  assert.deepEqual(cardsOf(back), cardsOf(o), "le classeur cible retrouve exactement ses cartes");
+  assert.equal(back.sheets, o.sheets, "et son nombre de feuilles");
+  // Une carte posée par le geste a été déplacée/remplacée entre-temps (synchro) : on ne retire pas autre chose
+  const change = { ...cible, slots: cible.slots.slice() };
+  change.slots[p.at + 1] = "y-9";
+  const back2 = B.undoAppend(change, p.at, ["x-1", "x-2", "x-3"], o.sheets);
+  assert.ok(back2.slots.includes("y-9"), "une carte arrivée entre-temps reste");
+  assert.ok(!back2.slots.includes("x-1") && !back2.slots.includes("x-3"));
+  // Feuilles ajoutées par le geste : retirées si elles sont vides ; jamais en perdant une carte
+  const plein = B.create({ id: "c", cols: 3, rows: 3, sheets: 1, duplex: false, content: ids(9, "p") });
+  const q = B.append(plein, ids(5, "z"));
+  assert.ok(q.sheets > plein.sheets, "le geste avait ajouté une feuille");
+  const c2 = { ...plein, slots: q.slots, sheets: q.sheets };
+  assert.equal(B.undoAppend(c2, q.at, ids(5, "z"), plein.sheets).sheets, plein.sheets);
+  const garde = { ...c2, slots: c2.slots.slice() }; garde.slots[q.at + 4] = null; garde.slots[q.slots.length - 1] = "w-1";
+  const r = B.undoAppend(garde, q.at, ids(5, "z"), plein.sheets);
+  assert.ok(r.slots.includes("w-1"), "une carte rangée depuis dans la feuille ajoutée n'est pas perdue");
+  // Classeur vide
+  assert.equal(B.isEmpty(B.create({ id: "v", cols: 3, rows: 3, sheets: 1, content: [] })), true);
+  assert.equal(B.isEmpty(o), false);
+  assert.equal(B.isEmpty({ ...B.create({ id: "t", cols: 3, rows: 3, sheets: 1, content: [] }), tray: ["a"] }), false, "une carte dans le bac compte");
+});
