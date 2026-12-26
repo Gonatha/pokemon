@@ -19,6 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (18 h). L'avocat : dans un classeur, « Vers un autre
+  classeur » puis « Annuler » rétablissait le classeur de départ mais laissait les cartes dans l'autre — en double
+  dans deux classeurs (synchronisé, valeur faussée), avec « Modification annulée ». L'architecte : la page
+  Partenaires, hors ligne, dit « Personne pour l'instant » (amis semblant disparus) → PROCHAINE. Retenu l'avocat
+  (données faussées > message faux). L'instantané d'« Annuler » emporte où sont parties les cartes (`_renvoi`,
+  retiré avant tout enregistrement) ; annuler retire du classeur cible SEULEMENT les cartes posées par ce geste et
+  encore à leur place (`CardfolioBinder.undoAppend`, une synchro a pu changer le reste), revient à son nombre de
+  feuilles sans perdre de carte ; un « Nouveau classeur » créé par le geste et resté vide disparaît
+  (`isEmpty`). Message : « Déplacement annulé : 2 cartes revenues de « B » ». Écarté : historique d'annulation
+  global multi-classeurs.
+  Testeur VERT (sondes : feuille ajoutée retirée, deux annulations, Ctrl+Z, cible supprimée, `_renvoi` jamais
+  stocké) ; relecteur GO. Reste (rare) : si une synchro réorganise le classeur CIBLE avant « Annuler », les cartes
+  qui ont changé de pochette y restent (doublon) et le message en compte moins — piste : `replaced()` vide aussi la
+  pile quand la cible d'un `_renvoi` a changé, ou repli par identifiant sans toucher aux exemplaires d'avant.
 - [avocat-utilisateur + architecte] Passe du 2026-12-26 (16 h). La PROCHAINE : sous « Il me manque », une carte
   cochée disparaissait sous le doigt sans un mot (erreur de toucher introuvable), et la dernière laissait une
   grille BLANCHE. Désaccord : l'avocat voulait le message long à chaque carte ; l'architecte : bruit à chaque carte
@@ -167,6 +181,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [architecte] PROCHAINE. Hors ligne ou en panne, la page Partenaires (js/trade.js `renderPartners` ~413-445)
+  affiche l'erreur ET « Personne pour l'instant. Ajoute des amis… » / « Partage ton code ami… » : les amis semblent
+  disparus (un redessin `doux` qui échoue efface aussi la liste) ; un échec de `publishNow` empêche même de lire
+  les amis. Propositions : « Rien à faire » / « Aucune proposition » si le 1er `loadTrades` échoue. Plan :
+  `publishNow` à part, `Promise.allSettled([myFriends, findMatches])` (échec → null : pas de panneau / pas de
+  « Personne ») ; Propositions : si erreur et rien jamais lu, l'en-tête et l'erreur seulement. Écartés : bouton
+  « Réessayer » (design), redessin au retour du réseau (saisie de code ami effacée), cache des amis.
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
