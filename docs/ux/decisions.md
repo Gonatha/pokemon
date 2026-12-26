@@ -14,4 +14,6 @@ Format : date — question — choix — raison.
 - 2026-12-26 — Avec l'identité Pokéclat, de quelle couleur est ce qui est choisi (onglet, filtre) ? — **Bleu pâle**
   (`--sel` sur `--tint`), le bleu plein (`--accent`) pour l'action principale. Remplace le rouge et le vert du
   22 décembre : le vert veut désormais toujours dire « je l'ai » ou la progression ; erreurs, suppressions et
-  baisses de prix restent rouges (`--bad`). Le nom « Pokéclat » et la mise en ligne restent à décider.
+  baisses de prix restent rouges (`--bad`).
+- 2026-12-26 — Le design de l'identité Pokéclat (palette, logo, icônes, titres, thème sombre) convient-il ? — **Oui**,
+  validé sur les captures avant/après. Le nom « Pokéclat » (risque de marque) et la mise en ligne restent à décider.
