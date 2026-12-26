@@ -16,4 +16,6 @@ Format : date — question — choix — raison.
   22 décembre : le vert veut désormais toujours dire « je l'ai » ou la progression ; erreurs, suppressions et
   baisses de prix restent rouges (`--bad`).
 - 2026-12-26 — Le design de l'identité Pokéclat (palette, logo, icônes, titres, thème sombre) convient-il ? — **Oui**,
-  validé sur les captures avant/après. Le nom « Pokéclat » (risque de marque) et la mise en ligne restent à décider.
+  validé sur les captures avant/après.
+- 2026-12-26 — Le nom « Pokéclat » ? — **Oui**, retenu par le propriétaire, informé du risque de marque lié à « Poké ».
+  « Cardfolio » reste le nom interne dans le code. La mise en ligne reste à décider.

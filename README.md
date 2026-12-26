@@ -1,4 +1,6 @@
-# Cardfolio
+# Pokéclat
+
+**Chaque carte a son histoire.**
 
 Application web (PWA) pour recenser ses cartes à collectionner : rangement par série et par extension, image de chaque carte, case « Je l'ai » et prix actuel du marché (Cardmarket en €, TCGplayer en $).
 
@@ -212,7 +214,7 @@ npm run test:e2e    # bout en bout dans Chromium (Playwright) : deux utilisateur
 
 ## Pistes d'évolution
 
-- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque (le nom « Cardfolio » a justement été choisi pour s'en éloigner).
+- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque : « Pokéclat » (nom retenu le 26 décembre 2026, avant « Cardfolio ») évoque Pokémon, un store peut le refuser.
 
 ## Structure du projet
 
