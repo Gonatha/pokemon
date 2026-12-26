@@ -992,6 +992,19 @@
     return { texte: `Impossible de charger ${quoi} : ${enLigne === false ? "pas de connexion internet" : "le réseau ne répond pas"}. Nouvel essai automatique au retour du réseau ou sur l'app.`, reessai: true };
   }
 
+  // Recherche de cartes : une source qui n'a pas pu répondre (réseau coupé, réponse illisible, service en panne
+  // ou surchargé) — par opposition à une réponse « rien trouvé » ou une demande refusée (400, 404).
+  function estInjoignable(err) {
+    if (!err) return false;
+    const st = Number(err.status) || 0;
+    return !st || st >= 500 || st === 408 || st === 429;
+  }
+  // Cause d'une recherche impossible, à dire à l'utilisateur (sans promettre de nouvel essai automatique)
+  function causeRecherche(err, enLigne) {
+    if (Number(err && err.status) || 0) return "le service des cartes ne répond pas pour le moment";
+    return enLigne === false ? "pas de connexion internet" : "le réseau ne répond pas";
+  }
+
   function progressOf(total, ids, owned, sid, subs) {
     const own = owned || {}, t = Number(total) > 0 ? Number(total) : 0;
     if (Array.isArray(ids)) {
@@ -1313,7 +1326,7 @@
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, restoreSelection,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };

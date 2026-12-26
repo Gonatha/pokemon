@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-26 (8 h). La PROCHAINE : recherche pendant une panne du
+  service des cartes. Un 503 rendait « rien trouvé » : Explorer disait « Aucun Pokémon… Vérifie l'orthographe »,
+  l'accueil faisait disparaître le bloc Cartes sans un mot, le scanner disait « aucune carte trouvée », et ce vide
+  restait en mémoire jusqu'au rechargement. Désaccord : l'architecte voulait « toutes les langues en échec » ;
+  l'avocat : base française en 503 + anglaise vide pour un nom français ne prouve rien → liste vide ET une langue
+  injoignable = panne. Relecteur NO-GO sur la 1re version (lever une erreur) : un numéro PARASITE lu par l'OCR
+  faisait échouer toute la recherche du scanner pendant une panne partielle, et la page de classeur (autre
+  session) aurait jeté un résultat déjà trouvé. Version retenue : le contrat ne change pas (une liste, jamais
+  d'erreur nouvelle) ; la liste NOTE la panne (`incomplet` → pas gardée en mémoire ; vide → `panne`) ; seuls les
+  écrans finaux la lisent (accueil, Explorer, scanner caméra/photo/saisie) et disent la cause
+  (`CardfolioCore.causeRecherche`), sans promettre de nouvel essai (retaper suffit). js/multiscan.js et js/live.js
+  inchangés. Écartés : nouvel essai automatique, bouton, bandeau.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-26 (6 h). Candidats : restes des pannes (prix chargés deux
   fois en passant d'une extension à l'autre, page en échec non réessayée pendant une panne des séries, message de
   la recherche d'Explorer, étiquette EN à tort pendant une panne française). L'avocat a proposé mieux : les PRIX
@@ -109,14 +121,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [architecte] PROCHAINE. Recherche pendant une panne du service : `findPokemon` avale les erreurs et
-  `searchCardsNet` ne compte que les erreurs réseau (un 503 rend `[]`) — Explorer affirme alors « Aucun Pokémon
-  trouvé… Vérifie l'orthographe », et `searchCards` garde ce vide en mémoire jusqu'au rechargement (accueil et
-  scanner aussi). Plan : 5xx/408/429 = injoignable, statut propagé si toutes les langues échouent, réponse
-  partielle non mémorisée ; message d'Explorer « service indisponible » ou « pas de connexion » (sans promettre de
-  nouvel essai) ; vérifier les appelants du scanner (pas de « HTTP 503 sur /… » affiché), js/live.js,
-  js/multiscan.js. Aussi : l'infobulle EN pendant une panne française (« Affichée en anglais ») ; une carte cochée
-  pendant une panne française garde peut-être nom et extension anglais dans `ownedMeta` (à vérifier).
+- [architecte] Pendant une panne de la base française : l'infobulle EN dit « absente de la base française » (dire
+  « Affichée en anglais ») ; une carte cochée pendant la panne garde peut-être nom et extension anglais dans
+  `ownedMeta` (`ficheIncomplete` ne la rafraîchit que si l'image manque) — à vérifier.
+- [relecteur] Explorer SANS RÉSEAU (préexistant) : `findPokemon` avale `offlineError` (`.catch(() => [])`) et dit
+  encore « Aucun Pokémon trouvé… Vérifie l'orthographe » pour un nom absent de la liste locale (seul le 503 est
+  traité, passe 8 h). Piste : `.catch(e => Object.assign([], isNetError(e) ? { panne: e } : {}))`. Aussi : à
+  l'accueil, une langue coupée par le réseau + l'autre vide dit « le service ne répond pas ».
+- [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
+  mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
+  pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».
 - [relecteur + testeur] Échange : écran périmé — si le destinataire a ACCEPTÉ juste avant mon « Retirer ma
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
   par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord).

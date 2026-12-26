@@ -1560,3 +1560,17 @@ test("restoreSelection : la sélection gardée revient, sans les cartes devenues
   C.restoreSelection(saved, give, get);
   assert.deepEqual(saved, { give: ["a", "z"], receive: ["y"] }, "la sélection gardée n'est pas modifiée");
 });
+
+test("estInjoignable / causeRecherche : une panne n'est pas « rien trouvé »", () => {
+  const e = st => Object.assign(new Error("x"), st ? { status: st } : {});
+  for(const st of [500, 502, 503, 504, 408, 429]) assert.equal(C.estInjoignable(e(st)), true, `HTTP ${st}`);
+  for(const st of [400, 404, 403]) assert.equal(C.estInjoignable(e(st)), false, `HTTP ${st} : réponse, pas panne`);
+  assert.equal(C.estInjoignable(new TypeError("Failed to fetch")), true, "réseau coupé");
+  assert.equal(C.estInjoignable(new SyntaxError("JSON")), true, "réponse illisible");
+  assert.equal(C.estInjoignable(null), false);
+  assert.equal(C.causeRecherche(e(503), true), "le service des cartes ne répond pas pour le moment");
+  assert.equal(C.causeRecherche(e(503), false), "le service des cartes ne répond pas pour le moment", "un statut prouve que le réseau répond");
+  assert.equal(C.causeRecherche(new TypeError("x"), false), "pas de connexion internet");
+  assert.equal(C.causeRecherche(new TypeError("x"), true), "le réseau ne répond pas");
+  assert.equal(C.causeRecherche(null, undefined), "le réseau ne répond pas");
+});
