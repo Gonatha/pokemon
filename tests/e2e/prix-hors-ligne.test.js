@@ -94,3 +94,56 @@ test("« Calculer la valeur » hors ligne : rien n'est tenté, « pas de connexi
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("prix : la version anglaise (seule cotée) en panne n'efface pas un prix connu ; elle revient → nouveau prix", async () => {
+  // Pikachu : fiche française sans prix (vieille carte), prix connu de 42 € gardé il y a 2 jours
+  let panneEn = true;
+  const deuxJours = Date.now() - 2 * 864e5;
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01",
+    storage: { "pk.prices": { "sv01-001": { v: 2, t: deuxJours, cm: { avg30: 42, avg: 42, trend: 42 }, r: "Commune" } } },
+    prepare: async ctx => {
+      await ctx.route(/\/v2\/fr\/cards\/sv01-001$/, async route => {
+        const r = await route.fetch(); const j = await r.json(); delete j.pricing;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+      });
+      await ctx.route(/\/v2\/en\/cards\/sv01-001$/, route => panneEn ? route.fulfill({ status: 503, body: "{}" }) : route.fallback());
+    } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const prix = () => page.locator('#grid .card[data-id="sv01-001"] .pslot').innerText();
+  await page.locator('#grid [data-open="sv01-001"]').waitFor();
+  await page.waitForFunction(() => !document.querySelector("#loadPrices")?.disabled);   // file des prix finie
+  await page.waitForTimeout(600);   // enregistrement différé des prix
+  assert.match(await prix(), /42,00/, "le prix connu reste affiché");
+  const garde = (await page.evaluate(() => JSON.parse(localStorage.getItem("pk.prices"))))["sv01-001"];
+  assert.equal(garde.cm.avg30, 42, "le prix connu n'est pas effacé");
+  assert.equal(garde.t, deuxJours, "et n'est pas déclaré frais : un nouvel essai aura lieu");
+  // La version anglaise revient : rouvrir l'extension charge le nouveau prix (5 € dans le faux service)
+  panneEn = false;
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator('#grid [data-open="sv02-001"]').waitFor();
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.waitForFunction(() => /5,00/.test(document.querySelector('#grid .card[data-id="sv01-001"] .pslot')?.textContent || ""));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("prix : « voir le prix » d'une carte jamais chiffrée pendant la panne de la version anglaise → « Prix indisponible pour le moment »", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", prepare: async ctx => {
+    await ctx.route(/\/v2\/fr\/cards\/sv01-00\d$/, async route => {
+      const r = await route.fetch(); const j = await r.json(); delete j.pricing;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+    });
+    await ctx.route(/\/v2\/en\/cards\/sv01-00\d$/, route => route.fulfill({ status: 503, body: "{}" }));
+  } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('#grid [data-open="sv01-001"]').waitFor();
+  await page.waitForFunction(() => !document.querySelector("#loadPrices")?.disabled);   // file automatique finie
+  await page.evaluate(() => { const t = document.querySelector(".toast"); if(t) t.hidden = true; });
+  const bouton = page.locator('#grid .card[data-id="sv01-001"] [data-price]');
+  await bouton.waitFor();
+  await bouton.click();
+  await page.waitForFunction(() => /Prix indisponible pour le moment/.test(document.querySelector(".toast:not([hidden])")?.textContent || ""));
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("pk.prices") || "{}")))["sv01-001"], undefined, "rien de faux enregistré");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

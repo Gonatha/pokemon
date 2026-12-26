@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte vs avocat-utilisateur] Passe du 2026-12-26 (14 h). L'architecte : un prix connu EFFACÉ quand la
+  version anglaise (seule cotée pour les vieilles cartes) ne répond pas — `priceFromCard` avalait l'échec puis
+  écrivait une entrée sans prix datée de maintenant (« pas de prix » frais 24 h, valeur de la collection en
+  baisse, inscrite dans l'historique, et « Prix à jour »). L'avocat : sous « Il me manque », une carte cochée
+  disparaît sous le doigt sans un mot, et la dernière laisse une grille vide (à chaque booster). Retenu
+  l'architecte en premier (donnée fausse enregistrée) ; celle de l'avocat → PROCHAINE. Désormais, version anglaise
+  injoignable (panne, réseau, 408/429 ; un 404 reste une vraie absence) : prix connu gardé avec sa date (nouvel
+  essai ensuite), prix américain seul gardé mais jamais « frais », sinon rien d'écrit
+  (`CardfolioCore.prixApresPanne`). `priceFromCard` ne lève toujours pas. Testeur VERT (sondes : 404 inchangé,
+  coupure/429 gardés, fiche, valeur, « Actualiser ») ; relecteur NO-GO : « voir le prix » d'une carte jamais
+  chiffrée ne répondait plus rien pendant la panne → « Prix indisponible pour le moment » si rien n'est
+  enregistré (e2e). Restes : « Prix à jour » et « Valeur de la collection à jour » restent optimistes pendant la
+  panne (`fail` ne compte pas ces cartes) ; la rareté n'est pas gardée quand rien n'est écrit.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-26 (12 h). L'architecte : réparer le nom anglais d'une carte
   cochée pendant une panne française (plan détaillé, voir Idées). L'avocat : rare et touche la synchro — et propose
   un parcours fréquent : en boutique, filtre « Il me manque », on cherche « Pikachu » qu'on a déjà → « Aucune
@@ -140,6 +153,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [avocat-utilisateur] PROCHAINE. Sous « Il me manque », cocher une carte la fait disparaître sous le doigt sans
+  un mot (`refreshCardEl` fait `el.remove()`, l'animation ne se voit pas) : une erreur de toucher est introuvable
+  pour un débutant ; la dernière carte cochée laisse une grille VIDE (`renderGrid` pas rappelée). Attendu : toast
+  « Dracaufeu ajoutée. Pour la revoir ou la décocher : filtre « Je l'ai ». » (≈ 5 s, fusionné avec « Détails
+  retrouvés ») ; sous « Je l'ai », décochage sans détails : « Carte retirée. Pour la recocher : filtre « Il me
+  manque ». » ; grille sans carte → `renderGrid()` (« Bravo, l'extension est complète ! »). Test : clic sur
+  `input[data-own]`, toast exact à 390×844 ; tout cocher → « Bravo » ; sous « Toutes », aucun message.
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
