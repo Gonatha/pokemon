@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (22 h). L'avocat : au scanner, « Ou tape le n° » — « 025 165 »,
+  « 025-165 », « 025.165 » n'étaient pas lus comme un numéro (le « / » est sur la 2e page du clavier d'un
+  téléphone) → « Aucune carte trouvée ». L'architecte : l'import d'une sauvegarde dit « Rien de nouveau » alors
+  qu'il a rendu détails et prix perso → PROCHAINE. Retenu l'avocat (geste fréquent, pur, sans risque).
+  `CardfolioCore.saisieNumero` : seulement la saisie ENTIÈRE « [lettres]chiffres, séparateur (espace, -, ., –),
+  [lettres]2-3 chiffres » devient « …/… » ; appelée par la seule saisie manuelle (`onScanManual`) — l'avocat contre
+  l'élargissement de `parseNums` : la caméra et le scan de page y liraient des PV ou des dégâts comme numéros.
+  Inchangés : « Pikachu », « Porygon 2 », « SWSH 050 », « 25 », « me02 025 » (même préfixe exigé des deux côtés —
+  relecteur), virgule acceptée. Écarté : « Pikachu 25 » (ambigu). Testeur VERT (caméra non affectée, « 1 165 »
+  et « 001 / 165 » trouvés), relecteur GO. Reste (autre session) : la recherche manuelle d'une case du scan de
+  page (js/multiscan.js `onSearch`, `#msQ`) a la même gêne — y appeler `CardfolioCore.saisieNumero`.
 - [architecte] Passe du 2026-12-26 (20 h). La PROCHAINE : hors ligne ou en panne, la page Partenaires affichait
   l'erreur ET « Personne pour l'instant… » / « Partage ton code ami… » (les amis semblaient disparus), et un échec
   de la publication des doubles empêchait même de lire les amis ;
@@ -194,6 +205,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [architecte] PROCHAINE. L'import d'une sauvegarde peut dire « Rien de nouveau : tout était déjà dans ta
+  collection » alors qu'il vient de compléter `items` (exemplaires, état, à l'échange — publiés et synchronisés)
+  et `custom` (prix perso) de cartes déjà là : `importBackup` ne compte que `added, kept, prio, excl`. Plan :
+  compter `details` (entrée `items` non triviale reçue par une carte déjà possédée) et `prix` (prix perso ajouté
+  à une carte non nouvelle), les dire dans le message (« détails de N cartes récupérés », « N prix perso
+  récupérés », 6 s) ; fusion inchangée (additive) ; compléter les `deepEqual` existants (sans les affaiblir).
+- [architecte] Mineur : `collectionReplaced` ne redessine la fiche ouverte que si `owned`/`items` changent ;
+  après une synchro du prix perso ou de la priorité, elle reste périmée (l'étoile peut faire l'inverse de ce
+  qu'elle affiche). Aussi : photos de couverture des classeurs absentes de l'export (format plus lourd).
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||

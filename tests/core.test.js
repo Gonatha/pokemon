@@ -1608,3 +1608,15 @@ test("prixApresPanne : la version anglaise injoignable n'efface pas un prix conn
   // Rien n'est modifié
   assert.equal(ancien.t, 1000); assert.equal(neuf.t, 99999); assert.equal(neuf.cm, undefined);
 });
+
+test("saisieNumero : un numéro tapé sans « / » (clavier de téléphone) vaut le numéro avec « / »", () => {
+  for(const [q, attendu] of [["025 165", "025/165"], ["025-165", "025/165"], ["025.165", "025/165"], [" 25 165 ", "25/165"],
+    ["TG05 TG30", "TG05/TG30"], ["SWSH050 - SWSH100", "SWSH050/SWSH100"], ["025 – 165", "025/165"], ["025,165", "025/165"],
+    ["tg05 TG30", "tg05/TG30"]]) assert.equal(C.saisieNumero(q), attendu, q);
+  for(const q of ["025/165", "Pikachu", "Porygon 2", "SWSH 050", "25", "Dracaufeu ex", "1 2", "25 7", "025 1650", "Mew 151",
+    "me02 025", "xy1 12", "sv1 25", "TG05 GG30"]) assert.equal(C.saisieNumero(q), q, `inchangé : ${q}`);   // préfixes différents : pas un « n°/total »
+  assert.equal(C.saisieNumero(null), "");
+  // Le résultat est bien lu comme un numéro par parseNums
+  assert.equal(C.parseNums(C.saisieNumero("025 165"))[0].num, C.parseNums("025/165")[0].num);
+  assert.equal(C.parseNums(C.saisieNumero("TG05 TG30")).length, C.parseNums("TG05/TG30").length);
+});
