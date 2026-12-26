@@ -358,8 +358,8 @@
     const k = L.hudLayout(w, h);
     g.save();
     g.font = `800 ${k.mark.size}px system-ui, sans-serif`; g.textBaseline = "top";
-    g.fillStyle = "rgba(0,0,0,.45)"; g.fillText("Cardfolio", k.mark.x + 2, k.mark.y + 2);
-    g.fillStyle = "rgba(255,255,255,.9)"; g.fillText("Cardfolio", k.mark.x, k.mark.y);
+    g.fillStyle = "rgba(0,0,0,.45)"; g.fillText("Pokéclat", k.mark.x + 2, k.mark.y + 2);
+    g.fillStyle = "rgba(255,255,255,.9)"; g.fillText("Pokéclat", k.mark.x, k.mark.y);
     g.restore();
     if (!st.hud) return;
     const a = L.hudAlpha(now() - st.hud.shown, now() - st.hud.seen);
@@ -464,7 +464,7 @@
   async function share() {
     if (!rec.blob) return;
     const file = new File([rec.blob], rec.name, { type: rec.blob.type });
-    try { await navigator.share({ files: [file], title: "Mon scan Cardfolio" }); rec.saved = true; renderRec(); }
+    try { await navigator.share({ files: [file], title: "Mon scan Pokéclat" }); rec.saved = true; renderRec(); }
     catch (e) { if (e && e.name !== "AbortError") download(); }
   }
   const canShareFile = () => {

@@ -23,6 +23,8 @@ const PAIRES = [
   ["muted", "bg", 4.5], ["muted", "surface", 4.5], ["muted", "surface-2", 4.5], ["muted", "tint", 4.5], ["muted", "slot", 4.5],
   ["accent", "bg", 4.5], ["accent", "surface", 4.5], ["accent", "surface-2", 4.5], ["accent-ink", "accent", 4.5],
   ["ok", "bg", 4.5], ["ok", "surface", 4.5], ["ok", "tint", 4.5],
+  ["sel", "bg", 4.5], ["sel", "surface", 4.5], ["sel", "surface-2", 4.5], ["sel", "tint", 4.5],
+  ["bad", "bg", 4.5], ["bad", "surface", 4.5], ["bad", "surface-2", 4.5], ["new-ink", "new", 4.5], ["logo", "surface", 3],
 ];
 
 test("les variables du thème sont lues dans les deux thèmes", () => {
