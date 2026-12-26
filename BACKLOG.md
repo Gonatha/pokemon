@@ -19,6 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (6 h). Candidats : restes des pannes (prix chargés deux
+  fois en passant d'une extension à l'autre, page en échec non réessayée pendant une panne des séries, message de
+  la recherche d'Explorer, étiquette EN à tort pendant une panne française). L'avocat a proposé mieux : les PRIX
+  HORS LIGNE — ouvrir une extension sans réseau (en boutique) lançait la file des prix, chaque carte échouait,
+  puis « 0 prix chargés, 150 indisponibles » faisait croire l'app cassée. L'architecte recommandait un lot
+  « recherche pendant une panne » (voir PROCHAINE). Retenu l'avocat : situation fréquente, correctif local.
+  Hors ligne, la file automatique ne tente ni n'annonce rien ; le bouton dit « Pas de connexion internet : les
+  prix se chargeront au retour du réseau » ; au retour du réseau (« online »), les prix manquants de l'extension
+  affichée se chargent d'eux-mêmes ; tout en échec en ligne → « Prix indisponibles pour le moment : les prix
+  connus restent affichés. » au lieu de « 0 prix chargés ». Écartés : les prix en double (l'architecte : le
+  rappel suivant redésactive le bouton, coût = requêtes en double) ; la page non réessayée (très étroit).
+  Testeur VERT ; relecteur NO-GO : au retour du réseau, l'écouteur relançait les prix de l'extension PRÉCÉDENTE
+  quand une autre était en cours de chargement ou en échec (`current` pas encore remplacé) — page cachée, et
+  `renderGrid()` plantait sur une grille absente en tri par prix → écouteur seulement si `#grid` est à l'écran et
+  sans chargement en cours. Aussi : « Actualiser les prix » hors ligne dit « les prix affichés sont les derniers
+  connus » (rien ne se recharge de soi-même pour des prix frais) ; pas de bilan de prix quand le réseau a coupé
+  en cours de file ; « Calculer la valeur » ne tente plus rien hors ligne (testeur : même défaut). Reste : un
+  « online » pendant une file en échec encore en cours est ignoré (`setPricing`) — prix repris à la réouverture.
 - [architecte + avocat-utilisateur] Passe du 2026-12-26 (4 h). Candidats : messages de panne d'Explorer et de la
   liste des extensions, totaux accueil/extension, `signup` admin, démarrage plus rapide. Accord des deux sur la
   panne : si TOUTES les séries échouent, l'accueil disait « Aucune extension trouvée » sans message ni nouvel
@@ -91,6 +109,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
+- [architecte] PROCHAINE. Recherche pendant une panne du service : `findPokemon` avale les erreurs et
+  `searchCardsNet` ne compte que les erreurs réseau (un 503 rend `[]`) — Explorer affirme alors « Aucun Pokémon
+  trouvé… Vérifie l'orthographe », et `searchCards` garde ce vide en mémoire jusqu'au rechargement (accueil et
+  scanner aussi). Plan : 5xx/408/429 = injoignable, statut propagé si toutes les langues échouent, réponse
+  partielle non mémorisée ; message d'Explorer « service indisponible » ou « pas de connexion » (sans promettre de
+  nouvel essai) ; vérifier les appelants du scanner (pas de « HTTP 503 sur /… » affiché), js/live.js,
+  js/multiscan.js. Aussi : l'infobulle EN pendant une panne française (« Affichée en anglais ») ; une carte cochée
+  pendant une panne française garde peut-être nom et extension anglais dans `ownedMeta` (à vérifier).
 - [relecteur + testeur] Échange : écran périmé — si le destinataire a ACCEPTÉ juste avant mon « Retirer ma
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
   par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord).

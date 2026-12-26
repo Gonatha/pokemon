@@ -2744,6 +2744,12 @@ $("#main").addEventListener("click", async e => {
 });
 
 async function loadAllPrices(btn){
+  if(navigator.onLine === false){
+    // « Actualiser » : les prix affichés sont déjà là, rien ne se rechargera de soi-même (relecteur)
+    toast(btn.textContent.startsWith("Actualiser") ? "Pas de connexion internet : les prix affichés sont les derniers connus."
+      : "Pas de connexion internet : les prix se chargeront au retour du réseau.");
+    return;
+  }
   const set = current, ids = set.cards.map(c => c.id);
   const force = btn.textContent.startsWith("Actualiser");
   btn.disabled = true;
@@ -2757,7 +2763,7 @@ async function loadAllPrices(btn){
     refreshKpis(); updateGlobal();
     if(sortBy === "price") renderGrid();
     if(btn.isConnected){ btn.disabled = false; btn.textContent = "Actualiser les prix"; }
-    toast(fail ? `${ids.length - fail} prix chargés, ${fail} indisponibles` : "Prix à jour");
+    toast(!fail ? "Prix à jour" : fail >= ids.length ? "Prix indisponibles pour le moment : les prix connus restent affichés." : `${ids.length - fail} prix chargés, ${fail} indisponibles`);
   }
 }
 
@@ -2858,7 +2864,10 @@ function renderTrades(){
 let setPricing = null;   // extension dont les prix se chargent en ce moment
 async function autoPriceSet(set){
   const ids = set.cards.map(c => c.id).filter(id => !priceFresh(id));
-  if(!ids.length || setPricing === set) return;
+  // Hors ligne (en boutique…) : rien n'est tenté ni annoncé — avant, chaque carte échouait une à une puis
+  // « 0 prix chargés, 150 indisponibles » faisait croire l'app cassée (avocat). Les prix connus restent
+  // affichés ; ceux qui manquent se chargent au retour du réseau (écouteur « online » plus bas).
+  if(!ids.length || setPricing === set || navigator.onLine === false) return;
   ids.sort((a, b) => (owned[b] ? 1 : 0) - (owned[a] ? 1 : 0));
   setPricing = set;
   const btn = () => current === set ? $("#loadPrices") : null;
@@ -2873,10 +2882,17 @@ async function autoPriceSet(set){
   if(current === set){
     refreshKpis(); if(sortBy === "price") renderGrid();
     const b = btn(); if(b){ b.disabled = false; b.textContent = "Actualiser les prix"; }
-    if(fail && done) toast(`${done - fail} prix chargés, ${fail} indisponibles`);
+    // Tout a échoué (réseau qui ne répond pas, service en panne) : pas de « 0 prix chargés »
+    if(fail && done && navigator.onLine !== false) toast(fail >= done ? "Prix indisponibles pour le moment : les prix connus restent affichés." : `${done - fail} prix chargés, ${fail} indisponibles`);
   }
   updateGlobal();
 }
+// Retour du réseau : les prix manquants de l'extension affichée se chargent d'eux-mêmes
+// — seulement si sa grille est à l'écran (une autre extension peut être en train de se charger, ou en échec :
+// `current` n'y est pas encore remplacé — relecteur) et sans chargement déjà en cours (bouton désactivé)
+window.addEventListener("online", () => {
+  if(view === "set" && current && $("#grid") && !$("#loadPrices")?.disabled) autoPriceSet(current);
+});
 
 /* ================= Fiche détaillée ================= */
 function isSpecialRarity(rarity){
@@ -3549,7 +3565,10 @@ let globalBusy = false;
 async function calcGlobal(quiet){
   const ids = Object.keys(owned).filter(id => !priceFresh(id));
   if(!ids.length || globalBusy) return;
-  if(quiet === true && navigator.onLine === false) return;
+  if(navigator.onLine === false){   // rien n'est tenté sans réseau (avant : « N prix indisponibles »)
+    if(quiet !== true) toast("Pas de connexion internet : la valeur sera calculée au retour du réseau.");
+    return;
+  }
   globalBusy = true; const b = $("#gCalc"); b.hidden = false; b.disabled = true;
   const {fail} = await priceQueue(ids, false, (id, done) => {
     b.textContent = `Prix… ${done}/${ids.length}`;
@@ -3563,6 +3582,9 @@ async function calcGlobal(quiet){
 // Lancé tout seul à l'ouverture de l'app, à la connexion et quand la synchro apporte des cartes
 let _autoCalc;
 function autoCalcSoon(){ clearTimeout(_autoCalc); _autoCalc = setTimeout(() => calcGlobal(true), 800); }
+// Promis par « Calculer la valeur » hors ligne ; explicite (un autre chemin le fait aujourd'hui, sans garantie) —
+// sans double calcul : autoCalcSoon remplace le minuteur en cours
+window.addEventListener("online", autoCalcSoon);
 
 /* ================= Historique de la valeur ================= */
 // Un état par jour (prix et quantités des cartes possédées), gardé sur l'appareil seulement.
