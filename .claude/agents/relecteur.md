@@ -29,6 +29,13 @@ parte en Pull Request. Tu es sceptique par métier.
    - Le journal d'usage reste-t-il anonyme ?
 4. **Principes du projet** (`CLAUDE.md`) : toujours statique, vanilla, sans build ;
    modules utilisables sous Node ; tout en français.
+   - Un message d'état (vide, « Bravo », « aucune ») posé par une mise à jour sur place : testé avec le geste
+     INVERSE et par un autre chemin (fiche, « + »/« − », synchro) — ce qui le pose sait-il le retirer ?
+   - Une fonction partagée qui se met à LEVER là où elle rendait vide : chaque `Promise.all` et chaque repli qui
+     l'appelle, essayés avec UNE requête en panne sur plusieurs (pas seulement la panne totale).
+   - Un cache mémoire ajouté devant un chargement existant : clé complète (langue…), péremption, entrée
+     consommée ? Le chemin normal (hors préchargement) recharge-t-il toujours ? Qui retamponne la donnée comme
+     fraîche (`t: Date.now()`) ?
 5. **Tests** : la nouveauté est-elle couverte ? La suite est-elle verte (preuve à
    l'appui) ?
 
@@ -49,6 +56,45 @@ parte en Pull Request. Tu es sceptique par métier.
   (leçon de la PR #52).
 - **Sélecteur `[data-…]` seul ?** Qualifie-le (`button[data-face]`) ou limite-le à un conteneur : le
   même attribut peut vivre dans du HTML rendu ailleurs (leçon de la PR #64).
+- **Un geste relance tout le rendu ?** (`render…()` dans un gestionnaire de clic) Vérifie qu'il préserve
+  défilement, sections dépliées et focus — sinon mise à jour sur place. Un test e2e à une seule section
+  ne le voit pas : il en faut plusieurs, et une page qui défile (leçon de la PR #70). Et à l'inverse :
+  une mise à jour sur place doit tenir à jour TOUS les consommateurs des données du rendu (copie,
+  compteurs, pastilles, chargements en cours) — le rendu complet le faisait gratuitement.
+- **Confirmation en deux touchers ?** Elle doit exécuter exactement ce qu'elle a annoncé : mémoriser
+  l'action et la liste, se désarmer si elles changent, ignorer le double toucher (leçon de la PR #73).
+- **Mémoire d'annulation ou de restauration ?** Liste TOUS les chemins qui cochent, décochent, annulent
+  ou remplacent la donnée, et vérifie que chacun met la mémoire à jour (ou la purge) : une entrée
+  oubliée fait ressusciter des données périmées (leçon de la PR #74).
+- **Collection remplacée (synchro, autre onglet, import) ?** Toutes les mémoires prises AVANT doivent être
+  purgées, y compris celles des MODULES : « Annuler » et sélection d'un classeur (`js/binder.js`),
+  fenêtres ouvertes qui gardent l'ancien objet, fiche carte ouverte. Un seul point d'entrée :
+  `collectionReplaced` (index.html) — tout nouveau chemin de remplacement passe par lui (PR « deux onglets »).
+
+- **Cache du service worker ou copie locale qui vit plus longtemps ?** Vérifie ce qu'il sert EN LIGNE
+  (stratégie « cache d'abord ») et qui retamponne la réponse comme fraîche (prix !). Les e2e ordinaires
+  bloquent le service worker (`serviceWorkers: "block"`) : exige un test qui l'autorise (PR hors ligne).
+
+- **Champ éditable en place avec `onblur` ?** Teste aussi un RENDU D'ARRIÈRE-PLAN pendant la saisie (prix,
+  synchro, autre onglet) : retirer le champ déclenche `blur` en plein `innerHTML` → erreur DOM et saisie à
+  moitié enregistrée. Une seule fin (drapeau), et le rendu de fond attend la fin (renommage d'un classeur).
+
+- **Suppression marquée par une pierre tombale (tampon sans valeur) ?** Elle doit survivre à DEUX fusions
+  successives (cartes, prix, préférences, classeurs) : une boucle de fusion qui ne parcourt que les valeurs
+  la perd, et un appareil resté hors ligne fait ressusciter l'élément (PR tampon des classeurs importés).
+
+- **Remplacement de la collection ?** Tout contenu passé à `replaceCollection` ou `applyLocal` doit être
+  COMPLET (classeurs et préférences compris) ; une transformation locale (échange) part de
+  `Cloud.collection()`, jamais d'une copie partielle d'un module : un champ absent y devient une
+  suppression synchronisée (échanges, passe 0 h ; restauration d'une vieille sauvegarde : au backlog).
+- **`catch` d'un appel serveur ?** Distingue le refus explicite (message du serveur) de l'inconnu (coupure :
+  le serveur a pu valider). Puis rejoue les gestes faits ENSUITE sur la liste locale périmée (bouton encore
+  affiché, autre onglet) et les déclenchements parallèles (ready, auth, visibilité, minuteur) : aucun ne doit
+  effacer ce que le premier a noté (échange appliqué mais jamais reçu, 2026-12-24). L'état serveur qui
+  décide d'une écriture se relit APRÈS la synchro, avant de noter quoi que ce soit (sinon double application).
+- **Rendu après un `await` (chargement, action) ?** Il doit vérifier que la page affichée est toujours la sienne
+  (compteur avancé à TOUTE navigation, ou adresse inchangée), erreurs comprises — sinon une réponse tardive
+  remplace la page où l'utilisateur est allé (classeurs #114, échanges 2026-12-25).
 
 ## Ce que tu produis
 

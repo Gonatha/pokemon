@@ -19,6 +19,9 @@
   "use strict";
 
   const MAX_COLS = 12, MAX_ROWS = 12, MAX_SHEETS = 200;
+  // MAX_SHEETS borne ce qu'on SAISIT. Un classeur dont le contenu l'exige (format réduit, recto seul, ajout,
+  // bac…) peut dépasser : avant, les cartes au-delà de 200 feuilles quittaient le classeur sans un mot.
+  const HARD_SHEETS = MAX_SHEETS * 2 * MAX_COLS * MAX_ROWS;
   // Bac « Mis de côté » : plafond large, qui protège seulement d'une sauvegarde ou d'une synchro aberrante
   const MAX_TRAY = 1000;
   const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -36,16 +39,25 @@
   ];
   function dims(b) {
     const d = b || {};
-    return { cols: clampInt(d.cols, 1, MAX_COLS, 3), rows: clampInt(d.rows, 1, MAX_ROWS, 3),
-      sheets: clampInt(d.sheets, 1, MAX_SHEETS, 10), duplex: d.duplex !== false };
+    const cols = clampInt(d.cols, 1, MAX_COLS, 3), rows = clampInt(d.rows, 1, MAX_ROWS, 3), duplex = d.duplex !== false;
+    // Au-delà de 200 feuilles seulement si les pochettes du classeur l'exigent (un nombre hostile reste borné)
+    // Borne d'après la dernière pochette OCCUPÉE : des pochettes vides (lien forgé) n'agrandissent rien
+    const besoin = Array.isArray(d.slots) ? sheetsFor(occupied(d.slots), cols, rows, duplex) : 1;
+    return { cols, rows, sheets: clampInt(d.sheets, 1, Math.max(MAX_SHEETS, besoin), 10), duplex };
   }
   const perFace = (b) => { const d = dims(b); return d.cols * d.rows; };
   const faces = (b) => { const d = dims(b); return d.sheets * (d.duplex ? 2 : 1); };
   const capacity = (b) => perFace(b) * faces(b);
   // Nombre de feuilles nécessaires pour `n` cartes (au moins 1)
+  // Nombre de pochettes jusqu'à la dernière occupée (incluse)
+  function occupied(slots) {
+    let n = slots.length;
+    while (n > 0 && slots[n - 1] == null) n--;
+    return n;
+  }
   function sheetsFor(n, cols, rows, duplex) {
     const per = Math.max(1, cols * rows) * (duplex === false ? 1 : 2);
-    return Math.min(MAX_SHEETS, Math.max(1, Math.ceil(Math.max(0, n) / per)));
+    return Math.min(HARD_SHEETS, Math.max(1, Math.ceil(Math.max(0, n) / per)));
   }
   const facesFor = (n, cols, rows) => Math.max(1, Math.ceil(Math.max(0, n) / Math.max(1, cols * rows)));
   // « 4 colonnes × 5 lignes = 20 cartes par face »
@@ -92,6 +104,19 @@
     return out;
   }
   let seq = 0;
+  // Photos d'un classeur (couverture, fond, pages) : clés `pk.binderImg.<id>.<partie>`, sur l'appareil seulement.
+  // Rend les clés de ce classeur parmi `keys` — pour les copier (Dupliquer) ou toutes les retirer (Supprimer ;
+  // avant, les photos de pages restaient). Préfixe exact : « b1 » ne prend pas les photos de « b10 ».
+  function imageKeys(keys, id) {
+    const pre = "pk.binderImg." + id + ".";
+    return (keys || []).filter(k => typeof k === "string" && k.startsWith(pre) && k.length > pre.length);
+  }
+  // Coupe un texte à n unités sans laisser une moitié d'emoji (paire de substitution) : un caractère isolé est
+  // refusé par PostgreSQL (jsonb), et toute la collection ne partirait plus (relecteur et testeur).
+  function cutText(s, n) {
+    const t = String(s ?? "").slice(0, n);
+    return /[\uD800-\uDBFF]$/.test(t) ? t.slice(0, -1) : t;
+  }
   function newId(now, rand) {
     const r = typeof rand === "function" ? rand : Math.random;
     return (now || Date.now()).toString(36) + (seq++).toString(36) + Math.floor(r() * 1e6).toString(36);
@@ -105,11 +130,11 @@
     while (content.length && content[content.length - 1] == null) content.pop();
     const need = sheetsFor(content.length, d.cols, d.rows, d.duplex);
     const sheets = o.autoFit ? need : Math.max(d.sheets, need);
-    const b = { id: o.id || newId(o.now), name: String(o.name || "Mon classeur").slice(0, 60), cols: d.cols, rows: d.rows,
+    const b = { id: o.id || newId(o.now), name: cutText(o.name || "Mon classeur", 60), cols: d.cols, rows: d.rows,
       sheets, duplex: d.duplex, autoFit: !!o.autoFit, color: o.color || "#ae321f", bg: o.bg || null, pattern: o.pattern || null,
       cover: o.cover || null, pageBg: {}, source: o.source || { kind: "empty" }, invested: null,
-      created: o.now || Date.now(), updated: o.now || Date.now(), slots: [], tray: [] };
-    b.slots = fit(content, capacity(b));
+      created: o.now || Date.now(), updated: o.now || Date.now(), slots: content, tray: [] };
+    b.slots = fit(content, capacity(b));   // slots posés d'abord : la capacité suit le contenu, même au-delà de 200 feuilles
     return b;
   }
   // Tableau de `cap` pochettes rempli dans l'ordre (le surplus n'est jamais perdu : l'appelant agrandit d'abord)
@@ -130,7 +155,7 @@
     const d = dims(b);
     const pageBg = {};
     if (b.pageBg && typeof b.pageBg === "object") for (const k of Object.keys(b.pageBg)) { const c = safeColor(b.pageBg[k]); if (c && /^\d+$/.test(k)) pageBg[k] = c; }
-    const out = { ...b, ...d, name: String(b.name || "Mon classeur").slice(0, 60), pageBg,
+    const out = { ...b, ...d, name: cutText(b.name || "Mon classeur", 60), pageBg,
       color: safeColor(b.color) || "#ae321f", bg: safeColor(b.bg), pattern: PATTERNS.includes(b.pattern) ? b.pattern : null,
       cover: typeof b.cover === "string" && b.cover ? b.cover : null,
       invested: typeof b.invested === "number" && isFinite(b.invested) && b.invested > 0 ? b.invested : null,
@@ -280,16 +305,29 @@
     const need = sheetsFor(list.length, c, r, b.duplex);
     const sheets = b.autoFit ? need : Math.max(b.sheets, need);
     const out = { ...b, cols: c, rows: r, sheets };
+    out.sheets = dims(out).sheets;
     out.slots = fit(list, capacity(out));
-    return { binder: out, addedSheets: Math.max(0, sheets - b.sheets) };
+    return { binder: out, addedSheets: Math.max(0, out.sheets - b.sheets) };
   }
+  // « Annuler » un déplacement « Vers un autre classeur » : retire du classeur cible les cartes que ce geste y avait
+  // posées (pochettes at…at+n-1, seulement si elles y sont encore — une synchro a pu changer le reste), puis revient
+  // à son nombre de feuilles d'avant sans jamais perdre une carte (setSheets). Avant, seul le classeur de départ était
+  // rétabli : les cartes se retrouvaient dans les deux (avocat).
+  function undoAppend(b, at, ids, sheetsBefore) {
+    const slots = b.slots.slice();
+    (ids || []).forEach((id, i) => { if (slots[at + i] === id) slots[at + i] = null; });
+    return setSheets({ ...b, slots }, sheetsBefore || b.sheets);
+  }
+  // Classeur sans aucune carte (pochettes et bac) : un « Nouveau classeur » créé par un geste annulé peut disparaître
+  function isEmpty(b) { return !b.slots.some(Boolean) && !(b.tray || []).length; }
   // Change le nombre de feuilles sans jamais retirer une feuille qui contient une carte
   function setSheets(b, sheets) {
     let last = b.slots.length - 1;
     while (last >= 0 && b.slots[last] == null) last--;
     const min = sheetsFor(last + 1, b.cols, b.rows, b.duplex);
-    const s = Math.max(min, clampInt(sheets, 1, MAX_SHEETS, b.sheets));
+    const s = Math.max(min, clampInt(sheets, 1, Math.max(MAX_SHEETS, b.sheets), b.sheets));
     const out = { ...b, sheets: s };
+    out.sheets = dims(out).sheets;
     out.slots = fit(b.slots, capacity(out));
     return out;
   }
@@ -300,6 +338,7 @@
     while (last >= 0 && b.slots[last] == null) last--;
     out.sheets = Math.max(out.autoFit ? 1 : b.sheets, sheetsFor(last + 1, b.cols, b.rows, !!duplex));
     if (out.autoFit) out.sheets = sheetsFor(last + 1, b.cols, b.rows, !!duplex);
+    out.sheets = dims(out).sheets;
     out.slots = fit(b.slots, capacity(out));
     return out;
   }
@@ -591,16 +630,19 @@
   }
   // Ajoute des classeurs importés (sauvegarde JSON) à ceux de l'appareil : chacun est réparé par
   // normalize et rangé sous son identifiant (pas de doublon) ; les entrées invalides sont ignorées.
+  // Un classeur déjà sur l'appareil n'est JAMAIS écrasé (une vieille sauvegarde le remplacerait, puis
+  // la synchro propagerait la vieille version) : il est gardé tel quel et compté dans `kept`.
   function importBinders(current, incoming) {
     const out = { ...(current || {}) };
-    let added = 0;
-    if (!incoming || typeof incoming !== "object") return { binders: out, added };
+    let added = 0, kept = 0;
+    if (!incoming || typeof incoming !== "object") return { binders: out, added, kept };
     for (const k of Object.keys(incoming)) {
       const b = normalize(incoming[k]);
       if (!b) continue;
+      if (Object.prototype.hasOwnProperty.call(out, b.id)) { kept++; continue; }
       out[b.id] = b; added++;
     }
-    return { binders: out, added };
+    return { binders: out, added, kept };
   }
 
   /* ============ Lien de partage ============ */
@@ -618,6 +660,23 @@
     const o = slots.map((id) => (id && isOwned && isOwned(id) ? "1" : "0")).join("");
     return { v: SHARE_V, n: n.name, c: n.cols, r: n.rows, s: n.sheets, d: n.duplex ? 1 : 0,
       k: n.color, bg: n.bg, p: n.pattern, pb: n.pageBg, cv: safeCard(n.cover) ? n.cover : null, slots, o };
+  }
+  // Copie reçue par un lien : l'a-t-on déjà ? « Identique » = même grille (colonnes, lignes, recto-verso) et mêmes
+  // cartes aux mêmes places — une feuille vide ajoutée ne compte pas
+  // (classeur non vide) ; le nom, les couleurs, le bac et les cartes possédées par l'ami ne comptent pas. Parmi
+  // plusieurs, celui du même nom. Sinon, un nom libre : « Nom (2) », « (3) »… (avant : deux copies indiscernables).
+  // Rend { same: classeur existant | null, name }.
+  function receiveShared(list, b) {
+    const forme = (x) => { const d = shareData(x); return d && d.slots.some(Boolean) ? JSON.stringify([d.c, d.r, d.d, d.slots]) : null; };
+    const cle = (nm) => String(nm || "").trim().toLowerCase();
+    const mien = forme(b), tous = (list || []).filter(Boolean);
+    const pareils = mien ? tous.filter((x) => forme(x) === mien) : [];
+    const same = pareils.find((x) => cle(x.name) === cle(b.name)) || pareils[0] || null;
+    const pris = new Set(tous.map((x) => cle(x.name)));
+    const base = String(b.name || "");
+    let name = base;
+    for (let k = 2; !same && pris.has(cle(name)); k++) name = cutText(base, 60 - (" (" + k + ")").length).trimEnd() + " (" + k + ")";
+    return { same, name };
   }
   // États des pochettes d'un classeur reçu, du point de vue du DONNEUR (masque « 1 » = possédée) :
   // même forme que slotStates, sans rien lire de la collection de celui qui regarde.
@@ -670,17 +729,30 @@
     const s = (stack || []).concat([JSON.stringify(state)]);
     return s.slice(-(max || 50));
   }
-  function popUndo(stack) {
+  // « Annuler » défait la DISPOSITION (cartes, bac, format, feuilles, couleurs de page). Les réglages du
+  // classeur, modifiés sans instantané (nom, couleurs, texture, couverture, montant investi), sont repris
+  // du classeur actuel (`courant`) : annuler un déplacement ne doit pas remettre un ancien nom.
+  const REGLAGES = ["name", "color", "bg", "pattern", "cover", "invested"];
+  function popUndo(stack, courant) {
     const s = (stack || []).slice();
     const top = s.pop();
-    return { stack: s, state: top ? JSON.parse(top) : null };
+    const state = top ? JSON.parse(top) : null;
+    if (state && courant && typeof courant === "object") {
+      // Couleurs de page : elles suivent les pages (restaurées)… sauf si une palette ou « tout le classeur »
+      // les a effacées depuis l'instantané (plus aucune aujourd'hui, et l'apparence a changé) : on garde
+      // alors cet effacement. Changer la seule couverture n'y touche pas.
+      const vide = !Object.keys(courant.pageBg || {}).length;
+      if (vide && (state.color !== courant.color || state.bg !== courant.bg)) state.pageBg = {};
+      for (const k of REGLAGES) state[k] = courant[k] === undefined ? null : courant[k];
+    }
+    return { stack: s, state };
   }
 
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
-    page, spreadOf, movePage, swap, moveMany, append, shrinkToFit, resize, setSheets, setDuplex,
+    page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, safeColor, fromPrefs, importBinders, shareData, fromShare, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -719,30 +791,8 @@
   const STYLES = `
 /* ---------- Classeurs : liste ---------- */
 .bl{max-width:1180px;margin:0 auto;padding:4px 0 40px}
-.bl:has(.bs){display:grid;grid-template-columns:320px minmax(0,1fr);gap:28px;align-items:start}
-.bs{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
-.bs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.bs-head h2{font:700 17px var(--f-display);margin:0}
-.bs-head a{color:var(--ok);font-weight:600;font-size:13px;text-decoration:none;min-height:24px}
-.bs-head a:hover{text-decoration:underline}
-.bs-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
-.bs-kpis b{display:block;font:700 19px var(--f-display);overflow-wrap:anywhere}
-.bs-kpis span{color:var(--muted);font-size:12.5px;line-height:1.3;display:block}
-.bs-split{height:10px;border-radius:6px;background:var(--gold);overflow:hidden}
-.bs-split i{display:block;height:100%;background:var(--ok)}
-.bs-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:12.5px;color:var(--muted)}
-.bs-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--gold);margin-right:6px}
-.bs-legend i.on{background:var(--ok)}
-.bs-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--gold) 16%,var(--surface));font-size:13.5px}
-.bs-cta .btn{flex:none}
-.bs-sets{display:grid;gap:2px;margin-top:12px}
-.bs-set{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:10px;align-items:center;color:inherit;text-decoration:none;font-size:13px;padding:6px 0;min-height:44px}
-.bs-set span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bs-set .bar{display:block;height:6px;border-radius:4px;background:var(--slot);margin-top:5px;overflow:hidden}
-.bs-set .bar i{display:block;height:100%;background:var(--ok)}
-.bs-set b{font:700 12.5px var(--f-mono);color:var(--ok);text-align:right}
-.bs-set:hover span{color:var(--ok)}
-@media(max-width:900px){.bl:has(.bs){grid-template-columns:minmax(0,1fr);gap:22px}}
+.bs{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px;padding:10px 12px 10px 16px;border-radius:12px;background:color-mix(in srgb,var(--gold) 16%,var(--surface));font-weight:600}
+.bs .btn{flex:none;min-height:44px}
 .bl-head{margin-bottom:18px}
 .bl-head h1{font:800 28px var(--f-display);margin:0}
 .bl-lead{margin:4px 0 0;color:var(--muted)}
@@ -763,7 +813,7 @@
 .bl-meta b{font:700 17px var(--f-mono)}
 .bl-meta>span:not(.bar){color:var(--muted);font-size:12px}
 .bl-new{aspect-ratio:3/3.6;border:2px dashed var(--line);border-radius:6px 14px 14px 6px;background:none;color:var(--muted);display:grid;place-content:center;gap:8px;font-weight:600}
-.bl-new:hover{border-color:var(--accent);color:var(--accent)}
+.bl-new:hover{border-color:var(--ok);color:var(--ok)}
 .bl-new .ico{width:32px;height:32px;margin:auto}
 .bl-empty{text-align:center;padding:48px 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
 .bl-empty h2{font:800 22px var(--f-display);margin:18px 0 6px}
@@ -782,38 +832,38 @@
 .bw-steps button{border:0;background:var(--surface-2);border-radius:999px;padding:6px 14px 6px 6px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--muted)}
 .bw-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line);color:var(--fg);font:700 12px var(--f-mono)}
 .bw-steps [aria-current=true]{background:var(--tint);color:var(--fg)}
-.bw-steps [aria-current=true] b{background:var(--accent);color:var(--accent-ink)}
+.bw-steps [aria-current=true] b{background:var(--ok);color:var(--surface)}
 .bw-body{min-height:360px}
 .bw-s1,.bw-s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
 .bw-hint{color:var(--muted);font-size:13px;margin:0 0 10px}
 .bw-left h3:first-child,.bw-right h3:first-child{margin-top:0}
 .bw-gridpick{--n:6;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;width:min(100%,360px);touch-action:none;user-select:none;padding:8px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .bw-cell{aspect-ratio:63/88;border-radius:3px;border:1px solid var(--line);background:var(--surface);transition:background .08s,border-color .08s;cursor:pointer}
-.bw-cell.hov{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
-.bw-cell.on{background:var(--accent);border-color:var(--accent)}
+.bw-cell.hov{background:color-mix(in srgb,var(--ok) 22%,var(--surface));border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+.bw-cell.on{background:var(--ok);border-color:var(--ok)}
 .bw-gridtools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 14px;width:min(100%,360px)}
 .bw-dims{font:600 14px var(--f-body)}
-.linkbtn{border:0;background:none;color:var(--accent);text-decoration:underline;padding:0;font-weight:500}
+.linkbtn{border:0;background:none;color:var(--ok);text-decoration:underline;padding:0;font-weight:500}
 .bw-presets{display:flex;gap:8px;flex-wrap:wrap}
 .bw-preset{display:grid;justify-items:center;gap:3px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;min-width:72px}
-.bw-preset[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.bw-preset[aria-pressed=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
 .bw-preset b{font:700 13px var(--f-mono)}
 .bw-preset small{font-size:11px;color:var(--muted)}
 .bw-pv{display:grid;grid-template-columns:repeat(var(--cols),9px);gap:2px}
-.bw-pv i{height:12px;border-radius:1.5px;background:var(--accent);opacity:.75}
+.bw-pv i{height:12px;border-radius:1.5px;background:var(--ok);opacity:.75}
 .bw-field{margin:16px 0 10px}
 .bw-lab{display:block;font-weight:600;margin-bottom:6px}
 .bw-stepper{display:flex;align-items:center;gap:8px}
 .bw-stepper .btn{width:40px;height:40px;padding:0;font-size:20px;border-radius:10px}
-.bw-stepper input[type=range]{flex:1;accent-color:var(--accent);min-width:80px}
+.bw-stepper input[type=range]{flex:1;accent-color:var(--ok);min-width:80px}
 .bw-stepper input[type=number]{width:72px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-align:center;font:600 15px var(--f-mono)}
 .bw-switch{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer;font-weight:500}
 .bw-switch input{position:absolute;opacity:0;width:1px;height:1px}
 .bw-switch span{flex:none;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
 .bw-switch span::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0004;transition:transform .15s}
-.bw-switch input:checked+span{background:var(--accent)}
+.bw-switch input:checked+span{background:var(--ok)}
 .bw-switch input:checked+span::after{transform:translateX(18px)}
-.bw-switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.bw-switch input:focus-visible+span{outline:2px solid var(--ok);outline-offset:2px}
 .bw-total{background:var(--tint);border-radius:12px;padding:12px 14px;margin:14px 0 0;line-height:1.6}
 .bw-total strong{font:700 17px var(--f-display)}
 .bw-book{display:flex;gap:0;padding:10px;border-radius:10px;background:var(--bd-cover,#ae321f);box-shadow:0 10px 24px #18241d30;position:relative;max-width:100%}
@@ -830,15 +880,15 @@
 .bw-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .bw-kind{display:grid;gap:4px;justify-items:start;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:14px;transition:border-color .15s,transform .15s}
 .bw-kind:hover{border-color:var(--muted);transform:translateY(-1px)}
-.bw-kind[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
-.bw-kind svg{width:40px;height:40px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linejoin:round;margin-bottom:4px}
+.bw-kind[aria-pressed=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok);background:color-mix(in srgb,var(--ok) 6%,var(--surface))}
+.bw-kind svg{width:40px;height:40px;fill:none;stroke:var(--ok);stroke-width:2.4;stroke-linejoin:round;margin-bottom:4px}
 .bw-kind b{font:700 15px var(--f-display)}
 .bw-kind span{font-size:12px;color:var(--muted)}
 .bw-sub{margin-top:16px}
 .bw-search input,.bw-pickbar input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .bw-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:10px;padding:2px}
 .bw-set{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px}
-.bw-set:hover{border-color:var(--accent)}
+.bw-set:hover{border-color:var(--ok)}
 .bw-set img{width:56px;height:30px;object-fit:contain}
 .bw-set b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bw-set small{color:var(--muted);font-size:11px}
@@ -846,12 +896,12 @@
 .bw-chosen b{font:700 17px var(--f-display)}
 .bw-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .bw-mode{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
-.bw-mode[aria-checked=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.bw-mode[aria-checked=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
 .bw-mode b{font-size:14px}.bw-mode span{font-size:12px;color:var(--muted)}
 .bw-more{margin-top:12px}
 .bw-more summary{cursor:pointer;color:var(--muted);font-weight:500}
 .bw-check{display:flex;align-items:center;gap:8px;margin:8px 0}
-.bw-check input{accent-color:var(--accent);width:18px;height:18px}
+.bw-check input{accent-color:var(--ok);width:18px;height:18px}
 .bw-info,.bw-none{color:var(--muted)}
 .bw-split{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--surface-2);line-height:1.6}
 .bw-split:empty{display:none}
@@ -863,8 +913,8 @@
 .bw-pick img{width:100%;height:100%;object-fit:cover;display:block}
 .bw-pick i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--surface);display:none;place-items:center}
 .bw-pick i .ico{width:14px;height:14px;margin:0}
-.bw-pick[aria-pressed=true]{border-color:var(--accent)}
-.bw-pick[aria-pressed=true] i{display:grid;background:var(--accent);color:var(--accent-ink)}
+.bw-pick[aria-pressed=true]{border-color:var(--ok)}
+.bw-pick[aria-pressed=true] i{display:grid;background:var(--ok);color:var(--surface)}
 .bw-cover{position:relative;aspect-ratio:4/3;border-radius:6px 14px 14px 6px;padding:18px 18px 18px 32px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden;box-shadow:0 10px 22px #18241d33;margin-bottom:16px}
 .bw-cover .bl-art{inset:16px 18px auto 32px}
 .bw-cover .bl-art img{width:30%}
@@ -881,18 +931,18 @@
 .pal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px 4px 4px;font-size:12px;font-weight:600}
 .pal i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
 .pal i+i{margin-left:-10px}
-.pal[aria-pressed=true]{border-color:var(--accent)}
+.pal[aria-pressed=true]{border-color:var(--ok)}
 .bw-covers{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 .bw-cv{flex:none;width:58px;aspect-ratio:63/88;border:2px solid transparent;border-radius:6px;padding:0;background:var(--surface-2);overflow:hidden;font-size:11px}
 .bw-cv img{width:100%;height:100%;object-fit:cover;display:block}
-.bw-cv.on{border-color:var(--accent)}
+.bw-cv.on{border-color:var(--ok)}
 
 /* ---------- Classeur ouvert ---------- */
 .bd{max-width:1300px;margin:0 auto;padding-bottom:30px}
 .bd-head{display:flex;align-items:center;gap:14px 18px;flex-wrap:wrap;margin-bottom:10px}
 .bd-back{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--surface-2);color:var(--fg);text-decoration:none;font-size:22px;flex:none}
 .bd-name{font:800 24px/1.15 var(--f-display);margin:0;min-width:0;flex:1 1 220px;overflow-wrap:anywhere}
-.bd-name-in{border:0;border-bottom:2px solid var(--accent);background:none;padding:2px 0}
+.bd-name-in{border:0;border-bottom:2px solid var(--ok);background:none;padding:2px 0}
 .bd-value{border:0;background:none;padding:4px 8px;border-radius:10px;text-align:right;display:grid}
 .bd-value:hover{background:var(--surface-2)}
 .bd-value b{font:700 22px var(--f-mono);color:var(--ok)}
@@ -950,7 +1000,7 @@
 .bd-tcard{position:relative;flex:none;width:64px;aspect-ratio:63/88;border-radius:5px;overflow:hidden;background:var(--surface-2);box-shadow:0 3px 8px #18241d30;touch-action:none;cursor:grab}
 .bd-tcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bd-tcard.miss img{filter:grayscale(1);opacity:.4}
-.bd-tcard.pick{outline:3px solid var(--accent);outline-offset:1px;transform:translateY(-3px)}
+.bd-tcard.pick{outline:3px solid var(--ok);outline-offset:1px;transform:translateY(-3px)}
 .bd-tcard.lifted{opacity:.35}
 .bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
 /* Collée en bas comme la barre d'actions (et par-dessus elle) : sur mobile, toucher une carte doit montrer
@@ -962,17 +1012,17 @@
 /* Mode édition */
 .editing .bd-pocket{touch-action:none;cursor:grab}
 .editing .bd-pocket.empty{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--fg) 5%,transparent) 6px 7px)}
-.bd-pocket.sel{outline:3px solid var(--accent)}
-.bd-pocket.sel::before{content:"✓";position:absolute;z-index:2;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:12px;display:grid;place-items:center}
+.bd-pocket.sel{outline:3px solid var(--ok)}
+.bd-pocket.sel::before{content:"✓";position:absolute;z-index:2;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--ok);color:var(--surface);font-size:12px;display:grid;place-items:center}
 .bd-pocket.lifted{opacity:.35}
 .bd-pocket.target{outline:3px dashed var(--gold);outline-offset:-2px;transform:scale(1.04)}
-.bd-pocket.ghosty{background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.bd-pocket.ghosty{background:color-mix(in srgb,var(--ok) 20%,var(--surface))}
 .bd-dragging,.bd-dragging *{cursor:grabbing!important;user-select:none}
 .bd-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;aspect-ratio:63/88;border-radius:6px;overflow:hidden;box-shadow:0 18px 34px #0006;background:var(--surface)}
 .bd-ghost img{width:100%;height:100%;object-fit:cover;display:block}
 .bd-ghost .bd-miss{display:none}
 .bd-count{position:absolute;top:6px;right:6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:1px 8px;font:700 13px var(--f-mono)}
-.bd-h{position:absolute;z-index:3;background:var(--accent);opacity:.55;border-radius:4px;touch-action:none}
+.bd-h{position:absolute;z-index:3;background:var(--ok);opacity:.55;border-radius:4px;touch-action:none}
 .bd-h:hover{opacity:1}
 .h-r{right:-11px;top:20%;bottom:20%;width:6px;cursor:ew-resize}
 .h-b{bottom:-11px;left:20%;right:20%;height:6px;cursor:ns-resize}
@@ -1000,8 +1050,8 @@
 .bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 .bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
-.bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--accent)}
-.bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--ok)}
+.bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--ok)}
 .bd-choice span{font-size:12px;color:var(--muted)}
 .bp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;max-height:65vh;overflow:auto;padding:4px;touch-action:none}
 .bp-thumb{display:grid;gap:6px;border:2px solid transparent;background:none;border-radius:10px;padding:6px;font-size:11px;color:var(--muted)}
@@ -1156,17 +1206,22 @@
   }
 
   /* ---------- Apparence ---------- */
+  // Une image dans un attribut style="…" : entre apostrophes. Avec des guillemets, l'attribut était coupé et
+  // ni la couverture ni le fond en photo ne s'affichaient jamais (trouvé par le testeur).
+  // `&` aussi : dans un attribut HTML, « &#39; » redevient une apostrophe AVANT la lecture du CSS (testeur) ; \f :
+  // fin de ligne en CSS.
+  const cssUrl = u => "url('" + String(u).replace(/[&'"\\\n\r\f]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")) + "')";
   function coverStyle(b) {
     const img = localImg(b.id, "cover");
     const c = b.color || "#ae321f";
-    const bg = img ? `center/cover no-repeat url("${img}")` : c;
+    const bg = img ? `center/cover no-repeat ${cssUrl(img)}` : c;
     const ink = /gradient/.test(c) ? "#fff" : B.inkOn(c);
     return `--bd-cover:${c};background:${bg};color:${ink}`;
   }
   function innerStyle(b, face) {
     const pb = face != null && b.pageBg ? b.pageBg[face] : null;
     const val = pb || b.bg;
-    if (val === "img") { const img = localImg(b.id, pb ? "p" + face : "bg"); return img ? `background:center/cover no-repeat url("${img}")` : ""; }
+    if (val === "img") { const img = localImg(b.id, pb ? "p" + face : "bg"); return img ? `background:center/cover no-repeat ${cssUrl(img)}` : ""; }
     return val ? `background:${val}` : "";
   }
   const patternClass = b => (b.pattern ? ` pat-${b.pattern}` : "");
@@ -1201,49 +1256,23 @@
     try { view = kind; current = null; } catch (e) { /* globales absentes */ }
     try { renderSide(); } catch (e) { /* barre latérale pas prête */ }
   }
-  // Résumé de la collection en tête de « Mes classeurs » : ce que je possède (Collection) et ce qui en est
-  // rangé (Classeurs). Les chiffres suivent ceux de l'accueil (valeur = prix de référence × exemplaires).
+  // En tête des classeurs : seulement ce qu'il reste à ranger (les chiffres de la collection sont sur l'accueil)
   function summaryHTML(list) {
-    const ids = Object.keys(owned);
-    if (!ids.length) return "";
-    let value = 0, priced = 0;
-    for (const id of ids) { const p = ctx.price(id); if (p) { value += p * (qty(id) || 1); priced++; } }
-    const started = allSets().map(x => ({ x, p: setProgress(x.set) })).filter(e => e.p.n)
-      .sort((a, b) => b.p.n / (b.p.total || 1) - a.p.n / (a.p.total || 1));
-    const { shelved, loose } = B.shelving(ids, list);
-    const pct = Math.round(shelved.length / ids.length * 100);
-    const top = started.slice(0, 3).map(({ x, p }) => {
-      const v = p.total ? Math.min(100, Math.floor(p.n / p.total * 100)) : 0;
-      return `<a class="bs-set" href="#set-${encodeURIComponent(x.set.id)}"><span>${enc(x.set.name)}<i class="bar"><i style="width:${v}%"></i></i></span><b>${v} %</b></a>`;
-    }).join("");
-    return `<section class="bs" aria-labelledby="bsTitle">
-      <div class="bs-head"><h2 id="bsTitle">Résumé de ma collection</h2><a href="./">Voir ma collection</a></div>
-      <div class="bs-kpis">
-        <div><b>${ids.length.toLocaleString("fr-FR")}</b><span>${ids.length > 1 ? "cartes possédées" : "carte possédée"}</span></div>
-        <div><b>${priced ? eur(value) : "—"}</b><span>valeur estimée</span></div>
-        <div><b>${started.length}</b><span>${started.length > 1 ? "extensions commencées" : "extension commencée"}</span></div>
-      </div>
-      <div class="bs-split" role="img" aria-label="${pct} % de tes cartes sont rangées dans un classeur"><i style="width:${pct}%"></i></div>
-      <div class="bs-legend"><span><i class="on"></i>${plural(shelved.length, "rangée", "rangées")} en classeur</span><span><i></i>${plural(loose.length, "pas encore rangée", "pas encore rangées")}</span></div>
-      ${loose.length ? `<div class="bs-cta"><span>${loose.length > 1 ? `${plural(loose.length, "carte")} de ta collection ne sont dans aucun classeur.` : "1 carte de ta collection n'est dans aucun classeur."}</span><button type="button" class="btn" data-act="shelve">Les ranger</button></div>` : ""}
-      ${top ? `<div class="bs-sets">${top}</div>` : ""}
-    </section>`;
+    const n = B.shelving(Object.keys(owned), list).loose.length;
+    return n ? `<div class="bs"><span>${plural(n, "carte")} à ranger</span><button type="button" class="btn" data-act="shelve">Les ranger</button></div>` : "";
   }
   function bindSummary(root) {
     const shelve = root.querySelector("[data-act=shelve]");
     if (shelve) shelve.onclick = () => shelveDialog();
   }
-  // Remet le résumé à jour sans redessiner la page (extensions chargées, prix arrivés…) ;
-  // rien ne bouge si les chiffres n'ont pas changé, pour ne pas perdre le focus.
+  // Remis à jour sans redessiner la page ; rien ne bouge si le nombre n'a pas changé, pour ne pas perdre le focus
   function refreshSummary() {
-    const el = document.querySelector(".bl > .bs");
+    const el = document.querySelector(".bl #bsSlot");
     if (!el || location.hash !== "#classeurs") return;
-    const tmp = document.createElement("div");
-    tmp.innerHTML = summaryHTML(store.all());
-    const next = tmp.firstElementChild;
-    if (!next || next.outerHTML === el.outerHTML) return;
-    el.replaceWith(next);
-    bindSummary(next);
+    const html = summaryHTML(store.all());
+    if (el.dataset.n === html) return;
+    el.dataset.n = html; el.innerHTML = html;
+    bindSummary(el);
   }
   function renderList() {
     const main = document.getElementById("main"); if (!main) return;
@@ -1263,12 +1292,11 @@
       </a>`;
     }).join("");
     main.innerHTML = `<div class="bl">
-      ${summaryHTML(list)}
-      <div class="bl-books">
       <header class="bl-head">
         <h1>Mes classeurs</h1>
         <p class="bl-lead">Où sont rangées tes cartes, page par page. Un classeur ne change pas ce que tu possèdes.</p>
       </header>
+      <div id="bsSlot"></div>
       ${list.length ? `<div class="bl-grid">${tiles}
         <button type="button" class="bl-new" data-act="new">${ICO.add}<span>Nouveau classeur</span></button></div>`
       : `<div class="bl-empty">
@@ -1277,10 +1305,9 @@
           <p>Choisis un format, ajoute une extension ou ta collection, et c'est rangé.</p>
           <button type="button" class="btn primary big" data-act="new">${ICO.add}Créer mon classeur</button>
         </div>`}
-      </div>
     </div>`;
     main.querySelectorAll("[data-act=new]").forEach(btn => btn.onclick = () => openWizard());
-    bindSummary(main);
+    refreshSummary();
     window.scrollTo({ top: 0 });
   }
 
@@ -1342,7 +1369,7 @@
       if (c.loading) return `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
       if (!c.set) {
         const q = (c.q || "").trim().toLowerCase();
-        const sets = allSets().filter(x => !q || x.set.name.toLowerCase().includes(q) || x.set.id.toLowerCase().includes(q)).slice(0, 60);
+        const sets = allSets().filter(x => C.textMatches(q, x.set.name, x.set.id)).slice(0, 60);
         return `<label class="bw-search"><input type="search" id="bwSetQ" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
           <div class="bw-sets">${sets.map(x => {
             const { n, total } = setProgress(x.set);
@@ -1372,7 +1399,7 @@
       if (!all.length) return `<p class="bw-none">Tu n'as encore coché aucune carte.</p>`;
       const q = (c.q || "").trim().toLowerCase();
       const sel = new Set(c.picks);
-      const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return (m.name || "").toLowerCase().includes(q) || (m.set || "").toLowerCase().includes(q) || String(m.n) === q; }).slice(0, 240);
+      const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return C.textMatches(q, m.name, m.set) || String(m.n) === q; }).slice(0, 240);
       return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
         <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
     }
@@ -1627,6 +1654,9 @@
   // place : la sélection attend qu'on touche sa pochette d'arrivée (déplacement sans glisser, au doigt)
   const ui = { id: null, face: 0, edit: false, sel: new Set(), undo: [], pricing: null, trayPick: null, place: false };
   function snapshot(b) { ui.undo = B.pushUndo(ui.undo, b, 60); }
+  // Cartes ajoutées depuis une autre page (ranger, ajouter une extension, scan) au classeur dont « Annuler »
+  // garde la pile : une étape de plus, sinon annuler un geste d'avant ferait disparaître ces cartes.
+  function avantAjout(b) { if (ui.id === b.id) snapshot(store.get(b.id) || b); }
   function commit(b, msg) { store.save(b); render(); if (msg) toast(msg); }
 
   function recordHist(b) {
@@ -1641,6 +1671,9 @@
     hists = { ...hists, [b.id]: B.record(hists[b.id], C.localDay(), cards) };
     LS.set("pk.binderHist", hists);
   }
+  // Le classeur est-il encore à l'écran ? `ui.id` reste posé quand on part (Précédent, extension) : seul, il
+  // laissait un rendu d'arrière-plan (prix, fiches) redessiner le classeur par-dessus la page suivante (testeur).
+  const affiche = id => ui.id === id && decodeURIComponent(location.hash.slice(1)) === "classeur-" + id;
   // Prix des cartes du classeur : chargés en arrière-plan (possédées d'abord), une fois par jour
   function autoPrice(b) {
     if (ui.pricing === b.id || navigator.onLine === false) return;
@@ -1649,8 +1682,8 @@
     uniq.sort((x, y) => (owned[y] ? 1 : 0) - (owned[x] ? 1 : 0));
     ui.pricing = b.id;
     let t = 0;
-    const refresh = () => { clearTimeout(t); t = setTimeout(() => { if (ui.id === b.id && !drag) render(true); }, 500); };
-    priceQueue(uniq, false, refresh, () => ui.id !== b.id).then(() => { ui.pricing = null; refresh(); }).catch(() => { ui.pricing = null; });
+    const refresh = () => { clearTimeout(t); t = setTimeout(() => { if (affiche(b.id) && !drag) render(true); }, 500); };
+    priceQueue(uniq, false, refresh, () => !affiche(b.id)).then(() => { ui.pricing = null; refresh(); }).catch(() => { ui.pricing = null; });
   }
 
   function openBinder(id) {
@@ -1661,11 +1694,15 @@
     begin("binder");
     render();
     window.scrollTo({ top: 0 });
-    ensureMeta(b, () => { if (ui.id === id) render(true); });
+    ensureMeta(b, () => { if (affiche(id)) render(true); });
     autoPrice(b);
   }
 
+  // Renommage en cours : un rendu d'arrière-plan (prix qui arrivent, synchro, autre onglet) retirerait
+  // le champ en pleine saisie — erreur DOM et nom à moitié tapé enregistré. Il attend la fin de la saisie.
+  let renaming = false;
   function render(soft) {
+    if (soft && renaming && document.getElementById("bdNameIn")) return;
     // Le mode « Déplacer » vit avec la sélection : vidée par n'importe quel chemin (bac, glisser,
     // retrait…), il s'arrête aussi — sinon la sélection suivante repartirait en déplacement.
     if (!ui.sel.size) ui.place = false;
@@ -2063,10 +2100,22 @@
       commit(B.emptyTray(b), `${plural(n, "carte rangée", "cartes rangées")} dans les pochettes libres`);
     },
     undo() {
-      const r = B.popUndo(ui.undo);
+      const r = B.popUndo(ui.undo, store.get(ui.id));
       if (!r.state) return;
+      const renvoi = r.state._renvoi; delete r.state._renvoi;
       ui.undo = r.stack; ui.sel = new Set();
-      store.save(B.normalize(r.state)); render(true); toast("Modification annulée");
+      store.save(B.normalize(r.state));
+      let msg = "Modification annulée";
+      const cible = renvoi && store.get(renvoi.to);
+      if (cible) {
+        const back = B.undoAppend(cible, renvoi.at, renvoi.ids, renvoi.sheets);
+        const n = cible.slots.filter(Boolean).length - back.slots.filter(Boolean).length;
+        // Un « Nouveau classeur » créé par ce geste et resté vide disparaît ; il est gardé s'il a reçu autre chose
+        if (renvoi.created && B.isEmpty(back)) store.remove(cible.id);
+        else if (n) store.save(B.normalize(back));   // rien à retirer : le classeur cible n'est pas réécrit
+        if (n) msg = `Déplacement annulé : ${plural(n, "carte revenue", "cartes revenues")} de « ${cible.name} »`;
+      }
+      render(true); toast(msg);
     },
     finance(b) { financeDialog(b); },
     style(b) { styleDialog(b); },
@@ -2105,8 +2154,21 @@
       h.outerHTML = `<input class="bd-name bd-name-in" id="bdNameIn" value="${enc(b.name)}" maxlength="60" aria-label="Nom du classeur">`;
       const inp = document.getElementById("bdNameIn");
       inp.focus(); inp.select();
-      const done = ok => { const x = store.get(b.id); if (ok && inp.value.trim()) { x.name = inp.value.trim().slice(0, 60); store.save(x); } render(true); };
-      inp.onkeydown = e => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
+      renaming = true;
+      // Une seule fin : Entrée ou perte du focus enregistrent, Échap annule. Le rendu qui suit retire le
+      // champ, ce qui déclenche « blur » : sans le drapeau, la fin repartait (erreur, ou Échap enregistrait).
+      // Classeur supprimé ou renommé ailleurs pendant la saisie (synchro, autre onglet) : on n'écrit que
+      // si le nom a vraiment été changé ici, et jamais dans un classeur qui n'existe plus.
+      const initial = inp.value;
+      let fini = false;
+      const done = ok => {
+        if (fini) return; fini = true; renaming = false;
+        const x = store.get(b.id), v = B.cutText(inp.value.trim(), 60);
+        if (ok && x && v && v !== initial.trim()) store.save({ ...x, name: v });
+        // On a pu quitter la page, champ ouvert (bouton retour) : ne pas redessiner le classeur par-dessus
+        if (location.hash === "#classeur-" + b.id) render(true);
+      };
+      inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) done(true); if (e.key === "Escape") { e.preventDefault(); done(false); } };
       inp.onblur = () => done(true);
     },
     format(b) { formatDialog(b); },
@@ -2119,13 +2181,24 @@
       PrintUI.open({ dlg: document.getElementById("dlg"), set: { id: b.id, name: b.name }, cards, total: "", setName: b.name, imgOf, fbImg, lang, toast, track: window.track });
     },
     dup(b) {
-      const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: (b.name + " (copie)").slice(0, 60), created: Date.now() };
-      store.save(c); toast("Classeur dupliqué"); location.hash = "classeur-" + c.id;
+      const c = { ...JSON.parse(JSON.stringify(b)), id: B.newId(), name: B.cutText(b.name + " (copie)", 60), created: Date.now() };
+      store.save(c);
+      // Les photos (couverture, fond, pages) suivent la copie ; stockage plein : la copie est gardée, et on le dit
+      let manque = 0;
+      try {
+        const cles = B.imageKeys(Object.keys(localStorage), b.id), pre = "pk.binderImg." + b.id + ".";
+        for (const k of cles) {
+          const v = localStorage.getItem(k);
+          if (v != null && !C.safeSet(localStorage, "pk.binderImg." + c.id + "." + k.slice(pre.length), v)) manque++;
+        }
+      } catch (e) { manque++; }
+      toast(manque ? "Classeur dupliqué, mais pas toutes ses images : le stockage de l'appareil est plein" : "Classeur dupliqué", manque ? 5000 : undefined);
+      location.hash = "classeur-" + c.id;
     },
     delete(b) {
       if (!confirm(`Supprimer le classeur « ${b.name} » ? Tes cartes restent dans ta collection.`)) return;
       store.remove(b.id);
-      try { ["cover", "bg"].forEach(s => localStorage.removeItem(imgKey(b.id, s))); } catch (e) { /* rien */ }
+      try { B.imageKeys(Object.keys(localStorage), b.id).forEach(k => localStorage.removeItem(k)); } catch (e) { /* rien */ }
       toast("Classeur supprimé"); location.hash = "classeurs";
     },
   };
@@ -2152,7 +2225,8 @@
   // Le résumé s'accompagne d'un lien qui CONTIENT le classeur (fragment #voir-…, jamais envoyé à un
   // serveur) : la personne qui l'ouvre voit un aperçu et peut en ajouter une copie à ses classeurs.
   async function share(b) {
-    const s = B.stats(B.allCards(b), ctx);
+    // Comme le lien : les cartes rangées dans les pages, sans le bac (avant : 2/3 annoncé, 1/2 à l'arrivée)
+    const s = B.stats(b.slots.filter(Boolean), ctx);
     const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
     const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
     // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
@@ -2239,9 +2313,12 @@
     feuille();
     ensureMeta(nb, () => { if (location.hash.slice(1) === "voir-" + code) feuille(); });   // noms et images des cartes
     main.querySelector("[data-act=add-shared]").onclick = () => {
-      const b = { ...nb, created: Date.now() };
+      // Revérifié au toucher (une synchro a pu arriver entre-temps) : pas de deuxième copie identique
+      const r = B.receiveShared(store.all(), nb);
+      if (r.same) { toast(`Tu as déjà ce classeur : « ${r.same.name} »`); location.hash = "classeur-" + r.same.id; return; }
+      const b = { ...nb, name: r.name, created: Date.now() };
       store.save(b);
-      toast("Copie ajoutée à tes classeurs");
+      toast(r.name === nb.name ? "Copie ajoutée à tes classeurs" : `Copie ajoutée : « ${r.name} »`);
       location.hash = "classeur-" + b.id;
     };
   }
@@ -2256,12 +2333,20 @@
         <button type="button" class="bd-choice" data-to=""><b>Un nouveau classeur</b><span>Créé avec ces cartes, au même format.</span></button></div>`);
     d.querySelectorAll("[data-to]").forEach(x => x.onclick = () => {
       const ids = sel.map(k => b.slots[k]);
-      snapshot(b);
+      let target, renvoi;
+      if (x.dataset.to) {
+        const o = store.get(x.dataset.to); const p = B.append(o, ids);
+        target = { ...o, slots: p.slots, sheets: p.sheets };
+        renvoi = { to: o.id, at: p.at, ids, sheets: o.sheets, created: false };
+      } else {
+        target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
+        renvoi = { to: target.id, at: 0, ids, sheets: target.sheets, created: true };
+      }
+      // L'instantané d'« Annuler » emporte où sont parties les cartes : annuler les retire aussi du classeur cible
+      // (avant, elles se retrouvaient dans les deux). Retiré avant tout enregistrement (jamais synchronisé).
+      ui.undo = B.pushUndo(ui.undo, { ...b, _renvoi: renvoi }, 60);
       sel.forEach(k => { b.slots[k] = null; });
       store.save(b);
-      let target;
-      if (x.dataset.to) { const o = store.get(x.dataset.to); const p = B.append(o, ids); target = { ...o, slots: p.slots, sheets: p.sheets }; }
-      else target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
       store.save(target);
       ui.sel = new Set();
       d.close();
@@ -2361,6 +2446,7 @@
       d.querySelector("#shGo").onclick = () => {
         if (!b) { d.close(); openWizard({ content: { ...newContent("pick"), picks: ids } }); return; }
         const p = B.append(b, ids, { newPage: true });
+        avantAjout(b);
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
@@ -2398,6 +2484,7 @@
           d.close(); openWizard({ content: c, step: 1 }); return;
         }
         const p = B.append(b, ids, { newPage: true });
+        avantAjout(b);
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
@@ -2479,7 +2566,7 @@
       ${chartHTML(h)}
       <h3>Évolution</h3><div class="bf-evos">${evo}</div>
       <h3>Investissement</h3>
-      <div class="bf-inv"><label>Montant total investi <input type="number" id="bfInv" min="0" step="0.01" inputmode="decimal" value="${typeof b.invested === "number" ? b.invested : ""}" placeholder="non renseigné"> €</label>
+      <div class="bf-inv"><label>Montant total investi <input type="text" id="bfInv" inputmode="decimal" autocomplete="off" value="${typeof b.invested === "number" ? String(b.invested).replace(".", ",") : ""}" placeholder="non renseigné"> €</label>
         <span>${perf ? `Plus-value théorique : <b class="${perf.gain >= 0 ? "up" : "down"}">${perf.gain >= 0 ? "+" : "−"}${eur(Math.abs(perf.gain))} (${perf.pct >= 0 ? "+" : ""}${String(perf.pct).replace(".", ",")} %)</b>` : "Indique ce que tu as dépensé pour voir ta plus-value."}</span></div>
       <h3>Détail</h3>
       <dl class="bf-list">
@@ -2493,7 +2580,13 @@
       <p class="bf-note">${typeof MODE_LABEL === "object" ? enc(MODE_LABEL[priceMode] || "") : ""}${upd ? ` · prix actualisés le ${upd}` : ""}. Seuls les exemplaires possédés sont valorisés, une seule fois chacun, avec une décote selon leur état. La langue, la version et la gradation ne sont pas encore suivies : les cartes sont estimées au prix de leur version standard. Un prix inconnu n'est jamais compté comme zéro.</p>
       <div class="bw-foot"><span></span><button type="button" class="btn" id="bfRefresh">Actualiser les prix</button></div>`);
     const inv = d.querySelector("#bfInv");
-    inv.onchange = () => { const x = store.get(b.id); const n = parseFloat(String(inv.value).replace(",", ".")); x.invested = isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; store.save(x); financeDialog(x); };
+    // Lu pareil quelle que soit la langue du navigateur ; une saisie illisible n'efface plus le montant (avant :
+    // le champ numérique la rendait vide → montant effacé, sans un mot — avocat). Seul un champ vidé l'efface.
+    inv.onchange = () => {
+      const p = C.parseEuros(inv.value);
+      if (!p.ok) { toast("Montant non compris. Exemple : 4,50 ou 1200,50."); return; }
+      const x = store.get(b.id); x.invested = p.value != null && p.value > 0 ? p.value : null; store.save(x); financeDialog(x);
+    };
     if (focusInvested) inv.focus();
     d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
@@ -2502,7 +2595,7 @@
       const ids = [...new Set(B.allCards(b).filter(Boolean))];
       await priceQueue(ids, true, (id, n) => { btn.textContent = `Prix… ${n}/${ids.length}`; });
       if (d.open) financeDialog(store.get(b.id));
-      render(true);
+      if (affiche(b.id)) render(true);   // fenêtre fermée et page quittée pendant le chargement : rien par-dessus
     };
   }
   function chartHTML(h) {
@@ -2564,7 +2657,10 @@
         const url = await downscale(f, 700);
         if (!url) { toast("Image illisible"); return; }
         const key = scope === "cover" ? "cover" : scope === "inside" ? "bg" : "p" + faceNow;
-        try { localStorage.setItem(imgKey(b.id, key), url); } catch (err) { toast("Image trop lourde pour cet appareil"); return; }
+        // Stockage plein : les caches réseau cèdent leur place à l'image (safeSet), sinon on le dit
+        let okImg = false;
+        try { okImg = window.CardfolioCore ? CardfolioCore.safeSet(localStorage, imgKey(b.id, key), url) : (localStorage.setItem(imgKey(b.id, key), url), true); } catch (err) { okImg = false; }
+        if (!okImg) { toast("Image trop lourde pour cet appareil"); return; }
         const y = store.get(b.id);
         if (scope === "inside") y.bg = "img"; else if (scope === "page") y.pageBg = { ...(y.pageBg || {}), [faceNow]: "img" };
         store.save(y); render(true);
@@ -2647,12 +2743,43 @@
     else route();
   }
   // Après une synchro (collection ou classeurs modifiés sur un autre appareil)
+  // La collection vient d'être remplacée (autre onglet, synchro) : une mémoire prise avant réécrirait
+  // l'ancienne version. « Annuler », sélection et carte choisie du classeur ouvert sont vidés s'il a
+  // changé ; une fenêtre de classeur ouverte est fermée ; un classeur ouvert supprimé ailleurs → liste.
+  function replaced(prev) {
+    const json = x => JSON.stringify(x ?? null), now = binders || {}, old = prev || {};
+    const changed = id => json(old[id]) !== json(now[id]);
+    if (ui.id && changed(ui.id)) { ui.undo = []; ui.sel = new Set(); ui.trayPick = null; ui.place = false; }
+    if (dlg && dlg.open && [...new Set([...Object.keys(old), ...Object.keys(now)])].some(changed)) {
+      dlg.close();
+      toast("Tes classeurs ont changé ailleurs : la fenêtre a été fermée, rien n'a été modifié.", 6000);
+    }
+    if (location.hash === "#classeur-" + ui.id && !store.get(ui.id)) {
+      toast("Ce classeur a été supprimé ailleurs.", 6000);
+      location.hash = "classeurs";
+    }
+  }
   function refresh() {
     if (location.hash === "#classeurs") renderList();
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
   }
 
-  window.BinderUI = { route, refresh, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog };
+  // Scan d'une page de classeur (js/multiscan.js) : range la page telle quelle (pochettes vides comprises),
+  // dans un nouveau classeur au même format ou sur une nouvelle page d'un classeur existant.
+  function importPage(slots, o) {
+    const ids = (slots || []).map(s => (typeof s === "string" && s ? s : null));
+    if (!ids.some(Boolean)) return null;
+    let b = o && o.to ? store.get(o.to) : null;
+    if (b) { const p = B.append(b, ids, { newPage: true }); avantAjout(b); b = { ...b, slots: p.slots, sheets: p.sheets }; }
+    else b = B.create({ cols: o.cols, rows: o.rows, sheets: 1, autoFit: true, content: ids, source: { kind: "pick" },
+      name: `Scan du ${new Date().toLocaleDateString("fr-FR")}` });
+    store.save(b);
+    refresh();
+    return { id: b.id, name: b.name };
+  }
+  const list = () => store.all().map(b => ({ id: b.id, name: b.name, cols: b.cols, rows: b.rows }));
+
+  window.BinderUI = { route, refresh, replaced, refreshSummary, addSet: addSetDialog, openWizard, shelve: shelveDialog, importPage, list };
   shelvedChanged();   // index.html a calculé ses totaux avant le chargement de ce module
   const CSS = STYLES;
   injectStyles();

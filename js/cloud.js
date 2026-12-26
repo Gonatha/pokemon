@@ -133,7 +133,7 @@
       },
       async respondTrade(id, action){ return unwrap(await supa.rpc("respond_trade", { p_id: id, p_action: action })); },
       async deleteMyData(){ unwrap(await supa.rpc("delete_my_data")); },
-      async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: events, p_version: version })); },
+      async logEvents(device, events, version){ unwrap(await supa.rpc("log_events", { p_device: device, p_events: C.wellFormed(events), p_version: version })); },
       async isAdmin(){ return !!unwrap(await supa.rpc("is_admin")); },
       async adminDashboard(days){ return unwrap(await supa.rpc("admin_dashboard", { p_days: days })); },
       async adminReports(status){ return unwrap(await supa.rpc("admin_reports", { p_status: status })) || []; },
@@ -145,12 +145,15 @@
   /* ---------------- Collection locale ↔ document synchronisé ---------------- */
   const STAMPS = "pk.stamps", CLOUD_META = "pk.cloudMeta";
   const clone = o => JSON.parse(JSON.stringify(o));
-  function currentCollection(){
-    // Chaque classeur est une préférence à part (« binder:<id> ») : la fusion se fait classeur par classeur
+  // Forme commune de la collection en mémoire et de celle enregistrée sur l'appareil (diskCollection) :
+  // une seule définition, pour que les deux ne divergent jamais.
+  // Chaque classeur est une préférence à part (« binder:<id> ») : la fusion se fait classeur par classeur
+  function collectionOf(owned, items, custom, ownedMeta, wantPrefs, binders){
     const prefs = { wantPrefs };
     for(const id of Object.keys(binders || {})) prefs["binder:" + id] = binders[id];
     return { owned, items, custom, ownedMeta, prefs };
   }
+  function currentCollection(){ return collectionOf(owned, items, custom, ownedMeta, wantPrefs, binders); }
   let stamps = LS.get(STAMPS, null);
   if(!stamps){
     // Première ouverture avec la fusion carte par carte : les cartes existantes reçoivent la date de la dernière synchro
@@ -161,22 +164,51 @@
   let lastSnap = clone(currentCollection());
   let applying = false, pushTimer = 0, stampQueued = false, dirty = false, status = "idle";
 
+  function diskCollection(){
+    return collectionOf(LS.get("pk.owned", {}), LS.get("pk.items", {}), LS.get("pk.custom", {}),
+      LS.get("pk.ownedMeta", {}), LS.get("pk.wantPrefs", {}), LS.get("pk.binders", {}));
+  }
+  // Enregistre les tampons. Si une donnée de la collection n'a pas pu s'écrire (stockage plein), on
+  // n'enregistre pas de tampon neuf pour elle : au rechargement, la version du cloud (plus récente)
+  // l'emporte au lieu d'être effacée par l'ancienne version restée sur l'appareil.
+  function saveStamps(){
+    if(LS.failed) LS.failed.healed = false;
+    const s = LS.failed && LS.failed.size ? C.stampsToPersist(currentCollection(), diskCollection(), stamps, LS.get(STAMPS, {})) : stamps;
+    LS.set(STAMPS, s);
+  }
   function localDoc(){
     return { v: 2, ...clone(currentCollection()), stamps: clone(stamps), updatedAt: LS.get(CLOUD_META, {}).updatedAt || 0 };
   }
+  // Import d'une sauvegarde : les entrées qu'il ajoute ou complète sont datées du fichier (C.importStamp),
+  // pas de maintenant. À appeler juste AVANT d'écrire la collection importée.
+  let dateImport = null;
+  Cloud.importAt = date => {
+    if(stampQueued) stampNow();   // une saisie déjà en attente garde sa propre date
+    const t = typeof date === "number" ? date : Date.parse(date);
+    dateImport = Number.isFinite(t) ? t : 1;
+    // Aucune écriture synchronisée ne suit (rien d'importé) : la date ne doit pas dater la saisie suivante
+    queueMicrotask(() => { if(!stampQueued) dateImport = null; });
+  };
   // Date les changements locaux (appelé après chaque écriture d'une clé synchronisée)
   function stampNow(){
     stampQueued = false;
-    const cur = currentCollection();
-    const n = C.stampChanges(lastSnap, cur, stamps, Date.now());
+    const cur = currentCollection(), now = Date.now(), avant = dateImport != null ? { ...stamps } : null;
+    const n = C.stampChanges(lastSnap, cur, stamps, now);
+    if(avant){
+      // Classeurs : leur propre règle (date de modification du classeur, voir prefStamp)
+      for(const k of Object.keys(stamps)) if(stamps[k] === now && avant[k] !== now && !k.startsWith("#binder:")) stamps[k] = C.importStamp(avant[k], now, dateImport);
+      dateImport = null;
+    }
     lastSnap = clone(cur);
     if(n){
-      LS.set(STAMPS, stamps);
+      saveStamps();
       const m = LS.get(CLOUD_META, {}); m.updatedAt = Date.now(); LS.set(CLOUD_META, m);
       dirty = true;
       if(Cloud.user && status !== "syncing" && status !== "offline") setStatus("pending");
       emit("local-change");
       schedulePush();
+    } else if(LS.failed && LS.failed.healed){
+      saveStamps();   // une donnée en échec vient enfin de s'écrire, sans autre changement : son tampon aussi
     }
   }
   onSyncedWrite = () => {
@@ -187,6 +219,7 @@
 
   function applyLocal(doc){
     applying = true;
+    const before = { owned, items, binders };
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
@@ -195,11 +228,11 @@
       if(window.CardfolioBinder) binders = CardfolioBinder.fromPrefs(doc.prefs);
       LS.set("pk.owned", owned); LS.set("pk.items", items); LS.set("pk.custom", custom);
       LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.wantPrefs", wantPrefs); LS.set("pk.binders", binders);
-      stamps = doc.stamps || {}; LS.set(STAMPS, stamps);
+      stamps = doc.stamps || {}; saveStamps();
       const m = LS.get(CLOUD_META, {}); m.updatedAt = doc.updatedAt || Date.now(); LS.set(CLOUD_META, m);
       lastSnap = clone(currentCollection());
     } finally { onSyncedWrite = prev; applying = false; }
-    try{ updateGlobal(); renderSide(); if(view === "trades") renderTrades(); else if(current) renderSet(); else window.BinderUI?.refresh(); }catch(e){}
+    if(typeof collectionReplaced === "function") collectionReplaced(before);   // purge des mémoires + rendu
     emit("local-change");
   }
   // Remplace la collection par un autre contenu (restauration d'une sauvegarde, échange terminé),
@@ -211,6 +244,13 @@
     schedulePush();
   }
   Cloud.replaceCollection = replaceCollection;
+  // Un autre onglet a écrit la collection (et ses tampons) : on reprend ses tampons et on repart de cet
+  // état, sans rien dater ni envoyer — c'est cet autre onglet qui envoie ses propres changements.
+  Cloud.reloadLocal = () => {
+    stamps = LS.get(STAMPS, null) || stamps;
+    lastSnap = clone(currentCollection());
+    emit("local-change");
+  };
 
 
   /* ---------------- Synchronisation automatique : récupérer, fusionner, renvoyer ----------------
@@ -222,27 +262,60 @@
   const PUSH_DELAY = 1000, POLL_MS = 15000;
   let syncing = null, again = false, remoteStamp = null, failures = 0, retryTimer = 0;
   Cloud.lastSyncAt = 0;
+  // Début de la lecture du cloud de la dernière synchro réussie : ce qui a été écrit avant y est forcément
+  Cloud.lastSyncFrom = 0;
+  // Données en ligne effacées depuis un autre appareil (« Effacer mes données en ligne ») : cet appareil, encore
+  // connecté, renvoyait toute sa collection au prochain envoi (architecte, reproduit). Repère local
+  // `enLigne` = « une collection existait en ligne pour ce compte » ; si elle a disparu, rien n'est envoyé et
+  // l'appareil se déconnecte. Se reconnecter par le formulaire (geste volontaire) la remet en ligne.
+  // Le repère n'est oublié QUE par une connexion au formulaire : une session qui survit (autre onglet, déconnexion
+  // ratée, page rechargée) doit continuer à refuser d'envoyer (relecteur). `effacement` : aucune synchro pendant
+  // « Effacer mes données en ligne » (elle renverrait la collection, ou se croirait effacée ailleurs).
+  let effaceAilleurs = false, effacement = false;
   async function sync(){
-    if(!Cloud.user) return;
+    if(!Cloud.user || effacement) return;
     if(stampQueued) stampNow();
     if(syncing){ again = true; return syncing; }
     clearTimeout(pushTimer); clearTimeout(retryTimer);
     if(navigator.onLine === false){ setStatus("offline"); return; }
     setStatus("syncing");
     syncing = (async () => {
+      const debutLecture = Date.now();
       try{
         const remote = await Cloud.api.loadCollection();
+        if(!remote && LS.get(CLOUD_META, {}).enLigne === Cloud.user.id){
+          // Sans session valide, la lecture rend « rien » sans erreur : ce n'est pas un effacement
+          const s = await Cloud.api.session();
+          if(!s || s.id !== Cloud.user.id) throw new Error("session perdue");
+          effaceAilleurs = true;
+          return;
+        }
+        // Une collection existe en ligne pour ce compte (même si l'envoi qui suit échoue)
+        if(remote){ const m = LS.get(CLOUD_META, {}); if(m.enLigne !== Cloud.user.id){ m.enLigne = Cloud.user.id; LS.set(CLOUD_META, m); } }
         dirty = false;              // une modification faite pendant l'envoi le remettra à true (et relancera un envoi)
-        const local = localDoc();
-        const merged = remote ? C.mergeCollections(local, remote) : local;
+        // Première synchro après une connexion PAR LE FORMULAIRE, sur un appareil qui n'a jamais fusionné
+        // avec ce compte : le compte l'emporte sur ce qui a été saisi avant de se connecter
+        // (C.yieldToAccount) ; les ajouts de l'appareil restent. Jamais ailleurs : un appareil déjà en
+        // service (session retrouvée, jeton renouvelé…) garde ses modifications en attente.
+        const uid = Cloud.user.id, meta = LS.get(CLOUD_META, {});
+        const cede = meta.cede === true && meta.syncedWith !== uid;
+        const local = cede && remote ? C.yieldToAccount(localDoc(), remote) : localDoc();
+        // Texte mal formé (demi-emoji, nul) réparé AVANT l'envoi : PostgreSQL refuserait tout le document, à chaque
+        // essai. La réparation est enregistrée ici aussi (applyLocal), à l'identique sur chaque appareil.
+        const merged = C.wellFormed(remote ? C.mergeCollections(local, remote) : local);
         if(!C.sameContent(merged, local)) applyLocal(merged);
+        // Fusion appliquée : cet appareil connaît désormais ce compte (même si l'envoi qui suit échoue —
+        // sinon une saisie faite entre-temps céderait au compte au nouvel essai)
+        { const m = LS.get(CLOUD_META, {}); if(m.syncedWith !== uid || "cede" in m){ m.syncedWith = uid; delete m.cede; LS.set(CLOUD_META, m); } }
         if(!remote || !C.sameContent(merged, remote)){
           const doc = { v: 2, ...merged, legacy: undefined, updatedAt: Date.now() };
           await Cloud.api.saveCollection(doc);
           remoteStamp = doc.updatedAt;
         } else remoteStamp = remote.updatedAt ?? null;
+        { const m = LS.get(CLOUD_META, {}); if(m.enLigne !== uid){ m.enLigne = uid; LS.set(CLOUD_META, m); } }
         failures = 0;
         Cloud.lastSyncAt = Date.now();
+        Cloud.lastSyncFrom = debutLecture;
         setStatus(dirty ? "pending" : "ok");
       }catch(e){
         console.warn("synchro", e);
@@ -255,7 +328,16 @@
     })();
     await syncing;
     syncing = null;
+    // Hors de la synchro (signOut en relancerait une) : déconnexion sans rien envoyer, message qui reste
+    if(effaceAilleurs){ effaceAilleurs = false; again = false; await effaceDepuisAilleurs(); return; }
     if(again){ again = false; await sync(); }
+  }
+  async function effaceDepuisAilleurs(){
+    dirty = false; stampQueued = false; clearTimeout(pushTimer);   // rien ne doit repartir (le repère reste)
+    if(dlg.open) dlg.close();
+    signedOut();
+    try{ await Cloud.api.signOut(); }catch(e){ console.warn(e); }
+    alert("Tes données en ligne ont été effacées (depuis cet appareil ou un autre). Tu es déconnecté ; ta collection reste sur cet appareil. Pour la remettre en ligne, reconnecte-toi.");
   }
   Cloud.sync = sync;
   function schedulePush(){
@@ -305,8 +387,14 @@
   // undefined = inconnu (serveur injoignable) ; null = pas encore renseigné
   Cloud.details = undefined;
   async function loadProfile(){
-    try{ Cloud.profile = Cloud.user ? await Cloud.api.getProfile() : null; Cloud.profileKnown = true; }
-    catch(e){ console.warn("profil", e); Cloud.profile = null; Cloud.profileKnown = false; }
+    // Un échec ne vaut pas « pas de profil » : ce qu'on savait déjà est gardé, et le profil sera redemandé
+    // (relireProfil) — avant, un serveur injoignable faisait réclamer un pseudo à qui en avait un.
+    const uid = Cloud.user?.id;
+    try{
+      const p = Cloud.user ? await Cloud.api.getProfile() : null;
+      if(Cloud.user?.id === uid){ Cloud.profile = p; Cloud.profileKnown = true; }   // réponse tardive d'un autre compte : ignorée
+    }
+    catch(e){ console.warn("profil", e); }
     try{ Cloud.details = Cloud.user ? await Cloud.api.getDetails() : null; }
     catch(e){ console.warn("informations", e); Cloud.details = undefined; }
     try{ Cloud.isAdmin = Cloud.user ? await Cloud.api.isAdmin() : false; }
@@ -315,6 +403,28 @@
     updateAccountUI();
   }
   Cloud.loadProfile = loadProfile;
+  // Profil pas encore lu (serveur injoignable) : nouvel essai au retour du réseau, sur l'app, ou à l'ouverture
+  // d'un écran qui en a besoin. Un seul à la fois ; ignoré si l'utilisateur a changé entre-temps.
+  let relecture = null;
+  function relireProfil(){
+    if(!Cloud.user || Cloud.profileKnown || relecture || navigator.onLine === false) return relecture;
+    const uid = Cloud.user.id;
+    relecture = (async () => {
+      try{
+        const p = await Cloud.api.getProfile();
+        if(Cloud.user?.id !== uid || Cloud.profileKnown) return;
+        Cloud.profile = p; Cloud.profileKnown = true;
+        emit("profile");
+        emit("profile-revenu");   // pages partenaire / partagée : redessinées (elles disaient « ne se charge pas »)
+        updateAccountUI();
+      }catch(e){ /* nouvel essai au prochain signal */ }
+      finally{ relecture = null; }
+    })();
+    return relecture;
+  }
+  Cloud.relireProfil = relireProfil;
+  window.addEventListener("online", relireProfil);
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") relireProfil(); });
   async function updateProfile(patch){
     Cloud.profile = await Cloud.api.updateProfile(patch);
     emit("profile");
@@ -395,6 +505,8 @@
 
   function profileHTML(){
     const p = Cloud.profile;
+    if(!p && Cloud.user && !Cloud.profileKnown) return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
+      <p data-injoignable>Ton profil ne se charge pas pour le moment. On réessaiera tout seul.</p>`;
     if(!p) return `<h3>Profil d'échange <span class="note">(visible des autres)</span></h3>
       <p>Choisis un pseudo pour partager tes doubles et tes cartes manquantes, et proposer des échanges. Ton e-mail, ton nom et ta date de naissance ne sont jamais montrés.</p>
       <form class="row" id="pfCreate"><input class="field" id="pfPseudo" required ${PSEUDO_INPUT} placeholder="Pseudo (ex. Sacha_42)" aria-label="Pseudo" autocomplete="nickname">
@@ -418,6 +530,7 @@
   dlg.addEventListener("cancel", e => { if(dlg.dataset.locked) e.preventDefault(); });
   dlg.addEventListener("close", () => { delete dlg.dataset.locked; });
   function showDialog(html, { locked = false } = {}){
+    delete dlg.dataset.card;   // la fenêtre n'est plus une fiche carte (voir collectionReplaced)
     if(locked) dlg.dataset.locked = "1"; else delete dlg.dataset.locked;
     dlg.innerHTML = (locked ? "" : `<button type="button" class="close" aria-label="Fermer">×</button>`)
       + `<div class="dlg" style="grid-template-columns:minmax(0,1fr)"><div>${html}<p id="acMsg" class="sub" style="margin-top:10px" aria-live="polite"></p></div></div>`;
@@ -440,8 +553,8 @@
   /* ---------- Connexion, inscription, mot de passe oublié ---------- */
   function openAuthDialog(mode = "login", email = ""){
     const tabs = `<div class="authtabs" role="tablist">
-      <button type="button" role="tab" class="btn${mode === "login" ? " primary" : ""}" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
-      <button type="button" role="tab" class="btn${mode === "signup" ? " primary" : ""}" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
+      <button type="button" role="tab" class="btn" data-mode="login" aria-selected="${mode === "login"}">Se connecter</button>
+      <button type="button" role="tab" class="btn" data-mode="signup" aria-selected="${mode === "signup"}">Créer un compte</button></div>`;
     const emailField = `<label>E-mail<input class="field" type="email" name="email" required autocomplete="email" placeholder="ton@email.fr" value="${esc(email)}"></label>`;
     let html;
     if(mode === "signup"){
@@ -496,6 +609,7 @@
             || (v("password") !== v("password2") ? "Les deux mots de passe ne sont pas identiques." : "");
           if(err) return say(err);
           say("Création du compte…");
+          cederAuCompte();
           const res = await Cloud.api.signUp(mail, v("password"), { ...details, pseudo });
           window.track?.("signup");
           if(res.user){ dlg.close(); await signedIn(res.user); }
@@ -505,6 +619,7 @@
             .querySelector("[data-mode]").onclick = () => openAuthDialog("login", mail);
         } else {
           if(!v("password")) return say("Indique ton mot de passe.");
+          cederAuCompte();
           const user = await Cloud.api.signIn(mail, v("password"));
           dlg.close();
           await signedIn(user);
@@ -589,6 +704,11 @@
   function bindAccount(){
     const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ say(errText(e)); } };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
+    // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
+    // alors aucune saisie)
+    const off = Cloud.on(t => { if(t === "profile" && dlg.open && dlg.querySelector("#acProfile [data-injoignable]")) reprofile(); });
+    dlg.addEventListener("close", off, { once: true });
+    relireProfil();
     function bindProfile(){
       const f = dlg.querySelector("#pfCreate");
       if(f) f.onsubmit = e => { e.preventDefault(); run(async () => { await createProfile(dlg.querySelector("#pfPseudo").value.trim()); reprofile(); }, "Profil créé ✓"); };
@@ -615,8 +735,17 @@
     dlg.querySelector("#acPw").onclick = openNewPasswordDialog;
     dlg.querySelector("#acOut").onclick = () => signOut();
     dlg.querySelector("#acDelete").onclick = () => {
-      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur cet appareil.")) return;
-      run(async () => { await Cloud.api.deleteMyData(); Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut(); }, "Données en ligne effacées");
+      if(!confirm("Effacer toutes tes données en ligne (collection sauvegardée, informations, profil, listes, échanges) ? Ta collection reste sur tes appareils, mais ils ne seront plus synchronisés. Se reconnecter sur l'un d'eux la remet en ligne.")) return;
+      run(async () => {
+        effacement = true;   // plus aucune synchro ne démarre…
+        try{
+          while(syncing) await syncing.catch(() => {});   // …et celle en cours se termine avant l'effacement
+          await Cloud.api.deleteMyData();
+          // Rien ne repart en se déconnectant (avant : des modifications en attente recréaient la collection)
+          dirty = false; stampQueued = false; clearTimeout(pushTimer); clearTimeout(retryTimer);
+          Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut();
+        } finally { effacement = false; }
+      }, "Données en ligne effacées");
     };
     dlg.querySelector("#acBackups").onclick = () => run(async () => {
       const list = await Cloud.api.listBackups();
@@ -625,24 +754,53 @@
           <button class="btn" data-restore="${esc(b.id)}">Restaurer</button></li>`).join("")}</ul>`
         : `<p class="note">Aucune sauvegarde pour l'instant (la première est faite à la prochaine modification).</p>`;
       box.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => {
-        if(!confirm("Remplacer ta collection actuelle par cette sauvegarde ? (La version actuelle sera elle-même sauvegardée.)")) return;
-        run(async () => { const data = await Cloud.api.getBackup(b.dataset.restore); replaceCollection(data); await sync(); window.track?.("backup_restored"); }, "Sauvegarde restaurée ✓");
+        const quand = b.closest("li")?.querySelector(".who")?.textContent || "";
+        // Message exact : la version actuelle n'est copiée automatiquement que si la dernière copie a plus de 20 h
+        if(!confirm(`Restaurer la sauvegarde du ${quand} ?\n\nCartes, quantités, prix perso et priorités reviennent à cette date, sur tous tes appareils : les ajouts faits depuis seront retirés.\nLes classeurs sauvegardés reprennent leur ancienne version (un classeur supprimé depuis revient) ; les autres sont gardés.\n\nPour pouvoir récupérer les cartes ajoutées depuis, exporte d'abord une sauvegarde (menu « Plus ») — les exemplaires en plus et les changements dans les classeurs ne reviendront pas.`)) return;
+        run(async () => {
+          const data = await Cloud.api.getBackup(b.dataset.restore);
+          // Partir de la version la plus récente du compte : une synchro dont la LECTURE a commencé après
+          // le clic (une synchro déjà en cours a pu lire avant). Sans elle, la restauration se calculait sur
+          // une copie en retard et annonçait « restaurée ✓ » sans avoir restauré (ajouts d'un autre appareil
+          // gardés, cartes de la sauvegarde retirées).
+          const debut = Date.now();
+          await sync();
+          if(!(Cloud.lastSyncFrom >= debut)) await sync();
+          if(!(Cloud.lastSyncFrom >= debut)) throw new Error("Impossible de lire ta collection en ligne : rien n'a été changé. Réessaie quand le réseau sera revenu.");
+          const content = C.restoreContent(currentCollection(), data);
+          if(!content) throw new Error("Cette sauvegarde est illisible : rien n'a été changé.");
+          replaceCollection(content);
+          // Même règle à l'envoi : une synchro lancée avant (relance « again ») a pu lire avant la restauration
+          const envoi = Date.now();
+          await sync();
+          if(!(Cloud.lastSyncFrom >= envoi)) await sync();
+          window.track?.("backup_restored");
+          toast(Cloud.lastSyncFrom >= envoi ? "Sauvegarde restaurée ✓"
+            : "Sauvegarde restaurée sur cet appareil : elle partira sur tes autres appareils au retour du réseau.", 5000);
+        });
       });
     });
   }
 
   /* ---------------- Connexion / déconnexion ---------------- */
   let activeUser = null;
+  // Connexion par le formulaire : la prochaine synchro (la première avec ce compte, si l'appareil ne l'a
+  // jamais fusionné) cède au compte ce qui a été saisi avant (voir sync)
+  // Le repère « en ligne » est oublié : se reconnecter est le geste qui remet la collection en ligne
+  function cederAuCompte(){ const m = LS.get(CLOUD_META, {}); m.cede = true; delete m.enLigne; LS.set(CLOUD_META, m); }
   // Appelé une seule fois par connexion (formulaire, lien de confirmation, session déjà ouverte)
   async function signedIn(user, { quiet = false } = {}){
     if(!user) return;
     Cloud.user = user;
     if(activeUser === user.id){ updateAccountUI(); return; }
     activeUser = user.id;
+    Cloud.profile = null; Cloud.profileKnown = false;   // celui d'un autre compte ne doit pas rester
+    Cloud.lastSyncFrom = 0;   // la collection de CE compte n'a pas encore été lue (voir la publication des listes)
     status = "idle"; failures = 0; remoteStamp = null;
     updateAccountUI();
     if(!quiet){ toast("Connecté ✓"); window.track?.("signin"); }
     await sync();
+    if(!Cloud.user) return;   // déconnecté par la synchro (données effacées ailleurs)
     await loadProfile();
     if(Cloud.ready) emit("auth");
     requireCompletion();
@@ -669,7 +827,17 @@
   (async () => {
     // Lien « mot de passe oublié » : repéré avant que Supabase ne nettoie l'adresse
     const recovering = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+    // Le lien « mot de passe oublié » est un geste volontaire, comme le formulaire : il oublie le repère « en ligne »
+    // (sinon un appareil dont les données ont été effacées se déconnectait aussitôt, en boucle — relecteur)
+    const oublierEnLigne = () => { const m = LS.get(CLOUD_META, {}); if("enLigne" in m){ delete m.enLigne; LS.set(CLOUD_META, m); } };
+    if(recovering) oublierEnLigne();
+    // Aucune synchro avant que TOUS les scripts de la page aient tourné : une collection reçue du cloud
+    // avant le module des classeurs (js/binder.js, chargé après celui-ci) perdait ses classeurs en mémoire
+    // mais gardait leurs tampons — et la synchro suivante les supprimait du cloud.
+    if(document.readyState === "loading") await new Promise(r => document.addEventListener("DOMContentLoaded", r, { once: true }));
     try{
+      // Module des classeurs absent (échec de chargement) : pas de synchro plutôt qu'une perte
+      if(!window.CardfolioBinder) throw new Error("module des classeurs non chargé");
       if(testApi) Cloud.api = testApi;
       else{
         const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
@@ -677,7 +845,7 @@
           { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }));
       }
     }catch(e){
-      console.warn("Supabase indisponible", e);
+      console.warn("Synchro désactivée pour cette ouverture", e);
       if(accountBtn) accountBtn.hidden = true;
       Cloud.enabled = false; Cloud.ready = true; emit("ready");
       return;
@@ -686,7 +854,7 @@
     let recoveryShown = false;
     const showRecovery = () => { if(!recoveryShown){ recoveryShown = true; openNewPasswordDialog(); } };
     Cloud.api.onAuth((event, user) => {
-      if(event === "PASSWORD_RECOVERY"){ if(user) signedIn(user, { quiet: true }); showRecovery(); }
+      if(event === "PASSWORD_RECOVERY"){ oublierEnLigne(); if(user) signedIn(user, { quiet: true }); showRecovery(); }
       else if(event === "SIGNED_IN" || event === "INITIAL_SESSION"){ if(user) signedIn(user, { quiet: !Cloud.ready || event === "INITIAL_SESSION" }); }
       else if(event === "SIGNED_OUT") signedOut();
       else if(user && Cloud.user && user.id === Cloud.user.id) Cloud.user = user;   // jeton renouvelé, e-mail modifié…

@@ -65,6 +65,10 @@ npm run test:all    # tout
   résout les éléments puis mesure : un redessin d'arrière-plan entre les deux donne des éléments
   détachés (rectangle 0 × 0) — 3 échecs sur 24 sous charge (leçon de la PR #61). Un message
   d'assertion qui dit où était l'élément et ce qui le recouvrait trouve la cause du premier coup.
+- **Mesure ce que voit l'utilisateur, pas un indicateur indirect.** « Rien n'a bougé » = l'élément
+  touché reste au même endroit de l'écran (`getBoundingClientRect`), pas `scrollY` égal : le
+  navigateur compense le défilement quand le contenu au-dessus change (scroll anchoring) — vert en
+  local, rouge en CI avec d'autres polices (leçon de la PR #70).
 - **Un clic Playwright fait défiler jusqu'à sa cible** : il cache tout défaut « hors de l'écran ».
   Pour vérifier ce que voit l'utilisateur, place l'écran comme lui (`scrollTo`, ou cible tout en bas
   avec `scrollIntoView({block:"end"})`) puis mesure sans nouveau clic (leçon des PR #50 à #55).

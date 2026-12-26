@@ -29,10 +29,17 @@
     if(h.startsWith("p/")){ renderPartner(h.slice(2)); return true; }
     return false;
   }
-  function begin(){
+  // Un rendu d'échange est obsolète si une autre page a été ouverte OU si l'adresse a changé depuis son début :
+  // avant, seul begin() avançait le compteur, et une réponse tardive (partenaires, page d'un ami, lien partagé)
+  // remplaçait l'accueil, une extension ou les classeurs ouverts entre-temps (architecte). Comparer l'adresse ne
+  // dépend pas de l'ordre des écouteurs « hashchange » (variable selon les navigateurs — relecteur).
+  let renderHash = "";
+  const perime = seq => seq !== renderSeq || location.hash !== renderHash;
+  function begin({ garderPosition = false } = {}){
     view = "trades"; current = null;
     renderSide();
-    window.scrollTo({ top: 0 });
+    if(!garderPosition) window.scrollTo({ top: 0 });
+    renderHash = location.hash;
     return ++renderSeq;
   }
   function render(){
@@ -71,14 +78,20 @@
   const grid = (list, opts) => list.length ? `<div class="grid">${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
 
   /* ================= Ce qu'il me manque ================= */
-  const setMem = new Map();        // `${lang}:${setId}` → {name, cards}
+  const setMem = new Map();        // `${lang}:${setId}` → {name, cards, incomplet, t}
+  const INCOMPLET_MS = 120000;
   async function loadSets(sids, onProgress){
     let i = 0, done = 0; const failed = [];
-    const todo = sids.filter(s => !setMem.has(lang + ":" + s));
+    // Une extension incomplète (réseau lent) est gardée 2 min, puis redemandée : pas à chaque geste
+    // (filtre, exclure…), qui redessine l'onglet — sinon chaque toucher réattendrait le réseau.
+    const frais = v => v && (!v.incomplet || Date.now() - v.t < INCOMPLET_MS);
+    const todo = sids.filter(s => !frais(setMem.get(lang + ":" + s)));
     const worker = async () => {
       while(i < todo.length){
         const sid = todo[i++];
-        try{ const s = await fetchSet(sid); setMem.set(lang + ":" + sid, { name: s.name, cards: s.cards.map(c => ({ id: c.id, name: c.name, localId: c.localId, image: c.image || null })) }); }
+        try{ const s = await fetchSet(sid);
+          setMem.set(lang + ":" + sid, { name: s.name, cards: s.cards.map(c => ({ id: c.id, name: c.name, localId: c.localId, image: c.image || null })),
+            incomplet: !!s.incomplet, t: Date.now() }); }
         catch(e){ failed.push(sid); }
         onProgress && onProgress(++done, todo.length);
       }
@@ -95,34 +108,45 @@
   }
   const savePrefs = patch => { wantPrefs = { ...wantPrefs, ...patch }; LS.set("pk.wantPrefs", wantPrefs); };
 
-  async function renderWantsTab(){
+  let onlyPrio = false;            // « Mes priorités » : n'afficher que les cartes marquées ☆
+  // Prix des prioritaires en cours de chargement : id → promesse de la file qui le charge. Une vue
+  // redessinée attend ces promesses au lieu de redemander (pas de doublon) ou d'abandonner (relecteur, PR #70)
+  const enCharge = new Map();
+  async function renderWantsTab(opts = {}){
     const seq = begin();
-    window.track?.("wants_view");
+    if(!opts.filtre) window.track?.("wants_view");   // basculer le filtre n'est pas une nouvelle visite
     main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
     const all = C.startedSets(collection(), []);
     const { setCards, failed } = await loadSets(all, (d, n) => {
-      if(seq === renderSeq){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
+      if(!perime(seq)){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
     });
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const excluded = new Set(wantPrefs.excluded || []);
     const wants = C.computeWants(collection(), setCards, wantPrefs);
     const bySet = new Map();
     wants.forEach(w => { if(!bySet.has(w.set_id)) bySet.set(w.set_id, []); bySet.get(w.set_id).push(w); });
     const prio = wants.filter(w => w.priority).length;
+    if(!prio) onlyPrio = false;
+    const shown = onlyPrio ? wants.filter(w => w.priority) : wants;
+    const shownBySet = new Map();
+    shown.forEach(w => { if(!shownBySet.has(w.set_id)) shownBySet.set(w.set_id, []); shownBySet.get(w.set_id).push(w); });
     let html = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Ce qu'il me manque</h1>
         <div class="sub">Les cartes qu'il te manque dans les extensions où tu as au moins une carte. Touche ☆ pour marquer une carte prioritaire.</div></div>
         <div class="kpis"><div class="kpi"><b>${wants.length}</b><span>cartes recherchées</span></div>
-        <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b>${prio}</b><span>prioritaires</span></div></div></section>
+        <div class="kpi"><b>${bySet.size}</b><span>extensions</span></div><div class="kpi"><b id="kPrio">${prio}</b><span>prioritaires</span></div></div></section>
       <div class="filters">${wants.length ? `<button class="btn primary" id="copyWants">Copier la liste</button>` : ""}
-        ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
+        ${wants.length ? `<button class="btn" id="prioOnly" aria-pressed="${onlyPrio}"${prio ? "" : " hidden"}>★ Mes priorités (<span id="prioN">${prio}</span>)</button>` : ""}
+        ${Cloud.enabled ? `<span class="progress-note">${Cloud.profile ? "Cette liste est utilisée pour trouver des partenaires d'échange." : Cloud.user && !Cloud.profileKnown ? "Profil injoignable : ta liste n'est pas partagée pour l'instant." : "Connecte-toi et choisis un pseudo pour la partager."}</span>` : ""}</div>`;
     if(!all.length) html += `<div class="empty"><p><b>Tu n'as encore coché aucune carte.</b></p>
       <p>Coche celles que tu possèdes dans une extension : celles qui te manquent pour la compléter apparaîtront ici.</p>
       <a class="btn primary" href="./">Ouvrir ma collection</a></div>`;
     else if(!wants.length && !excluded.size) html += `<div class="empty">Bravo, toutes tes extensions commencées sont complètes ! 🎉</div>`;
     if(failed.length) html += `<div class="error">${failed.length} extension(s) n'ont pas pu être chargées (connexion ?). Elles ne sont pas comptées.</div>`;
-    const many = bySet.size > 3;
-    for(const sid of all.filter(s => !excluded.has(s) && bySet.has(s))){
-      const list = bySet.get(sid);
+    // Vue « Mes priorités » : leur coût estimé (un exemplaire chacune, prix connus seulement)
+    if(onlyPrio) html += `<p class="prio-total" id="prioTotal" role="status"></p>`;
+    const many = !onlyPrio && bySet.size > 3;
+    for(const sid of all.filter(s => !excluded.has(s) && shownBySet.has(s))){
+      const list = shownBySet.get(sid);
       html += `<details class="setgroup"${many ? "" : " open"}><summary class="setgroup-head"><h2>${esc(setCards[sid]?.name || sid)}</h2>
         <span class="pill">${list.length} manquante${list.length > 1 ? "s" : ""}</span>
         <label><input type="checkbox" data-exclude="${esc(sid)}"> ne pas chercher cette extension</label></summary>
@@ -142,14 +166,69 @@
       const id = x.dataset.prio, p = C.togglePriority(wantPrefs, id).priority;
       savePrefs({ priority: p });
       x.setAttribute("aria-pressed", !!p[id]); x.textContent = p[id] ? "★" : "☆";
+      wants.forEach(w => { if(w.card_id === id) w.priority = !!p[id]; });
+      // Tout se met à jour SUR PLACE : un nouveau rendu ramènerait en haut, replierait les extensions
+      // et perdrait le focus (relecteur et testeur, PR #70)
+      const n = wants.filter(w => w.priority).length;   // le compteur suit le geste (il restait figé)
+      const k = m.querySelector("#kPrio"); if(k) k.textContent = n;
+      const pn = m.querySelector("#prioN"); if(pn) pn.textContent = n;
+      const po = m.querySelector("#prioOnly"); if(po && !onlyPrio) po.hidden = !n;
+      if(onlyPrio && !p[id]){
+        // Vue filtrée : la carte retirée sort de la vue ; le clavier passe à l'étoile suivante (ou au filtre)
+        const tuiles = [...m.querySelectorAll("[data-prio]")], i = tuiles.indexOf(x);
+        const suite = tuiles[i + 1] || tuiles[i - 1] || m.querySelector("#prioOnly");
+        const groupe = x.closest("details.setgroup");
+        x.closest(".card")?.remove();
+        const reste = groupe ? groupe.querySelectorAll("[data-prio]").length : 0;
+        if(groupe && !reste) groupe.remove();
+        else if(groupe){ const pill = groupe.querySelector(".setgroup-head .pill"); if(pill) pill.textContent = `${reste} manquante${reste > 1 ? "s" : ""}`; }
+        ids.splice(ids.indexOf(id), 1);
+        total();
+        if(suite) suite.focus();
+      }
     });
+    const po = m.querySelector("#prioOnly");
+    if(po) po.onclick = async () => { onlyPrio = !onlyPrio; await renderWantsTab({ filtre: true }); main().querySelector("#prioOnly")?.focus(); };
+    const ids = shown.filter(w => w.priority).map(w => w.card_id);
+    let total = () => {};
+    if(onlyPrio){
+      let attente = false;
+      total = () => {
+        const el = m.querySelector("#prioTotal"); if(!el || perime(seq)) return;
+        if(!ids.length){ el.textContent = "Plus aucune carte prioritaire : touche « Mes priorités » pour revoir toute la liste."; return; }
+        const t = C.priceTotal(ids, refPrice);
+        el.textContent = t.known ? `Environ ${fmtEur(t.total)} pour ${ids.length > 1 ? `tes ${ids.length} cartes prioritaires` : "ta carte prioritaire"}${t.unknown ? ` (prix connu pour ${t.known} sur ${ids.length})` : ""}${attente ? " — chargement des autres prix…" : "."}`
+          : attente ? "Chargement des prix de tes cartes prioritaires…" : "Prix de tes cartes prioritaires inconnus pour l'instant (connexion ?).";
+      };
+      // Seuls les prix manquants sont demandés ; hors ligne, le cache suffit. La file ne s'arrête qu'en
+      // quittant l'onglet (pas quand la vue est redessinée) ; une 2e tentative reprend ce qui manque encore.
+      const charger = tour => {
+        if(perime(seq)) return;
+        const manque = ids.filter(id => refPrice(id) == null);
+        attente = !!manque.length && navigator.onLine !== false && tour < 2;
+        total();
+        if(!attente) return;
+        const neufs = manque.filter(id => !enCharge.has(id));
+        if(neufs.length){
+          const pr = priceQueue(neufs, false, null, () => view !== "trades" || Trade.tab !== "manque")
+            .finally(() => neufs.forEach(id => { if(enCharge.get(id) === pr) enCharge.delete(id); }));
+          neufs.forEach(id => enCharge.set(id, pr));
+        }
+        Promise.allSettled([...new Set(manque.map(id => enCharge.get(id)).filter(Boolean))]).then(() => charger(tour + 1));
+      };
+      charger(0);
+    }
     const cp = m.querySelector("#copyWants");
     if(cp) cp.onclick = () => {
-      const lines = ["Cartes Pokémon que je recherche :"];
-      for(const [sid, list] of bySet){
+      const lines = [onlyPrio ? "Cartes Pokémon que je recherche en priorité :" : "Cartes Pokémon que je recherche :"];
+      // La liste affichée, À JOUR des étoiles retirées sur place (toutes, ou « Mes priorités »)
+      for(const [sid, all] of shownBySet){
+        const list = onlyPrio ? all.filter(w => w.priority) : all;
+        if(!list.length) continue;
         lines.push("", setCards[sid]?.name || sid);
         list.forEach(w => lines.push(`• ${w.priority ? "★ " : ""}${w.name} (n° ${w.num})`));
       }
+      if(lines.length === 1){ toast("Aucune carte à copier"); return; }   // ex. dernière étoile retirée
       copyText(lines.join("\n"), "Liste copiée");
     };
   }
@@ -166,13 +245,32 @@
   function schedulePublish(delay = 4000){ clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNow().catch(e => console.warn("publication", e)), delay); }
   async function publishNow(){
     if(!Cloud.user || !Cloud.profile) return;
+    // Pas avant une synchro réussie (lecture du compte comprise) depuis la connexion : un appareil neuf dont
+    // la lecture échoue publiait des listes VIDES, effaçant doubles et recherches chez les partenaires.
+    if(!(Cloud.lastSyncFrom > 0)){ schedulePublish(15000); return; }
     if(publishing) await publishing.catch(() => {});
     publishing = (async () => {
       const offers = C.computeOffers(collection()).map(o => ({ ...o, img: safeImg(o.img) }));
-      const wants = (await myWants()).map(w => ({ ...w, img: safeImg(w.img) }));
-      const h = hash(Cloud.user.id + JSON.stringify([offers, wants]));
+      const sids = C.startedSets(collection(), []);
+      const { setCards, failed } = await loadSets(sids);
+      let wants = C.computeWants(collection(), setCards, wantPrefs);
+      // Extensions en échec ou incomplètes : leurs recherches déjà publiées sont reprises (C.wantsToPublish).
+      // Si on ne peut pas les relire non plus, on ne publie rien plutôt que d'effacer.
+      const incertaines = sids.filter(s => failed.includes(s) || !setCards[s] || setCards[s].incomplet);
+      if(incertaines.length){
+        let avant;
+        try{ avant = (await Cloud.api.getUserLists(Cloud.user.id))?.wants || []; }
+        catch(e){ schedulePublish(60000); return; }
+        wants = C.wantsToPublish(wants, incertaines, avant, collection(), wantPrefs);
+      }
+      wants = wants.map(w => ({ ...w, img: safeImg(w.img) }));
+      // Empreinte liée au PROFIL, pas seulement au compte : après « Effacer mes données en ligne », le profil
+      // recréé n'a plus de listes en ligne, mais l'empreinte gardée (mêmes listes) empêchait de les republier —
+      // les partenaires ne voyaient plus rien (architecte). Un profil recréé a un nouveau code ami.
+      const p = Cloud.profile || {};
+      const h = hash(Cloud.user.id + (p.friend_code || "") + (p.created_at || "") + JSON.stringify([offers, wants]));
       if(h === LS.get("pk.pubHash", "")) return;
-      await Cloud.api.publishLists(offers, wants);
+      await Cloud.api.publishLists(C.wellFormed(offers), C.wellFormed(wants));
       LS.set("pk.pubHash", h);
     })();
     try{ await publishing; } finally { publishing = null; }
@@ -201,15 +299,75 @@
     await autoApply();
   }
   // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
-  async function autoApply(){
-    for(const t of trades.filter(t => C.tradeActions(t, me()).includes("apply"))){
-      try{ await Cloud.api.respondTrade(t.id, "applied"); }
-      catch(e){ continue; }   // déjà appliqué depuis un autre appareil
-      const { collection: next, summary } = C.applyTrade(collection(), t, me());
-      Cloud.replaceCollection(next);
-      if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
-      toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+  // Échanges en cours d'application sur CET appareil (« pk.tradePending », clé compte:échange) : la note est
+  // posée juste avant l'appel au serveur et effacée dès qu'on sait. Si la réponse s'est perdue alors que le
+  // serveur l'avait validé, le passage suivant applique l'échange ici, une seule fois (C.tradeRecovery).
+  const NOTE_MS = 30 * 86400000;
+  const notes = () => { const n = LS.get("pk.tradePending", {}); return n && typeof n === "object" && !Array.isArray(n) ? n : {}; };
+  const setNote = (id, note) => { const n = notes(); if(note) n[me() + ":" + id] = note; else delete n[me() + ":" + id]; LS.set("pk.tradePending", n); };
+  const appliquerIci = (t, recup) => {
+    // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
+    // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
+    const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
+    Cloud.replaceCollection(next);
+    if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+  };
+  // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
+  // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
+  // Entre onglets aussi, quand le navigateur sait verrouiller (Web Locks).
+  let enCours = null;
+  function autoApply(){
+    const verrou = fn => (navigator.locks && navigator.locks.request ? navigator.locks.request("cardfolio-echanges", fn) : fn());
+    if(!enCours) enCours = verrou(appliquerEchanges).finally(() => { enCours = null; });
+    return enCours;
+  }
+  async function appliquerEchanges(){
+    const prefixe = me() + ":", toutes = notes();
+    // Notes trop vieilles (échange sorti de la liste) : oubliées
+    for(const [k, n] of Object.entries(toutes))
+      if(k.startsWith(prefixe) && !(n && Date.now() - (n.at || 0) < NOTE_MS)){ delete toutes[k]; LS.set("pk.tradePending", toutes); }
+    const mesNotes = Object.entries(notes()).filter(([k]) => k.startsWith(prefixe));
+    if(!trades.some(t => C.tradeActions(t, me()).includes("apply")) && !mesNotes.length) return true;
+    // D'abord récupérer ce que mes autres appareils ont envoyé : appliqué sur une copie en retard, l'échange
+    // écrasait leurs ajouts (5 exemplaires saisis ailleurs → 1 après l'échange). Une synchro déjà en cours a
+    // pu lire le cloud avant : on en veut une qui a commencé après. Sinon (hors ligne, erreur), on attend le
+    // prochain passage, sans marquer l'échange comme appliqué.
+    const debut = Date.now();
+    await Cloud.sync();
+    if(!(Cloud.lastSyncFrom >= debut)) await Cloud.sync();
+    if(!(Cloud.lastSyncFrom >= debut)) return false;
+    // Puis relire les échanges APRÈS la synchro : un autre appareil marque le serveur AVANT d'envoyer sa
+    // collection. Sur une liste périmée, on notait un état déjà échangé et on appliquait une 2e fois (relecteur).
+    try{ trades = await Cloud.api.myTrades(); updateInbox(); }
+    catch(e){ return false; }
+    const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
+    // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
+    for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
+      const t = trades.find(x => x.id === n.trade);
+      // Échange disparu (supprimé) : la liste complète (moins de 200, la limite de my_trades) ne l'a plus → oubliée,
+      // sinon on resynchroniserait à chaque passage pendant 30 jours (relecteur)
+      if(!t){ if(trades.length < 200) setNote(n.trade, null); continue; }
+      if(aAppliquer.includes(t)) continue;   // pas encore appliqué : le chemin normal s'en charge
+      const verdict = C.tradeRecovery(Cloud.collection(), n, t, me());
+      if(verdict === "keep") continue;
+      setNote(t.id, null);
+      if(verdict === "apply") appliquerIci(t, true);
+      else if(verdict === "changed") toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.`, 9000);
     }
+    for(const t of aAppliquer){
+      setNote(t.id, { ...C.tradeNote(Cloud.collection(), t, me()), at: Date.now() });
+      try{ await Cloud.api.respondTrade(t.id, "applied"); }
+      catch(e){
+        // Refus du serveur : appliqué entre-temps par un autre appareil (la liste vient d'être relue). Sinon
+        // (coupure), on ne sait pas : la note reste, et le prochain passage tranchera sur ce que dit le serveur.
+        if(/not allowed/.test(e && e.message || "")) setNote(t.id, null);
+        continue;
+      }
+      appliquerIci(t, false);
+      setNote(t.id, null);
+    }
+    return true;
   }
   setInterval(() => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); }, 120000);
   document.addEventListener("visibilitychange", () => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); });
@@ -221,6 +379,8 @@
       loadTrades().catch(e => console.warn("propositions", e));
       if(view === "trades" && Trade.tab !== "doubles" && !/^#(u|p)\//.test(location.hash)) render();
     }
+    // Profil revenu après une panne : la page d'un partenaire ou partagée qui le disait se redessine
+    if(type === "profile-revenu" && /^#(u|p)\//.test(location.hash)) route(decodeURIComponent(location.hash.slice(1)));
   });
   // Les pages partagées / partenaires ouvertes avant la fin du démarrage sont redessinées une fois prêt
   const whenReady = () => new Promise(res => { if(Cloud.ready) res(); else { const off = Cloud.on(t => { if(t === "ready"){ off(); res(); } }); } });
@@ -229,6 +389,10 @@
   function gateHTML(){
     if(!Cloud.enabled) return `<div class="empty">Les échanges entre utilisateurs nécessitent la synchronisation en ligne (voir le README).</div>`;
     if(!Cloud.user) return `<div class="empty"><p>Connecte-toi pour trouver des partenaires d'échange et recevoir des propositions.</p><button class="btn primary" data-account>Se connecter</button></div>`;
+    if(!Cloud.profile && !Cloud.profileKnown){
+      Cloud.relireProfil?.();   // serveur injoignable : redemandé ; l'onglet est redessiné s'il revient
+      return `<div class="empty"><p>Ton profil ne se charge pas pour le moment. Il n'est pas perdu : on réessaiera tout seul.</p></div>`;
+    }
     if(!Cloud.profile) return `<div class="empty"><p>Choisis un pseudo pour commencer à échanger. Ton e-mail n'est jamais montré.</p><button class="btn primary" data-account>Créer mon profil</button></div>`;
     return "";
   }
@@ -242,34 +406,42 @@
     return "";
   }
 
-  async function renderPartners(){
-    const seq = begin();
-    window.track?.("partners_view");
+  // doux : après une action sur la page (ami accepté, demande refusée…), on redessine sur place — sans écran
+  // « Recherche… » ni remontée en haut, qui faisaient perdre sa place à chaque geste (avocat)
+  async function renderPartners({ doux = false } = {}){
+    const seq = begin({ garderPosition: doux });
+    if(!doux) window.track?.("partners_view");
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Partenaires d'échange</h1>
       <div class="sub">Les collectionneurs qui ont des cartes qu'il te manque, et qui cherchent tes doubles.</div></div></section>`;
-    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(perime(seq)) return; }
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
-    main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
-    let friends = [], matches = [], err = "";
-    try{
-      await publishNow();
-      [friends, matches] = await Promise.all([Cloud.api.myFriends(), Cloud.api.findMatches()]);
-    }catch(e){ err = Cloud.errText(e); }
-    if(seq !== renderSeq) return;
-    const incoming = friends.filter(f => f.status === "pending" && f.direction === "incoming");
-    const outgoing = friends.filter(f => f.status === "pending" && f.direction === "outgoing");
-    const accepted = friends.filter(f => f.status === "accepted");
+    if(!doux) main().innerHTML = head + privacyHint() + loader("Recherche de partenaires…");
+    // Chaque lecture compte à part : un échec (hors ligne, panne) donne `null` — on n'affirme alors ni « Personne
+    // pour l'instant » ni une liste d'amis vide (avant : l'erreur ET « Personne… », les amis semblaient disparus ;
+    // et un échec de la publication empêchait même de lire les amis — architecte)
+    let friends = null, matches = null, err = "";
+    // La publication des doubles a échoué : le dire précisément (les partenaires sont alors calculés sur les listes
+    // déjà en ligne, peut-être anciennes — relecteur)
+    try{ await publishNow(); }catch(e){ err = `Tes doubles n'ont pas pu être mis à jour en ligne : ${Cloud.errText(e)}`; }
+    const [lusAmis, lusPartenaires] = await Promise.allSettled([Cloud.api.myFriends(), Cloud.api.findMatches()]);
+    if(lusAmis.status === "fulfilled") friends = lusAmis.value || []; else err = err || Cloud.errText(lusAmis.reason);
+    if(lusPartenaires.status === "fulfilled") matches = lusPartenaires.value || []; else err = err || Cloud.errText(lusPartenaires.reason);
+    if(perime(seq)) return;
+    const amis = friends || [];
+    const incoming = amis.filter(f => f.status === "pending" && f.direction === "incoming");
+    const outgoing = amis.filter(f => f.status === "pending" && f.direction === "outgoing");
+    const accepted = amis.filter(f => f.status === "accepted");
     const p = Cloud.profile;
     let html = head + privacyHint() + (err ? `<div class="error">${esc(err)}</div>` : "");
-    html += `<div class="panel"><h2>Partenaires possibles</h2>
+    html += (matches === null ? "" : `<div class="panel"><h2>Partenaires possibles</h2>
       ${matches.length ? `<ul class="people">${matches.map(m => `<li>
           <span class="who">${esc(m.pseudo)} ${m.is_friend ? `<span class="pill ok">ami</span>` : ""}
             <small>${m.they_have} carte${m.they_have > 1 ? "s" : ""} qu'il te manque · ${m.i_have} de tes doubles qu'il cherche</small></span>
           ${m.they_have && m.i_have ? `<span class="pill ok">échange possible</span>` : ""}
           <a class="btn primary" href="#p/${esc(m.user_id)}">Voir</a></li>`).join("")}</ul>`
         : `<p class="note">Personne pour l'instant. Ajoute des amis avec leur code, ou passe ton profil en « Public » pour être trouvé par plus de monde. Pense aussi à indiquer tes doubles : <a href="#echanges">choisir mes doubles</a>.</p>`}
-      </div>
+      </div>`) + `
       <div class="panel"><h2>Mes amis</h2>
         <p>Mon code ami : <b style="font:700 15px var(--f-mono);letter-spacing:.08em">${esc(p.friend_code)}</b> <button class="btn" id="copyCode">Copier</button></p>
         <form class="row" id="addFriend"><input class="field" id="friendCode" maxlength="8" placeholder="Code ami (8 caractères)" aria-label="Code ami" autocomplete="off" style="text-transform:uppercase">
@@ -277,13 +449,26 @@
         ${incoming.length ? `<h3>Demandes reçues</h3><ul class="people">${incoming.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
             <button class="btn primary" data-friend-ok="${esc(f.user_id)}">Accepter</button><button class="btn" data-friend-no="${esc(f.user_id)}">Refuser</button></li>`).join("")}</ul>` : ""}
         ${accepted.length ? `<h3>Amis</h3><ul class="people">${accepted.map(f => `<li><span class="who">${esc(f.pseudo)}</span>
-            <a class="btn" href="#p/${esc(f.user_id)}">Voir ses cartes</a><button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Retirer</button></li>`).join("")}</ul>` : `<p class="note">Partage ton code ami avec les personnes avec qui tu veux échanger.</p>`}
+            <a class="btn" href="#p/${esc(f.user_id)}">Voir ses cartes</a><button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Retirer</button></li>`).join("")}</ul>` : friends === null ? "" : `<p class="note">Partage ton code ami avec les personnes avec qui tu veux échanger.</p>`}
         ${outgoing.length ? `<h3>Demandes envoyées</h3><ul class="people">${outgoing.map(f => `<li><span class="who">${esc(f.pseudo)} <small>en attente</small></span>
             <button class="btn" data-friend-del="${esc(f.user_id)}" data-name="${esc(f.pseudo)}">Annuler</button></li>`).join("")}</ul>` : ""}
       </div>`;
+    const y = window.scrollY;   // lue au dernier moment : défiler pendant l'appel ne ramène pas en arrière (testeur)
     main().innerHTML = html;
+    if(doux) window.scrollTo({ top: y });   // même hauteur qu'avant le redessin
     const m = main();
-    const act = async (fn, ok) => { try{ await fn(); if(ok) toast(ok); renderPartners(); }catch(e){ toast(Cloud.errText(e)); } };
+    // Redessiner seulement si l'on est resté sur la page (sinon la page quittée revenait par-dessus la suivante)
+    // Boutons inactifs pendant l'appel (pas de double envoi), puis redessin sur place à la même hauteur
+    const act = async (fn, ok) => {
+      const ici = location.hash, boutons = [...m.querySelectorAll("button")], focus = document.activeElement;
+      boutons.forEach(b => { b.disabled = true; });
+      try{ await fn(); if(ok) toast(ok); if(location.hash === ici) await renderPartners({ doux: true }); }
+      catch(e){
+        toast(Cloud.errText(e));
+        boutons.forEach(b => { if(b.isConnected) b.disabled = false; });
+        if(focus && focus.isConnected) focus.focus({ preventScroll: true });   // le clavier reprend là où il était
+      }
+    };
     m.querySelector("#copyCode").onclick = () => copyText(p.friend_code, "Code ami copié");
     m.querySelector("#addFriend").onsubmit = e => {
       e.preventDefault();
@@ -300,12 +485,12 @@
     Trade.tab = "partenaires";
     const seq = begin();
     main().innerHTML = tabsHTML() + loader("Chargement…");
-    await whenReady(); if(seq !== renderSeq) return;
+    await whenReady(); if(perime(seq)) return;
     const gate = gateHTML();
     if(gate){ main().innerHTML = tabsHTML() + gate; return; }
     let data = null;
-    try{ data = await Cloud.api.getUserLists(id); }catch(e){ main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
-    if(seq !== renderSeq) return;
+    try{ data = await Cloud.api.getUserLists(id); }catch(e){ if(perime(seq)) return; main().innerHTML = tabsHTML() + `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(perime(seq)) return;
     if(!data){ main().innerHTML = tabsHTML() + `<div class="empty">Ce profil n'est pas visible (privé, réservé à ses amis, ou indisponible).</div>`; return; }
     window.track?.("partner_view", { friend: !!data.profile.is_friend, offers: (data.offers || []).length });
     showLists(seq, data, { tabs: true });
@@ -314,11 +499,11 @@
     Trade.tab = "partage";
     const seq = begin();
     main().innerHTML = loader("Chargement de la liste partagée…");
-    await whenReady(); if(seq !== renderSeq) return;
+    await whenReady(); if(perime(seq)) return;
     if(!Cloud.enabled){ main().innerHTML = `<div class="empty">Les listes partagées nécessitent la synchronisation en ligne.</div>`; return; }
     let data = null;
-    try{ data = await Cloud.api.getShared(token); }catch(e){ main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
-    if(seq !== renderSeq) return;
+    try{ data = await Cloud.api.getShared(token); }catch(e){ if(perime(seq)) return; main().innerHTML = `<div class="error">${esc(Cloud.errText(e))}</div>`; return; }
+    if(perime(seq)) return;
     if(!data){ main().innerHTML = `<div class="empty">Ce lien de partage n'existe pas ou n'est plus actif.</div>`; return; }
     window.track?.("shared_view", { logged: !!Cloud.user });
     showLists(seq, data, { token });
@@ -329,7 +514,7 @@
     const isMe = me() === prof.user_id;
     main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
     const mine = { offers: C.computeOffers(collection()), wants: await myWants() };
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const m = C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] });
     const iGetIds = new Set(m.iGet.map(c => c.card_id)), myOfferIds = new Set(mine.offers.map(o => o.card_id));
     const canPropose = !isMe && Cloud.user && Cloud.profile && prof.accepts_trades;
@@ -341,7 +526,7 @@
       <div class="filters">
         ${canPropose ? `<button class="btn primary" id="propose"${m.iGet.length || m.iGive.length ? "" : " disabled"}>⇄ Proposer un échange</button>` : ""}
         ${!isMe && !Cloud.user && Cloud.enabled ? `<button class="btn primary" data-account>Se connecter pour proposer un échange</button>` : ""}
-        ${!isMe && Cloud.user && !Cloud.profile ? `<button class="btn primary" data-account>Créer mon profil pour proposer un échange</button>` : ""}
+        ${!isMe && Cloud.user && !Cloud.profile && Cloud.profileKnown ? `<button class="btn primary" data-account>Créer mon profil pour proposer un échange</button>` : ""}
         ${!isMe && !prof.accepts_trades ? `<span class="pill warn">n'accepte pas les propositions en ce moment</span>` : ""}
         ${!isMe && Cloud.user ? `<button class="btn" id="report">Signaler</button><button class="btn" id="block">Bloquer</button>` : ""}
       </div>`;
@@ -363,7 +548,7 @@
   async function reportUser(prof, tradeId){
     const reason = prompt(`Pourquoi signales-tu ${prof.pseudo || prof.partner_pseudo || "cet utilisateur"} ? (comportement, pseudo inapproprié, arnaque…)`);
     if(!reason || !reason.trim()) return;
-    try{ await Cloud.api.report(prof.user_id, reason.trim().slice(0, 500), tradeId); toast("Signalement envoyé. Merci."); }
+    try{ await Cloud.api.report(prof.user_id, C.wellFormed(reason.trim().slice(0, 500)), tradeId); toast("Signalement envoyé. Merci."); }
     catch(e){ toast(Cloud.errText(e)); }
   }
   async function blockUser(prof){
@@ -377,13 +562,22 @@
   // Les prix perso ne comptent pas : les deux personnes doivent voir les mêmes valeurs.
   const valueOf = (id, cond) => C.cardValue(C.marketPrice(prices[id]), cond);
 
-  async function openComposer({ partner, iGive, iGet, token, parent, preselect }){
+  // Sélection faite à la main, gardée pour la séance : fermer le compositeur (×, Annuler, Échap, retour) ne la
+  // perd plus. Par compte, partenaire et contre-proposition ; ni stockage ni synchro (perdue au rechargement).
+  // Écrite à chaque case touchée ; effacée par « Équilibrer automatiquement » et après un envoi réussi.
+  const brouillons = new Map();
+  let compSeq = 0;
+  async function openComposer({ partner, iGive, iGet, token, parent, preselect, incomplet }){
     const dlg = $("#composer");
+    const n = ++compSeq;   // un compositeur ouvert après celui-ci (autre partenaire) le remplace
+    const cle = `${me() || ""}|${partner.user_id}|${parent || ""}`;
+    dlg.dataset.cle = cle;   // quel échange la fenêtre montre (pour la fermer après un envoi, même rouverte)
     dlg.innerHTML = `<div class="compose">${loader("Calcul de la valeur des cartes…")}</div>`;
     if(!dlg.open) dlg.showModal();
     const give = iGive.map(c => ({ ...c, cond: items[c.card_id] ? C.tradeCond(items[c.card_id]) : (c.cond ?? "") }));
     const get = iGet.map(c => ({ ...c }));
     await priceQueue([...new Set([...give, ...get].map(c => c.card_id))], false);
+    if(n !== compSeq || !dlg.open) return;   // fermé pendant le calcul, ou remplacé par un autre
     [...give, ...get].forEach(c => { c.value = valueOf(c.card_id, c.cond); });
     let tolerance = C.DEFAULT_TOLERANCE;
     const chosen = { give: new Set(), get: new Set() };
@@ -392,8 +586,18 @@
       chosen.give = new Set(p ? p.give : []); chosen.get = new Set(p ? p.receive : []);
       return p;
     }
-    if(preselect){ chosen.give = new Set(preselect.give); chosen.get = new Set(preselect.receive); }
+    const gardee = brouillons.get(cle), reprise = C.restoreSelection(gardee, give, get);
+    if(reprise){
+      chosen.give = new Set(reprise.give); chosen.get = new Set(reprise.receive);
+      if(typeof gardee.tolerance === "number") tolerance = gardee.tolerance;
+    }
+    else if(preselect){ chosen.give = new Set(preselect.give); chosen.get = new Set(preselect.receive); }
     else auto();
+    // Listes du partenaire illisibles (contre-proposition hors ligne) : les cartes gardées qui ne sont pas affichées
+    // restent gardées, pour la prochaine ouverture où ses listes se liront
+    const ici = (list, id) => list.some(c => c.card_id === id);
+    const horsVue = incomplet && gardee ? { give: (gardee.give || []).filter(id => !ici(give, id)), receive: (gardee.receive || []).filter(id => !ici(get, id)) } : { give: [], receive: [] };
+    const garder = () => brouillons.set(cle, { give: [...chosen.give, ...horsVue.give], receive: [...chosen.get, ...horsVue.receive], tolerance });
 
     const row = (c, side) => `<li><label>
         <input type="checkbox" data-side="${side}" value="${esc(c.card_id)}"${chosen[side].has(c.card_id) ? " checked" : ""}>
@@ -438,11 +642,23 @@
     refresh();
     dlg.querySelector(".close").onclick = dlg.querySelector("#cancelBtn").onclick = () => dlg.close();
     dlg.querySelectorAll("input[data-side]").forEach(x => x.onchange = () => {
-      const s = chosen[x.dataset.side]; if(x.checked) s.add(x.value); else s.delete(x.value); refresh();
+      const s = chosen[x.dataset.side]; if(x.checked) s.add(x.value); else s.delete(x.value); refresh(); garder();
     });
+    // Dit, pour que le choix repris ne passe pas pour celui de l'app ; et si des cartes ont disparu entre-temps
+    // (sauf si ses listes n'ont pas pu être relues : on ne sait alors rien de leur disponibilité)
+    // Court : sur téléphone il passe sur le bilan d'équilibre (« Équilibrer automatiquement » repart de zéro)
+    if(reprise){
+      const d = incomplet ? 0 : reprise.dropped;
+      toast(`Ta sélection a été reprise${d ? ` (${d} carte${d > 1 ? "s ne sont" : " n'est"} plus disponible${d > 1 ? "s" : ""})` : ""}.`, 4000);
+    }
+    else if(gardee && !incomplet && (gardee.give?.length || gardee.receive?.length)){
+      brouillons.delete(cle);
+      toast("Les cartes que tu avais choisies ne sont plus disponibles : voici la proposition de l'app.", 4000);
+    }
     const sync = () => dlg.querySelectorAll("input[data-side]").forEach(x => { x.checked = chosen[x.dataset.side].has(x.value); });
-    dlg.querySelector("#tol").onchange = e => { tolerance = +e.target.value; refresh(); };
+    dlg.querySelector("#tol").onchange = e => { tolerance = +e.target.value; refresh(); garder(); };   // un choix à la main aussi
     dlg.querySelector("#autoBtn").onclick = () => {
+      brouillons.delete(cle);   // repartir de zéro : rien à reprendre ensuite
       const p = auto(); sync(); refresh();
       if(!p) toast("Il faut des cartes avec un prix des deux côtés");
       else if(!p.balanced) toast("Pas d'échange dans l'écart accepté : voici le plus proche");
@@ -455,11 +671,14 @@
       btn.disabled = true; dire("Envoi…");
       try{
         await publishNow();          // mes doubles à jour côté serveur (il vérifie les cartes données)
-        await Cloud.api.proposeTrade(partner.user_id, pick(give, "give").map(strip), pick(get, "get").map(strip), parent || null, token || null);
+        await Cloud.api.proposeTrade(partner.user_id, C.wellFormed(pick(give, "give").map(strip)), C.wellFormed(pick(get, "get").map(strip)), parent || null, token || null);
         const b = C.tradeBalance(pick(give, "give").map(c => c.value), pick(get, "get").map(c => c.value), tolerance);
         window.track?.("trade_proposed", { give: chosen.give.size, receive: chosen.get.size, gap_pct: Math.round(b.gapPct * 100),
           balanced: b.balanced, counter: !!parent, via_link: !!token, tolerance: Math.round(tolerance * 100) });
-        dlg.close();
+        brouillons.delete(cle);   // envoyée : plus rien à reprendre
+        // Fermée et rouverte sur le MÊME échange pendant l'envoi : fermée aussi (sinon « Envoyer » restait actif,
+        // et un second toucher créait la proposition en double) ; un autre partenaire reste ouvert
+        if(n === compSeq || dlg.dataset.cle === cle) dlg.close();
         toast("Proposition envoyée ✓");
         await loadTrades().catch(() => {});
         location.hash = "echanges/propositions";
@@ -506,17 +725,19 @@
     const seq = begin();
     const head = tabsHTML() + `<section class="sethead"><div style="min-width:0"><h1>Mes propositions d'échange</h1>
       <div class="sub">Réponds aux propositions reçues et suis tes échanges en cours.</div></div></section>`;
-    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(seq !== renderSeq) return; }
+    if(!Cloud.ready){ main().innerHTML = head + loader("Connexion…"); await whenReady(); if(perime(seq)) return; }
     const gate = gateHTML();
     if(gate){ main().innerHTML = head + gate; return; }
     if(!tradesLoaded) main().innerHTML = head + loader("Chargement des propositions…");
     let err = "";
     try{ await loadTrades(); }catch(e){ err = Cloud.errText(e); }
-    if(seq !== renderSeq) return;
+    if(perime(seq)) return;
     const todo = trades.filter(needsMe);
     const waiting = trades.filter(t => !needsMe(t) && (t.status === "pending" || t.status === "accepted"));
     const past = trades.filter(t => !["pending", "accepted"].includes(t.status));
     const section = (title, list, empty) => `<h2 class="setgroup-head"><span>${title} (${list.length})</span></h2>${list.length ? list.map(tradeHTML).join("") : `<p class="note">${empty}</p>`}`;
+    // Jamais lues (hors ligne, panne) : l'erreur seule — pas « Rien à faire » ni « Aucune proposition en cours »
+    if(err && !tradesLoaded){ main().innerHTML = head + `<div class="error">${esc(err)}</div>`; return; }
     main().innerHTML = head + (err ? `<div class="error">${esc(err)}</div>` : "")
       + section("À traiter", todo, "Rien à faire pour l'instant.")
       + section("En cours", waiting, `Aucune proposition en cours. Va dans <a href="#echanges/partenaires">Partenaires</a> pour en faire une.`)
@@ -526,22 +747,27 @@
 
   async function onTradeAction(id, act, btn){
     const t = trades.find(x => x.id === id); if(!t) return;
+    const ici = location.hash;   // page d'où part le geste : on ne redessine qu'elle
     const partner = { user_id: C.tradeSides(t, me()).partner, pseudo: t.partner_pseudo };
     if(act === "report") return reportUser(partner, id);
     if(act === "counter") return counter(t, partner);
     if(act === "cancel" && t.status === "accepted" && !confirm("Annuler cet échange accepté ?")) return;
+    // Une proposition envoyée, encore en attente, partait d'un seul toucher — à recomposer carte par carte (avocat)
+    if(act === "cancel" && t.status === "pending" && !confirm(`Retirer ta proposition envoyée à ${partner.pseudo || "ton partenaire"} ? Elle ne pourra pas être rétablie.`)) return;
     if(act === "decline" && !confirm("Refuser cette proposition ?")) return;
     btn.disabled = true;
     try{
-      if(act === "apply"){ await autoApply(); }
+      if(act === "apply"){
+        if(!(await autoApply())) toast("Ta collection n'a pas pu être mise à jour depuis tes autres appareils : l'échange sera appliqué dès que la connexion reviendra.");
+      }
       else{
         await Cloud.api.respondTrade(id, act === "done" ? "done" : act);
         window.track?.("trade_action", { action: act });
-        toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
+        toast({ accept: "Proposition acceptée ✓", decline: "Proposition refusée", cancel: t.status === "pending" ? "Proposition retirée" : "Échange annulé", done: "Merci ! Confirmation enregistrée ✓" }[act] || "OK");
       }
       await loadTrades();
     }catch(e){ toast(Cloud.errText(e)); }
-    if(Trade.tab === "propositions"){
+    if(Trade.tab === "propositions" && location.hash === ici){
       await renderProposals();
       // Ses actions redessinées (ex. « Échange fait » après « Accepter ») restent sous les yeux
       main().querySelector(`.trade[data-trade="${CSS.escape(id)}"] .trade-acts`)?.scrollIntoView({ block: "nearest" });
@@ -560,11 +786,11 @@
     if(theirs){
       const m = C.matchLists({ offers: mineOffers, wants: myWantsList }, theirs);
       iGive = m.iGive; iGet = m.iGet;
-    } else { iGive = []; iGet = []; }
+    } else { iGive = []; iGet = []; }   // listes illisibles : la sélection reprise n'annonce aucune carte disparue
     const add = (list, cards) => { const ids = new Set(list.map(c => c.card_id)); cards.forEach(c => { if(!ids.has(c.card_id)){ list.push(c); ids.add(c.card_id); } }); };
     add(iGive, give.filter(c => mineOffers.some(o => o.card_id === c.card_id)));
     add(iGet, receive);
-    openComposer({ partner, iGive, iGet, parent: t.id,
+    openComposer({ partner, iGive, iGet, parent: t.id, incomplet: !theirs,
       preselect: { give: give.map(c => c.card_id).filter(id => iGive.some(c => c.card_id === id)), receive: receive.map(c => c.card_id) } });
   }
 

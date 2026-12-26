@@ -10,10 +10,11 @@ progresser le projet en continu, y compris quand personne n'est là pour piloter
 | **architecte** | Structure, dette, évolutions techniques | « Est-ce que ça tiendra, et au prix de quelle complexité ? » |
 | **testeur** | Tests, bugs, cas limites, preuve | « Montre-moi que ça marche. » |
 | **avocat-utilisateur** | Valeur et expérience du collectionneur | « Qu'est-ce que ça apporte à l'utilisateur ? » |
+| **designer-ux** | Interface, hiérarchie, fluidité, concurrents | « Est-ce évident, rapide et beau, du premier coup ? » |
 | **relecteur** | Dernier filet : correction, régression, sécurité | « GO ou NO-GO, et pourquoi ? » |
 
 Ils **ne sont pas d'accord par construction** : l'architecte veut la simplicité,
-l'avocat veut la valeur, le testeur veut la preuve, le relecteur doute. C'est le
+l'avocat veut la valeur, le designer veut la clarté, le testeur veut la preuve, le relecteur doute. C'est le
 frottement entre eux qui fait les bonnes décisions.
 
 ## La boucle d'un cycle
@@ -30,7 +31,8 @@ dans cet ordre, puis on fait un tour de contradiction.
    et le `git log` récent. Faire tourner la suite de tests pour partir d'une base connue.
 2. **Idéation croisée.** Consulter l'**architecte** et l'**avocat-utilisateur** :
    chacun propose les améliorations qui comptent, de son point de vue. Le **testeur**
-   signale les zones fragiles ou mal couvertes.
+   signale les zones fragiles ou mal couvertes. Dès qu'un écran change, consulter le
+   **designer-ux**, qui mesure avant et après.
 3. **Contradiction.** Confronter les propositions : l'architecte challenge la valeur vs
    la complexité, l'avocat challenge l'utilité réelle, le testeur challenge la
    testabilité. On remet en cause — y compris des choix déjà faits dans le projet.
@@ -55,7 +57,10 @@ dans cet ordre, puis on fait un tour de contradiction.
    Puis **valider et fusionner la PR soi-même**, sans attendre d'humain, une fois que :
    - la suite de tests est verte en local (verdict du testeur), **et**
    - la CI de la PR est verte (`gh api repos/Gonatha/pokemon/commits/<sha>/check-runs`), **et**
-   - le relecteur a dit GO.
+   - le relecteur a dit GO, **et**
+   - le contrôle « Accord design » est vert. S'il attend l'étiquette `design-validé`, joindre les
+     captures avant/après, **laisser la PR ouverte** pour le propriétaire et passer à autre chose.
+     Ne jamais poser l'étiquette soi-même (`docs/ux/harnais.md`).
 
    Fusion en **squash** : `gh api -X PUT repos/Gonatha/pokemon/pulls/<n>/merge -f merge_method=squash`
    (ou, si la fusion directe est refusée, activer l'auto-merge via

@@ -40,12 +40,14 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `js/calendar.js`         | Calendrier des sorties France / Japon (données + logique pure testée + page `#calendrier`) |
 | `js/print.js`            | Impression des cartes manquantes à taille réelle (mise en page + PDF purs et testés, fenêtre d'options) |
 | `js/binder.js`           | Classeurs virtuels : logique pure testée (format, rangement, redimensionnement sans perte, valorisation, conseils) + pages `#classeurs` / `#classeur-<id>` |
+| `js/multiscan.js`        | Scan d'une page de classeur entière : repérage de la grille, règles de confiance (pur, testé) + relecture en grille et rangement en classeur. Mesures : `docs/scan-page.md` |
 | `js/live.js`             | Scanner en continu : logique pure testée (format/débit/nom de la vidéo, verdict, anti-répétition, bandeau) + mode continu du scanner (son, liste de séance, enregistrement vidéo sur l'appareil) |
 | `js/track.js`            | Journal d'usage anonyme |
 | `config.js`              | Config Supabase (URL + clé anon publique) |
 | `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |
 | `data/`                  | Données statiques (fallbacks d'images) |
-| `scripts/`               | Outils hors-ligne (ex. génération de fallbacks) |
+| `scripts/`               | Outils hors-ligne (ex. génération de fallbacks, banc d'essai du scan de page) |
+| `scripts/ux/`, `docs/ux/` | Harnais UX (écrans, mesures, captures avant/après, accord) et connaissances design : `docs/ux/harnais.md` |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (hors-ligne, installation) |
 | `tests/`                 | Voir ci-dessous |
 
@@ -55,10 +57,13 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 npm test            # logique pure (node --test tests/*.test.js)
 npm run test:sql    # schéma Supabase — nécessite PostgreSQL local
 npm run test:e2e    # bout en bout, Chromium/Playwright
-npm run test:all    # les trois
+npm run test:ux     # budget UX : aucun écran ne régresse (docs/ux/harnais.md)
+npm run test:all    # les quatre
+npm run ux:captures # galerie avant/après, à regarder pour tout changement visuel
 ```
 
 - `tests/core.test.js` — logique pure (`js/core.js`) ; `tests/binder.test.js` — classeurs (`js/binder.js`) ;
+  `tests/multiscan.test.js` — scan de page (`js/multiscan.js`).
   `tests/live.test.js` — scanner en continu (`js/live.js`).
 - Caméra en e2e : `setup(FAKE_CAMERA)` lance Chromium avec une fausse caméra, et `fakeScanner(page)`
   remplace Tesseract.js par un faux moteur qui « lit » `window.__ocrText` (voir `tests/e2e/live.test.js`).
@@ -88,7 +93,8 @@ Actions (`.github/workflows/tests.yml`) qui tranche.
   ouvre une **Pull Request**, puis **la valide et la fusionne elle-même** (squash),
   sans attendre d'humain — c'est son mandat explicite. Elle ne fusionne **que** si
   (a) la suite de tests est verte en local, (b) la CI de la PR est verte, et (c) le
-  relecteur a dit GO. Jamais de fusion au rouge.
+  relecteur a dit GO. Jamais de fusion au rouge. **Exception : le design** (invariant 6) attend
+  l'accord du propriétaire ; la boucle laisse la PR ouverte et passe à autre chose.
 - En session interactive avec un humain, travaille sur une branche `claude/...` sauf
   demande contraire.
 
@@ -107,13 +113,16 @@ leurs instructions, mais **jamais** retirer ou adoucir ces garde-fous :
 5. Si une fusion casse la CI de `main`, la **première** priorité du cycle suivant est
    de réparer ou revenir en arrière (PR de revert) pour remettre `main` au vert — avant
    toute nouveauté.
-6. Un agent ne modifie pas ses propres instructions pour se donner le droit de violer
-   1–5.
+6. **Un changement de design n'est jamais fusionné sans l'accord du propriétaire** : lui seul pose
+   l'étiquette `design-validé`, après avoir vu les captures avant/après. Aucun agent ne la pose, ne
+   relève un plafond de `tests/ux/budget.json`, ni n'affaiblit le harnais (`docs/ux/harnais.md`).
+7. Un agent ne modifie pas ses propres instructions pour se donner le droit de violer
+   1–6.
 
 ## Amélioration continue multi-agents
 
 Le projet est suivi par une équipe de sous-agents qui se challengent :
-l'**architecte**, le **testeur**, l'**avocat de l'utilisateur** et le **relecteur**.
+l'**architecte**, le **testeur**, l'**avocat de l'utilisateur**, le **designer UX** et le **relecteur**.
 Ils **montent en compétence** : quand un cycle rate quelque chose ou découvre une
 leçon, on met à jour les instructions des agents (`.claude/agents/`), ce fichier, ou
 le journal `docs/journal-agents.md`, pour que les cycles suivants fassent mieux.

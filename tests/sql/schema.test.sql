@@ -54,6 +54,15 @@ select t.ok((select count(*) from collection_backups) = 2, 'nouvelle sauvegarde 
 select t.ok((select data from collection_backups order by created_at desc limit 1) = '{"owned":{"x-1":true,"x-2":true}}',
             'la sauvegarde contient la version d''avant la modification');
 reset role;
+-- Comme l'app : enregistrement par « upsert » (insert … on conflict do update). PostgreSQL déclenche alors
+-- BEFORE INSERT puis BEFORE UPDATE : la copie doit contenir la version d'AVANT, pas la nouvelle.
+update collection_backups set created_at = now() - interval '1 day';
+select t.login(:'A'); set role authenticated;
+insert into collections (user_id, data) values (:'A', '{"owned":{"y":true}}')
+  on conflict (user_id) do update set data = excluded.data;
+select t.ok((select data from collection_backups order by created_at desc, id desc limit 1) = '{"owned":{}}',
+            'upsert : la sauvegarde contient la version d''avant la modification');
+reset role;
 -- Au plus 30 sauvegardes conservées
 insert into collection_backups (user_id, data, created_at)
   select :'A', '{"n":1}', now() - (g || ' days')::interval from generate_series(2, 40) g;

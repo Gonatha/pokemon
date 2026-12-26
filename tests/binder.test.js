@@ -282,6 +282,28 @@ test("pile d'annulation bornée", () => {
   assert.equal(B.popUndo([]).state, null);
 });
 
+test("popUndo : annuler défait la disposition mais garde nom, couleurs, texture, couverture et montant investi actuels", () => {
+  const avant = { id: "b", name: "Ancien", color: "#111111", bg: null, pattern: null, cover: null, invested: null,
+    slots: ["s-1", null], tray: [], pageBg: { 0: "#abcdef" }, cols: 1, rows: 1, sheets: 1 };
+  const pile = B.pushUndo([], avant, 50);
+  const actuel = { ...avant, name: "Nouveau", color: "#222222", bg: "#333333", pattern: "dots", cover: "s-9", invested: 12.5,
+    slots: [null, "s-1"], pageBg: {} };
+  const r = B.popUndo(pile, actuel);
+  assert.deepEqual(r.state.slots, ["s-1", null], "la carte revient");
+  assert.deepEqual(r.state.pageBg, {}, "apparence changée depuis : les couleurs de page d'aujourd'hui restent");
+  for (const k of ["name", "color", "bg", "pattern", "cover", "invested"]) assert.deepEqual(r.state[k], actuel[k], k + " gardé");
+  // Sans classeur actuel : comportement d'avant (tout l'instantané)
+  assert.equal(B.popUndo(pile).state.name, "Ancien");
+  // Réglage absent du classeur actuel : null, pas l'ancien
+  assert.equal(B.popUndo(pile, { name: "X" }).state.invested, null);
+  // Palette changée depuis (elle efface les couleurs de page) : les couleurs de page d'aujourd'hui restent
+  assert.deepEqual(B.popUndo(pile, { ...avant, bg: "#444444", pageBg: {} }).state.pageBg, {});
+  // Couverture seule changée (les couleurs de page sont toujours là) : elles suivent les pages
+  assert.deepEqual(B.popUndo(pile, { ...avant, color: "#999999", pageBg: { 1: "#abcdef" } }).state.pageBg, { 0: "#abcdef" });
+  // Même apparence : les couleurs de page suivent les pages (déplacement de page annulé)
+  assert.deepEqual(B.popUndo(pile, { ...avant, pageBg: { 1: "#abcdef" } }).state.pageBg, { 0: "#abcdef" });
+});
+
 test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur identifiant", () => {
   const prefs = JSON.parse('{"wantPrefs":{},"binder:a1":{"id":"a1","name":"A"},"binder:__proto__":{"id":"__proto__","polluted":true},' +
     '"binder:x y":{"id":"x y"},"binder:b2":{"id":"autre"},"binder:c3":null}');
@@ -290,6 +312,20 @@ test("fromPrefs : seuls les classeurs aux identifiants sûrs, rangés sous leur 
   assert.equal(Object.getPrototypeOf(out), Object.prototype, "prototype intact");
   assert.equal({}.polluted, undefined);
   assert.deepEqual(B.fromPrefs(null), {});
+});
+
+test("importBinders : un classeur déjà sur l'appareil n'est jamais écrasé par une vieille sauvegarde", () => {
+  const local = { id: "b1", name: "Mes préférées", cols: 3, rows: 3, sheets: 1, slots: ["s-1", "s-2", "s-3"], updated: 50 };
+  const vieux = { id: "b1", name: "Favoris", cols: 3, rows: 3, sheets: 1, slots: ["s-1"], updated: 10 };
+  const r = B.importBinders({ b1: local }, { b1: vieux, b2: { id: "b2", name: "Nouveau", slots: [] } });
+  assert.equal(r.binders.b1, local, "le classeur local reste exactement le même");
+  assert.equal(r.added, 1);
+  assert.equal(r.kept, 1);
+  assert.deepEqual(Object.keys(r.binders).sort(), ["b1", "b2"]);
+  // Réimporter la même sauvegarde n'ajoute rien
+  const r2 = B.importBinders(r.binders, { b1: vieux, b2: { id: "b2", name: "Autre", slots: [] } });
+  assert.deepEqual([r2.added, r2.kept], [0, 2]);
+  assert.equal(r2.binders.b2.name, "Nouveau");
 });
 
 test("importBinders : classeurs réparés, rangés sous leur identifiant, entrées invalides ignorées", () => {
@@ -302,6 +338,7 @@ test("importBinders : classeurs réparés, rangés sous leur identifiant, entré
   assert.equal(r.binders.mauvaise_cle, undefined);
   assert.equal(cur.b, undefined, "l'objet d'origine n'est pas modifié");
   assert.equal(B.importBinders(cur, null).added, 0);
+  assert.equal(r.kept, 0);
   assert.equal(B.normalize({ id: "__proto__" }), null);
   assert.equal(B.normalize({ id: "constructor" }), null);
 });
@@ -469,4 +506,105 @@ test("partage : feuilleter un classeur reçu — états du donneur, sans lire la
   const piege = B.fromShare({ v: 1, slots: ["s-1", "s-2"], o: "x1" }, "neuf1");
   assert.deepEqual(piege.states.slice(0, 2).map(s => s.own), [false, true]);
   assert.equal(piege.owned, 1);
+});
+
+test("imageKeys : les photos d'un classeur, et seulement les siennes", () => {
+  const cles = ["pk.binderImg.b1.cover", "pk.binderImg.b1.bg", "pk.binderImg.b1.p0", "pk.binderImg.b1.p12",
+    "pk.binderImg.b10.cover", "pk.binderImg.b1.", "pk.binderImgb1.cover", "pk.owned", null, 3];
+  assert.deepEqual(B.imageKeys(cles, "b1"), ["pk.binderImg.b1.cover", "pk.binderImg.b1.bg", "pk.binderImg.b1.p0", "pk.binderImg.b1.p12"]);
+  assert.deepEqual(B.imageKeys(cles, "b10"), ["pk.binderImg.b10.cover"], "« b1 » ne prend pas « b10 », ni l'inverse");
+  assert.deepEqual(B.imageKeys(null, "b1"), []);
+});
+
+test("receiveShared : le même lien ajouté deux fois ne crée pas deux copies ; un homonyme différent prend « (2) »", () => {
+  const recu = B.create({ id: "r", cols: 2, rows: 2, sheets: 1, name: "Mon Kanto", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  assert.deepEqual(B.receiveShared([], recu), { same: null, name: "Mon Kanto" });
+  const deja = { ...recu, id: "a" };
+  assert.equal(B.receiveShared([deja], recu).same, deja, "rouvert : on l'a déjà");
+  const renomme = { ...recu, id: "b", name: "Kanto à moi", color: "#106048" };
+  assert.equal(B.receiveShared([renomme], recu).same, renomme, "nom et couleur changés : c'est le même classeur");
+  assert.equal(B.receiveShared([renomme, deja], recu).same, deja, "parmi plusieurs : celui du même nom");
+  const autre = { ...recu, id: "c", slots: ["sv01-002", "sv01-001", null, null] };
+  assert.deepEqual(B.receiveShared([autre], recu), { same: null, name: "Mon Kanto (2)" }, "cartes déplacées : une nouvelle copie, nommée à part");
+  assert.equal(B.receiveShared([autre, { ...autre, id: "d", name: "mon kanto (2) " }], recu).name, "Mon Kanto (3)", "noms comparés sans casse ni espaces");
+  const vide = B.create({ id: "v", cols: 2, rows: 2, sheets: 1, name: "Vide", content: [], source: { kind: "pick" } });
+  assert.equal(B.receiveShared([{ ...vide, id: "w" }], vide).same, null, "un classeur vide n'est jamais « identique »");
+  const long = { ...recu, name: "x".repeat(60) };
+  assert.ok(B.receiveShared([{ ...autre, name: "x".repeat(60) }], long).name.length <= 60);
+});
+
+test("noms tronqués à 60 : jamais un emoji coupé en deux (PostgreSQL refuserait toute la collection)", () => {
+  const isole = s => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+  const nom = "x" + "😀".repeat(29);   // 59 unités UTF-16
+  assert.equal(B.cutText(nom, 58), "x" + "😀".repeat(28) + "", "la paire n'est pas coupée");
+  assert.ok(!isole(B.cutText(nom, 58)));
+  assert.ok(!isole(B.normalize({ id: "n1", name: "x" + "😀".repeat(40), cols: 2, rows: 2, sheets: 1, slots: [] }).name), "normalize");
+  assert.ok(!isole(B.create({ name: "x" + "😀".repeat(40), cols: 2, rows: 2, sheets: 1, content: [], source: { kind: "pick" } }).name), "create");
+  const recu = B.create({ id: "r", cols: 2, rows: 2, sheets: 1, name: nom, content: ["sv01-001"], source: { kind: "pick" } });
+  const autre = { ...recu, id: "o", slots: ["sv01-002", null, null, null] };
+  const r = B.receiveShared([autre], recu);
+  assert.ok(!isole(r.name) && r.name.endsWith(" (2)") && r.name.length <= 60, r.name);
+  // Une feuille ajoutée à sa copie (mêmes cartes aux mêmes places) : c'est toujours le même classeur
+  assert.ok(B.receiveShared([{ ...recu, id: "f", sheets: 3, slots: recu.slots.concat([null, null, null, null, null, null, null, null]) }], recu).same);
+});
+
+test("au-delà de 200 feuilles : aucune carte ne quitte le classeur (format réduit, recto seul, ajout, bac, création)", () => {
+  const ids = n => Array.from({ length: n }, (_, i) => "c-" + i);
+  const nb = b => b.slots.filter(Boolean).length + (b.tray || []).length;
+  let b = B.create({ cols: 3, rows: 3, sheets: 1, autoFit: true, content: ids(450) });
+  assert.equal(nb(B.resize(b, 1, 1, "keep").binder), 450, "format 1×1 : 450 gardées (avant : 400)");
+  b = B.create({ cols: 2, rows: 2, sheets: 1, autoFit: true, content: ids(900) });
+  assert.equal(nb(B.setDuplex(b, false)), 900, "recto seul : 900 gardées (avant : 800)");
+  const plein = B.create({ cols: 2, rows: 2, sheets: 200, content: ids(1600) });
+  assert.equal(B.append(plein, ids(20).map(x => x + "z")).slots.filter(Boolean).length, 1620, "ajout à un classeur plein");
+  assert.equal(nb(B.emptyTray({ ...plein, tray: ["a", "b", "c", "d", "e"] })), 1605, "bac vidé dans un classeur plein");
+  assert.equal(nb(B.create({ cols: 3, rows: 3, autoFit: true, content: ids(4000) })), 4000, "création (avant : 3 600)");
+  // Après un aller-retour par le stockage ou la synchro, rien ne se perd non plus
+  const grand = B.resize(B.create({ cols: 3, rows: 3, autoFit: true, content: ids(450) }), 1, 1, "keep").binder;
+  assert.equal(nb(B.normalize(JSON.parse(JSON.stringify(grand)))), 450);
+  // Un nombre de feuilles hostile (lien piégé) reste borné, et la saisie aussi
+  assert.ok(B.fromShare({ v: 1, c: 12, r: 12, s: 1e9, slots: ["a"] }, "z1").binder.sheets <= B.MAX_SHEETS);
+  assert.ok(B.normalize({ id: "h", cols: 2, rows: 2, sheets: 1e9, slots: [] }).sheets <= B.MAX_SHEETS);
+  assert.equal(B.setSheets(B.create({ cols: 2, rows: 2, sheets: 3, content: [] }), 9999).sheets, B.MAX_SHEETS);
+
+  // Pochettes vides à la fin (lien forgé) : n'agrandissent pas le classeur
+  const forge = B.normalize({ id: "f", cols: 1, rows: 1, duplex: false, sheets: 1e9, slots: ["x"].concat(Array(57600).fill(null)) });
+  assert.ok(forge.sheets <= B.MAX_SHEETS, "pochettes vides : au plus " + B.MAX_SHEETS + " feuilles (obtenu " + forge.sheets + ")");
+  // Le nombre de feuilles annoncé est celui que la capacité retient
+  const enUn = B.resize(B.create({ cols: 3, rows: 3, sheets: 1, content: ids(450) }), 1, 1, "keep").binder;
+  const retour = B.resize(enUn, 3, 3, "keep").binder;
+  assert.equal(retour.sheets, B.MAX_SHEETS, "retour en 3×3 : 200 feuilles annoncées (avant : 225 pour 200 réelles)");
+  assert.equal(retour.sheets, B.normalize(JSON.parse(JSON.stringify(retour))).sheets, "feuilles stockées = feuilles relues");
+  assert.equal(retour.slots.length, B.capacity(retour), "pochettes = capacité annoncée");
+  const rv = B.setDuplex(B.setDuplex(B.create({ cols: 2, rows: 2, sheets: 1, content: ids(900) }), false), true);
+  assert.equal(rv.slots.length, B.capacity(rv), "recto seul puis recto-verso : feuilles cohérentes");
+  assert.equal(nb(rv), 900);
+});
+
+test("undoAppend : annuler un déplacement vers un autre classeur retire seulement les cartes posées par ce geste", () => {
+  const o = B.create({ id: "b", cols: 3, rows: 3, sheets: 1, content: ids(8, "o") });   // 8 cartes sur 9 pochettes (recto-verso : 18)
+  const p = B.append(o, ["x-1", "x-2", "x-3"]);
+  const cible = { ...o, slots: p.slots, sheets: p.sheets };
+  const back = B.undoAppend(cible, p.at, ["x-1", "x-2", "x-3"], o.sheets);
+  assert.deepEqual(cardsOf(back), cardsOf(o), "le classeur cible retrouve exactement ses cartes");
+  assert.equal(back.sheets, o.sheets, "et son nombre de feuilles");
+  // Une carte posée par le geste a été déplacée/remplacée entre-temps (synchro) : on ne retire pas autre chose
+  const change = { ...cible, slots: cible.slots.slice() };
+  change.slots[p.at + 1] = "y-9";
+  const back2 = B.undoAppend(change, p.at, ["x-1", "x-2", "x-3"], o.sheets);
+  assert.ok(back2.slots.includes("y-9"), "une carte arrivée entre-temps reste");
+  assert.ok(!back2.slots.includes("x-1") && !back2.slots.includes("x-3"));
+  // Feuilles ajoutées par le geste : retirées si elles sont vides ; jamais en perdant une carte
+  const plein = B.create({ id: "c", cols: 3, rows: 3, sheets: 1, duplex: false, content: ids(9, "p") });
+  const q = B.append(plein, ids(5, "z"));
+  assert.ok(q.sheets > plein.sheets, "le geste avait ajouté une feuille");
+  const c2 = { ...plein, slots: q.slots, sheets: q.sheets };
+  assert.equal(B.undoAppend(c2, q.at, ids(5, "z"), plein.sheets).sheets, plein.sheets);
+  const garde = { ...c2, slots: c2.slots.slice() }; garde.slots[q.at + 4] = null; garde.slots[q.slots.length - 1] = "w-1";
+  const r = B.undoAppend(garde, q.at, ids(5, "z"), plein.sheets);
+  assert.ok(r.slots.includes("w-1"), "une carte rangée depuis dans la feuille ajoutée n'est pas perdue");
+  // Classeur vide
+  assert.equal(B.isEmpty(B.create({ id: "v", cols: 3, rows: 3, sheets: 1, content: [] })), true);
+  assert.equal(B.isEmpty(o), false);
+  assert.equal(B.isEmpty({ ...B.create({ id: "t", cols: 3, rows: 3, sheets: 1, content: [] }), tray: ["a"] }), false, "une carte dans le bac compte");
 });

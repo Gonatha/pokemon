@@ -23,6 +23,17 @@ invariant de `CLAUDE.md`.
 
 ## Leçons
 
+### 2026-12-21 — [avocat-utilisateur] Un choix posé sous la grille est un choix invisible
+- Contexte : premier essai du scan de page sur une vraie photo par l'humain : 8 propositions justes sur 9,
+  mais il n'a pas trouvé comment valider les 4 cases « à vérifier ». Le choix s'ouvrait sous toute la
+  grille (hors de l'écran sur téléphone) et aucun bouton ne disait « c'est la bonne ». Les tests e2e
+  passaient : ils cliquaient au bon endroit sans vérifier que c'était visible.
+- Leçon : une action qui suit un geste doit apparaître à côté de ce geste, avec un verbe explicite ; une
+  relecture en série doit enchaîner d'elle-même. Tester qu'un bouton est à l'écran, pas seulement qu'il existe.
+- Action : panneau de vérification inséré sous la rangée touchée (photo / proposition côte à côte,
+  « Oui, c'est … »), case suivante ouverte d'office, « Les N propositions sont bonnes » ; test e2e en 390 px
+  qui vérifie que « Oui » est à l'écran et reçoit le focus.
+
 ### 2026-12-21 — [équipe] Un script de mise à jour a effacé le titre « ## Fait » du backlog
 - Contexte : pour retirer une idée de `BACKLOG.md`, le script coupait « jusqu'à la puce suivante ».
   L'idée retirée étant la dernière de sa section (PR #47), la puce suivante était déjà sous « ## Fait » :
@@ -282,3 +293,455 @@ invariant de `CLAUDE.md`.
   vit dans du HTML qu'on n'a pas écrit soi-même ; et un contrôle négatif se fait là où l'ancien code
   produirait vraiment un effet visible (ici la page 2, pas la 1).
 - Action : sélecteurs qualifiés ; règle ajoutée à `.claude/agents/relecteur.md`.
+
+### Un contrôle masqué par un état doit rester atteignable (scan de page, relecture PR #68)
+
+Pour faire de la place, la relecture repliait la consigne, les formats et les boutons photo (classe `has-res`).
+Le relecteur a trouvé trois culs-de-sac : un échec de la 2ᵉ photo laissait l'utilisateur sans « Réessayer »,
+la galerie et le format étaient devenus inaccessibles, et « tout confirmer » validait une carte trouvée par
+recherche qui n'avait jamais été montrée sur la tuile. **Point de contrôle** : quand un état cache des
+contrôles, rejouer l'erreur, le deuxième passage et chaque message qui renvoie à un contrôle — il doit rester
+atteignable. Une action groupée ne valide que ce que l'utilisateur a **vu**.
+**Corollaire** : quand un réglage reste modifiable alors qu'un résultat calculé avec lui est affiché (format de la page),
+l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.pr`), le nouveau ne vaut que pour la suite.
+
+### 2026-12-21 — [architecte] Un déploiement Pages ne se « relance » pas
+- Contexte : le déploiement de `main` (#67, autre session) a échoué une première fois sur un incident
+  passager de l'API GitHub ; le job a été relancé (« Re-run ») : nouvel échec, « Multiple artifacts
+  named github-pages… count is 2 » — la relance ré-uploade l'artefact dans le même run. Un nouveau
+  déclenchement (`workflow_dispatch`) a réussi. Les tests, eux, étaient verts.
+- Leçon : un déploiement Pages en échec se relance par un NOUVEAU run
+  (`gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`),
+  jamais par « Re-run failed jobs ». Vérifier `main` = tests ET dernier déploiement verts.
+
+### 2026-12-21 — [relecteur + testeur] Un geste qui redessine tout ramène en haut
+- Contexte : PR #70 (« Mes priorités »). Pour faire apparaître le filtre à la 1re étoile, le gestionnaire
+  relançait `renderWantsTab()` : retour en haut de page, extensions repliées, focus perdu — au milieu
+  d'une liste de 20 000 px. Les tests étaient verts : une seule extension, une page qui ne défile pas.
+  NO-GO et ROUGE indépendants, chiffres à l'appui (défilement 1583 → 0).
+- Leçon : un geste met à jour SUR PLACE ce qu'il change (compteur, bouton masqué, carte retirée) ;
+  un rendu complet est réservé aux changements de vue explicites, et y garde le focus. Le test qui le
+  prouve replie une section et fait défiler avant le geste.
+- Action : mise à jour sur place, test « on reste où on est » (rouge avant) ; règle au relecteur.
+- Second NO-GO / ROUGE : la mise à jour sur place oubliait d'autres lecteurs des mêmes données —
+  « Copier la liste » copiait encore la carte retirée, la pastille du groupe restait figée, et un
+  anti-doublon des prix (ids « en cours » simplement ignorés) bloquait le total sur « inconnus » si
+  l'on rebasculait le filtre pendant le chargement. Corrigé : promesses en cours partagées (Map),
+  file arrêtée seulement en quittant l'onglet ; tests rouges sur la version précédente. Une assertion
+  creuse (`|Δ| <= y`, vraie à 0) remplacée par un témoin posé sur le DOM.
+
+### 2026-12-21 — [testeur] Vert en local, rouge en CI : la mesure regardait `scrollY`
+- Contexte : PR #70, test « on reste où on est ». En CI, `scrollY` valait 459 au lieu de 450 après
+  la 1re étoile ; structure et focus intacts. Le filtre apparu au-dessus gagnait quelques pixels
+  avec les polices de la CI, et Chromium compensait le défilement (scroll anchoring) pour garder
+  l'étoile en place. Rien n'avait bougé pour l'utilisateur ; le test mesurait un indicateur indirect.
+- Leçon : mesurer ce que voit l'utilisateur (position à l'écran de l'élément touché), à égalité
+  stricte ; vérifier la nouvelle mesure par un contrôle négatif (ancienne version : 404 → 1519 px)
+  et le diagnostic par une expérience (avec `overflow-anchor:none`, le test redevient rouge).
+- Action : mesure corrigée ; règle ajoutée à `.claude/agents/testeur.md`.
+
+### 2026-12-22 — [architecte + testeur] Purger pour sauver la collection… sans casser le hors-ligne
+- Contexte : PR « stockage plein ». L'architecte a prouvé qu'après ~35 extensions parcourues, le
+  localStorage saturé n'enregistrait plus la collection (LS.set avalait l'erreur). Premier correctif :
+  purger les caches réseau. Le testeur (ROUGE) a mesuré ce que la purge cassait : les séries purgées,
+  la liste des collections ne s'affichait plus hors ligne ; un cache non écrit lançait une fausse
+  alerte ; le message (2,2 s) était illisible ; et un tampon de synchro pouvait s'écrire sans sa
+  donnée (perte propagée au cloud). Un de mes contrôles était non discriminant (mesuré après un
+  rechargement qui retéléchargeait les séries).
+- Leçon : un remède qui supprime des données doit être testé sur ce qu'il casse (hors-ligne surtout),
+  pas seulement sur ce qu'il sauve ; mesurer l'état juste après le geste, avant tout rechargement.
+- Action : séries jamais purgées, message pour les seules données de la collection (9 s), pas de
+  synchro sur un échec d'écriture ; défaut résiduel de `stampNow` au backlog.
+
+### 2026-12-22 — [relecteur + testeur] Une confirmation ne vaut que pour ce qu'elle annonce
+- Contexte : PR « Tout décocher ». Le 1er correctif ajoutait une confirmation au décochage en lot,
+  mais l'action était recalculée au 2e toucher : annoncé « Confirmer (18 cartes) » (cocher), un
+  changement de filtre, et le toucher suivant DÉCOCHAIT. Liste vide : « décocher 0 carte ». Double
+  toucher : confirmé et exécuté d'un coup. NO-GO et ROUGE indépendants, scénarios à l'appui.
+- Leçon : une confirmation mémorise ce qu'elle a annoncé (action ET liste) ; tout ce qui change la
+  liste la désarme ; un double toucher ne la valide pas ; une liste vide ne propose rien.
+- Action : confirmation liée (sens + identifiants), désarmée au rendu, garde de 400 ms ; « Annuler »
+  ne touche pas une carte recochée entre-temps ; test e2e de ces cas (rouge avant).
+
+### 2026-12-22 — [relecteur + testeur] Une mémoire de restauration qui oublie un chemin ressuscite le passé
+- Contexte : PR #74 (recocher une carte rend ses exemplaires). Deux chemins ne mettaient pas la
+  mémoire de session à jour : « Annuler » de « Tout décocher », et décocher une carte SANS détails
+  (l'ancienne entrée restait). Scénario reproduit par les deux, indépendamment : carte ×3 NM, 1 à
+  l'échange → tout décocher → annuler → ramenée à 1 exemplaire → décochée → recochée : de nouveau ×3
+  et reproposée à l'échange.
+- Leçon : pour toute mémoire d'annulation, faire la liste de chaque chemin qui touche la donnée et
+  tester le pire enchaînement (annuler, modifier, re-retirer), pas seulement l'aller-retour.
+- Action : purge sur ces deux chemins, test « jamais de détails périmés » (rouge avant) ; règle au
+  relecteur. Message : « pendant cette séance » (la mémoire ne survit pas au rechargement).
+
+### 2026-12-22 — [architecte] Un tampon de synchro ne s'enregistre jamais sans sa donnée
+- Contexte : PR #75. Le défaut résiduel noté par la PR stockage plein avait DEUX chemins, pas un :
+  `stampNow` (une écriture réussie plus tard datait aussi la clé en échec) et `applyLocal` (carte
+  reçue d'un autre appareil). L'architecte les a trouvés en relisant tous les écrivains de
+  `pk.stamps`. Le relecteur a ajouté un 3e cas (la donnée finit par s'écrire sans autre changement :
+  son tampon restait ancien) et la forme de collection recopiée à la main entre mémoire et disque.
+- Leçon : pour un invariant « A jamais sans B », lister TOUS les écrivains de A (grep), pas seulement
+  celui qui a révélé le défaut ; et vérifier le chemin de retour (B finit par réussir).
+- Action : `stampsToPersist` (pur), `LS.failed`/`healed`, forme commune `collectionOf` ; 3 e2e
+  rouges avant le correctif sur « toujours dans le cloud après la fusion ».
+
+### 2026-12-22 — [moi] Deux outils de mesure qui mentaient
+- Boucle d'attente de la CI : `--jq '[.check_runs|length, (…)]'` se lit `.check_runs | (length, …)` en
+  jq → erreur à chaque tour, boucle jusqu'au délai (10 min perdues). Écrire `[(.check_runs|length), …]`
+  et tester la boucle une fois à blanc.
+- Visibilité d'une pastille arrondie : sonder ses COINS avec `elementFromPoint` touche le fond
+  (`border-radius` compte au toucher) → faux « recouvert ». Sonder les milieux des bords.
+- Un test de visibilité qui reste vert quand on retire le correctif ne prouve rien : le `click()` de
+  Playwright amène déjà l'élément à l'écran. Mesurer ce que le code garantit (le champ monte en haut
+  au toucher, pour le clavier du téléphone, que Playwright ne simule pas).
+
+### 2026-12-22 — [relecteur + testeur] Remplacer la collection, c'est purger les mémoires de TOUS les modules
+- Contexte : PR « deux onglets ». La relecture de la collection écrite par l'autre onglet purgeait
+  les mémoires d'`index.html` mais pas celles de `js/binder.js` : « Annuler » d'un classeur
+  restaurait un instantané d'avant et effaçait la carte rangée dans l'autre onglet. Classeur supprimé
+  ailleurs : page morte et erreurs JS. Fiche d'un partenaire remplacée par la liste. NO-GO et ROUGE
+  indépendants ; la synchro (`applyLocal`) avait les mêmes trous depuis longtemps.
+- Leçon : un remplacement de la collection a UN point d'entrée (`collectionReplaced`) qui purge
+  toutes les mémoires, modules compris ; tout nouveau chemin de remplacement l'appelle.
+- Action : règle ajoutée au relecteur ; e2e à deux onglets (classeur, fiche, partenaire), chacun rouge
+  sans son correctif.
+
+### 2026-12-22 — [testeur] Deux tests qui ne prouvaient rien, un filtre qui bloquait
+- Le test « deux onglets avec un compte » restait vert sans le correctif : la vérification du cloud
+  toutes les 15 s rattrapait la carte avant les 30 s d'attente. Attente ramenée à 5 s. Règle : quand
+  un mécanisme de secours existe (synchro périodique), l'attente du test doit être plus courte que lui.
+- « La fiche affiche 5 » vérifié par `/5/` sur tout le texte de la fiche : vrai sans le correctif. Viser
+  l'élément exact (`#mQ`).
+- `node --test --test-name-pattern` avec « » et un `.` dans le motif a bloqué le processus (sans
+  sortie, sans fin), correctif en place ou non : écrire des motifs en texte simple.
+
+### 2026-12-22 — [designer-ux] Ni les chiffres ni les tests ne voient ce que voit l'œil (et l'inverse)
+- Contexte : 65 tests e2e verts, et pourtant des badges étirés sur chaque carte en double (`.trade` s'appliquait à
+  `.tag.trade`), un bouton Scanner posé sur son voisin et un menu coupé. Puis, pendant la correction, l'onglet courant a
+  perdu sa couleur : le test vérifiait `aria-current`, pas le fond, qu'une règle plus spécifique annulait.
+- Leçon : pour un changement visuel, regarder les captures (`npm run ux:captures`) même quand tout est vert ; tester
+  l'effet visible (couleur calculée, hauteur, position), pas seulement l'attribut qui devrait le produire.
+- Action : harnais UX (budget, captures, accord), `tests/e2e/ux.test.js`, pièges dans `.claude/agents/designer-ux.md`.
+
+### 2026-12-22 — [designer-ux] Deux équipes, un même défaut
+- Contexte : pendant l'audit, la boucle livrait 9 PR dans `main`, dont trois sur les mêmes points (décocher une carte, tout
+  décocher, Pokémon dans la recherche). Sa solution (tout rendre en recochant) valait mieux que ma fenêtre de confirmation.
+- Leçon : relire `origin/main` avant de commencer un lot ET avant de le livrer ; en cas de doublon, garder la solution
+  qui interrompt le moins l'utilisateur et retirer l'autre, plutôt que d'empiler les deux.
+- Action : confirmation retirée, menu « Actions » gardé ouvert pour que « Annuler » reste visible (test e2e).
+
+### 2026-12-22 — [relecteur] Un contrôle CI ne doit pas s'exécuter depuis le code qu'il juge
+- Contexte : « Accord design » lançait le script de la PR elle-même : une PR pouvait changer le style **et** neutraliser la
+  règle, puis passer au vert. De même, débrancher le budget dans `package.json` ne demandait aucun accord.
+- Leçon : pour tout garde-fou, essayer de le contourner avant de le livrer ; exécuter la version de la base ; signaler
+  une mesure qui disparaît comme un échec, pas comme un silence.
+- Action : `design.yml` exécute la version de `main`, tests de contournement dans `tests/accord.test.js`.
+
+### 2026-12-22 — [avocat-utilisateur] Un message rassurant peut couvrir une perte
+- Contexte : import d'une sauvegarde. Le menu promet « sans rien retirer ni modifier », le message
+  final disait « Rien de nouveau » — et pendant ce temps un classeur local était remplacé par sa
+  vieille version (mesuré par l'avocat, reproduit sous Node par l'architecte). Le défaut est venu
+  d'une remarque non bloquante du relecteur à la passe précédente, consignée au backlog.
+- Leçon : vérifier qu'un message dit ce qui s'est VRAIMENT passé (compter ce qui est gardé, pas
+  seulement ce qui est ajouté) ; et les remarques non bloquantes consignées sont une vraie source
+  d'évolutions.
+- Action : classeur local jamais écrasé (`kept`), message qui le dit, e2e et unitaire rouges sans le
+  correctif.
+- Coordination : une autre session avait une PR de refonte ouverte (#78) sur les mêmes fichiers ;
+  l'évolution prévue sur l'en-tête d'extension a été reportée, et le diff limité à des lignes que
+  #78 ne touche pas (vérifié sur son diff).
+
+### 2026-12-22 — [relecteur + testeur] Hors ligne d'abord : ce qu'on garde plus longtemps, on peut le servir à tort
+- Contexte : PR hors ligne. `getJSON` sert désormais la copie de l'appareil quand le réseau manque. Pour
+  aller plus loin, le cache API du service worker avait pris un nom fixe ; NO-GO du relecteur : en ligne,
+  sa stratégie « cache d'abord » servait des réponses (prix) vieilles de mois, que `getJSON` retamponnait
+  comme fraîches. Les e2e ne le voyaient pas : ils bloquent le service worker. Retour au nom versionné.
+- Le testeur a trouvé le cas « réseau qui ne répond jamais » (ni réponse ni refus) : attente infinie
+  malgré la copie. Délai de 5 s quand une copie existe, et pour un complément facultatif (l'anglais
+  d'une extension déjà chargée) — sinon c'est lui qui bloquait.
+- Deux de mes tests ne discriminaient pas : un borné trop large (4 appels enchaînés × délai), un « 404 »
+  vérifié par une clé écrite dans les deux cas. Corrigés, chacun rouge sans son correctif.
+- Leçon : allonger la vie d'une donnée → vérifier qui la relit EN LIGNE et comme quoi ; tester le réseau
+  « pendu », pas seulement « coupé » ; un contrôle négatif par branche du correctif.
+
+### 2026-12-22 — [testeur] Un test vert « 5 fois sur 6 » est un test rouge
+- Contexte : renommage d'un classeur (Entrée levait une erreur, Échap enregistrait). Corrigé, test vert
+  chez moi ; le testeur l'a lancé 36 fois : 3 rouges. Cause : un rendu d'arrière-plan (prix qui arrivent
+  juste après l'ouverture) retirait le champ en pleine saisie → `blur` → fin relancée dans le rendu →
+  erreur DOM, nom à moitié tapé enregistré. Le relecteur l'avait reproduit en parallèle (défaut antérieur).
+- Leçon : un champ éditable en place se teste aussi contre un rendu de fond pendant la saisie ; et la
+  stabilité d'un nouveau e2e se prouve par des dizaines de runs, pas par un seul.
+- Action : le rendu de fond attend la fin de la saisie ; le test appelle `BinderUI.refresh()` pendant la
+  saisie (rouge sans le correctif) ; 12 runs parallèles verts ; règle ajoutée au relecteur.
+
+### 2026-12-22 — [testeur + relecteur] Une pierre tombale se teste après DEUX synchros
+- Contexte : dater un classeur importé « jamais vu ici » de sa propre date reposait sur l'idée qu'un
+  classeur supprimé garde son tampon. Faux après la 2e synchro : `mergeCollections` ne parcourait que les
+  VALEURS des préférences, et la pierre tombale disparaissait dès qu'aucun côté n'avait plus le classeur.
+  Le testeur (ROUGE, parcours à deux appareils) et le relecteur (sous Node) l'ont trouvé séparément ;
+  défaut antérieur qui faisait déjà ressusciter un classeur supprimé au retour d'un appareil hors ligne.
+- Leçon : une hypothèse sur l'état du système (« il a un tampon ») se vérifie sur la durée — après
+  plusieurs synchros, pas une ; les cartes et les prix parcouraient déjà leurs tampons, les préférences non :
+  comparer les boucles sœurs.
+- Action : pierres tombales des préférences gardées, unitaire et e2e rouges avant ; règle au relecteur.
+
+### 2026-12-22 — [testeur] Un module chargé après un autre, c'est une course
+- Contexte : en stressant un test (passe 14 h), le testeur a vu qu'une synchro pouvait finir avant le
+  chargement de `js/binder.js` (chargé après `js/cloud.js`) ; il a transformé l'intermittence en
+  reproduction (binder.js retardé de 1,5 s) et découvert une perte de données (classeur supprimé du cloud).
+- Leçon : un test intermittent n'est pas « juste instable » : chercher la course qu'il révèle ; tout code
+  qui lit l'état d'un autre module (`if(window.X)`) doit savoir s'il a fini de charger.
+- Action : la synchro démarre après `DOMContentLoaded`, et pas du tout sans le module des classeurs ;
+  e2e « lent à charger » et « ne charge pas », chacun rouge sans son correctif.
+
+### 2026-12-22 — [testeur] « Redemander plus tard » ne veut pas dire « à chaque geste »
+- Contexte : ne plus mémoriser une extension incomplète (pour la redemander) a fait réattendre le réseau
+  à chaque toucher d'un filtre de « Ce qu'il me manque » (55 ms → 5,4 s, mesuré par le testeur, qui a
+  comparé avec `main` via `git archive`). Le relecteur l'avait vu à la lecture.
+- Leçon : retirer une mémoire de session, c'est mesurer TOUS les rendus qui la relisaient (filtres,
+  exclure/inclure), pas seulement la visite ; préférer une mémoire courte à pas de mémoire.
+- Action : mémoire de 2 min pour une extension incomplète (échanges et scanner), e2e « un filtre ne
+  réattend pas le réseau » rouge sans elle.
+
+### 2026-12-22 — [moi] J'ai modifié un fichier pendant que la suite tournait
+- Contexte : PR « Annuler et réglages ». Le testeur avait rendu son verdict ; j'ai corrigé `js/binder.js`
+  alors que ma propre suite e2e tournait encore en arrière-plan. Ce passage mélangeait deux versions du
+  code : son vert ne prouvait rien. Repéré à temps (`pgrep`), suite relancée proprement avant le commit.
+- Leçon (déjà écrite pour le testeur, valable pour moi) : jamais d'édition pendant qu'une suite tourne ;
+  avant de modifier, vérifier qu'aucun `node --test` n'est actif, sinon attendre ou l'arrêter.
+- Aussi : une règle « garder l'état d'aujourd'hui si l'apparence a changé » était trop large (la seule
+  couverture ne touche pas aux couleurs de page) — testeur et relecteur l'ont vue séparément ; la bonne
+  condition porte sur l'EFFET (plus aucune couleur de page), pas sur un indice indirect.
+
+### 2026-12-23 — [architecte] Une copie partielle de la collection est une bombe à retardement
+- Contexte : `js/trade.js` construisait sa propre « collection » (cartes, prix, fiches, `wantPrefs`) — sans
+  les classeurs, ajoutés plus tard au modèle. Tant qu'elle servait à calculer doubles et manques, rien ;
+  mais l'échange terminé la passait à `replaceCollection` : tous les classeurs étaient datés « supprimés »
+  et la suppression partait au cloud, chez les deux participants. Trouvé en relisant une zone peu revue.
+- Leçon : tout ce qui REMPLACE la collection part de la source unique (`Cloud.collection()` /
+  `currentCollection`) ; quand on ajoute un champ au modèle, chercher toutes les copies partielles
+  (`grep "owned, items"`). Relire régulièrement les zones peu revues (échanges, impression).
+- Action : échange appliqué sur la collection entière ; e2e d'échange avec classeurs ; règle au relecteur.
+
+### 2026-12-23 — [architecte] Un test qui n'emprunte pas le chemin de l'app ne protège pas l'app
+- Contexte : le test SQL des sauvegardes faisait un `update` nu ; l'app enregistre par `upsert`
+  (insert … on conflict do update), qui déclenche BEFORE INSERT puis BEFORE UPDATE. La copie du jour
+  contenait donc la NOUVELLE version : les sauvegardes ne protégeaient pas de la dernière modification,
+  depuis le début, sans qu'aucun test ne rougisse.
+- Leçon : un test d'infrastructure (SQL, RPC) reproduit l'appel EXACT de l'app (voir `js/cloud.js`), pas une
+  version simplifiée ; et un correctif SQL n'arrive en production que si le propriétaire réexécute le script.
+- Action : garde dans `backup_collection`, test SQL par `upsert` rouge avant ; consigne au propriétaire.
+
+### 2026-12-23 — [architecte] Toute écriture calculée sur la copie locale doit d'abord la mettre à jour
+- Contexte : un échange terminé était appliqué sur la collection de l'appareil, puis datée « maintenant » et
+  envoyée. Ce que mes autres appareils avaient envoyé entre-temps (5 exemplaires saisis sur le téléphone)
+  était écrasé : 1 après l'échange au lieu de 4, sans message. Un `Cloud.sync()` déjà en cours ne suffit
+  pas : il a pu lire le cloud avant.
+- Leçon : avant d'écrire un état CALCULÉ à partir de la collection entière (échange, restauration, import),
+  synchroniser, et exiger une lecture postérieure au début de l'opération (`Cloud.lastSyncFrom`) ; sinon ne
+  rien marquer comme fait et réessayer. Un bouton qui attend une synchro qui échoue doit le dire.
+- Action : `autoApply` synchronise d'abord ; e2e avec lecture en échec puis collection en retard (rouge avant).
+
+### 2026-12-23 — [relecteur] Un déploiement rouge pour cause d'infrastructure : nouveau passage, pas relance
+- Contexte : après #91, `deploy` a échoué (« Fetching artifact metadata failed… re-run later », incident
+  GitHub). Relancer le même passage a empilé les artefacts (« Multiple artifacts named github-pages…
+  count is 3 ») : il ne pouvait plus réussir. Un nouveau passage (`workflow_dispatch` sur `main`, même
+  commit) a réussi du premier coup ; la production servait bien la nouvelle `VERSION`.
+- Leçon : si l'étape de déploiement échoue sans lien avec le code, ne relancer qu'UNE fois ; ensuite
+  `gh api -X POST repos/Gonatha/pokemon/actions/workflows/deploy-pages.yml/dispatches -f ref=main`, puis
+  vérifier la `VERSION` servie (`curl …/sw.js`). Le dispatch déploie la TÊTE actuelle de `main` : vérifier
+  d'abord que sa CI est verte. Le commit garde la coche rouge du premier passage.
+
+### 2026-12-23 — [testeur] Le faux serveur n'est pas PostgreSQL : jsonb réordonne les clés
+- Contexte : `sameContent` comparait les clés imbriquées dans leur ordre ; jsonb les rend triées par longueur
+  puis octets. Un exemplaire `{ q, c, t }` relu du cloud paraissait différent : chaque synchro renvoyait la
+  collection, et deux appareils ouverts se la renvoyaient en boucle — en production depuis longtemps, invisible
+  aux e2e (le faux serveur garde l'ordre). Trouvé parce que la fusion des étoiles triait sa sortie.
+- Leçon : toute comparaison de contenu qui décide d'un envoi est CANONIQUE (ordre des clés ignoré à toute
+  profondeur) ; un test qui simule l'ordre de jsonb l'exerce. Quand le fake diverge du vrai service, l'écrire
+  dans le test plutôt que le supposer.
+- Action : `sameContent` canonique ; test de convergence « comme jsonb » ; proposition au propriétaire de
+  faire réordonner le faux serveur (harnais).
+
+### 2026-12-23 — [relecteur + testeur] Un marqueur de synchro se pose sur un GESTE et au plus tôt
+- Contexte : « céder au compte à la 1re synchro » (appareil neuf). 1re version : marqueur posé après l'envoi,
+  et « session retrouvée = appareil connu ». NO-GO : un appareil en service dont le jeton expire hors ligne
+  cédait ses saisies ; un envoi raté annulait une saisie faite après la fusion ; une 1re synchro interrompue
+  faisait revenir le défaut. 2e version : testeur ROUGE — abaisser le tampon du BLOC `#wantPrefs` effaçait
+  les étoiles anciennes (sans tampon propre), car la fusion par élément s'appuie sur la date du bloc.
+- Leçon : un comportement exceptionnel de la synchro se déclenche sur un geste explicite de l'utilisateur
+  (le formulaire), jamais sur un état déduit (session, événement d'auth) ; un marqueur « c'est fait » se pose
+  dès que l'effet est acquis (fusion appliquée), pas en fin de chaîne. Quand on manipule des tampons, lister
+  qui LIT chacun (ici `mergeWants` lit le bloc) avant d'en changer un.
+- Action : drapeau `cede` posé par le formulaire, `syncedWith` après la fusion ; trois e2e (appareil neuf,
+  1re synchro interrompue + envoi raté, appareil déjà en service) et un test des étoiles anciennes.
+
+### 2026-12-23 — [relecteur] « Fermer à la navigation » : seulement ce qui se consulte, jamais un travail en cours
+- Contexte : pour le bouton Précédent, une 1re version fermait TOUTES les fenêtres quand l'adresse change. Le
+  relecteur a vu que Précédent pendant la relecture d'une page scannée ou dans une proposition d'échange perdait
+  alors le travail sans prévenir — pire qu'avant (la fenêtre restait). Restreint à la fiche et à la vue en grand.
+- Leçon : un comportement global sur les fenêtres se décide par liste BLANCHE (ce qui ne contient que de la
+  consultation), pas par liste noire d'exceptions. Et ne jamais modifier les fichiers pendant qu'un testeur
+  tourne : sa preuve ne vaut plus — l'arrêter et relancer (fait cette passe).
+
+### 2026-12-24 — [relecteur + testeur] Tronquer un texte synchronisé : jamais au milieu d'un emoji
+- Contexte : « Nom (2) » était construit avec `slice(0, n)` ; un nom plein d'emojis donnait une moitié de paire
+  de substitution (`\ud83d`). PostgreSQL refuse ce JSON (`jsonb`) : toute la collection ne serait plus partie.
+  La même faille existait déjà dans `normalize`/`create` (nom > 60), atteignable par un lien de partage.
+- Leçon : toute troncature d'un texte qui va dans le cloud passe par `CardfolioBinder.cutText` (ou équivalent),
+  testée avec des emojis ; et un test de synchro qui saisit du texte devrait essayer « 😀 » en bordure.
+- Action : `cutText` (js/binder.js) pour tous les noms de classeur ; test rouge avant.
+
+### 2026-12-24 — [relecteur] Une syntaxe JavaScript récente casse TOUT le fichier sur un vieux téléphone
+- Contexte : `wellFormed` utilisait un « lookbehind » d'expression régulière ; Safari iOS < 16.4 (iPhone 6s, 7,
+  bloqués à iOS 15) le refuse à la lecture : `js/core.js` entier ne se chargeait plus, l'app cassait, hors ligne
+  compris, dès la mise à jour du service worker. Aucun test ne le voyait (Chromium récent).
+- Leçon : dans `js/*.js`, rester sur une syntaxe connue de Safari 15 (pas de lookbehind, pas de `?.=`, pas de
+  méthodes trop récentes comme `toWellFormed` sans repli). Un test lit le fichier et refuse le lookbehind.
+- Action : expression sans lookbehind (paire capturée) ; test de garde sur `js/core.js`.
+
+### 2026-12-24 — [testeur + relecteur] Une borne calculée sur une longueur compte aussi le vide
+- Contexte : pour qu'un classeur puisse dépasser 200 feuilles, la borne suivait `slots.length`. Un lien de partage
+  forgé (475 octets : 1×1, 57 600 `null`) faisait un classeur de 28 800 feuilles ; la vue des pages gelait. Et
+  les feuilles stockées pouvaient différer de celles que la capacité retenait (225 annoncées, 200 réelles).
+- Leçon : une limite qui s'élargit selon le contenu se calcule sur le contenu RÉEL (dernière case occupée), et
+  la valeur stockée doit être celle que le reste du code relit (`out.sheets = dims(out).sheets`).
+- Action : `occupied(slots)` dans `js/binder.js` ; test du lien forgé et de la cohérence feuilles/capacité.
+
+### 2026-12-24 — [architecte + e2e] Une erreur réseau n'est pas un refus, et deux passages parallèles se marchent dessus
+- Contexte : `autoApply` traitait toute erreur de `respondTrade` comme « déjà appliqué ailleurs ». Une réponse
+  perdue APRÈS validation par le serveur laissait l'échange marqué appliqué sans que la collection le soit, pour
+  toujours. En écrivant l'e2e, la note de reprise disparaissait : deux chargements au démarrage lançaient le même
+  passage en parallèle, le 2e recevait le refus et effaçait la note du 1er.
+- Leçon : dans un `catch` d'appel serveur, distinguer le refus explicite (message du serveur) de l'inconnu
+  (coupure) ; et toute routine asynchrone déclenchée par plusieurs événements (ready, auth, visibilité, minuteur)
+  doit être sérialisée — chercher ses appelants avant de lui ajouter un état.
+- Action : note `pk.tradePending` + `CardfolioCore.tradeRecovery` (testée) ; `autoApply` partage le passage en
+  cours ; e2e « réponse perdue » (rouge avant). Relecteur, deux NO-GO : les gestes faits sur la liste locale
+  PÉRIMÉE (bouton encore affiché) effaçaient la note, puis notaient un état déjà échangé par un autre appareil
+  (double application). Leçon : un état serveur qui décide d'une écriture se RELIT juste avant (après la
+  synchro), jamais sur la liste affichée → `myTrades()` relu dans le passage ; e2e « liste périmée » et
+  « déjà appliqué par mon autre appareil ».
+
+### 2026-12-24 — [relecteur] « L'utilisateur a-t-il défilé ? » ne se lit pas dans scrollY
+- Contexte : pour rendre la position de l'accueil au retour, on la rendait une fois les cartes trouvées
+  affichées, « sauf si scrollY a bougé ». Mais Chromium décale scrollY tout seul quand du contenu naît au-dessus
+  de la vue (ancrage de défilement) : on concluait à un geste et la vue restait décalée de la hauteur des cartes.
+  Le premier e2e ne le voyait pas (une recherche sans extension trouvée, rien au-dessus de la vue).
+- Leçon : l'intention de l'utilisateur se lit dans ses gestes (touchstart, wheel, keydown, pointerdown), pas
+  dans un état que le navigateur modifie aussi. Un e2e de défilement doit faire naître du contenu AU-DESSUS.
+- Action : annulation sur vrai geste ; e2e « ancrage du navigateur » (cale, cartes retardées).
+
+### 2026-12-24 — [testeur] Un e2e qui appelle le vrai réseau, et une course révélée par un test intermittent
+- Contexte : pour simuler une carte sans image, l'e2e faisait `route.fetch()`, qui contourne les données de test
+  et appelle le vrai TCGdex. Corrigé (`tcgdex()` des fixtures), le test échouait 5 fois sur 30 : un classeur
+  quitté pendant le chargement de ses prix se redessinait par-dessus la page suivante (bug présent sur main).
+- Leçon : dans un e2e, ne jamais `route.fetch()` vers une API externe ; partir des fixtures. Et un test
+  intermittent n'est pas « instable » par défaut : le rejouer 30 fois et chercher la course (ici un état
+  « page affichée » qui survivait au départ de la page) avant tout.
+- Action : `affiche(id)` dans js/binder.js (identifiant ET adresse) ; e2e à réponses retardées.
+  Relecteur : chercher TOUT `render` après un `await` (pas seulement les rappels) — « Actualiser les prix » aussi.
+
+### 2026-12-25 — [testeur] Rendre une position : une carte repère, pas un nombre de pixels
+- Contexte : pour rendre la position du calendrier au retour, on rendait le scrollY d'avant. Les logos
+  introuvables (hors ligne) réapparaissent au redessin puis disparaissent : même scrollY, autre contenu à l'écran,
+  jusqu'à 782 px d'écart. Notre premier e2e ne descendait pas assez loin pour le voir et passait sur l'ancienne
+  version : le contrôle négatif l'a révélé.
+- Leçon : une position se rend par un élément repère et sa hauteur à l'écran, recalée tant que la page bouge ;
+  et un e2e de position doit se placer là où le contenu au-dessus peut changer de hauteur. Toujours faire le
+  contrôle négatif : un test qui passe sur l'ancien code ne prouve rien.
+- Action : `rendrePosition` (js/calendar.js) ; e2e aux deux tiers de la frise, logos absents.
+
+### 2026-12-25 — [relecteur] Enregistrer « tout seul » : seulement ce que l'utilisateur a tapé
+- Contexte : pour que le prix tapé dans la fiche ne se perde plus, il s'enregistrait à la sortie du champ et à
+  la fermeture. Le champ, pré-rempli, était réécrit même sans saisie : un prix changé entre-temps sur un autre
+  onglet ou appareil était écrasé (ou un prix retiré ressuscité), puis synchronisé.
+- Leçon : un enregistrement implicite (blur, fermeture) ne part que si l'utilisateur a modifié le champ (événement
+  `input`) ; la valeur affichée n'est pas une intention. Et un champ numérique rend `""` pour une saisie illisible :
+  regarder `validity.badInput`.
+- Action : drapeau `tape` dans `openCard` ; e2e « fermer sans rien taper n'écrase pas un prix changé ailleurs ».
+  Piège de test : l'événement `close` d'un `<dialog>` arrive APRÈS coup (tâche) ; l'e2e lisait le stockage juste
+  avant et passait aussi sur la version fautive — le contrôle négatif l'a révélé (attente ajoutée).
+
+### 2026-12-25 — [relecteur ×3] Un garde-fou qui déconnecte : penser à tous les chemins d'entrée
+- Contexte : pour qu'un appareil ne renvoie pas une collection effacée ailleurs, un repère local refuse l'envoi et
+  déconnecte. Trois relectures : (1) le repère était oublié à la déconnexion — une session survivante (autre onglet,
+  déconnexion ratée) aurait tout renvoyé ; (2) rien ne verrouillait l'effacement contre une synchro concurrente ;
+  (3) le lien « mot de passe oublié » relançait la synchro et déconnectait aussitôt, en boucle.
+- Leçon : un mécanisme qui coupe ou déconnecte se teste contre CHAQUE porte d'entrée (formulaire, session
+  retrouvée, lien de confirmation, lien de récupération, autre onglet) ; et un état qui protège (le repère) ne
+  s'efface que sur un geste explicite de l'utilisateur, jamais sur un effet de bord (déconnexion).
+- Action : repère `enLigne` (js/cloud.js), oublié seulement par le formulaire et le lien de récupération ; drapeau
+  `effacement` ; e2e à deux appareils, lecture vide sans session, lien de récupération.
+
+### 2026-12-25 — [relecteur] Un cache mémoire devant un chargement existant : clé, péremption, fraîcheur
+- Contexte : PR #127 (passer d'une fiche à l'autre). Pour un passage immédiat, les cartes voisines étaient
+  préchargées dans une Map… que `openCard` consultait aussi pour TOUTE ouverture, sans langue dans la clé ni durée.
+  Une fiche rouverte des jours plus tard resservait l'ancienne réponse : `priceFromCard` réécrivait un vieux prix
+  avec la date du jour (il passait pour frais, KPI compris), et la fiche française revenait après passage en anglais.
+- Leçon : un cache ajouté pour UN chemin (préchargement) ne doit pas changer le chemin normal. Clé complète
+  (langue…), durée courte, entrée consommée à l'usage ; et chercher qui retamponne la donnée comme fraîche.
+- Action : `prechargerFiche`/`chargerFiche` (clé `langue:id`, 2 min, consommée) ; e2e « une voisine préchargée
+  n'est jamais resservie périmée » ; point ajouté à la liste du relecteur.
+
+### 2026-12-25 — [architecte] Deux ouvertures d'une même fenêtre : la plus récente gagne
+- Contexte : même famille que les rendus d'échange périmés (#124) et la fiche (#127) : le compositeur d'échange
+  attend le calcul des prix ; fermé puis rouvert pour un autre partenaire, le premier rendu, plus lent, écrasait le
+  second. Trouvé en relisant le code pour une autre évolution (sélection gardée).
+- Leçon : toute fenêtre réutilisée (`#dlg`, `#composer`) qui attend avant de se dessiner porte un compteur
+  d'ouverture vérifié après chaque `await`, et ne se dessine pas si elle a été fermée entre-temps.
+- Action : `compSeq` dans `openComposer` ; `ficheSeq` dans `openCard`.
+
+### 2026-12-26 — [testeur] Un geste qui change d'adresse « plus tard » : l'attendre avant de naviguer
+- Contexte : l'e2e du compositeur (#128) a échoué une fois en CI (PR #129), vert en local. Après « Envoyer », l'app
+  ferme la fenêtre, relit les échanges (`await loadTrades()`) PUIS passe à `#echanges/propositions`. Le test,
+  voyant la fenêtre fermée, ouvrait aussitôt la page de Bob : quand la relecture traînait, le changement
+  d'adresse tardif la recouvrait, et le bouton attendu n'apparaissait jamais.
+- Leçon : « la fenêtre est fermée » n'est pas « l'action est finie ». Après un geste qui navigue de lui-même,
+  attendre la page d'arrivée (ce que voit l'utilisateur) avant toute navigation du test.
+- Action : l'e2e attend « En attente de réponse » sur la page Propositions avant d'ouvrir la page de Bob.
+
+### 2026-12-26 — [testeur] Une fonction qui se met à lever une erreur : tout ce que l'appelant saute
+- Contexte : pour qu'une panne de toutes les séries ne donne plus « Aucune extension trouvée » sans un mot,
+  `seriesFor` s'est mise à lever une erreur là où elle rendait une liste vide. Suites vertes ; mais la sonde du
+  testeur a ouvert chaque page par son adresse : `loadSeries` sautait désormais `route()`, et une extension, les
+  échanges ou Explorer ouverts par lien ne montraient plus que le message (avant : la page, liste vide).
+- Leçon : quand un chemin « vide » devient un chemin « erreur », relire tout ce que l'appelant fait après l'appel
+  (ici l'affichage de la page demandée) et ouvrir chaque page par son adresse. Et un message affiché à la place
+  d'un contenu doit survivre aux redessins de ce contenu (`renderSide` remettait « Aucune extension »).
+- Action : `route()` aussi après la panne ; message gardé (`seriesPanne`) et remontré par la barre latérale et
+  l'accueil tant que la liste est vide ; e2e « extension ouverte par son adresse » pendant la panne.
+
+### 2026-12-26 — [testeur] Un état qui alterne ne se lit pas à un instant donné
+- Contexte : `tests/e2e/live.test.js` (« mode continu… une seule fois ») a fait rougir `main` deux fois (après
+  #129 et #131), vert à la relance et en local. Carte gardée devant la caméra : à chaque relecture, l'app écrit
+  « N° lu : 001/165 — recherche… » PUIS « Pikachu déjà reconnue » ; le test lisait le message 1,5 s après, et
+  tombait parfois sur le premier.
+- Leçon : un échec intermittent qui revient a une cause ; la chercher dès la deuxième fois au lieu de relancer.
+  Un état qui alterne par conception (statut, bandeau, toast) s'attend (`waitFor` avec le texte voulu) ; ne le
+  lire instantanément que s'il est stable.
+- Action : le test attend « Pikachu déjà reconnue » (5 s) ; la garde « pas de 2e gling » est inchangée.
+
+### 2026-12-26 — [relecteur] Rendre « vide » ou lever : tester la panne PARTIELLE dans chaque `Promise.all`
+- Contexte : pour qu'une panne du service ne passe plus pour « rien trouvé », `searchCardsNet` levait une erreur
+  quand la liste était vide et qu'une langue était injoignable. Suites vertes ; mais le scanner cherche plusieurs
+  numéros en parallèle (`Promise.all`) et l'OCR lit souvent un numéro parasite : pendant une panne PARTIELLE,
+  sa recherche vide levait et faisait échouer toute la recherche, alors que la bonne carte était trouvable. La
+  page de classeur, d'une autre session, aurait jeté un résultat déjà trouvé. Même famille que la leçon d'hier
+  (« une fonction qui se met à lever ») — elle n'avait pas suffi.
+- Leçon : avant de faire lever une fonction partagée, chercher chaque `Promise.all` et chaque repli qui l'appelle,
+  et les essayer avec UNE requête en panne sur plusieurs. Souvent mieux : garder le contrat et NOTER l'état sur
+  le résultat (`list.panne`, `list.incomplet`), que seuls les écrans finaux lisent.
+- Action : liste annotée au lieu d'une erreur ; e2e « numéro parasite pendant une panne partielle » ; point
+  ajouté à la liste du relecteur.
+
+### 2026-12-26 — [relecteur] Un message d'état vide ajouté sur place : tester le geste INVERSE
+- Contexte : sous « Il me manque », la dernière carte cochée laissait une grille blanche → `refreshCardEl` redessine
+  la grille vide (« Bravo, l'extension est complète ! »). Mais une carte sortie de la grille n'y revient jamais par
+  `refreshCardEl` (sortie si l'élément est absent) : cocher la dernière dans sa FICHE puis la décocher laissait
+  « Bravo » affiché avec une carte manquante — avant, la grille était seulement blanche ; le message la rendait fausse.
+- Leçon : un message d'état (vide, complet, « aucune ») posé par une mise à jour sur place doit être testé avec le
+  geste inverse et par un autre chemin (fiche, « + »/« − », synchro) : ce qui le pose doit aussi savoir le retirer.
+- Action : `refreshCardEl` redessine la grille quand une carte doit y revenir et que la grille affiche son message
+  vide ; e2e « geste inverse depuis la fiche » ; point ajouté à la liste du relecteur.
+

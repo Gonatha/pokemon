@@ -51,7 +51,67 @@
   // sinon 0 (entrée jamais modifiée sur cet appareil).
   const stampOf = (doc, key) => (typeof doc.stamps[key] === "number" ? doc.stamps[key] : doc.legacy ? doc.updatedAt : 0);
 
-  // Ajoute un tampon `now` à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
+  // Tampon d'une préférence qui change. Cas particulier : un classeur qui APPARAÎT sans avoir jamais été
+  // vu ici (ni présent, ni supprimé : aucun tampon) — typiquement l'import d'une vieille sauvegarde. Il
+  // prend sa propre date de modification (`updated`) au lieu de « maintenant » : si un autre appareil a
+  // une version plus récente, pas encore reçue ici, la fusion garde celle-là au lieu de l'écraser.
+  // Un classeur supprimé ici a un tampon (pierre tombale) : le réimporter le date de « maintenant ».
+  function prefStamp(k, prev, next, stamps, now) {
+    const b = next[k];
+    if (k.startsWith("binder:") && !own(prev, k) && typeof stamps[PREF + k] !== "number" && b && typeof b === "object") {
+      const u = Number(b.updated);
+      return Number.isFinite(u) ? Math.max(1, Math.min(now, u)) : 1;
+    }
+    return now;
+  }
+
+  /* Préférences de recherche (`prefs.wantPrefs` : étoiles `priority`, extensions `excluded`) : fusion élément
+   * par élément. Chaque étoile ou extension a son tampon `#want:p:<carte>` / `#want:x:<extension>` (sans
+   * valeur : pierre tombale, un retrait). Avant, le bloc entier le plus récent gagnait : une étoile posée sur
+   * un appareil neuf avant connexion effaçait toutes celles du cloud. Le tampon de bloc `#wantPrefs` reste
+   * (les versions précédentes de l'app ne connaissent que lui). */
+  const WANT = { p: w => Object.keys((w && w.priority) || {}).filter(id => w.priority[id]), x: w => (w && Array.isArray(w.excluded) ? w.excluded : []) };
+  const wantKey = (kind, id) => PREF + "want:" + kind + ":" + id;
+  const BLOCK = PREF + "wantPrefs";
+  // Élément ajouté ou retiré : `now`. Élément inchangé encore sans tampon (anciennes données) : la date du
+  // bloc AVANT ce changement — il garde son âge, au lieu de paraître neuf et d'écraser un retrait ailleurs.
+  function stampWants(prevW, nextW, stamps, block, now) {
+    for (const kind of ["p", "x"]) {
+      const a = new Set(WANT[kind](prevW)), b = new Set(WANT[kind](nextW));
+      for (const id of new Set([...a, ...b])) {
+        const k = wantKey(kind, id);
+        if (a.has(id) !== b.has(id)) stamps[k] = now;
+        else if (typeof stamps[k] !== "number") stamps[k] = block;   // fige la date avant que le bloc ne change
+      }
+    }
+  }
+  // Date d'un élément d'un côté : son tampon ; sinon, s'il est présent, celle du bloc ; sinon -1 (absent sans
+  // pierre tombale : rien à retirer). Égalité : le bloc le plus récent (retrait fait par une version de l'app
+  // sans tampons par élément), puis la présence. Sortie triée : sinon deux appareils se renverraient
+  // indéfiniment le même contenu dans un ordre différent.
+  function mergeWants(L, R, out) {
+    const objet = w => (w && typeof w === "object" && !Array.isArray(w) ? w : undefined);   // données abîmées : ignorées
+    const lw = objet(L.prefs.wantPrefs), rw = objet(R.prefs.wantPrefs), lb = stampOf(L, BLOCK), rb = stampOf(R, BLOCK);
+    if (!lw && !rw) return;
+    const res = { ...(out.prefs.wantPrefs || {}) };
+    for (const [kind, field] of [["p", "priority"], ["x", "excluded"]]) {
+      const l = new Set(WANT[kind](lw)), r = new Set(WANT[kind](rw)), pre = wantKey(kind, "");
+      const ids = new Set([...l, ...r, ...Object.keys(L.stamps).concat(Object.keys(R.stamps)).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length))]);
+      const kept = [];
+      for (const id of [...ids].sort()) {
+        const k = pre + id;
+        const side = (D, set, b) => ({ on: set.has(id), t: typeof D.stamps[k] === "number" ? D.stamps[k] : set.has(id) ? b : -1, b });
+        const a = side(L, l, lb), z = side(R, r, rb);
+        const win = z.t > a.t || (z.t === a.t && (z.b > a.b || (z.b === a.b && z.on))) ? z : a;
+        if (win.on) kept.push(id);
+        if (win.t >= 0) out.stamps[k] = win.t;
+      }
+      if (kept.length || (lw && field in lw) || (rw && field in rw))
+        res[field] = kind === "p" ? Object.fromEntries(kept.map(id => [id, true])) : kept;
+    }
+    out.prefs.wantPrefs = res;
+  }
+  // Ajoute un tampon (`now`, sauf l'exception de prefStamp) à chaque entrée qui a changé entre `prev` et `next`. Renvoie le nombre d'entrées tamponnées.
   function stampChanges(prev, next, stamps, now) {
     const p = normalize(prev), n = normalize(next);
     let count = 0;
@@ -62,8 +122,9 @@
     for (const id of new Set([...Object.keys(p.custom), ...Object.keys(n.custom)])) {
       if (!same(p.custom[id], n.custom[id])) { stamps[PRICE + id] = now; count++; }
     }
+    if (!same(p.prefs.wantPrefs, n.prefs.wantPrefs)) stampWants(p.prefs.wantPrefs, n.prefs.wantPrefs, stamps, typeof stamps[BLOCK] === "number" ? stamps[BLOCK] : 1, now);
     for (const k of new Set([...Object.keys(p.prefs), ...Object.keys(n.prefs)])) {
-      if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = now; count++; }
+      if (!same(p.prefs[k], n.prefs[k])) { stamps[PREF + k] = prefStamp(k, p.prefs, n.prefs, stamps, now); count++; }
     }
     for (const id of new Set([...Object.keys(p.ownedMeta), ...Object.keys(n.ownedMeta)])) {
       if (!same(p.ownedMeta[id], n.ownedMeta[id])) { stamps[META + id] = now; count++; }
@@ -106,13 +167,63 @@
       if (typeof win.custom[id] === "number") out.custom[id] = win.custom[id];
       if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
     }
-    for (const name of new Set([...Object.keys(L.prefs), ...Object.keys(R.prefs)])) {
+    // Préférences connues par leur valeur OU par leur seul tampon : une préférence supprimée des deux côtés
+    // garde sa pierre tombale (sinon un appareil resté hors ligne, qui l'a encore, la ferait ressusciter).
+    for (const name of new Set([...Object.keys(L.prefs), ...Object.keys(R.prefs),
+      ...Object.keys(L.stamps).concat(Object.keys(R.stamps)).filter(k => k[0] === PREF).map(k => k.slice(1))])) {
       const k = PREF + name, lt = stampOf(L, k), rt = stampOf(R, k);
       const win = rt > lt ? R : L;
       if (own(win.prefs, name)) out.prefs[name] = win.prefs[name];
       if (own(L.stamps, k) || own(R.stamps, k)) out.stamps[k] = Math.max(lt, rt);
     }
+    mergeWants(L, R, out);
     out.updatedAt = Math.max(L.updatedAt, R.updatedAt);
+    return out;
+  }
+  // Première synchro d'un appareil avec un compte, après une connexion (appareil neuf, ou autre compte) : ce
+  // que le COMPTE contient déjà l'emporte sur ce que l'appareil a saisi avant de se connecter. Sinon, cocher
+  // sur un téléphone neuf une carte déjà au compte (ou importer une vieille sauvegarde) écrasait le détail
+  // saisi ailleurs : 5 exemplaires NM, 2 à échanger, prix 40 → 1 exemplaire, sans état, prix 5. Les ajouts
+  // de l'appareil (ce que le compte n'a pas, ou a retiré) restent, datés de leur saisie.
+  function yieldToAccount(local, remote) {
+    const L = normalize(local), R = normalize(remote);
+    const auCompte = k => {
+      const c = k[0], id = k.slice(1);
+      if (c === PRICE) return typeof R.custom[id] === "number";
+      if (c === META) return own(R.ownedMeta, id);
+      if (c === PREF) {
+        const m = /^want:(p|x):(.*)$/.exec(id);
+        return m ? WANT[m[1]](isObj(R.prefs.wantPrefs) ? R.prefs.wantPrefs : undefined).includes(m[2]) : own(R.prefs, id);
+      }
+      return !!R.owned[k];
+    };
+    const stamps = { ...L.stamps };
+    // Le bloc des préférences de recherche n'est pas abaissé : étoiles et exclusions se fusionnent une à une
+    // (mergeWants), et celles de l'appareil sans tampon propre prennent la date du bloc — à -1, elles
+    // disparaissaient.
+    for (const k of Object.keys(stamps)) if (k !== BLOCK && auCompte(k)) stamps[k] = -1;
+    return { ...local, stamps };
+  }
+  // Tampon d'une entrée ajoutée ou complétée par l'IMPORT d'une sauvegarde : la date du fichier (bornée à
+  // maintenant ; 1 si inconnue), pas « maintenant ». Sinon, un vieux fichier importé écrasait dans le
+  // cloud ce qu'un autre appareil avait saisi depuis et que celui-ci n'avait pas encore reçu (5 NM, prix 40
+  // → 1 exemplaire, prix 5). Une entrée qui avait déjà un tampon ici (retirée ici, puis réimportée) passe
+  // juste après lui : elle revient, mais une saisie plus récente faite ailleurs l'emporte.
+  function importStamp(prev, now, fileDate) {
+    const d = Number(fileDate), f = Number.isFinite(d) && d > 0 ? Math.min(now, d) : 1;
+    return typeof prev === "number" ? Math.min(now, Math.max(prev + 1, f)) : f;
+  }
+  // Tampons à ENREGISTRER sur l'appareil quand une écriture a échoué (stockage plein).
+  // `mem` est la collection en mémoire, `disk` celle réellement enregistrée. Une entrée qui diffère
+  // entre les deux garde son ancien tampon enregistré (ou aucun) : sinon, au rechargement, l'appareil
+  // présenterait l'ancienne version avec un tampon neuf, et à tampon égal le local gagne la fusion —
+  // la carte serait effacée jusque dans le cloud. Les tampons en mémoire (`stamps`) ne changent pas.
+  function stampsToPersist(mem, disk, stamps, diskStamps) {
+    const out = { ...(stamps || {}) }, old = diskStamps || {}, differs = {};
+    stampChanges(disk, mem, differs, 1);
+    for (const k of Object.keys(differs)) {
+      if (typeof old[k] === "number") out[k] = old[k]; else delete out[k];
+    }
     return out;
   }
   // Donne un tampon à chaque entrée d'une collection qui n'en a pas (passage à la fusion carte par carte)
@@ -126,12 +237,31 @@
     c.legacy = false;
     return c;
   }
+  // Contenu à restaurer depuis une sauvegarde en ligne. Les cartes (possédées, exemplaires, prix perso,
+  // fiches) reviennent à la date de la sauvegarde. Les préférences — classeurs compris — sont FUSIONNÉES :
+  // celles de la sauvegarde reprennent leur version sauvegardée, les autres sont gardées. Restaurer sert
+  // à récupérer : jamais à supprimer un classeur que la sauvegarde ne connaît pas (avant : tous supprimés,
+  // sur tous les appareils, pour une sauvegarde antérieure aux classeurs). null si la sauvegarde est invalide.
+  function restoreContent(current, backup) {
+    if (!backup || typeof backup !== "object" || !backup.owned || typeof backup.owned !== "object" || Array.isArray(backup.owned)) return null;
+    const b = normalize(backup), cur = normalize(current);
+    return { owned: b.owned, items: b.items, custom: b.custom, ownedMeta: b.ownedMeta, prefs: { ...cur.prefs, ...b.prefs } };
+  }
   // Les deux collections ont-elles le même contenu (hors date globale) ?
+  // L'ordre des clés ne compte à AUCUNE profondeur : le cloud (jsonb de PostgreSQL) réordonne les clés des
+  // objets (longueur puis octets). Comparé tel quel, un contenu identique paraissait différent et deux
+  // appareils se renvoyaient la collection sans fin (étoiles, exemplaires { q, c, t }…).
   function sameContent(a, b) {
     const A = normalize(a), B = normalize(b);
-    return ["owned", "items", "custom", "ownedMeta", "prefs", "stamps"].every(k => same(sortKeys(A[k]), sortKeys(B[k])));
+    return ["owned", "items", "custom", "ownedMeta", "prefs", "stamps"].every(k => same(canon(A[k]), canon(B[k])));
   }
-  function sortKeys(o) { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; }
+  function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== "object") return v;
+    const r = Object.create(null);   // sans prototype : une clé « __proto__ » reste une clé comme une autre
+    for (const k of Object.keys(v).sort()) r[k] = canon(v[k]);
+    return r;
+  }
 
   /* ============ État de chaque exemplaire ============ */
   // Une carte possédée : { q: nombre d'exemplaires, c: état du 1er, t: nombre à échanger,
@@ -203,6 +333,33 @@
     x.splice(k - 1, 1);
     return normalizeItem({ ...it, q: it.q - 1, t: Math.min(it.t, it.q - 1), x });
   }
+  // « − » / « + » sur la quantité de la fiche. « − » retire le dernier exemplaire et EMPILE l'item d'avant ;
+  // « + » juste après (aucune autre retouche : l'item courant est exactement « l'empilé moins un ») le
+  // rétablit à l'identique — état propre et échange compris —, sinon il ajoute un exemplaire « comme le
+  // 1er » et oublie la pile. Avant, « − » puis « + » perdait l'état du dernier double (« PL ») et, quand
+  // tout était proposé, le nombre à l'échange. Rien n'est muté.
+  // Renvoie { item, pile, lost, restored } : lost/restored = { n, c, t } (n° de l'exemplaire, son état
+  // propre ou null, à l'échange ?) quand il y a quelque chose à dire, sinon null.
+  function stepQty(item, d, pile) {
+    const it = normalizeItem(item), p = Array.isArray(pile) ? pile : [];
+    const tail = (big, small) => {
+      const conds = copyConds(big), c = conds[conds.length - 1];
+      const info = { n: big.q, c: c !== big.c ? c : null, t: big.t > small.t };
+      return info.c || info.t ? info : null;
+    };
+    if (d < 0) {
+      if (it.q <= 1) return { item: it, pile: p, lost: null, restored: null };
+      const next = normalizeItem({ ...it, q: it.q - 1 });
+      return { item: next, pile: p.concat([it]), lost: tail(it, next), restored: null };
+    }
+    if (d > 0) {
+      const top = p.length ? normalizeItem(p[p.length - 1]) : null;
+      if (top && top.q === it.q + 1 && same(canon(normalizeItem({ ...top, q: top.q - 1 })), canon(it)))
+        return { item: top, pile: p.slice(0, -1), lost: null, restored: tail(top, it) };
+      return { item: normalizeItem({ ...it, q: it.q + 1 }), pile: [], lost: null, restored: null };
+    }
+    return { item: it, pile: p, lost: null, restored: null };
+  }
   // État des exemplaires mis à l'échange (les t derniers) : le plus fréquent, à égalité le plus loin dans la liste.
   function tradeCond(item) {
     const it = normalizeItem(item);
@@ -249,6 +406,10 @@
   //  - carte absente en local : ajoutée, avec ses exemplaires, sa fiche et son prix perso ;
   //  - carte déjà possédée : ses valeurs locales sont gardées, seuls les manques sont complétés ;
   //  - rien n'est jamais retiré ni modifié. Rien n'est muté. Erreur « format » si ce n'est pas une sauvegarde.
+  //  - cartes prioritaires (wantPrefs.priority) : celles du fichier s'ajoutent à celles de l'appareil ;
+  //  - extensions « ne pas chercher » (wantPrefs.excluded) : reprises SEULEMENT sur un appareil qui n'a
+  //    encore aucune préférence (nouveau téléphone) ; sinon ignorées — exclure retirerait des cartes
+  //    de la liste des recherchées.
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const okId = id => typeof id === "string" && id.length > 0 && id.length <= 80 && id !== "__proto__" && id !== "constructor" && id !== "prototype";
@@ -268,7 +429,114 @@
       const v = bCustom[id];
       if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) out.custom[id] = v;
     }
-    return { coll: out, report: { added, kept } };
+    // Préférences de recherche : l'objet local est gardé tel quel s'il n'y a rien à ajouter
+    // (sinon `stampChanges` le retamponnerait et le propagerait pour rien)
+    const lw = isObj(L.wantPrefs) ? L.wantPrefs : {}, bw = isObj(backup.wantPrefs) ? backup.wantPrefs : {};
+    const lp = isObj(lw.priority) ? lw.priority : {}, bp = isObj(bw.priority) ? bw.priority : {};
+    const nouvelles = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
+    const vierge = !Object.keys(lp).length && !(Array.isArray(lw.excluded) && lw.excluded.length);
+    const excl = vierge && Array.isArray(bw.excluded) ? [...new Set(bw.excluded.filter(okId))] : [];
+    out.wantPrefs = lw;
+    if (nouvelles.length || excl.length) {
+      out.wantPrefs = { ...lw };
+      if (nouvelles.length) { const p = { ...lp }; nouvelles.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
+      if (excl.length) out.wantPrefs.excluded = excl;
+    }
+    return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
+  }
+
+  // Montant en euros tapé par l'utilisateur (prix perso, montant investi), lu de la même façon quelle que soit
+  // la langue du navigateur : un champ numérique ignorait la virgule en anglais (« 4,50 » → 450) et lisait
+  // « 1e3 » comme 1000. Virgule ou point décimal, espaces (milliers) et « € » tolérés ; deux décimales au plus :
+  // « 4,555 » ou « 1.200 » (mille deux cents ou 1,2 ?) sont refusés plutôt que devinés (avocat).
+  // Rend { ok: true, value } (value = null si le champ est vide) ou { ok: false } (saisie illisible ou négative).
+  function parseEuros(texte) {
+    // Espaces seulement entre groupes de trois chiffres (« 1 200,50 ») : « 4 50 » n'est pas deviné en 450 (testeur)
+    let brut = String(texte ?? "").trim();
+    if (brut.startsWith("€")) brut = brut.slice(1).trim(); else if (brut.endsWith("€")) brut = brut.slice(0, -1).trim();   // un seul « € »
+    if (!brut) return { ok: true, value: null };
+    if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(brut)) return { ok: false };
+    const t = brut.replace(/[ \u00a0\u202f]/g, "");
+    const v = Math.round(Number(t.replace(",", ".")) * 100) / 100;
+    return isFinite(v) && v <= 1e7 ? { ok: true, value: v } : { ok: false };
+  }
+
+  // Écriture dans un stockage plein (localStorage, ~5 Mo) : les CACHES réseau volumineux (extensions,
+  // illustrateurs, puis prix en dernier) sont libérés pour faire de la place aux données de
+  // l'utilisateur — jamais l'inverse. Une écriture de cache qui échoue ne purge rien.
+  // Les séries (`pk.serie(s).*`) sont des caches mais ne sont PAS purgées : légères, et sans elles la
+  // liste des collections ne s'affiche plus hors ligne (mesuré par le testeur).
+  // storage : { length, key(i), setItem, removeItem }. Renvoie true si l'écriture a réussi.
+  const CACHE_PURGE = [["pk.set.", "pk.illus."], ["pk.prices"]];
+  const matchKey = (k, p) => (p.endsWith(".") ? k.startsWith(p) : k === p);
+  const isCacheKey = (k) => typeof k === "string" && [...CACHE_PURGE.flat(), "pk.serie.", "pk.series."].some((p) => matchKey(k, p));
+  function safeSet(storage, key, text) {
+    const essai = () => { try { storage.setItem(key, text); return true; } catch (e) { return false; } };
+    if (essai()) return true;
+    if (isCacheKey(key)) return false;
+    for (const groupe of CACHE_PURGE) {
+      const cles = [];
+      for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (typeof k === "string" && groupe.some((p) => matchKey(k, p))) cles.push(k); }
+      cles.forEach((k) => { try { storage.removeItem(k); } catch (e) { /* rien */ } });
+      if (essai()) return true;
+    }
+    return false;
+  }
+
+  // Coût d'une liste de cartes (un exemplaire chacune) : un prix inconnu n'est JAMAIS compté comme 0.
+  // priceOf(id) → prix en euros, ou null/undefined/NaN/≤ 0 si inconnu. Total arrondi au centime.
+  function priceTotal(ids, priceOf) {
+    let cents = 0, known = 0, unknown = 0;
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const p = typeof priceOf === "function" ? priceOf(id) : null;
+      if (typeof p === "number" && Number.isFinite(p) && p > 0) { cents += Math.round(p * 100); known++; } else unknown++;
+    }
+    return { total: cents / 100, known, unknown };
+  }
+
+  // Décocher une carte par erreur ne doit pas coûter ses détails : retireCard rend la collection sans
+  // elle ET ce qu'il faut pour la rétablir (stash : exemplaires/états/échange s'il y en avait, fiche) ;
+  // restoreCard la recoche en rétablissant ces détails — sauf si la carte est déjà cochée ou a reçu
+  // d'autres détails depuis (rien n'est écrasé). Rien n'est muté. Le prix perso n'est pas touché.
+  const itemDetails = (item) => {
+    if (!isObj(item)) return null;
+    const it = normalizeItem(item);
+    return it.q > 1 || it.c || it.t > 0 || it.x ? it : null;
+  };
+  function retireCard(coll, id) {
+    const c = coll || {};
+    const owned = { ...(c.owned || {}) }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const item = hasOwn(items, id) ? itemDetails(items[id]) : null;
+    const meta = hasOwn(ownedMeta, id) && isObj(ownedMeta[id]) ? { ...ownedMeta[id] } : null;
+    delete owned[id]; delete items[id]; delete ownedMeta[id];
+    return { coll: { ...c, owned, items, ownedMeta }, stash: item ? { item, meta } : null };
+  }
+  function restoreCard(coll, id, stash, meta) {
+    const c = coll || {};
+    if (c.owned && c.owned[id]) return { coll: c, restored: null };
+    const owned = { ...(c.owned || {}), [id]: true }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
+    const m = isObj(meta) ? meta : stash && isObj(stash.meta) ? stash.meta : null;
+    if (m) ownedMeta[id] = { ...m };
+    const it = stash ? itemDetails(stash.item) : null;
+    const restored = it && !hasOwn(items, id) ? it : null;
+    if (restored) items[id] = restored;
+    return { coll: { ...c, owned, items, ownedMeta }, restored };
+  }
+
+  // « Annuler » après « Tout cocher » : retire les cartes que ce geste a cochées, SAUF celles retouchées
+  // depuis (un exemplaire, un état, un échange : une entrée dans items) ou déjà décochées. Les détails
+  // automatiques (nom, image dans ownedMeta) ne comptent pas comme une retouche. Rien n'est muté.
+  // Renvoie { coll, undone: [ids retirés] }.
+  function undoCheckAll(coll, ids) {
+    const c = coll || {};
+    const owned = { ...(c.owned || {}) }, items = c.items || {}, ownedMeta = { ...(c.ownedMeta || {}) };
+    const undone = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (typeof id !== "string" || !hasOwn(owned, id) || !owned[id] || hasOwn(items, id)) continue;
+      delete owned[id]; delete ownedMeta[id]; undone.push(id);
+    }
+    if (!undone.length) return { coll: c, undone };
+    return { coll: { ...c, owned, items: { ...items }, ownedMeta }, undone };
   }
 
   // Cartes prioritaires (préférences de recherche, synchronisées avec le reste des préférences).
@@ -298,6 +566,35 @@
       }
     }
     return out;
+  }
+
+  // Recherches à PUBLIER pour les partenaires. Une extension qui n'a pas pu être chargée (réseau, service en
+  // panne) ou seulement en partie (`unsure`) n'est pas « sans manque » : ses recherches déjà publiées
+  // (`previous`) sont reprises, sauf les cartes possédées depuis et les extensions exclues ou plus
+  // commencées. Avant, une panne de TCGdex effaçait chez les partenaires les recherches de l'extension.
+  function wantsToPublish(computed, unsure, previous, collection, prefs) {
+    const c = normalize(collection), p = prefs || {}, prio = p.priority || {};
+    const incertaines = new Set(unsure || []), commencees = new Set(startedSets(c, p.excluded));
+    const out = [...(computed || [])], vues = new Set(out.map(w => w.card_id));
+    for (const w of Array.isArray(previous) ? previous : []) {
+      if (!w || typeof w.card_id !== "string" || vues.has(w.card_id)) continue;
+      if (!incertaines.has(w.set_id) || !commencees.has(w.set_id) || c.owned[w.card_id]) continue;
+      vues.add(w.card_id);
+      out.push({ ...w, priority: !!prio[w.card_id] });
+    }
+    return out;
+  }
+
+  // Chiffres de prix d'une extension, sans inventer : une somme de prix INCONNUS n'est pas 0 €. Aucune
+  // manquante avec un prix → null (« — ») ; certaines sans prix → la somme partielle, et le libellé le dit.
+  // st : { n, total, vOwned, vMissing, ownedPriced, missingPriced }.
+  function priceKpis(st) {
+    const s = st || {}, manque = Math.max(0, (s.total || 0) - (s.n || 0)), mp = s.missingPriced || 0;
+    return {
+      own: (s.n || 0) > 0 && !s.ownedPriced ? null : s.vOwned || 0,
+      miss: manque > 0 && !mp ? null : s.vMissing || 0,
+      missLabel: mp > 0 && mp < manque ? `manquantes · ${manque - mp} sans prix` : "coût des manquantes",
+    };
   }
 
   // Ce que chacun peut donner à l'autre
@@ -437,6 +734,30 @@
   }
 
   // Applique un échange terminé à ma collection (renvoie une nouvelle collection et un résumé)
+  // Échange marqué « appliqué » par le serveur mais dont la réponse s'est perdue (coupure) : avant, l'appareil
+  // croyait à « déjà appliqué ailleurs », les cartes reçues n'arrivaient jamais et plus aucun bouton ne
+  // permettait de le refaire. Avant l'appel, on note l'état des cartes concernées (tradeNote) ; au passage
+  // suivant, tradeRecovery décide : "apply" (serveur : appliqué pour moi, cartes inchangées → appliquer ici,
+  // sans rappeler le serveur), "changed" (cartes modifiées entre-temps : un autre appareil l'a sans doute
+  // appliqué → oublier la note, prévenir), "keep" (pas encore appliqué : le chemin normal s'en charge) ou
+  // "forget" (échange annulé, inconnu…). Comparaison insensible à l'ordre des clés (jsonb).
+  function tradeNote(collection, t, me) {
+    const c = normalize(collection), { give, receive } = tradeSides(t || {}, me), cards = {};
+    for (const card of give.concat(receive)) {
+      const id = card && card.card_id;
+      if (typeof id !== "string" || !id || id === "__proto__") continue;
+      cards[id] = c.owned[id] ? { o: true, i: normalizeItem(c.items[id]) } : { o: false, i: null };
+    }
+    return { trade: t && t.id, cards };
+  }
+  function tradeRecovery(collection, note, t, me) {
+    if (!note || !isObj(note.cards) || !t || note.trade !== t.id) return "forget";
+    if (t.proposer !== me && t.recipient !== me) return "forget";
+    if (t.status !== "completed") return "forget";
+    const applied = t.proposer === me ? t.proposer_applied : t.recipient_applied;
+    if (!applied) return "keep";
+    return same(canon(tradeNote(collection, t, me).cards), canon(note.cards)) ? "apply" : "changed";
+  }
   function applyTrade(collection, t, me) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
@@ -516,6 +837,62 @@
   function exploreHash(q) {
     return q.kind === "pokemon" ? "pokemon-" + q.dexId : "illustrateur-" + encodeURIComponent(q.name);
   }
+  // Texte bien formé pour le cloud : PostgreSQL (jsonb) refuse une moitié de paire de substitution (demi-emoji)
+  // ou un caractère nul, dans une valeur comme dans une clé — et tout le document avec (mesuré : la synchro
+  // échouerait sans fin). Moitié isolée → « \uFFFD », nul retiré. Récursif ; rend l'objet d'origine (même
+  // référence) quand il n'y a rien à réparer. Une clé « __proto__ » reste une clé comme une autre.
+  // Sans « lookbehind » (regard en arrière) : il casse tout le fichier sur Safari iOS < 16.4 (relecteur). Une paire complète
+  // est capturée et rendue telle quelle ; toute autre moitié devient U+FFFD.
+  const repareTexte = s => {
+    if (!/[\uD800-\uDFFF\u0000]/.test(s)) return s;
+    const r = s.replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]|\u0000/g, (m, paire) => paire || (m === "\u0000" ? "" : "\uFFFD"));
+    return r === s ? s : r;
+  };
+  function wellFormed(v) {
+    if (typeof v === "string") return repareTexte(v);
+    if (Array.isArray(v)) {
+      let out = null;
+      v.forEach((x, i) => { const y = wellFormed(x); if (y !== x) { out = out || v.slice(); out[i] = y; } });
+      return out || v;
+    }
+    if (v && typeof v === "object") {
+      let change = false;
+      const paires = Object.keys(v).map(k => { const k2 = repareTexte(k), x = v[k], y = wellFormed(x); if (k2 !== k || y !== x) change = true; return [k2, y]; });
+      if (!change) return v;
+      const o = {};
+      for (const [k, y] of paires) Object.defineProperty(o, k, { value: y, enumerable: true, writable: true, configurable: true });
+      return o;
+    }
+    return v;
+  }
+  // Recherche tapée par l'utilisateur : « ecarlate » trouve « Écarlate », « salameche » « Salamèche »,
+  // « coeur » « Cœur », l'apostrophe courbe des téléphones vaut l'apostrophe droite. `q` vide : tout passe.
+  function searchFold(s) {
+    return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[\u2018\u2019\u02bc`´]/g, "'").replace(/\s+/g, " ").trim();
+  }
+  function textMatches(q, ...champs) {
+    const f = searchFold(q);
+    return !f || champs.some(c => c != null && searchFold(c).includes(f));
+  }
+  // Recherche dans les cartes d'une extension : chaque mot tapé doit se retrouver dans le nom, l'extension
+  // ou le numéro (« pikachu 001 »). Un numéro se tape comme il est imprimé sur la carte : « 001/004 »,
+  // « 1/4 », « #001 », « tg01 » trouvent la carte n° 001 (ou TG01), zéros de tête ignorés ; la partie après
+  // la barre (nombre de cartes de l'extension) ne compte pas.
+  function cardMatches(q, card) {
+    const c = card || {}, num = String(c.localId ?? "");
+    // La phrase entière d'abord : tout ce que l'ancienne recherche trouvait est encore trouvé
+    if (textMatches(q, c.name, num, c.set && c.set.name)) return true;
+    // « 001 / 4 » comme « 001/4 » ; « n° 1 », « no 1 », « # 1 » comme « n°1 »
+    const f = searchFold(q).replace(/\s*\/\s*/g, "/").replace(/(^| )(#|n°|no) (?=\d)/g, "$1$2");
+    if (!f) return true;
+    const sansZeros = s => searchFold(s).replace(/^([a-z]*)0+(?=\d)/, "$1");
+    const numero = t => {
+      const n = t.replace(/^(#|n°|no)/, "").split("/")[0];
+      return /\d/.test(n) && sansZeros(n) === sansZeros(num);
+    };
+    return f.split(" ").every(t => numero(t) || textMatches(t, c.name, num, c.set && c.set.name));
+  }
   // Texte comparable : sans accents, sans casse, espaces réduits
   const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   // Fusionne des listes de cartes (une par langue, la langue choisie d'abord) : une carte par id,
@@ -586,6 +963,80 @@
     if (num) return list.filter(x => x[0] === +num[1]).map(fmt);
     return rankByText(list, text, x => lang === "en" ? [x[2], x[1]] : [x[1], x[2]], max).map(fmt);
   }
+  // Extension complétée par sa version anglaise (la base française est incomplète) : images manquantes
+  // reprises de l'anglais, cartes absentes ajoutées (marquées `en`), total officiel le plus grand.
+  // Ne modifie ni `set` ni `en`.
+  function withEnglish(set, en) {
+    const enCards = (en && Array.isArray(en.cards)) ? en.cards : [];
+    const m = new Map(enCards.map(c => [c.id, c]));
+    const cards = (set.cards || []).map(c => (!c.image && m.get(c.id) && m.get(c.id).image ? { ...c, image: m.get(c.id).image } : c));
+    const have = new Set(cards.map(c => c.id));
+    const extra = enCards.filter(c => !have.has(c.id)).map(c => ({ ...c, en: true }));
+    const out = { ...set, cards: extra.length ? cards.concat(extra) : cards };
+    if (((en && en.cardCount && en.cardCount.total) || 0) > ((set.cardCount && set.cardCount.total) || 0)) out.cardCount = en.cardCount;
+    return out;
+  }
+  // Progression d'UNE extension (« n / total » de l'accueil et de la liste des extensions). Possédées :
+  // comptées dans la liste des cartes connues (`ids`, français + anglais, une fois l'extension ouverte), à
+  // défaut par préfixe d'identifiant (sans les sous-extensions `subs`). Total : jamais moins que les cartes
+  // connues — avant, 4 possédées sur 6 connues s'affichaient « 4/4 », barre complète. Sans liste connue,
+  // le total officiel est gardé tel quel (on ignore le vrai total : on n'en invente pas).
+  // Message d'échec de chargement (extension, cartes, liste des extensions), selon la cause, sans jargon :
+  // « Failed to fetch » ne dit rien au collectionneur. `reessai` : un nouvel essai automatique a du sens
+  // (réseau, service en panne) ; pas pour une page introuvable (404), qui le restera.
+  function messageChargement(quoi, err, enLigne) {
+    const st = Number(err && err.status) || 0;
+    if (st === 404) return { texte: `Impossible de charger ${quoi} : introuvable chez le service des cartes.`, reessai: false };
+    if (st >= 500 || st === 408 || st === 429) return { texte: `Impossible de charger ${quoi} : le service des cartes ne répond pas pour le moment. Nouvel essai automatique à ton retour sur l'app.`, reessai: true };
+    if (st) return { texte: `Impossible de charger ${quoi} (erreur ${st}). Réessaie plus tard.`, reessai: true };
+    return { texte: `Impossible de charger ${quoi} : ${enLigne === false ? "pas de connexion internet" : "le réseau ne répond pas"}. Nouvel essai automatique au retour du réseau ou sur l'app.`, reessai: true };
+  }
+
+  // Recherche de cartes : une source qui n'a pas pu répondre (réseau coupé, réponse illisible, service en panne
+  // ou surchargé) — par opposition à une réponse « rien trouvé » ou une demande refusée (400, 404).
+  function estInjoignable(err) {
+    if (!err) return false;
+    const st = Number(err.status) || 0;
+    return !st || st >= 500 || st === 408 || st === 429;
+  }
+  // Cause d'une recherche impossible, à dire à l'utilisateur (sans promettre de nouvel essai automatique)
+  function causeRecherche(err, enLigne) {
+    if (Number(err && err.status) || 0) return "le service des cartes ne répond pas pour le moment";
+    return enLigne === false ? "pas de connexion internet" : "le réseau ne répond pas";
+  }
+
+  function progressOf(total, ids, owned, sid, subs) {
+    const own = owned || {}, t = Number(total) > 0 ? Number(total) : 0;
+    if (Array.isArray(ids)) {
+      const n = ids.filter(id => own[id]).length;
+      return { n, total: Math.max(t, ids.length) };
+    }
+    const sous = Array.isArray(subs) ? subs : [];
+    const n = Object.keys(own).filter(id => own[id] && id.startsWith(sid + "-") && !sous.some(c => id.startsWith(c + "-"))).length;
+    return { n, total: t };
+  }
+  // Liste des cartes d'une extension à enregistrer (progression « n / total » hors de sa page).
+  // Lecture complète : la nouvelle liste, même plus courte. Lecture incomplète (une langue n'a pas
+  // répondu) : jamais réduite — l'ancienne liste, complétée des cartes nouvelles ; sans ancienne liste,
+  // rien (null : on n'écrit pas, la progression compte alors par préfixe d'identifiant).
+  function setIdsToSave(prev, ids, complet) {
+    const nouv = Array.isArray(ids) ? ids : [];
+    if (complet) return nouv;
+    if (!Array.isArray(prev)) return null;
+    const vus = new Set(prev);
+    return prev.concat(nouv.filter(id => !vus.has(id)));
+  }
+  // Recherche de l'accueil : un texte tapé pour trouver une extension peut être un Pokémon
+  // (« Dracaufeu », « drac », « Dracaufeu ex »). Propose au plus `max` Pokémon dont un mot du nom
+  // commence par le texte, sans les suffixes de carte (ex, V, VMAX, VSTAR, GX…). Rien sous 2 lettres
+  // ni pour un nombre (un numéro d'extension, pas un Pokémon). « Méga » / « M » en tête sont ignorés aussi.
+  const CARD_SUFFIX = /(?:[\s-]+(?:ex|gx|v|vmax|vstar|v-union|lv\.?\s?x|break|prime|legende|star|δ|delta))+\s*$/i;
+  function pokemonHints(names, text, lang, max) {
+    const q = fold(text).replace(CARD_SUFFIX, "").replace(/^(?:mega[\s-]+|m\s+)/, "").trim();
+    if ((q.match(/\p{L}/gu) || []).length < 2) return [];
+    const word = name => fold(name).split(/[\s\-.'’]+/).some(w => w.startsWith(q)) || fold(name).startsWith(q);
+    return suggestPokemon(names, q, lang, 20).filter(x => word(x.name) || (x.other && word(x.other))).slice(0, max || 3);
+  }
   // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
   // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).
   function bestNameMatch(cards, text) {
@@ -598,6 +1049,31 @@
       if (r < bestRank || (r === bestRank && r < 9 && f.length < fold(best.name).length)) { best = c; bestRank = r; }
     }
     return bestRank < 9 ? best : null;
+  }
+  // Formes d'un nom à demander à TCGdex, qui compare le texte tel quel alors que ses noms mélangent « ' » et
+  // « ’ » selon les extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrivent « œ » (« cœur »).
+  // Un iPhone tape « ’ » par défaut, un clavier « ' » et « oe » : sans ces variantes, des cartes manquaient.
+  // Rend le texte, ses deux apostrophes et sa forme « œ », sans doublon (4 au plus).
+  function nameVariants(t) {
+    const base = String(t ?? "").replace(/\s+/g, " ").trim();
+    if (!base) return [];
+    const droit = base.replace(/[\u2018\u2019\u02bc`´]/g, "'"), courbe = droit.replace(/'/g, "\u2019");
+    const lie = x => x.replace(/OE/g, "Œ").replace(/Oe/g, "Œ").replace(/oe/g, "œ");
+    return [...new Set([base, droit, courbe, lie(droit), lie(courbe)])].slice(0, 4);
+  }
+  // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
+  // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
+  function rankCardsByName(cards, texts, setRank, max) {
+    // searchFold : « ’ » = « ' », « œ » = « oe » (avant : « N’s Zoroark » ne classait pas « N's Zoroark »)
+    const qs = (texts || []).map(searchFold).filter(Boolean), seen = new Map();
+    for (const c of cards || []) {
+      if (!c || !c.id || seen.has(c.id)) continue;
+      const f = searchFold(c.name);
+      const r = Math.min(9, ...qs.map(q => f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9));
+      if (r < 9) seen.set(c.id, { c, r, s: setRank(idSet(c.id)) ?? -1 });
+    }
+    const all = [...seen.values()].sort((a, b) => a.r - b.r || b.s - a.s || a.c.id.localeCompare(b.c.id));
+    return { total: all.length, cards: all.slice(0, max).map(x => x.c) };
   }
   // Ordre « classeur » pour des cartes de plusieurs extensions : extension (selon setRank, la plus
   // ancienne d'abord), puis numéro dans l'extension. Les extensions inconnues vont à la fin.
@@ -793,6 +1269,69 @@
     return Math.max(0, best);
   }
 
+  // Compositeur d'échange : une sélection faite à la main et gardée pour la séance, reprise à la réouverture.
+  // Seules les cartes encore proposées des deux côtés reviennent ; `dropped` compte celles qui ont disparu.
+  // null : rien de gardé, ou plus rien de disponible (on repart alors de la proposition de l'app).
+  function restoreSelection(saved, give, get){
+    if(!saved || typeof saved !== "object") return null;
+    const ids = l => new Set((Array.isArray(l) ? l : []).map(c => c && c.card_id).filter(Boolean));
+    const g = ids(give), r = ids(get);
+    const keep = (list, set) => [...new Set(Array.isArray(list) ? list : [])].filter(id => set.has(id));
+    const out = { give: keep(saved.give, g), receive: keep(saved.receive, r) };
+    const before = new Set(Array.isArray(saved.give) ? saved.give : []).size + new Set(Array.isArray(saved.receive) ? saved.receive : []).size;
+    out.dropped = before - out.give.length - out.receive.length;
+    return out.give.length || out.receive.length ? out : null;
+  }
+
+  // Recherche dans une extension sans résultat SOUS UN FILTRE alors que des cartes correspondent hors du filtre :
+  // dire où elles sont (« tu l'as déjà ») au lieu de « Aucune carte ne correspond » — en boutique, filtre « Il me
+  // manque », on cherchait une carte déjà possédée et on croyait qu'elle n'existait pas (avocat). null : rien à dire.
+  function messageFiltre(q, filter, n) {
+    const t = String(q || "").trim(), k = Math.max(0, Math.floor(Number(n) || 0));
+    if (!t || !k || !["missing", "owned", "trade"].includes(filter)) return null;
+    const cartes = `${k} carte${k > 1 ? "s" : ""}`;
+    if (filter === "missing") return `« ${t} » : tu ${k > 1 ? "les as" : "l'as"} déjà (${cartes}).`;
+    return `« ${t} » : ${cartes} trouvée${k > 1 ? "s" : ""}, ${filter === "owned" ? `aucune cochée` : `aucune à échanger`}.`;
+  }
+
+  // Prix d'une carte quand sa version anglaise (seule cotée pour les vieilles cartes) n'a PAS PU répondre (panne,
+  // réseau) : ne pas effacer un prix connu ni déclarer « pas de prix » frais pour 24 h (architecte). `ancien` :
+  // l'entrée gardée ; `neuf` : celle qu'on allait écrire (sans `cm`). Rend l'entrée à garder, ou null (ne rien
+  // écrire : un nouvel essai aura lieu). Ne modifie ni l'un ni l'autre.
+  function prixApresPanne(ancien, neuf) {
+    if (neuf && neuf.cm) return neuf;
+    if (ancien && ancien.cm) {
+      // prix connu gardé, avec sa date : il reste « à actualiser », un nouvel essai aura lieu
+      return { ...ancien, r: neuf ? neuf.r ?? ancien.r ?? null : ancien.r ?? null, tp: (neuf && neuf.tp) || ancien.tp };
+    }
+    if (neuf && neuf.tp) return { ...neuf, t: 0 };   // prix américain seul : affiché, mais jamais « frais »
+    return null;
+  }
+
+  // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
+  // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
+  function cardNeighbors(list, id){
+    const l = Array.isArray(list) ? list : [], i = id == null ? -1 : l.indexOf(id);
+    return { i, n: l.length, prev: i > 0 ? l[i - 1] : null, next: i >= 0 && i < l.length - 1 ? l[i + 1] : null };
+  }
+  // Geste du doigt sur la fiche. L'axe n'est décidé qu'au-delà de 10 px : un défilement vertical un peu
+  // en biais reste un défilement (il faut un geste nettement plus horizontal que vertical).
+  function swipeAxis(dx, dy){
+    if(!(Math.hypot(dx, dy) >= 10)) return null;
+    return Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+  }
+  // Geste horizontal lâché : carte suivante (vers la gauche) ou précédente (vers la droite) s'il a été
+  // assez loin (un quart de la largeur, 60 px au moins) ou lancé vite (0,45 px/ms sur 30 px au moins).
+  // Un geste ramené en arrière avant de lâcher (sens du lancer opposé au déplacement) n'enchaîne pas.
+  function swipeVerdict({ dx, ms, width, vx } = {}){
+    const d = Math.abs(+dx || 0);
+    if(!d) return null;
+    const v = typeof vx === "number" ? vx : (+dx || 0) / Math.max(+ms || 0, 1);
+    if(v && Math.sign(v) !== Math.sign(dx) && Math.abs(v) > 0.1) return null;
+    const loin = d >= Math.max(60, (+width || 0) * 0.25), vite = d >= 30 && Math.abs(v) >= 0.45;
+    return loin || vite ? (dx < 0 ? "next" : "prev") : null;
+  }
+
   // Chiffres que l'OCR confond souvent (petits caractères en italique) : 8↔5↔6↔3↔0, 1↔7…
   const DIGIT_CONF = {"0":"868", "1":"7", "2":"7", "3":"8", "5":"86", "6":"85", "7":"12", "8":"3560", "9":"8"};
   function totalVariants(t){
@@ -803,16 +1342,17 @@
   }
 
   return {
-    idSet, emptyCollection, normalize, ensureStamps, stampChanges, mergeCollections, sameContent,
-    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, tradeCond,
+    idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent, restoreContent,
+    COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, stepQty, tradeCond,
     spareDoubles, offerAllDoubles,
     normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, matchLists, isPriority, togglePriority, importBackup,
+    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
-    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, bestNameMatch, sortBySetThenNum,
+    parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
+    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

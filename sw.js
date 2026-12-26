@@ -11,12 +11,12 @@
 */
 "use strict";
 
-const VERSION = "v1.18.1";
+const VERSION = "v1.20.61";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
 const IMAGES = "images-v2";
-const API    = `api-${VERSION}`;
+const API    = `api-${VERSION}`;   // versionné : borne l'âge de ce que sert « cache d'abord » (prix)
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
 const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
 
@@ -42,6 +42,7 @@ const SHELL_ASSETS = [
   "./js/calendar.js",
   "./js/print.js",
   "./js/binder.js",
+  "./js/multiscan.js",
   "./js/live.js",
 ];
 
@@ -52,8 +53,11 @@ const MAX_API = 400;
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
-    // addAll échoue si un seul fichier manque : on tolère les absences.
-    await Promise.allSettled(SHELL_ASSETS.map((u) => cache.add(new Request(u, { cache: "reload" }))));
+    // Tout ou rien : si un seul fichier manque (panne du serveur, 404 passager), l'installation échoue et le
+    // navigateur GARDE l'ancienne version, intacte, puis réessaiera. Avant, les absences étaient tolérées puis
+    // `activate` supprimait l'ancienne coquille : hors ligne cassé jusqu'à la version suivante. Chaque fichier
+    // listé doit donc exister (tests/sw.test.js le vérifie).
+    await cache.addAll(SHELL_ASSETS.map((u) => new Request(u, { cache: "reload" })));
     await self.skipWaiting();
   })());
 });
@@ -140,7 +144,11 @@ self.addEventListener("fetch", (event) => {
       try {
         const res = await fetch(req);
         const cache = await caches.open(SHELL);
-        cache.put("./index.html", res.clone());
+        // Seule une VRAIE page de l'app remplace la copie hors ligne. Avant, toute réponse la remplaçait : une
+        // panne du serveur (503) ou un autre fichier ouvert (README.md) devenait « l'app » une fois hors ligne.
+        const app = new URL("./", self.location.href).pathname;
+        if (res.ok && (url.pathname === app || url.pathname === app + "index.html")) cache.put("./index.html", res.clone());
+        else if (res.status >= 500) return (await cache.match("./index.html")) || (await cache.match("./")) || res;
         return res;
       } catch {
         const cache = await caches.open(SHELL);
@@ -181,7 +189,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       try {
         const res = await fetch(req);
-        const c = await caches.open(SHELL); c.put(req, res.clone());
+        const c = await caches.open(SHELL);
+        // Erreur du serveur : la dernière bonne version plutôt que la page d'erreur (jamais mise en cache)
+        if (res.ok) c.put(req, res.clone());
+        else if (res.status >= 500) return (await c.match(req)) || res;
         return res;
       } catch {
         const c = await caches.open(SHELL);

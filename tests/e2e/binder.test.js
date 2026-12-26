@@ -74,6 +74,231 @@ test("créer un classeur en trois étapes : format à la souris, extension compl
   await page.context().close();
 });
 
+test("renommer un classeur : Entrée et toucher ailleurs enregistrent, Échap annule, aucune erreur ; changé ailleurs pendant la saisie : rien d'écrasé", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Mes préférées", content: ["sv01-001"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  const renommer = async () => { await page.evaluate(() => document.querySelector('[data-act="rename"]').click()); await page.locator("#bdNameIn").waitFor(); };
+  const nom = async () => (await first(page)).name;
+  // Échap : l'ancien nom reste
+  await renommer(); await page.locator("#bdNameIn").fill("Brouillon"); await page.locator("#bdNameIn").press("Escape");
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Mes préférées", "Échap annule");
+  // Entrée : enregistré, une seule fois, sans erreur
+  await renommer(); await page.locator("#bdNameIn").fill("Favoris"); await page.locator("#bdNameIn").press("Enter");
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Favoris");
+  assert.match(await page.locator(".bd-name").innerText(), /Favoris/);
+  // Un rendu d'arrière-plan pendant la saisie (prix qui arrivent, synchro) : le champ reste, rien n'est écrit
+  await renommer(); await page.locator("#bdNameIn").fill("Rar");
+  await page.evaluate(() => window.BinderUI.refresh());
+  assert.equal(await page.locator("#bdNameIn").inputValue(), "Rar", "la saisie n'est pas interrompue");
+  assert.equal(await nom(), "Favoris", "rien d'enregistré à moitié");
+  // Perte du focus (toucher ailleurs) : enregistré
+  await page.locator("#bdNameIn").fill("Rares");
+  await page.evaluate(() => document.getElementById("bdNameIn").blur());
+  await page.locator("#bdNameIn").waitFor({ state: "detached" });
+  assert.equal(await nom(), "Rares");
+  // Renommé dans un autre onglet pendant que le champ est ouvert, sans rien y taper : le nom distant reste
+  const b = await page.context().newPage(); await b.goto(env.url + "#classeurs");
+  await renommer();
+  await b.evaluate(() => { const x = binders.b1; binders = { ...binders, b1: { ...x, name: "Nom venu d'ailleurs", updated: Date.now() } }; LS.set("pk.binders", binders); });
+  await page.waitForFunction(() => binders.b1.name === "Nom venu d'ailleurs");
+  await page.evaluate(() => document.getElementById("bdNameIn").blur());   // le champ est resté ouvert
+  assert.equal(await nom(), "Nom venu d'ailleurs", "l'ancien nom n'est pas réécrit");
+  // Quitter la page champ ouvert (bouton retour) : le nom tapé est gardé, l'accueil s'affiche, sans erreur
+  await renommer(); await page.locator("#bdNameIn").fill("Parti");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.locator("#allSets").waitFor();
+  assert.equal(await page.locator(".bd-name, .bd-pocket").count(), 0, "le classeur n'est pas redessiné par-dessus l'accueil");
+  assert.equal(await nom(), "Parti");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-name").waitFor();
+  // Supprimé dans l'autre onglet pendant la saisie : ni erreur, ni classeur ressuscité
+  await renommer();
+  await page.locator("#bdNameIn").fill("Trop tard");
+  await b.evaluate(() => { binders = {}; LS.set("pk.binders", binders); });
+  await page.waitForFunction(() => location.hash === "#classeurs");
+  assert.deepEqual(await ls(page, "pk.binders"), {}, "pas de résurrection");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Un classeur présent seulement dans le cloud, et le module des classeurs lent (ou absent) à charger
+function cloudAvecClasseur(){
+  const B = require("../../js/binder.js");
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Alice" });
+  const t = Date.now() - 3600000;
+  const cl = { ...B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Fait main", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } }), updated: t };
+  fake.collections.set(ALICE, { v: 2, owned: { "sv01-001": true }, items: {}, custom: {}, ownedMeta: {}, prefs: { "binder:b1": cl },
+    stamps: { "sv01-001": t, "#binder:b1": t }, updatedAt: t });
+  return fake;
+}
+
+test("module des classeurs lent à charger : la 1re synchro l'attend, aucun classeur n'est supprimé du cloud", { timeout: 90000 }, async () => {
+  const fake = cloudAvecClasseur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01",
+    prepare: ctx => ctx.route(/\/js\/binder\.js$/, async r => { await new Promise(x => setTimeout(x, 1500)); await r.continue(); }) });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready && Cloud.syncStatus() === "ok", null, { timeout: 20000 });
+  await page.waitForFunction(() => !!binders.b1, null, { timeout: 5000 });   // reçu sans rien faire
+  await page.locator('input[data-own="sv01-003"]').click();
+  await page.evaluate(() => Cloud.sync());
+  await page.waitForFunction(() => Cloud.syncStatus() === "ok" && Cloud.lastSyncAt > 0);
+  const doc = fake.collections.get(ALICE);
+  assert.ok(doc.prefs["binder:b1"], "le classeur est toujours dans le cloud");
+  assert.equal(doc.owned["sv01-003"], true, "la carte cochée est bien partie");
+  assert.ok((await ls(page, "pk.binders")).b1, "et sur l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("module des classeurs qui ne charge pas : pas de synchro plutôt qu'une perte", { timeout: 90000 }, async () => {
+  const fake = cloudAvecClasseur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "set-sv01",
+    prepare: ctx => ctx.route(/\/js\/binder\.js$/, r => r.abort()) });
+  await page.waitForFunction(() => window.Cloud && window.Cloud.ready, null, { timeout: 20000 });
+  await page.locator('input[data-own="sv01-003"]').click();
+  await page.waitForTimeout(2500);   // délibéré : laisser à une synchro (fautive) le temps de partir
+  assert.ok(fake.collections.get(ALICE).prefs["binder:b1"], "le classeur reste dans le cloud");
+  assert.equal(fake.calls.filter(c => c.method === "saveCollection").length, 0, "rien n'est envoyé");
+  assert.equal(await page.evaluate(() => Cloud.enabled), false, "synchro coupée pour cette ouverture");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.owned"))["sv01-003"]), true, "la carte cochée reste sur l'appareil");
+  await page.context().close();
+});
+
+test("cocher une carte depuis sa fiche dans un classeur : elle est enregistrée avec son nom et son image", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "À compléter", content: ["sv01-001", "sv01-004"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  assert.equal(await page.evaluate(() => current), null, "aucune extension affichée");
+  await page.evaluate(() => openCard("sv01-004"));
+  await page.locator("#dlgOwn").check();
+  const m = (await ls(page, "pk.ownedMeta"))["sv01-004"];
+  assert.ok(m, "avant : rien d'écrit, la carte s'affichait « sv01-004 » sans image ailleurs");
+  assert.equal(m.name, "Dracaufeu ex");
+  assert.equal(m.setId, "sv01");
+  assert.equal(m.set, "Écarlate et Violet");
+  assert.equal(m.n, "004");
+  assert.ok(m.img, "avec son image");
+  await page.locator("#dlg .close").click();
+  // Hors ligne : la fiche de secours n'est jamais enregistrée (elle a l'identifiant pour nom)
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.evaluate(() => { const k = Object.keys(localStorage).filter(x => x.includes("sv01-002")); k.forEach(x => localStorage.removeItem(x)); });
+  await page.evaluate(() => openCard("sv01-002"));
+  await page.locator("#dlgOwn").check();
+  const m2 = (await ls(page, "pk.ownedMeta"))["sv01-002"];
+  assert.ok(!m2 || m2.name !== "sv01-002", `pas de nom inventé : ${JSON.stringify(m2)}`);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("fiche prise hors extension : une image manquante est complétée par l'extension, et décocher/recocher garde la fiche", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "À compléter", content: ["sv01-003", "sv01-004"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.binders": { b1: cl } },
+    // La carte française n'a pas d'image (l'anglaise en a une) : TCGdex répond sans erreur
+    prepare: ctx => ctx.route(/\/v2\/fr\/cards\/sv01-003$/, r => {
+      const j = { ...require("./fixtures").tcgdex(r.request().url()) }; delete j.image; return r.fulfill({ json: j }); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  await page.evaluate(() => openCard("sv01-003"));
+  await page.locator("#dlgOwn").check();
+  assert.equal((await ls(page, "pk.ownedMeta"))["sv01-003"].img, null, "pas d'image française");
+  await page.locator("#dlg .close").click();
+  // Ouvrir l'extension complète la fiche (avant ce correctif : jamais, la fiche ayant déjà son extension)
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-003"]').waitFor();
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("pk.ownedMeta"))["sv01-003"]?.img);
+  // Une carte avec des détails, décochée puis recochée depuis la fiche d'un classeur : sa fiche d'avant revient
+  await page.evaluate(() => { setItem("sv01-003", { q: 2, c: "NM" }); location.hash = "classeur-b1"; });
+  await page.locator(".bd-name").waitFor();
+  const avant = (await ls(page, "pk.ownedMeta"))["sv01-003"];
+  await page.evaluate(() => openCard("sv01-003"));
+  await page.locator("#dlgOwn").uncheck();
+  await page.locator("#dlgOwn").check();
+  assert.deepEqual((await ls(page, "pk.ownedMeta"))["sv01-003"], avant, "la fiche gardée gagne (l'image n'est pas perdue)");
+  assert.equal((await ls(page, "pk.items"))["sv01-003"].q, 2, "détails rétablis");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("quitter un classeur pendant le chargement de ses prix : il ne se redessine pas par-dessus la page suivante", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Lent", content: ["sv01-001", "sv01-002", "sv01-003"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: cl } },
+    // Les prix (fiches de cartes) arrivent lentement
+    prepare: ctx => ctx.route(/\/v2\/\w+\/cards\/sv01-00\d$/, async r => { await new Promise(f => setTimeout(f, 1000)); return r.fallback(); }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-name").waitFor();
+  await page.evaluate(() => { location.hash = "set-sv01"; });
+  await page.locator('.card[data-id="sv01-004"]').waitFor();
+  await page.waitForTimeout(2500);   // les prix sont arrivés entre-temps
+  assert.equal(await page.locator(".bd-name").count(), 0, "avant : le classeur revenait par-dessus l'extension");
+  assert.equal(await page.locator('.card[data-id="sv01-004"]').count(), 1, "l'extension reste affichée");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("« Annuler » après un renommage : la carte revient, le nouveau nom et le montant investi restent", async () => {
+  const B = require("../../js/binder.js");
+  const cl = B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "Ancien", content: ["sv01-001", "sv01-002"], source: { kind: "pick" } });
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true }, "pk.binders": { b1: cl } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-pocket").first().waitFor();
+  // Déplacer : la carte 001 part dans le bac (une étape d'annulation)
+  await page.locator('[data-act="edit"]').first().click();
+  await page.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await page.locator('.bd-selbar [data-act="sel-tray"]').click();
+  await page.waitForFunction(() => !binders.b1.slots.includes("sv01-001"));
+  // Puis renommer, et saisir le montant investi (réglages sans étape d'annulation)
+  await page.evaluate(() => document.querySelector('[data-act="rename"]').click());
+  await page.locator("#bdNameIn").fill("Nouveau"); await page.locator("#bdNameIn").press("Enter");
+  await page.waitForFunction(() => binders.b1.name === "Nouveau");
+  await page.evaluate(() => { const x = { ...binders.b1, invested: 30, updated: Date.now() }; binders = { ...binders, b1: x }; LS.set("pk.binders", binders); });
+  // Annuler : la carte revient dans sa pochette, le nom et le montant restent
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => binders.b1.slots.includes("sv01-001"));
+  const b = (await first(page));
+  assert.equal(b.name, "Nouveau", "le nouveau nom n'est pas défait");
+  assert.equal(b.invested, 30, "le montant investi n'est pas défait");
+  assert.match(await page.locator(".bd-name").innerText(), /Nouveau/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Annuler » après avoir ajouté une extension depuis sa page : les cartes ajoutées restent", async () => {
+  const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", "sv01-002", null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b2", storage: { "pk.owned": { "sv01-001": true, "sv01-002": true, "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-pocket").first().waitFor();
+  // Un déplacement dans le classeur (une étape d'annulation)
+  await page.locator('[data-act="edit"]').first().click();
+  await page.locator('.bd-pocket[data-id="sv01-001"]').click();
+  await page.locator('.bd-selbar [data-act="sel-tray"]').click();
+  await page.waitForFunction(() => !binders.b2.slots.includes("sv01-001"));
+  // Ailleurs : ajouter une extension à ce classeur, puis revenir
+  await page.evaluate(() => { location.hash = "set-sv02"; });
+  await page.locator(".acts summary").click();
+  await page.locator("#addToBinder").click();
+  await page.locator("#asGo").click();
+  await page.waitForFunction(() => location.hash === "#classeur-b2" && binders.b2.slots.includes("sv02-002"));
+  // Annuler : défait l'ajout (dernière étape), pas en même temps le déplacement d'avant
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => !binders.b2.slots.includes("sv02-002"));
+  assert.ok(!(await first(page)).slots.includes("sv01-001"), "le déplacement d'avant n'est pas défait d'un coup");
+  // Encore : défait le déplacement
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => binders.b2.slots.includes("sv01-001"));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("« N à ranger » : ranger en deux touches les cartes qui ne sont dans aucun classeur", async () => {
   const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 1, duplex: true, created: 1, updated: 1,
     slots: ["sv01-001", null, null, null, null, null, null, null] };
@@ -192,6 +417,7 @@ test("glisser-déposer : échanger deux cartes, en déplacer plusieurs, annuler 
 test("ajouter une extension depuis sa page : aperçu, feuilles ajoutées automatiquement", async () => {
   const b = { id: "b2", name: "Petit", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-001", null, null, null] };
   const page = await openApp(env.browser, env.url, { hash: "set-sv02", storage: { "pk.owned": { "sv02-002": true }, "pk.binders": { b2: b } } });
+  await page.locator(".acts summary").click();
   await page.locator("#addToBinder").click();
   await page.locator("#asGo").waitFor();
   assert.match(await page.locator('.bd-choice[data-target="b2"]').innerText(), /Ces cartes nécessitent 1 face\. Ton classeur en possède 1 : 1 feuille sera ajoutée automatiquement\./);
@@ -249,6 +475,20 @@ test("valorisation : prix inconnu jamais compté zéro, un exemplaire compté un
   await page.locator("#bfInv").dispatchEvent("change");
   assert.match(await page.locator("#bdDlg").innerText(), /Plus-value théorique : \+15,00\s€ \(\+75\s%\)/);
   assert.equal((await first(page)).invested, 20);
+  // Une saisie illisible n'efface plus le montant (avant : champ numérique vide → montant effacé, sans un mot)
+  await page.locator("#bfInv").fill("20,,5");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.match(await page.locator("#toast").innerText(), /Montant non compris/);
+  assert.equal((await first(page)).invested, 20, "montant gardé");
+  // Virgule et espace des milliers, quelle que soit la langue du navigateur
+  await page.locator("#bfInv").fill("1 200,50");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.equal((await first(page)).invested, 1200.5);
+  assert.equal(await page.locator("#bfInv").inputValue(), "1200,5", "réaffiché avec une virgule");
+  // Vider le champ efface, comme avant
+  await page.locator("#bfInv").fill("");
+  await page.locator("#bfInv").dispatchEvent("change");
+  assert.equal((await first(page)).invested, null);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
@@ -348,7 +588,7 @@ test("mettre une carte de côté le temps de tourner les pages, puis la ranger (
   await page.context().close();
 });
 
-test("résumé de la collection en tête des classeurs : rangées, pas encore rangées, « Les ranger »", async () => {
+test("en tête des classeurs : combien de cartes à ranger, et « Les ranger »", async () => {
   // sv01-001 est dans une pochette ; sv02-002 est au bac (rangée aussi) ; sv01-004 n'est nulle part
   const b = { id: "b1", name: "Test", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
     slots: ["sv01-001", "sv01-003", null, null], tray: ["sv02-002"] };
@@ -357,10 +597,7 @@ test("résumé de la collection en tête des classeurs : rangées, pas encore ra
   await page.setViewportSize({ width: 1280, height: 900 });
   const bs = page.locator(".bs");
   await bs.waitFor();
-  assert.match(await bs.locator(".bs-kpis").innerText(), /3\s+cartes possédées[\s\S]*2\s+extensions commencées/);
-  assert.match(await bs.locator(".bs-legend").innerText(), /2 rangées en classeur[\s\S]*1 pas encore rangée/);
-  assert.equal(await bs.locator(".bs-split").getAttribute("aria-label"), "67 % de tes cartes sont rangées dans un classeur");
-  assert.equal(await bs.locator(".bs-set").count(), 2, "les extensions commencées, avec leur progression");
+  assert.match(await bs.innerText(), /^1 carte à ranger\s+Les ranger$/, "seulement ce qu'il reste à faire");
   // Un seul bouton « Nouveau classeur » quand on a déjà des classeurs ; le bandeau global n'est plus répété
   assert.equal(await page.locator("[data-act=new]").count(), 1);
   assert.equal(await page.locator(".overview").isVisible(), false);
@@ -491,6 +728,124 @@ test("classeur reçu par lien : on le feuillette sans le copier, du point de vue
   // Rien n'est écrit tant qu'on ne demande pas de copie
   assert.deepEqual(await ls(page, "pk.binders") || {}, {});
   assert.equal(await page.locator(".bd-pocket[tabindex]").count(), 0, "pas de pochette actionnable");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("assistant de classeur : chercher une extension ou une carte sans accents", async () => {
+  const meta = (id, name) => ({ name, set: "Écarlate et Violet", setId: "sv01", n: id.split("-")[1], img: null });
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: {
+    "pk.owned": { "sv01-001": true, "sv01-002": true },
+    "pk.ownedMeta": { "sv01-001": meta("sv01-001", "Pikachu"), "sv01-002": meta("sv01-002", "Salamèche") } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator(".bl-empty [data-act=new]").click();
+  await page.locator('#bwFoot [data-go="2"]').click();
+  // Une extension : « evolutions » trouve « Évolutions à Paldea »
+  await page.locator('.bw-kind[data-kind="set"]').click();
+  await page.locator("#bwSetQ").fill("evolutions");
+  await page.waitForFunction(() => document.querySelectorAll(".bw-set").length === 1);
+  assert.deepEqual(await page.locator(".bw-set").evaluateAll(l => l.map(b => b.dataset.set)), ["sv02"]);
+  // Des cartes choisies : « salameche » trouve Salamèche
+  await page.locator('.bw-kind[data-kind="pick"]').click();
+  await page.locator("#bwPickQ").fill("salameche");
+  await page.waitForFunction(() => document.querySelectorAll(".bw-pick").length === 1);
+  assert.deepEqual(await page.locator(".bw-pick").evaluateAll(l => l.map(b => b.dataset.pick)), ["sv01-002"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("dupliquer un classeur copie ses photos ; supprimer la copie retire toutes les siennes, l'original reste intact", async () => {
+  const b = { id: "b1", name: "Photos", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1,
+    slots: ["sv01-001", null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => { for(const s of ["cover", "bg", "p0"]) localStorage.setItem("pk.binderImg.b1." + s, JSON.stringify("data:image/png;base64,AAA" + s)); });
+  const photos = id => page.evaluate(i => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg." + i + ".")).sort(), id);
+  await page.locator('[data-act="more"]').click();
+  await page.locator('[data-act="dup"]').click();
+  await page.locator("#toast", { hasText: "Classeur dupliqué" }).waitFor();
+  const copie = await page.evaluate(() => location.hash.replace("#classeur-", ""));
+  assert.notEqual(copie, "b1");
+  assert.deepEqual((await photos(copie)).map(k => k.split(".").pop()), ["bg", "cover", "p0"], "les trois photos suivent la copie");
+  assert.equal(await page.evaluate(i => localStorage.getItem("pk.binderImg." + i + ".p0"), copie), JSON.stringify("data:image/png;base64,AAAp0"));
+  // Supprimer la copie : toutes ses photos partent (pages comprises), celles de l'original restent
+  page.on("dialog", d => d.accept());
+  await page.locator('[data-act="more"]').click();
+  await page.locator('[data-act="delete"]').click();
+  await page.waitForFunction(() => location.hash === "#classeurs");
+  assert.deepEqual(await photos(copie), []);
+  assert.deepEqual((await photos("b1")).map(k => k.split(".").pop()), ["bg", "cover", "p0"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("couverture et fond en photo : ils s'affichent vraiment (liste des classeurs et classeur ouvert)", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const b = { id: "b1", name: "Photos", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, bg: "img",
+    slots: ["sv01-001", null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } },
+    prepare: async ctx => { await ctx.addInitScript(u => { localStorage.setItem("pk.binderImg.b1.cover", u); localStorage.setItem("pk.binderImg.b1.bg", u); }, png); } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // La liste peut se redessiner après son premier affichage : on attend une couverture qui porte la photo
+  const photo = sel => page.waitForFunction(s => [...document.querySelectorAll(s)]
+    .some(e => /^url\("data:image\/png;base64,/.test(getComputedStyle(e).backgroundImage)), sel, { timeout: 5000 });
+  await page.locator(".bl-cover").first().waitFor();
+  await photo(".bl-cover");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-stage").waitFor();
+  await photo(".bd-stage");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("photo de classeur : une valeur de stockage piégée n'injecte aucun style", async () => {
+  const piege = "data:image/png;base64,AAAA&#39;);background:red;a:url(&#39;";
+  const b = { id: "b1", name: "Piège", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, bg: "img", color: "#243549",
+    slots: [null, null, null, null], tray: [] };
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.binders": { b1: b } },
+    prepare: async ctx => { await ctx.addInitScript(u => { for(const k of ["cover", "bg"]) localStorage.setItem("pk.binderImg.b1." + k, u); }, piege); } });
+  await page.locator(".bl-cover").first().waitFor();
+  await new Promise(r => setTimeout(r, 300));
+  const rouge = sel => page.evaluate(s => [...document.querySelectorAll(s)].some(e => getComputedStyle(e).backgroundColor === "rgb(255, 0, 0)"), sel);
+  assert.equal(await rouge(".bl-cover"), false, "couverture : pas de fond rouge injecté");
+  await page.evaluate(() => { location.hash = "classeur-b1"; });
+  await page.locator(".bd-stage").waitFor();
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await rouge(".bd-stage"), false, "scène : pas de fond rouge injecté");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("lien de partage ajouté deux fois : une seule copie ; un homonyme différent devient « (2) » ; le message ne compte pas le bac", async () => {
+  const B = require("../../js/binder.js");
+  const b = B.normalize({ id: "b1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, slots: ["sv01-001", "sv01-004", null, null] });
+  const code = "j" + B.toB64u(new TextEncoder().encode(JSON.stringify(B.shareData(b, id => id === "sv01-001"))));
+  // Un homonyme différent existe déjà sur l'appareil
+  const homonyme = { id: "h1", name: "Mon Kanto", cols: 2, rows: 2, sheets: 1, duplex: false, created: 1, updated: 1, slots: ["sv01-002", null, null, null] };
+  const page = await openApp(env.browser, env.url, { hash: "voir-" + code, storage: { "pk.binders": { h1: homonyme } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-act=add-shared]").click();
+  await page.locator("#toast", { hasText: "Copie ajoutée : « Mon Kanto (2) »" }).waitFor();
+  assert.equal(Object.keys(await ls(page, "pk.binders")).length, 2);
+  const copie = await page.evaluate(() => location.hash.replace("#classeur-", ""));
+  // Le même lien rouvert puis « Ajouter » : pas de deuxième copie, on ouvre celle qu'on a
+  await page.evaluate(c => { location.hash = "voir-" + c; }, code);
+  await page.locator("[data-act=add-shared]").click();
+  await page.locator("#toast", { hasText: "Tu as déjà ce classeur : « Mon Kanto (2) »" }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#classeur-" + copie);
+  assert.equal(Object.keys(await ls(page, "pk.binders")).length, 2, "toujours deux classeurs");
+  // Le message de partage compte comme le lien : sans le bac
+  await page.evaluate(() => {
+    const bs = JSON.parse(localStorage.getItem("pk.binders"));
+    for(const x of Object.values(bs)) if(x.name === "Mon Kanto (2)") x.tray = ["sv01-003"];
+    localStorage.setItem("pk.binders", JSON.stringify(bs));
+  });
+  await page.reload();
+  await page.locator('.bd-tools [data-act="share"]').waitFor();
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: d => { window.__partage = d; return Promise.resolve(); } }));
+  await page.locator('.bd-tools [data-act="share"]').click();
+  const partage = await page.waitForFunction(() => window.__partage).then(h => h.jsonValue());
+  assert.match(partage.text, /^Mon Kanto \(2\) — 0\/2 cartes/, "2 cartes rangées, le bac n'est pas compté");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });

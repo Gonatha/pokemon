@@ -1,0 +1,36 @@
+name: Design
+
+# Un changement d'apparence attend l'accord du propriétaire : l'étiquette « design-validé » sur la PR.
+# Un accord vaut pour ce qui a été vu : un nouvel envoi de code retire l'étiquette. Voir docs/ux/harnais.md.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  accord:
+    name: Accord design
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Retirer un accord devenu périmé
+        if: (github.event.action == 'synchronize' || github.event.action == 'reopened') && contains(github.event.pull_request.labels.*.name, 'design-validé')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/design-valid%C3%A9"
+      - name: L'apparence change-t-elle, et est-ce validé ?
+        env:
+          ETIQUETTES: ${{ (github.event.action == 'synchronize' || github.event.action == 'reopened') && '[]' || toJSON(github.event.pull_request.labels.*.name) }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        # Le juge est la version de la branche de base : une PR ne peut pas réécrire la règle qui la juge.
+        # (Repli sur celle de la PR uniquement tant que la base n'en a pas.)
+        run: |
+          git show "$BASE:scripts/ux/accord.js" > "$RUNNER_TEMP/accord.js" || cp scripts/ux/accord.js "$RUNNER_TEMP/accord.js"
+          node "$RUNNER_TEMP/accord.js" "$BASE"

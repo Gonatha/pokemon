@@ -35,6 +35,7 @@ test("hors ligne : les images des cartes sont gardées par le service worker et 
   await page.locator('.card[data-id="sv01-004"] img').waitFor();
 
   // « Garder hors ligne » télécharge les images restantes, puis le bouton l'indique
+  await page.locator(".acts summary").click();
   const btn = page.locator("#keepOffline");
   await btn.waitFor({ state: "visible" });
   await btn.click();

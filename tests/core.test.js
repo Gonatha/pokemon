@@ -14,7 +14,52 @@ test("stampChanges tamponne les cartes, prix perso et préférences modifiés", 
   const stamps = {};
   const n = C.stampChanges(prev, next, stamps, 100);
   assert.equal(n, 5);
-  assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100 });
+  // + un tampon par extension exclue (fusion élément par élément des préférences de recherche)
+  assert.deepEqual(stamps, { "a-1": 100, "a-2": 100, "a-3": 100, "$a-3": 100, "#wantPrefs": 100, "#want:x:b": 100 });
+});
+
+test("stampChanges : un classeur jamais vu ici (import d'une vieille sauvegarde) prend sa propre date", () => {
+  const vieux = { id: "b9", name: "Vieux", updated: 100 };
+  const st = {};
+  assert.equal(C.stampChanges({ prefs: {} }, { prefs: { "binder:b9": vieux } }, st, 1000), 1);
+  assert.equal(st["#binder:b9"], 100, "sa date, pas « maintenant »");
+  // La version plus récente d'un autre appareil, pas encore reçue ici, gagne la fusion (avant : écrasée)
+  const ici = { owned: {}, prefs: { "binder:b9": vieux }, stamps: st, updatedAt: 1000 };
+  const cloud = { owned: {}, prefs: { "binder:b9": { id: "b9", name: "Récent", updated: 500 } }, stamps: { "#binder:b9": 500 }, updatedAt: 500 };
+  assert.equal(C.mergeCollections(ici, cloud).prefs["binder:b9"].name, "Récent");
+  // Contrôle : avec « maintenant », la vieille version l'emportait
+  assert.equal(C.mergeCollections({ ...ici, stamps: { "#binder:b9": 1000 } }, cloud).prefs["binder:b9"].name, "Vieux");
+  // Absent du cloud : l'import reste
+  assert.equal(C.mergeCollections(ici, { owned: {}, prefs: {}, stamps: {}, updatedAt: 0 }).prefs["binder:b9"].name, "Vieux");
+});
+
+test("stampChanges : date absente, future ou invalide bornée ; classeur supprimé ici, modifié ou autre préférence → maintenant", () => {
+  const t = (prev, next, stamps = {}) => { C.stampChanges(prev, next, stamps, 1000); return stamps; };
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a" } } })["#binder:a"], 1, "sans date : le plus ancien possible");
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 9e15 } } })["#binder:a"], 1000, "date future bornée à maintenant");
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: "x" } } })["#binder:a"], 1);
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 0 } } })["#binder:a"], 1, "jamais 0 (0 = jamais modifié)");
+  // Supprimé ici (pierre tombale) puis réimporté : maintenant, pour que la restauration tienne
+  assert.equal(t({ prefs: {} }, { prefs: { "binder:a": { id: "a", updated: 5 } } }, { "#binder:a": 800 })["#binder:a"], 1000);
+  // Modifié (déjà présent) : maintenant
+  assert.equal(t({ prefs: { "binder:a": { id: "a", updated: 5 } } }, { prefs: { "binder:a": { id: "a", name: "N", updated: 6 } } })["#binder:a"], 1000);
+  // Supprimé : maintenant (la suppression doit l'emporter)
+  assert.equal(t({ prefs: { "binder:a": { id: "a", updated: 5 } } }, { prefs: {} })["#binder:a"], 1000);
+  // Autre préférence nouvelle : maintenant
+  assert.equal(t({ prefs: {} }, { prefs: { wantPrefs: { updated: 5 } } })["#wantPrefs"], 1000);
+});
+
+test("fusion : la pierre tombale d'un classeur supprimé des deux côtés survit aux synchros suivantes", () => {
+  const d = { owned: { "x-1": true }, prefs: {}, stamps: { "x-1": 800, "#binder:b9": 800 }, updatedAt: 800 };
+  const m = C.mergeCollections(d, JSON.parse(JSON.stringify(d)));
+  assert.equal(m.stamps["#binder:b9"], 800, "toujours là après une 2e synchro");
+  // L'appareil resté hors ligne revient avec l'ancien classeur : la suppression l'emporte
+  const horsLigne = { owned: {}, prefs: { "binder:b9": { id: "b9", name: "Vieux", updated: 300 } }, stamps: { "#binder:b9": 300 }, updatedAt: 300 };
+  assert.equal(C.mergeCollections(horsLigne, m).prefs["binder:b9"], undefined, "pas de résurrection");
+  // Et un réimport ici (pierre tombale connue) est daté de maintenant : la restauration tient face à l'autre appareil
+  const st = { ...m.stamps };
+  C.stampChanges({ prefs: {} }, { prefs: { "binder:b9": { id: "b9", updated: 300 } } }, st, 2000);
+  assert.equal(st["#binder:b9"], 2000);
 });
 
 test("stampChanges ne tamponne rien si rien ne change", () => {
@@ -22,6 +67,57 @@ test("stampChanges ne tamponne rien si rien ne change", () => {
   const stamps = {};
   assert.equal(C.stampChanges(doc, JSON.parse(JSON.stringify(doc)), stamps, 5), 0);
   assert.deepEqual(stamps, {});
+});
+
+/* ---- Stockage plein : jamais de tampon neuf enregistré sans sa donnée (stampsToPersist) ---- */
+test("stampsToPersist : sans échec d'écriture, les tampons sont enregistrés tels quels", () => {
+  const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 0 } }, custom: { "a-1": 3 }, prefs: { wantPrefs: {} } };
+  const stamps = { "a-1": 50, "$a-1": 50, "#wantPrefs": 40, "z-9": 10 };
+  const out = C.stampsToPersist(coll, JSON.parse(JSON.stringify(coll)), stamps, { "a-1": 5 });
+  assert.deepEqual(out, stamps);
+  assert.notEqual(out, stamps, "copie : les tampons en mémoire ne sont pas touchés");
+});
+
+test("stampsToPersist : carte cochée non enregistrée → pas de tampon neuf, et la fusion rend la version du cloud", () => {
+  // En mémoire (et envoyée au cloud) : a-1 cochée à t=100. Sur l'appareil, pk.owned n'a pas pu s'écrire.
+  const mem = { owned: { "a-1": true, "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const disk = { owned: { "b-2": true }, items: {}, custom: {}, prefs: {} };
+  const stamps = { "a-1": 100, "b-2": 100 };
+  const out = C.stampsToPersist(mem, disk, stamps, { "b-2": 100 });
+  assert.equal(hasOwn(out, "a-1"), false, "aucun tampon pour une carte jamais enregistrée");
+  assert.equal(out["b-2"], 100);
+  assert.deepEqual(stamps, { "a-1": 100, "b-2": 100 }, "la mémoire garde son tampon (envoyé au cloud)");
+  // Rechargement : l'appareil (sans la carte) fusionne avec le cloud (avec la carte, t=100)
+  const cloud = { ...mem, stamps, updatedAt: 100 };
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 100 }, cloud);
+  assert.equal(m.owned["a-1"], true, "la carte n'est pas effacée du cloud");
+  // Contrôle : avec le tampon neuf enregistré (l'ancien comportement), la carte disparaît
+  const avant = C.mergeCollections({ ...disk, stamps, updatedAt: 100 }, cloud);
+  assert.equal(avant.owned["a-1"], undefined);
+});
+
+test("stampsToPersist : retrait, quantité, prix perso, classeur non enregistrés → ancien tampon gardé", () => {
+  const disk = { owned: { "a-1": true, "c-3": true }, items: { "c-3": { q: 1, c: "", t: 0 } }, custom: { "c-3": 2 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "A" } } };
+  const mem = { owned: { "c-3": true }, items: { "c-3": { q: 4, c: "", t: 0 } }, custom: { "c-3": 9 },
+    ownedMeta: {}, prefs: { "binder:x": { name: "B" } } };
+  const stamps = { "a-1": 200, "c-3": 200, "$c-3": 200, "#binder:x": 200 };
+  const old = { "a-1": 10, "c-3": 20, "$c-3": 30, "#binder:x": 40 };
+  const out = C.stampsToPersist(mem, disk, stamps, old);
+  assert.deepEqual(out, old);
+  // Un retrait plus récent venu du cloud reste appliqué au rechargement
+  const m = C.mergeCollections({ ...disk, stamps: out, updatedAt: 200 }, { ...mem, stamps, updatedAt: 200 });
+  assert.equal(m.owned["a-1"], undefined);
+  assert.equal(m.items["c-3"].q, 4);
+  assert.equal(m.custom["c-3"], 9);
+  assert.equal(m.prefs["binder:x"].name, "B");
+});
+
+test("stampsToPersist : une fiche (infos d'affichage) non enregistrée garde son ancien tampon", () => {
+  const disk = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pika" } } };
+  const mem = { owned: { "a-1": true }, ownedMeta: { "a-1": { name: "Pikachu" } } };
+  const out = C.stampsToPersist(mem, disk, { "a-1": 5, "@a-1": 300 }, { "a-1": 5 });
+  assert.deepEqual(out, { "a-1": 5 });
 });
 
 test("fusion : chaque carte garde sa version la plus récente (modifs sur deux appareils)", () => {
@@ -286,6 +382,37 @@ test("tradeActions : qui peut faire quoi selon le statut", () => {
 test("tradeSides : inverse les côtés pour le destinataire", () => {
   assert.deepEqual(C.tradeSides(T0, "A"), { give: T0.give, receive: T0.receive, partner: "B" });
   assert.deepEqual(C.tradeSides(T0, "B"), { give: T0.receive, receive: T0.give, partner: "A" });
+});
+
+test("restoreContent : les cartes reviennent à la date ; aucun classeur absent de la sauvegarde n'est supprimé", () => {
+  const cur = { owned: { "a-1": true, "a-2": true }, items: { "a-2": { q: 2, c: "", t: 0 } }, custom: {}, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true } }, "binder:A": { id: "A", name: "A modifié" }, "binder:B": { id: "B", name: "B récent" } } };
+  const sauv = { owned: { "a-1": true }, items: {}, custom: {}, ownedMeta: {}, prefs: { "binder:A": { id: "A", name: "A ancien" }, "binder:C": { id: "C", name: "C supprimé depuis" } } };
+  const r = C.restoreContent(cur, sauv);
+  assert.deepEqual(r.owned, { "a-1": true }, "cartes à la date de la sauvegarde");
+  assert.equal(r.prefs["binder:A"].name, "A ancien", "classeur sauvegardé : sa version sauvegardée");
+  assert.equal(r.prefs["binder:B"].name, "B récent", "classeur absent de la sauvegarde : gardé");
+  assert.equal(r.prefs["binder:C"].name, "C supprimé depuis", "supprimé depuis : il revient");
+  assert.deepEqual(r.prefs.wantPrefs, { priority: { "a-9": true } }, "préférences absentes de la sauvegarde gardées");
+  // Avec la datation : aucune pierre tombale de classeur
+  const st = {}; C.stampChanges(cur, r, st, 1000);
+  assert.equal(st["#binder:B"], undefined);
+  // Sauvegarde antérieure aux classeurs : tous gardés
+  assert.equal(C.restoreContent(cur, { owned: {} }).prefs["binder:B"].name, "B récent");
+  // Sauvegarde illisible : rien
+  for (const x of [null, "x", {}, { owned: [] }, { owned: "x" }]) assert.equal(C.restoreContent(cur, x), null, JSON.stringify(x));
+});
+
+test("applyTrade garde les classeurs et préférences : puis stampChanges ne les supprime pas", () => {
+  const coll = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 1 } }, custom: {}, ownedMeta: {},
+    prefs: { wantPrefs: { priority: {} }, "binder:b1": { id: "b1", name: "Mon classeur" } } };
+  const t = { proposer: "moi", recipient: "toi", give: [{ card_id: "a-1", cond: null }], receive: [{ card_id: "a-2", cond: "NM", name: "Deux" }] };
+  const { collection: next } = C.applyTrade(coll, t, "moi");
+  assert.deepEqual(next.prefs["binder:b1"], { id: "b1", name: "Mon classeur" }, "le classeur est gardé");
+  const stamps = {};
+  C.stampChanges(coll, next, stamps, 1000);
+  assert.equal(stamps["#binder:b1"], undefined, "aucune pierre tombale de classeur");
+  assert.equal(typeof stamps["a-2"], "number");
 });
 
 test("applyTrade : retire les cartes données, ajoute les cartes reçues", () => {
@@ -600,6 +727,72 @@ test("sortBySetThenNum : extension la plus ancienne d'abord, puis numéro ; inco
     ["base1-6", "base1-58", "sv01-2", "sv01-10", "sv01-TG01", "zz-1"]);
 });
 
+test("rankCardsByName : nom exact d'abord, puis extension récente, sans doublon ni accent", () => {
+  const cards = [{ id: "a-1", name: "Mewtwo" }, { id: "a-2", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-3", name: "Mew" }, { id: "b-4", name: "Mégamew" }, { id: "b-5", name: "Pikachu" }, null];
+  const rang = id => ({ a: 0, b: 1 })[id];
+  const r = C.rankCardsByName(cards, ["méw"], rang, 3);
+  assert.deepEqual(r.cards.map(c => c.id), ["b-3", "a-2", "a-1"]);
+  assert.equal(r.total, 4);
+  assert.deepEqual(C.rankCardsByName(null, ["x"], rang, 3), { total: 0, cards: [] });
+  assert.equal(C.rankCardsByName(cards, [""], rang, 3).total, 0, "texte vide : rien");
+});
+test("pokemonHints : un Pokémon tapé dans la recherche d'extensions (suffixes de carte ignorés)", () => {
+  const names = [[6, "Dracaufeu", "Charizard"], [149, "Dracolosse", "Dragonite"], [133, "Évoli", "Eevee"],
+    [25, "Pikachu", "Pikachu"], [151, "Mew", "Mew"], [150, "Mewtwo", "Mewtwo"], [884, "Duralugon", "Duraludon"], [1, "Bulbizarre", "Bulbasaur"]];
+  const n = (t, max) => C.pokemonHints(names, t, "fr", max).map(x => x.name);
+  assert.deepEqual(n("Dracaufeu"), ["Dracaufeu"]);
+  assert.deepEqual(n("drac"), ["Dracaufeu", "Dracolosse"]);
+  for(const t of ["Dracaufeu ex", "DRACAUFEU-GX", "dracaufeu vmax", "Dracaufeu V", "Dracaufeu VSTAR", "Dracaufeu ex  ", "Dracaufeu Légende", "Méga-Dracaufeu ex", "M Dracaufeu EX", "mega dracaufeu"]) assert.deepEqual(n(t), ["Dracaufeu"], t);
+  assert.deepEqual(n("evoli"), ["Évoli"], "sans accent");
+  assert.deepEqual(n("charizard"), ["Dracaufeu"], "nom anglais");
+  assert.deepEqual(n("Mew"), ["Mew", "Mewtwo"], "nom exact d'abord");
+  assert.deepEqual(n("Mew", 1), ["Mew"], "au plus max");
+  // Ni une lettre, ni un nombre (numéro d'extension), ni un morceau au milieu d'un nom, ni une extension
+  for(const t of ["", "p", "151", "sv01", "aufeu", "Écarlate et Violet", "Évolutions à Paldea", null]) assert.deepEqual(n(t), [], String(t));
+  assert.equal(C.pokemonHints(names, "drac", "fr").length <= 3, true, "3 au plus par défaut");
+  assert.deepEqual(C.pokemonHints(null, "drac", "fr"), [], "liste pas encore chargée");
+});
+
+test("withEnglish : images manquantes et cartes absentes reprises de l'anglais, sans rien modifier", () => {
+  const fr = { id: "s", name: "FR", cardCount: { total: 2 }, cards: [{ id: "s-1", name: "Un", image: "fr1" }, { id: "s-2", name: "Deux" }] };
+  const en = { id: "s", name: "EN", cardCount: { total: 3 }, cards: [{ id: "s-1", image: "en1" }, { id: "s-2", image: "en2" }, { id: "s-3", name: "Three", image: "en3" }] };
+  const avant = JSON.stringify(fr);
+  const r = C.withEnglish(fr, en);
+  assert.equal(r.name, "FR", "la langue choisie reste");
+  assert.deepEqual(r.cards.map(c => c.id), ["s-1", "s-2", "s-3"]);
+  assert.equal(r.cards[0].image, "fr1", "une image française n'est pas remplacée");
+  assert.equal(r.cards[1].image, "en2", "image manquante reprise");
+  assert.equal(r.cards[2].en, true, "carte absente marquée anglaise");
+  assert.equal(r.cardCount.total, 3);
+  assert.equal(JSON.stringify(fr), avant, "l'extension d'origine n'est pas modifiée");
+  assert.deepEqual(C.withEnglish(fr, null).cards.map(c => c.id), ["s-1", "s-2"]);
+  assert.equal(C.withEnglish(fr, { cards: [], cardCount: { total: 1 } }).cardCount.total, 2, "total le plus grand");
+});
+
+test("progressOf : le total ne descend jamais sous les cartes connues ; sans liste, rien d'inventé", () => {
+  const ids = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"];
+  const own = o => Object.fromEntries(o.map(id => [id, true]));
+  assert.deepEqual(C.progressOf(4, ids, own(["s-1", "s-2", "s-3", "s-4"]), "s"), { n: 4, total: 6 }, "4/6, pas 4/4");
+  assert.deepEqual(C.progressOf(4, ids.slice(0, 5), own(["s-1", "s-5"]), "s"), { n: 2, total: 5 });
+  assert.deepEqual(C.progressOf(8, ids, own(["s-1"]), "s"), { n: 1, total: 8 }, "un total officiel plus grand est gardé");
+  assert.deepEqual(C.progressOf(4, [], own(["s-1"]), "s"), { n: 0, total: 4 });
+  // Sans liste connue : par préfixe, sans les sous-extensions, total officiel tel quel
+  assert.deepEqual(C.progressOf(4, null, own(["cel25-1", "cel25-2", "cel25cc-1", "x-1"]), "cel25", ["cel25cc"]), { n: 2, total: 4 });
+  assert.deepEqual(C.progressOf(undefined, null, {}, "s"), { n: 0, total: 0 });
+  assert.deepEqual(C.progressOf(2, ["s-1"], { "s-1": false }, "s"), { n: 0, total: 2 }, "une carte décochée ne compte pas");
+});
+
+test("setIdsToSave : une lecture incomplète ne réduit jamais la liste ; une lecture complète la remplace", () => {
+  const avant = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6"], fr = ["s-1", "s-2", "s-3", "s-4"];
+  assert.deepEqual(C.setIdsToSave(avant, fr, false), avant, "anglais absent : les 6 restent");
+  assert.deepEqual(C.setIdsToSave(avant, [...fr, "s-7"], false), [...avant, "s-7"], "une carte nouvelle s'ajoute");
+  assert.equal(C.setIdsToSave(null, fr, false), null, "sans liste connue : rien à écrire");
+  assert.equal(C.setIdsToSave("abîmé", fr, false), null);
+  assert.deepEqual(C.setIdsToSave(avant, fr, true), fr, "lecture complète plus courte : liste raccourcie");
+  assert.deepEqual(C.setIdsToSave(null, fr, true), fr);
+  assert.deepEqual(C.setIdsToSave(avant, null, true), []);
+});
+
 test("suggestPokemon : complétion en français, en anglais ou par numéro", () => {
   const names = [[25, "Pikachu", "Pikachu"], [26, "Raichu", "Raichu"], [6, "Dracaufeu", "Charizard"], [133, "Évoli", "Eevee"],
     [122, "M. Mime", "Mr. Mime"], [150, "Mewtwo", "Mewtwo"], [151, "Mew", "Mew"], [172, "Pichu", "Pichu"], "abîmé", [0, "x", "x"]];
@@ -765,17 +958,17 @@ test("importBackup : une vieille sauvegarde n'écrase rien de local (quantité, 
   assert.deepEqual(coll.items["s1-3"], { q: 2, c: "EX", t: 1 });
   assert.equal(coll.custom["s1-3"], 7);
   assert.equal(coll.ownedMeta["s1-2"].name, "B");
-  assert.deepEqual(report, { added: 2, kept: 1 });
+  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0 });
 });
 test("importBackup : complète une carte possédée sans exemplaires détaillés ; idempotent ; sans mutation", () => {
   const local = Object.freeze({ owned: Object.freeze({ "s1-3": true }), items: Object.freeze({}), custom: Object.freeze({}), ownedMeta: Object.freeze({}) });
   const b = SAUVEGARDE();
   const r1 = C.importBackup(local, b);
   assert.deepEqual(r1.coll.items["s1-3"], { q: 2, c: "EX", t: 1 }, "manque complété");
-  assert.deepEqual(r1.report, { added: 2, kept: 1 });
+  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0 });
   const r2 = C.importBackup(r1.coll, b);
   assert.deepEqual(r2.coll, r1.coll, "importer deux fois ne change rien");
-  assert.deepEqual(r2.report, { added: 0, kept: 3 });
+  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0 });
   assert.deepEqual(b, SAUVEGARDE(), "la sauvegarde n'est pas modifiée");
 });
 test("importBackup : fichiers invalides et entrées dangereuses", () => {
@@ -788,7 +981,7 @@ test("importBackup : fichiers invalides et entrées dangereuses", () => {
   assert.deepEqual(coll.items["s1-1"], { q: 1, c: "", t: 0 }, "exemplaires nettoyés");
   assert.equal(hasOwn(coll.ownedMeta, "s1-1"), false, "fiche invalide ignorée");
   assert.deepEqual(coll.custom, { "s1-4": 2.5 }, "seuls les prix numériques positifs");
-  assert.deepEqual(report, { added: 1, kept: 0 });
+  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0 });
   assert.equal({}.q, undefined, "aucune pollution du prototype");
 });
 test("importBackup + stampChanges : seuls les ajouts et compléments sont tamponnés (rien de local ne repart vers le cloud)", () => {
@@ -799,4 +992,619 @@ test("importBackup + stampChanges : seuls les ajouts et compléments sont tampon
   // s1-2, s1-3 ajoutées (+ fiches et prix) ; fiche de s1-1 complétée (absente en local)
   assert.deepEqual(Object.keys(stamps).sort(), ["$s1-3", "@s1-1", "@s1-2", "@s1-3", "s1-2", "s1-3"]);
   assert.equal(hasOwn(stamps, "s1-1") || hasOwn(stamps, "$s1-1"), false, "exemplaires et prix locaux non retamponnés");
+});
+test("importBackup : cartes prioritaires ajoutées, exclusions reprises seulement sur un appareil vierge", () => {
+  const b = { ...SAUVEGARDE(), wantPrefs: { priority: { "s2-1": true, "s2-2": true }, excluded: ["s7", "s8"] } };
+  // Appareil déjà réglé : étoiles en plus, exclusions du fichier ignorées (elles retireraient des cartes recherchées)
+  const regle = { owned: {}, items: {}, custom: {}, ownedMeta: {}, wantPrefs: { priority: { "s2-1": true, "s3-3": true }, excluded: ["s9"] } };
+  const r1 = C.importBackup(regle, b);
+  assert.deepEqual(Object.keys(r1.coll.wantPrefs.priority), ["s2-1", "s3-3", "s2-2"], "local d'abord, nouvelle étoile ensuite");
+  assert.deepEqual(r1.coll.wantPrefs.excluded, ["s9"]);
+  assert.deepEqual([r1.report.prio, r1.report.excl], [1, 0]);
+  assert.deepEqual(regle.wantPrefs.priority, { "s2-1": true, "s3-3": true }, "entrée non mutée");
+  // Nouveau téléphone : tout revient
+  const r2 = C.importBackup({}, b);
+  assert.deepEqual(r2.coll.wantPrefs, { priority: { "s2-1": true, "s2-2": true }, excluded: ["s7", "s8"] });
+  assert.deepEqual([r2.report.prio, r2.report.excl], [2, 2]);
+  // Sauvegarde ancienne, sans wantPrefs : les préférences locales sont rendues telles quelles (même objet)
+  const r3 = C.importBackup(regle, SAUVEGARDE());
+  assert.equal(r3.coll.wantPrefs, regle.wantPrefs);
+  assert.deepEqual([r3.report.prio, r3.report.excl], [0, 0]);
+});
+test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro posé pour rien", () => {
+  const b = JSON.parse('{"owned":[],"wantPrefs":{"priority":{"__proto__":true,"s1-1":"oui","s1-2":1,"s1-3":true,"":true},"excluded":["__proto__",42,"s5","s5"]}}');
+  const r = C.importBackup({}, b);
+  assert.deepEqual(r.coll.wantPrefs, { priority: { "s1-3": true }, excluded: ["s5"] });
+  assert.equal({}.polluted, undefined);
+  for (const bad of [{ owned: [], wantPrefs: "x" }, { owned: [], wantPrefs: { priority: [], excluded: "s1" } }]) {
+    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0 });
+  }
+  // Rien de nouveau : `#wantPrefs` n'est pas retamponné (sinon il serait propagé et écraserait l'autre appareil)
+  const local = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "s1-3": true } } } };
+  const sansNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-3": true } } });
+  const stamps = {};
+  C.stampChanges(local, { ...local, prefs: { wantPrefs: sansNeuf.coll.wantPrefs } }, stamps, 9);
+  assert.deepEqual(stamps, {});
+  const avecNeuf = C.importBackup({ ...local, wantPrefs: local.prefs.wantPrefs }, { owned: [], wantPrefs: { priority: { "s1-4": true } } });
+  C.stampChanges(local, { ...local, prefs: { wantPrefs: avecNeuf.coll.wantPrefs } }, stamps, 9);
+  // La nouvelle priorité est datée de maintenant ; l'ancienne, sans tampon, garde la date (inconnue → 1) d'avant
+  assert.deepEqual(stamps, { "#wantPrefs": 9, "#want:p:s1-3": 1, "#want:p:s1-4": 9 });
+});
+test("priceTotal : un prix inconnu n'est jamais compté comme 0 ; arrondi au centime", () => {
+  const prix = { a: 1.1, b: 2.2, c: null, d: 0, e: NaN, f: -3, g: "4", h: 0.335 };
+  assert.deepEqual(C.priceTotal(["a", "b"], id => prix[id]), { total: 3.3, known: 2, unknown: 0 }, "pas d'erreur de flottant (3.3000000000000003)");
+  assert.deepEqual(C.priceTotal(["a", "c", "d", "e", "f", "g", "zz"], id => prix[id]), { total: 1.1, known: 1, unknown: 6 });
+  assert.deepEqual(C.priceTotal(["h", "h"], id => prix[id]), { total: 0.68, known: 2, unknown: 0 }, "chaque prix arrondi au centime");
+  assert.deepEqual(C.priceTotal([], id => prix[id]), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal("pas une liste", id => 1), { total: 0, known: 0, unknown: 0 });
+  assert.deepEqual(C.priceTotal(["a"], null), { total: 0, known: 0, unknown: 1 });
+});
+
+/* ---------------- Stockage plein ---------------- */
+// Faux localStorage à quota (en caractères, clés comprises), qui lève comme le vrai quand il déborde
+function stockage(quota, init = {}){
+  const m = new Map(Object.entries(init));
+  const taille = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return {
+    get length(){ return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => (m.has(k) ? m.get(k) : null),
+    setItem(k, v){ const avant = m.get(k); m.set(k, String(v)); if(taille() > quota){ if(avant == null) m.delete(k); else m.set(k, avant); throw new Error("QuotaExceededError"); } },
+    removeItem: k => { m.delete(k); }, cles: () => [...m.keys()].sort(),
+  };
+}
+test("safeSet : stockage plein, les caches réseau cèdent leur place à la collection — jamais l'inverse", () => {
+  const s = stockage(200, { "pk.owned": "{}", "pk.binders": "B".repeat(20), "pk.setids.sv01": "x", "pk.binderImg.b1.cover": "I".repeat(10),
+    "pk.set.fr.sv01": "S".repeat(40), "pk.serie.fr.sv": "R".repeat(20), "pk.prices": "P".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.owned", JSON.stringify({ "sv01-001": true, "sv01-002": true })), true);
+  assert.deepEqual(s.cles(), ["pk.binderImg.b1.cover", "pk.binders", "pk.owned", "pk.prices", "pk.serie.fr.sv", "pk.setids.sv01"],
+    "extensions purgées d'abord ; séries gardées (hors ligne) ; prix gardés tant que ça suffit ; données de l'utilisateur intactes");
+  // Il faut plus de place : les prix partent aussi, en dernier
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(35)), true);   // 235 > 200 sans purge des prix ; 196 après
+  assert.equal(s.getItem("pk.prices"), null);
+  assert.equal(s.getItem("pk.binders"), "B".repeat(20));
+  assert.equal(s.getItem("pk.binderImg.b1.cover"), "I".repeat(10), "images de classeur protégées");
+  assert.equal(s.getItem("pk.serie.fr.sv"), "R".repeat(20), "séries jamais purgées (liste des collections hors ligne)");
+});
+test("safeSet : un cache qui ne tient pas ne purge rien ; échec honnête si même la purge ne suffit pas", () => {
+  const s = stockage(80, { "pk.owned": "O".repeat(20), "pk.set.fr.sv01": "S".repeat(30) });
+  assert.equal(C.safeSet(s, "pk.set.fr.sv02", "T".repeat(40)), false, "un cache de plus ne chasse pas un autre");
+  assert.equal(s.getItem("pk.set.fr.sv01"), "S".repeat(30));
+  assert.equal(C.safeSet(s, "pk.items", "I".repeat(200)), false, "trop gros même après purge : signalé");
+  assert.equal(s.getItem("pk.owned"), "O".repeat(20), "rien de l'utilisateur n'a été touché");
+  assert.equal(C.safeSet(s, "pk.owned", "court"), true, "écriture normale");
+});
+test("isCacheKey : seuls les caches re-téléchargeables", () => {
+  for (const k of ["pk.set.fr.sv01", "pk.serie.fr.sv", "pk.series.fr", "pk.illus.x", "pk.prices"]) assert.equal(C.isCacheKey(k), true, k);
+  for (const k of ["pk.owned", "pk.items", "pk.custom", "pk.ownedMeta", "pk.wantPrefs", "pk.binders", "pk.setids.sv01",
+    "pk.binderImg.b1.cover", "pk.valueHist", "pk.binderHist", "pk.pricesX", "pk.settings", null, 42]) assert.equal(C.isCacheKey(k), false, String(k));
+});
+
+/* ---------------- Décocher puis recocher ---------------- */
+test("retireCard / restoreCard : recocher rend exemplaires, états et échange, sans rien muter", () => {
+  const coll = Object.freeze({ owned: Object.freeze({ "s1-1": true, "s1-2": true }), custom: { "s1-1": 9 },
+    items: Object.freeze({ "s1-1": { q: 3, c: "NM", t: 1, x: [null, "PL"] } }), ownedMeta: Object.freeze({ "s1-1": meta("A", "s1", "1") }) });
+  const r = C.retireCard(coll, "s1-1");
+  assert.deepEqual([r.coll.owned, r.coll.items, Object.keys(r.coll.ownedMeta)], [{ "s1-2": true }, {}, []]);
+  assert.equal(r.coll.custom["s1-1"], 9, "le prix perso n'est pas touché");
+  assert.deepEqual(r.stash.item, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(coll.owned["s1-1"], true, "entrée non mutée");
+  const back = C.restoreCard(r.coll, "s1-1", r.stash, null);
+  assert.deepEqual(back.coll.items["s1-1"], { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  assert.equal(back.coll.owned["s1-1"], true);
+  assert.equal(back.coll.ownedMeta["s1-1"].name, "A", "fiche gardée en secours");
+  assert.deepEqual(back.restored, { q: 3, c: "NM", t: 1, x: [null, "PL"] });
+  // Une fiche fraîche l'emporte sur celle du stash
+  assert.equal(C.restoreCard(r.coll, "s1-1", r.stash, meta("A (nouveau)", "s1", "1")).coll.ownedMeta["s1-1"].name, "A (nouveau)");
+});
+test("retireCard / restoreCard : rien à garder sans détails ; rien n'est écrasé", () => {
+  const sans = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 1, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  assert.equal(sans.stash, null, "un seul exemplaire sans état : rien à rétablir");
+  const r = C.retireCard({ owned: { "s1-1": true }, items: { "s1-1": { q: 2, c: "", t: 0 } }, ownedMeta: {} }, "s1-1");
+  // Déjà recochée entre-temps (autre geste) : inchangée
+  const deja = { owned: { "s1-1": true }, items: { "s1-1": { q: 5, c: "MT", t: 0 } }, ownedMeta: {} };
+  const b1 = C.restoreCard(deja, "s1-1", r.stash, null);
+  assert.equal(b1.coll, deja); assert.equal(b1.restored, null);
+  // Des détails donnés depuis ne sont pas écrasés
+  const b2 = C.restoreCard({ owned: {}, items: { "s1-1": { q: 4, c: "EX", t: 0 } }, ownedMeta: {} }, "s1-1", r.stash, null);
+  assert.deepEqual(b2.coll.items["s1-1"], { q: 4, c: "EX", t: 0 }); assert.equal(b2.restored, null);
+  // Sans stash : simple coche
+  const b3 = C.restoreCard({ owned: {}, items: {}, ownedMeta: {} }, "s1-9", undefined, null);
+  assert.deepEqual([b3.coll.owned, b3.coll.items, b3.restored], [{ "s1-9": true }, {}, null]);
+});
+test("retireCard / restoreCard + stampChanges : le retrait comme le retour partent vers le cloud", () => {
+  const avant = { owned: { "s1-1": true }, items: { "s1-1": { q: 3, c: "", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {} };
+  const r = C.retireCard(avant, "s1-1"), st = {};
+  C.stampChanges(avant, r.coll, st, 1);
+  assert.deepEqual(Object.keys(st), ["s1-1"]);
+  const b = C.restoreCard(r.coll, "s1-1", r.stash, null), st2 = {};
+  C.stampChanges(r.coll, b.coll, st2, 2);
+  assert.deepEqual(st2, { "s1-1": 2 });
+  assert.deepEqual(b.coll.items, avant.items, "état final identique à l'état de départ");
+});
+
+test("messageChargement : la cause en français, sans jargon, et un nouvel essai seulement quand il a du sens", () => {
+  const reseau = new TypeError("Failed to fetch");
+  const coupe = C.messageChargement("cette extension", reseau, false);
+  assert.equal(coupe.texte, "Impossible de charger cette extension : pas de connexion internet. Nouvel essai automatique au retour du réseau ou sur l'app.");
+  assert.equal(coupe.reessai, true);
+  assert.doesNotMatch(C.messageChargement("cette extension", reseau, true).texte, /Failed|fetch/);
+  assert.match(C.messageChargement("cette extension", reseau, true).texte, /le réseau ne répond pas/);
+  const panne = C.messageChargement("ces cartes", Object.assign(new Error("HTTP 503"), { status: 503 }), true);
+  assert.match(panne.texte, /^Impossible de charger ces cartes : le service des cartes ne répond pas/);
+  assert.equal(panne.reessai, true);
+  for (const st of [408, 429, 500]) assert.equal(C.messageChargement("x", { status: st }, true).reessai, true);
+  const absente = C.messageChargement("cette extension", { status: 404 }, true);
+  assert.equal(absente.reessai, false, "une extension introuvable le restera : pas de nouvel essai");
+  assert.match(absente.texte, /introuvable/);
+  assert.equal(C.messageChargement("x", { status: 403 }, true).texte, "Impossible de charger x (erreur 403). Réessaie plus tard.");
+  assert.equal(C.messageChargement("x", null, undefined).reessai, true, "erreur sans détail : comme le réseau");
+});
+
+// Préférences de recherche (étoiles « je la cherche en priorité », extensions « ne pas chercher ») : fusion
+// élément par élément. Avant : le bloc le plus récent gagnait en entier — une étoile posée sur un appareil
+// neuf avant connexion effaçait toutes celles du cloud.
+const prefsVides = () => ({ owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: {} }, stamps: {} });
+const editePrefs = (d, w, t) => { const n = { ...d, prefs: { wantPrefs: w }, stamps: { ...d.stamps } }; C.stampChanges(d, n, n.stamps, t); return n; };
+const nuage = () => ({ ...prefsVides(), prefs: { wantPrefs: { priority: { a: true, b: true }, excluded: ["sv02"] } }, stamps: { "#wantPrefs": 1000 } });
+
+test("priorités : une étoile posée sur un appareil neuf s'ajoute à celles du cloud, sans rien effacer", () => {
+  const neuf = editePrefs(prefsVides(), { priority: { c: true } }, 5000);
+  const m = C.mergeCollections(neuf, nuage());
+  assert.deepEqual(m.prefs.wantPrefs, { priority: { a: true, b: true, c: true }, excluded: ["sv02"] });
+  assert.deepEqual(C.mergeCollections(nuage(), neuf).prefs.wantPrefs, m.prefs.wantPrefs, "même résultat dans les deux sens");
+  assert.equal(C.sameContent(C.mergeCollections(m, m), m), true, "stable : les appareils ne se renvoient pas la collection");
+});
+
+test("priorités : une étoile retirée ne revient pas, même après deux synchros avec un appareil en retard", () => {
+  const m = C.mergeCollections(editePrefs(prefsVides(), { priority: { c: true } }, 5000), nuage());
+  const retrait = editePrefs(m, { priority: { b: true, c: true }, excluded: ["sv02"] }, 6000);
+  let c = C.mergeCollections(retrait, m); c = C.mergeCollections(m, c);
+  assert.deepEqual(c.prefs.wantPrefs.priority, { b: true, c: true });
+  // Un appareil resté sur l'ancien état (a encore là, sans date propre) ajoute d plus tard
+  const enRetard = editePrefs(nuage(), { priority: { a: true, b: true, d: true }, excluded: ["sv02"] }, 7000);
+  let f = C.mergeCollections(enRetard, c); f = C.mergeCollections(c, f);
+  assert.deepEqual(f.prefs.wantPrefs.priority, { b: true, c: true, d: true }, "a reste retirée, d s'ajoute");
+  // Remettre l'étoile plus tard la fait revenir
+  const remise = editePrefs(f, { ...f.prefs.wantPrefs, priority: { ...f.prefs.wantPrefs.priority, a: true } }, 9000);
+  assert.equal(C.mergeCollections(f, remise).prefs.wantPrefs.priority.a, true);
+});
+
+test("priorités : une extension « ne pas chercher » levée ne revient pas ; une version de l'app sans tampons par élément peut encore retirer", () => {
+  const m = C.mergeCollections(editePrefs(prefsVides(), { excluded: ["sv03"] }, 5000), nuage());
+  assert.deepEqual(m.prefs.wantPrefs.excluded, ["sv02", "sv03"]);
+  const leve = editePrefs(m, { ...m.prefs.wantPrefs, excluded: ["sv03"] }, 6000);
+  const enRetard = editePrefs(nuage(), { ...nuage().prefs.wantPrefs, excluded: ["sv02", "sv04"] }, 7000);
+  let f = C.mergeCollections(enRetard, C.mergeCollections(leve, m)); f = C.mergeCollections(leve, f);
+  assert.deepEqual(f.prefs.wantPrefs.excluded, ["sv03", "sv04"]);
+  // Ancienne version : elle retire b en ne changeant que le bloc (tampons par élément gardés tels quels)
+  const ancienne = { ...m, prefs: { wantPrefs: { priority: { a: true }, excluded: m.prefs.wantPrefs.excluded } }, stamps: { ...m.stamps, "#wantPrefs": 8000 } };
+  assert.deepEqual(C.mergeCollections(m, ancienne).prefs.wantPrefs.priority, { a: true });
+});
+
+// Le cloud (jsonb de PostgreSQL) rend les clés des objets dans SON ordre : longueur, puis octets.
+const commeJsonb = v => {
+  if (Array.isArray(v)) return v.map(commeJsonb);
+  if (!v || typeof v !== "object") return v;
+  const r = {};
+  for (const k of Object.keys(v).sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b) || Buffer.compare(Buffer.from(a), Buffer.from(b)))) r[k] = commeJsonb(v[k]);
+  return r;
+};
+test("synchro : deux appareils convergent même quand le cloud réordonne les clés (aucun envoi sans fin)", () => {
+  // Comme js/cloud.js : fusion avec le cloud, envoi seulement si le résultat diffère de ce qu'il contient
+  const synchro = (local, nuage) => {
+    const merged = nuage.doc ? C.mergeCollections(local, nuage.doc) : local;
+    if (!nuage.doc || !C.sameContent(merged, nuage.doc)) { nuage.doc = commeJsonb(JSON.parse(JSON.stringify(merged))); nuage.envois++; }
+    return merged;
+  };
+  const appareil = (cartes, etoiles, t) => {
+    const n = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: {} } }, stamps: {} };
+    cartes.forEach(id => { n.owned[id] = true; n.items[id] = { q: 2, c: "NM", t: 1 }; });
+    etoiles.forEach(id => { n.prefs.wantPrefs.priority[id] = true; });
+    C.stampChanges({}, n, n.stamps, t);
+    return n;
+  };
+  const nuage = { doc: null, envois: 0 };
+  let a = appareil(["sv01-001"], ["swsh12.5-GG01", "sv01-002"], 100), b = appareil(["swsh1-1"], ["sv02-010"], 200);
+  for (let i = 0; i < 3; i++) { a = synchro(a, nuage); b = synchro(b, nuage); }
+  const apresConvergence = nuage.envois;
+  for (let i = 0; i < 10; i++) { a = synchro(a, nuage); b = synchro(b, nuage); }
+  assert.equal(nuage.envois, apresConvergence, "plus aucun envoi une fois d'accord");
+  assert.ok(apresConvergence <= 3, `quelques envois pour converger (${apresConvergence})`);
+  assert.deepEqual(Object.keys(a.prefs.wantPrefs.priority).sort(), ["sv01-002", "sv02-010", "swsh12.5-GG01"]);
+  // Même contenu, autre ordre à toute profondeur : identique ; une vraie différence reste vue
+  assert.equal(C.sameContent({ items: { x: { q: 1, c: "", t: 0 } } }, { items: { x: { t: 0, c: "", q: 1 } } }), true);
+  assert.equal(C.sameContent({ items: { x: { q: 1 } } }, { items: { x: { q: 2 } } }), false);
+  assert.equal(C.sameContent({ prefs: { wantPrefs: { excluded: ["a", "b"] } } }, { prefs: { wantPrefs: { excluded: ["b", "a"] } } }), false, "l'ordre d'une liste compte");
+  // Préférences de recherche abîmées (chaîne, nombre) : la fusion ne plante pas
+  assert.doesNotThrow(() => C.mergeCollections({ prefs: { wantPrefs: "x" }, stamps: {} }, { prefs: { wantPrefs: 3 }, stamps: {} }));
+});
+
+test("textMatches : la recherche ignore accents, casse, ligatures et apostrophe courbe", () => {
+  assert.equal(C.textMatches("ecarlate", "Écarlate et Violet"), true);
+  assert.equal(C.textMatches("salameche", "Salamèche"), true);
+  assert.equal(C.textMatches("EVOLI", "Évoli"), true);
+  assert.equal(C.textMatches("coeur", "Cœur de Lumière"), true);
+  assert.equal(C.textMatches("l’oeuf", "L'Œuf mystère"), true, "apostrophe courbe tapée sur téléphone");
+  assert.equal(C.textMatches("  paldea  ", "Évolutions à Paldea"), true);
+  assert.equal(C.textMatches("mew", "Mewtwo"), true);
+  assert.equal(C.textMatches("pikachu", "Salamèche"), false);
+  assert.equal(C.textMatches("sv01", null, "sv01"), true, "plusieurs champs, un champ absent ignoré");
+  assert.equal(C.textMatches("", "x"), true, "recherche vide : tout passe");
+  assert.equal(C.textMatches("   ", "x"), true);
+  assert.equal(C.searchFold("Électhor  Œ"), "electhor oe");
+});
+
+test("yieldToAccount : à la première synchro, le compte l'emporte sur ce qui a été saisi avant de se connecter ; les ajouts restent", () => {
+  const compte = { owned: { "a-1": true }, items: { "a-1": { q: 5, c: "NM", t: 2 } }, custom: { "a-1": 40 }, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true } } }, stamps: { "a-1": 2000, "$a-1": 2000, "#wantPrefs": 2000, "b-1": 2500 }, updatedAt: 2500 };
+  // Appareil neuf : coche a-1 (déjà au compte), prix 5, ajoute a-2 et b-1 (retirée du compte entre-temps), étoiles a-9 et a-8
+  const neuf = { owned: { "a-1": true, "a-2": true, "b-1": true }, items: { "a-1": { q: 1, c: "", t: 0 } }, custom: { "a-1": 5 }, ownedMeta: {},
+    prefs: { wantPrefs: { priority: { "a-9": true, "a-8": true } } }, stamps: {} };
+  C.stampChanges({}, neuf, neuf.stamps, 9000);
+  // Sans céder : le détail du compte est écrasé (le défaut corrigé)
+  assert.deepEqual(C.mergeCollections(neuf, compte).items["a-1"], { q: 1, c: "", t: 0 });
+  const m = C.mergeCollections(C.yieldToAccount(neuf, compte), compte);
+  assert.deepEqual(m.items["a-1"], { q: 5, c: "NM", t: 2 }, "les 5 exemplaires NM, 2 à échanger, du compte");
+  assert.equal(m.custom["a-1"], 40, "le prix saisi au compte");
+  assert.equal(m.owned["a-2"], true, "l'ajout de l'appareil reste");
+  assert.equal(m.owned["b-1"], true, "une carte retirée du compte puis cochée ici reste cochée (le geste le plus récent)");
+  assert.deepEqual(Object.keys(m.prefs.wantPrefs.priority).sort(), ["a-8", "a-9"], "les étoiles s'additionnent");
+  assert.equal(m.stamps["a-1"], 2000, "le tampon du compte, pas -1");
+  // Rien n'est modifié en place ; sans rien au compte, rien ne change
+  assert.equal(neuf.stamps["a-1"], 9000);
+  assert.deepEqual(C.yieldToAccount(neuf, { owned: {}, stamps: {} }).stamps, neuf.stamps);
+  // Données abîmées côté compte : pas d'erreur
+  assert.doesNotThrow(() => C.yieldToAccount(neuf, { owned: {}, prefs: { wantPrefs: "x" }, stamps: {} }));
+});
+
+test("yieldToAccount : les étoiles anciennes de l'appareil (sans tampon propre) ne disparaissent pas en cédant au compte", () => {
+  const compte = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "sv01-003": true }, excluded: ["s1"] } },
+    stamps: { "#wantPrefs": 2000 }, updatedAt: 2000 };
+  for (const stamps of [{ "#wantPrefs": 1 }, {}, { "#wantPrefs": 9000 }]) {
+    const appareil = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "sv01-002": true }, excluded: ["s8"] } }, stamps };
+    const m = C.mergeCollections(C.yieldToAccount(appareil, compte), compte);
+    assert.deepEqual(m.prefs.wantPrefs, { priority: { "sv01-002": true, "sv01-003": true }, excluded: ["s1", "s8"] }, JSON.stringify(stamps));
+  }
+});
+
+test("cardMatches : le numéro se tape comme il est imprimé ; nom et numéro se combinent", () => {
+  const pika = { localId: "001", name: "Pikachu", set: { name: "Écarlate et Violet" } };
+  for (const q of ["001", "1", "001/004", "1/4", "#001", "#1", "n°1", "001 / 4", "pikachu 001", "PIKACHU", "pika", "ecarlate 1", ""])
+    assert.equal(C.cardMatches(q, pika), true, q);
+  for (const q of ["002", "2/4", "pikachu 002", "salameche", "10"]) assert.equal(C.cardMatches(q, pika), false, q);
+  const tg = { localId: "TG01", name: "Pikachu" };
+  assert.equal(C.cardMatches("tg01", tg), true);
+  assert.equal(C.cardMatches("TG1", tg), true);
+  assert.equal(C.cardMatches("tg01/tg30", tg), true);
+  assert.equal(C.cardMatches("tg02", tg), false);
+  // Comme avant : un morceau de numéro trouve encore (« 1 » trouve aussi 010 et 100)
+  assert.equal(C.cardMatches("1", { localId: "010", name: "X" }), true);
+  assert.equal(C.cardMatches("x", null), false);
+  // Préfixe séparé par une espace ; un mot qui commence par « no » reste du texte
+  for (const q of ["n° 001", "no 1", "# 1", "pikachu n° 1"]) assert.equal(C.cardMatches(q, pika), true, q);
+  assert.equal(C.cardMatches("noctali", { localId: "015", name: "Noctali" }), true);
+  assert.equal(C.cardMatches("no1", { localId: "015", name: "Noctali" }), false);
+  // Un nom qui contient « / » entouré d'espaces se trouve encore tel quel
+  assert.equal(C.cardMatches("pikachu / zekrom", { localId: "033", name: "Pikachu / Zekrom" }), true);
+});
+
+test("importStamp : ce qu'un import ajoute est daté du fichier ; une entrée retirée ici puis réimportée passe juste après son retrait", () => {
+  const now = 10000;
+  assert.equal(C.importStamp(undefined, now, 3000), 3000, "jamais vue ici : la date du fichier");
+  assert.equal(C.importStamp(undefined, now, 99999), now, "fichier daté du futur : borné à maintenant");
+  assert.equal(C.importStamp(undefined, now, NaN), 1, "date inconnue : très ancienne");
+  assert.equal(C.importStamp(undefined, now, undefined), 1);
+  assert.equal(C.importStamp(5000, now, 3000), 5001, "retirée ici après l'export : revient, juste après le retrait");
+  assert.equal(C.importStamp(2000, now, 3000), 3000);
+  assert.equal(C.importStamp(now, now, 3000), now, "jamais au-delà de maintenant");
+  // Avec la fusion : une saisie plus récente du compte l'emporte ; le retrait plus ancien est battu
+  const compte = { owned: { "a-1": true }, items: { "a-1": { q: 5, c: "NM", t: 2 } }, stamps: { "a-1": 8000 } };
+  const importe = { owned: { "a-1": true }, items: { "a-1": { q: 1, c: "", t: 0 } }, stamps: { "a-1": C.importStamp(undefined, now, 3000) } };
+  assert.deepEqual(C.mergeCollections(importe, compte).items["a-1"], { q: 5, c: "NM", t: 2 });
+  const retraitAncien = { owned: {}, stamps: { "a-1": 5000 } };
+  const reimporte = { owned: { "a-1": true }, items: {}, stamps: { "a-1": C.importStamp(5000, now, 3000) } };
+  assert.equal(C.mergeCollections(reimporte, retraitAncien).owned["a-1"], true);
+});
+
+test("wantsToPublish : une extension pas (ou mal) chargée garde ses recherches déjà publiées, sans les cartes possédées depuis", () => {
+  const coll = { owned: { "a-1": true, "b-1": true, "a-3": true }, items: {} };
+  const calcule = [{ card_id: "b-2", set_id: "b", name: "B2" }];
+  const avant = [
+    { card_id: "a-2", set_id: "a", name: "A2", priority: false },
+    { card_id: "a-3", set_id: "a", name: "A3" },          // possédée depuis : pas reprise
+    { card_id: "b-2", set_id: "b", name: "B2 ancienne" },  // extension chargée : le calcul fait foi
+    { card_id: "b-3", set_id: "b", name: "B3" },           // extension chargée : plus recherchée
+    { card_id: "c-2", set_id: "c", name: "C2" },           // extension plus commencée
+    null, { set_id: "a" },
+  ];
+  const r = C.wantsToPublish(calcule, ["a", "c"], avant, coll, { priority: { "a-2": true } });
+  assert.deepEqual(r.map(w => w.card_id), ["b-2", "a-2"]);
+  assert.equal(r[0].name, "B2");
+  assert.equal(r[1].priority, true, "priorité d'aujourd'hui");
+  assert.deepEqual(C.wantsToPublish(calcule, ["a"], avant, coll, { excluded: ["a"] }).map(w => w.card_id), ["b-2"], "extension exclue");
+  assert.deepEqual(C.wantsToPublish(calcule, [], avant, coll, {}), calcule, "rien d'incertain : le calcul seul");
+  assert.deepEqual(C.wantsToPublish(calcule, ["a"], "x", coll, {}), calcule, "précédentes illisibles : ignorées");
+});
+
+test("priceKpis : une somme de prix inconnus n'est jamais annoncée comme 0 € ; une somme partielle le dit", () => {
+  // 1 possédée, 3 manquantes, aucun prix
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }),
+    { own: null, miss: null, missLabel: "coût des manquantes" });
+  // 1 manquante sur 3 avec un prix
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 2, ownedPriced: 1, missingPriced: 1 }),
+    { own: 5, miss: 2, missLabel: "manquantes · 2 sans prix" });
+  // Tout connu
+  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 36.8, ownedPriced: 1, missingPriced: 3 }),
+    { own: 5, miss: 36.8, missLabel: "coût des manquantes" });
+  // Extension complète : rien ne manque, 0 € est vrai ; aucune possédée : 0 € de valeur est vrai
+  assert.equal(C.priceKpis({ n: 4, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }).miss, 0);
+  assert.equal(C.priceKpis({ n: 0, total: 4, vOwned: 0, vMissing: 3, ownedPriced: 0, missingPriced: 4 }).own, 0);
+  assert.deepEqual(C.priceKpis(null), { own: 0, miss: 0, missLabel: "coût des manquantes" });
+});
+
+test("wellFormed : demi-emoji et caractère nul réparés partout (clés comprises) ; rien ne change sinon", () => {
+  const sain = { a: "Pikachu 😀", b: ["Évoli", { c: "ok" }], n: 3, z: null, t: true };
+  assert.equal(C.wellFormed(sain), sain, "rien à réparer : même objet, pas de copie");
+  assert.equal(C.wellFormed("😀"), "😀", "une paire complète est gardée");
+  assert.equal(C.wellFormed("a\uD83Db"), "a\uFFFDb", "moitié haute isolée");
+  assert.equal(C.wellFormed("a\uDE00b"), "a\uFFFDb", "moitié basse isolée");
+  assert.equal(C.wellFormed("x\u0000y"), "xy", "nul retiré");
+  assert.equal(C.wellFormed("fin\uD83D"), "fin\uFFFD");
+  assert.equal(C.wellFormed("\uDE00\uD83D"), "\uFFFD\uFFFD", "basse puis haute : deux moitiés isolées");
+  assert.equal(C.wellFormed("\uD83D\uD83D\uDE00"), "\uFFFD😀", "deux hautes avant une basse : la 2e forme la paire");
+  assert.equal(C.wellFormed("😀😀"), "😀😀");
+  // Pas de lookbehind dans les scripts de l'app : il casserait tout le fichier sur Safari iOS < 16.4
+  const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../js");
+  for (const f of fs.readdirSync(dir).filter(n => n.endsWith(".js")))
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /\(\?<[!=]/, f);
+  const abime = { prefs: { "binder:b1": { name: "Kanto \uD83D" } }, owned: { "a-1": true }, ["k\uDE00"]: 1, liste: ["ok", "\u0000"] };
+  const r = C.wellFormed(abime);
+  assert.deepEqual(r, { prefs: { "binder:b1": { name: "Kanto \uFFFD" } }, owned: { "a-1": true }, ["k\uFFFD"]: 1, liste: ["ok", ""] });
+  assert.equal(r.owned, abime.owned, "les parties saines ne sont pas recopiées");
+  assert.equal(abime.prefs["binder:b1"].name, "Kanto \uD83D", "l'original n'est pas modifié");
+  assert.deepEqual(C.wellFormed(r), r, "idempotent");
+  // Une clé « __proto__ » (JSON.parse) reste une clé, sans toucher au prototype
+  const piege = JSON.parse('{"__proto__": {"x": "\\ud83d"}, "y": 1}');
+  const p = C.wellFormed(piege);
+  assert.equal(Object.getPrototypeOf(p), Object.prototype);
+  assert.deepEqual(Object.keys(p), ["__proto__", "y"]);
+  assert.equal(p["__proto__"].x, "\uFFFD");
+  assert.equal({}.x, undefined, "aucune pollution");
+  // Le JSON produit ne contient plus de moitié isolée
+  assert.doesNotMatch(JSON.stringify(r), /\\ud8[0-9a-f]{2}|\\udc[0-9a-f]{2}|\\u0000/i);
+});
+
+test("undoCheckAll : « Annuler » après « Tout cocher » ne retire que les cartes non retouchées", () => {
+  const coll = Object.freeze({
+    owned: Object.freeze({ "s1-1": true, "s1-2": true, "s1-3": true, "s1-9": true }),
+    items: Object.freeze({ "s1-2": { q: 2, c: "NM", t: 0 } }),
+    ownedMeta: Object.freeze({ "s1-1": meta("A", "s1", "1"), "s1-2": meta("B", "s1", "2"), "s1-3": meta("C (image à jour)", "s1", "3"), "s1-9": meta("Z", "s1", "9") }),
+    custom: { "s1-1": 4 }
+  });
+  // s1-9 était déjà possédée : elle n'est pas dans le geste ; s1-4 a été décochée entre-temps
+  const r = C.undoCheckAll(coll, ["s1-1", "s1-2", "s1-3", "s1-4", "__proto__", 7]);
+  assert.deepEqual(r.undone, ["s1-1", "s1-3"], "meta rafraîchie = pas une retouche ; un double, si");
+  assert.deepEqual(Object.keys(r.coll.owned).sort(), ["s1-2", "s1-9"]);
+  assert.deepEqual(Object.keys(r.coll.ownedMeta).sort(), ["s1-2", "s1-9"]);
+  assert.deepEqual(r.coll.items, { "s1-2": { q: 2, c: "NM", t: 0 } }, "exemplaires gardés");
+  assert.equal(r.coll.custom["s1-1"], 4, "le prix perso n'est pas touché");
+  assert.equal(coll.owned["s1-1"], true, "entrée non mutée");
+  assert.equal(C.undoCheckAll(coll, []).coll, coll, "rien à annuler : même référence");
+  assert.equal(C.undoCheckAll(coll, null).undone.length, 0);
+  // Le retrait se propage : tamponné ici, il l'emporte à la fusion sur la copie cloud plus ancienne
+  const stamps = {};
+  C.stampChanges(coll, r.coll, stamps, 200);
+  assert.equal(stamps["s1-1"], 200, "carte retirée tamponnée");
+  const ici = { ...r.coll, stamps }, cloud = { ...coll, stamps: { "s1-1": 100, "s1-3": 100 } };
+  const m = C.mergeCollections(ici, cloud);
+  assert.equal(!!m.owned["s1-1"], false, "le retrait gagne à la synchro");
+  assert.equal(!!m.owned["s1-3"], false);
+  assert.equal(m.owned["s1-2"], true);
+});
+
+test("stepQty : « − » puis « + » sur la fiche rend l'exemplaire retiré à l'identique (état propre, échange)", () => {
+  const item = Object.freeze({ q: 3, c: "NM", t: 3, x: Object.freeze(["EX", "PL"]) });
+  // Avant : « − » coupait l'état « PL » et l'échange, « + » rajoutait un exemplaire « comme le 1er »
+  const moins = C.stepQty(item, -1, []);
+  assert.deepEqual(moins.item, { q: 2, c: "NM", t: 2, x: ["EX"] });
+  assert.deepEqual(moins.lost, { n: 3, c: "PL", t: true }, "ce qui part est dit");
+  const plus = C.stepQty(moins.item, +1, moins.pile);
+  assert.deepEqual(plus.item, C.normalizeItem(item), "rétabli à l'identique");
+  assert.deepEqual(plus.restored, { n: 3, c: "PL", t: true });
+  assert.deepEqual(plus.pile, []);
+  assert.deepEqual(item.x, ["EX", "PL"], "entrée non mutée");
+  // Plusieurs « − » puis « + » : un par un, dans l'ordre inverse ; ensuite « + » ajoute un neuf
+  const a = C.stepQty(item, -1, []), b = C.stepQty(a.item, -1, a.pile);
+  assert.deepEqual(b.item, { q: 1, c: "NM", t: 1 });
+  const c1 = C.stepQty(b.item, +1, b.pile);
+  assert.deepEqual(c1.item, a.item, "« − − + » rend l'état intermédiaire exact");
+  assert.deepEqual(c1.restored, { n: 2, c: "EX", t: true });
+  const c2 = C.stepQty(c1.item, +1, c1.pile);
+  assert.deepEqual(c2.item, C.normalizeItem(item));
+  const c3 = C.stepQty(c2.item, +1, c2.pile);
+  assert.deepEqual(c3.item, { q: 4, c: "NM", t: 3, x: ["EX", "PL"] }, "pile vide : un exemplaire neuf");
+  assert.equal(c3.restored, null);
+  // Une retouche entre les deux (état, échange, synchro) : « + » ordinaire et pile oubliée
+  const retouche = C.normalizeItem({ ...moins.item, t: 1 });
+  const p2 = C.stepQty(retouche, +1, moins.pile);
+  assert.deepEqual(p2.item, { q: 3, c: "NM", t: 1, x: ["EX"] });
+  assert.deepEqual(p2.pile, []);
+  // Rien à dire quand l'exemplaire retiré était « comme le 1er » et pas à l'échange
+  assert.equal(C.stepQty({ q: 2, c: "NM", t: 0 }, -1, []).lost, null);
+  // Un seul exemplaire : « − » ne fait rien ici (décocher est un autre geste)
+  const un = C.stepQty({ q: 1, c: "NM", t: 0 }, -1, []);
+  assert.deepEqual([un.item.q, un.pile.length], [1, 0]);
+  // Pile illisible : traitée comme vide
+  assert.equal(C.stepQty({ q: 1 }, +1, "x").item.q, 2);
+  const pile = [Object.freeze({ q: 2, c: "", t: 0 })];
+  C.stepQty({ q: 1, c: "", t: 0 }, +1, pile);
+  assert.equal(pile.length, 1, "pile reçue non mutée");
+});
+
+test("tradeNote / tradeRecovery : un échange validé dont la réponse s'est perdue s'applique une fois, pas deux", () => {
+  const t = { id: "t1", proposer: "moi", recipient: "x", status: "completed", proposer_applied: false, recipient_applied: false,
+    give: [{ card_id: "a-1", cond: "NM" }], receive: [{ card_id: "a-9", cond: "EX" }] };
+  const avant = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "NM", t: 1 } }, custom: {}, ownedMeta: {}, prefs: {} };
+  const note = C.tradeNote(avant, t, "moi");
+  assert.deepEqual(note, { trade: "t1", cards: { "a-1": { o: true, i: { q: 2, c: "NM", t: 1 } }, "a-9": { o: false, i: null } } });
+  // Le serveur l'a marqué appliqué ; la collection n'a pas bougé (jsonb a pu réordonner les clés) → appliquer ici
+  const fait = { ...t, proposer_applied: true };
+  const reordonne = { ...avant, items: { "a-1": { t: 1, c: "NM", q: 2 } } };
+  assert.equal(C.tradeRecovery(reordonne, note, fait, "moi"), "apply");
+  // Appliqué depuis un autre appareil (déjà synchronisé ici) : cartes changées → ne pas appliquer deux fois
+  const ailleurs = C.applyTrade(avant, t, "moi").collection;
+  assert.equal(C.tradeRecovery(ailleurs, note, fait, "moi"), "changed");
+  // Pas encore appliqué côté serveur : le chemin normal (bouton, autoApply) s'en charge
+  assert.equal(C.tradeRecovery(avant, note, t, "moi"), "keep");
+  // Échange annulé, autre échange, autre compte, note illisible : oublier
+  assert.equal(C.tradeRecovery(avant, note, { ...fait, status: "cancelled" }, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, note, { ...fait, id: "t2" }, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, note, fait, "autre"), "forget");
+  assert.equal(C.tradeRecovery(avant, null, fait, "moi"), "forget");
+  assert.equal(C.tradeRecovery(avant, { trade: "t1", cards: "x" }, fait, "moi"), "forget");
+  // Côté destinataire : ses propres cartes et son propre drapeau
+  const noteR = C.tradeNote(avant, t, "x");
+  assert.deepEqual(Object.keys(noteR.cards).sort(), ["a-1", "a-9"]);
+  assert.equal(C.tradeRecovery(avant, noteR, fait, "x"), "keep", "le drapeau du destinataire n'est pas levé");
+  assert.equal(C.tradeRecovery(avant, noteR, { ...t, recipient_applied: true }, "x"), "apply");
+  // Identifiants piégés ignorés
+  assert.deepEqual(C.tradeNote(avant, { ...t, receive: [{ card_id: "__proto__" }, { card_id: 7 }, null] }, "moi").cards, { "a-1": { o: true, i: { q: 2, c: "NM", t: 1 } } });
+});
+
+test("nameVariants / rankCardsByName : apostrophes droite et courbe, « oe » et « œ » (TCGdex compare tel quel)", () => {
+  assert.deepEqual(C.nameVariants("d'Alola"), ["d'Alola", "d\u2019Alola"]);
+  assert.deepEqual(C.nameVariants("d\u2019Alola"), ["d\u2019Alola", "d'Alola"], "iPhone : apostrophe courbe par défaut");
+  assert.deepEqual(C.nameVariants("coeur"), ["coeur", "c\u0153ur"]);
+  assert.deepEqual(C.nameVariants("Coeur d'or"), ["Coeur d'or", "Coeur d\u2019or", "C\u0153ur d'or", "C\u0153ur d\u2019or"]);
+  assert.deepEqual(C.nameVariants("  Pikachu  "), ["Pikachu"], "rien à varier : une seule requête");
+  assert.deepEqual(C.nameVariants(""), []);
+  assert.deepEqual(C.nameVariants(null), []);
+  assert.ok(C.nameVariants("l'oeuf d'oeuf'").length <= 4, "jamais plus de 4 requêtes");
+  // Classement : « N’s Zoroark » tapé classe « N's Zoroark », « coeur » classe « Cœur de dresseur »
+  const cartes = [{ id: "sv01-001", name: "N's Zoroark" }, { id: "sv01-002", name: "C\u0153ur de dresseur" }, { id: "sv01-003", name: "Pikachu" }];
+  assert.deepEqual(C.rankCardsByName(cartes, ["N\u2019s zoroark"], () => 1, 6).cards.map(c => c.id), ["sv01-001"]);
+  assert.deepEqual(C.rankCardsByName(cartes, ["coeur"], () => 1, 6).cards.map(c => c.id), ["sv01-002"]);
+  assert.equal(C.rankCardsByName(cartes, ["pika"], () => 1, 6).total, 1, "le reste inchangé");
+});
+
+test("parseEuros : un montant se lit pareil quelle que soit la langue du navigateur", () => {
+  const ok = t => { const p = C.parseEuros(t); assert.equal(p.ok, true, t); return p.value; };
+  const non = t => assert.deepEqual(C.parseEuros(t), { ok: false }, t);
+  assert.equal(ok("4,50"), 4.5, "virgule (avant, en anglais : 450)");
+  assert.equal(ok("4.50"), 4.5);
+  assert.equal(ok(" 4,5 € "), 4.5);
+  assert.equal(ok("1 200,50"), 1200.5, "espace des milliers");
+  assert.equal(ok("1\u202f200,50"), 1200.5, "espace fine insécable");
+  assert.equal(ok("0"), 0);
+  assert.equal(ok("12"), 12);
+  assert.equal(ok(""), null, "vide : rien");
+  assert.equal(ok("   "), null);
+  assert.equal(ok(null), null);
+  for(const t of ["4,,5", "4..5", "1e3", "-5", "abc", "4,555", "1.200", "1.200,50", "4,", ",5", "99999999",
+    "4 50", "1 2,5", "12 00", "€4€"]) non(t);   // espaces : seulement entre groupes de trois chiffres
+  non("12 345 678");   // bien formé mais trop grand
+  assert.equal(ok("€ 12,00"), 12);
+  assert.equal(ok("1 200"), 1200);
+});
+
+test("cardNeighbors : la carte d'avant et d'après dans la grille affichée, sans boucler", () => {
+  const l = ["a", "b", "c"];
+  assert.deepEqual(C.cardNeighbors(l, "b"), { i: 1, n: 3, prev: "a", next: "c" });
+  assert.deepEqual(C.cardNeighbors(l, "a"), { i: 0, n: 3, prev: null, next: "b" }, "première : pas de précédente");
+  assert.deepEqual(C.cardNeighbors(l, "c"), { i: 2, n: 3, prev: "b", next: null }, "dernière : pas de suivante (pas de bouclage)");
+  assert.deepEqual(C.cardNeighbors(l, "z"), { i: -1, n: 3, prev: null, next: null }, "hors de la suite : aucune voisine");
+  assert.deepEqual(C.cardNeighbors(["a"], "a"), { i: 0, n: 1, prev: null, next: null });
+  assert.deepEqual(C.cardNeighbors(null, "a"), { i: -1, n: 0, prev: null, next: null });
+  assert.deepEqual(C.cardNeighbors(l, null), { i: -1, n: 3, prev: null, next: null });
+});
+
+test("swipeAxis : l'axe n'est décidé qu'après 10 px, un défilement en biais reste vertical", () => {
+  assert.equal(C.swipeAxis(5, 5), null, "trop court");
+  assert.equal(C.swipeAxis(9, 0), null);
+  assert.equal(C.swipeAxis(12, 0), "x");
+  assert.equal(C.swipeAxis(-12, 3), "x");
+  assert.equal(C.swipeAxis(3, 14), "y");
+  assert.equal(C.swipeAxis(11, 10), "y", "à peu près en diagonale : on laisse défiler");
+  assert.equal(C.swipeAxis(13, 10), "x", "nettement plus horizontal");
+  assert.equal(C.swipeAxis(NaN, 0), null);
+});
+
+test("swipeVerdict : assez loin ou lancé vite, dans le bon sens", () => {
+  const w = 390;
+  assert.equal(C.swipeVerdict({ dx: -120, ms: 600, width: w }), "next", "un quart de la largeur vers la gauche : suivante");
+  assert.equal(C.swipeVerdict({ dx: 120, ms: 600, width: w }), "prev", "vers la droite : précédente");
+  assert.equal(C.swipeVerdict({ dx: -80, ms: 600, width: w }), null, "lent et court : la fiche revient en place");
+  assert.equal(C.swipeVerdict({ dx: -40, ms: 60, width: w }), "next", "lancer rapide");
+  assert.equal(C.swipeVerdict({ dx: -25, ms: 20, width: w }), null, "un frôlement, même rapide, n'enchaîne pas");
+  assert.equal(C.swipeVerdict({ dx: -70, ms: 900, width: 200 }), "next", "fenêtre étroite : 60 px suffisent");
+  assert.equal(C.swipeVerdict({ dx: -59, ms: 900, width: 200 }), null);
+  assert.equal(C.swipeVerdict({ dx: -150, ms: 900, width: w, vx: 0.3 }), null, "ramené vers la droite avant de lâcher : annulé");
+  assert.equal(C.swipeVerdict({ dx: -150, ms: 900, width: w, vx: 0.05 }), "next", "un tremblement final ne compte pas");
+  assert.equal(C.swipeVerdict({ dx: -40, ms: 900, width: w, vx: -0.6 }), "next", "vitesse finale fournie : elle prime");
+  assert.equal(C.swipeVerdict({ dx: 0, ms: 10, width: w }), null);
+  assert.equal(C.swipeVerdict(), null);
+});
+
+test("restoreSelection : la sélection gardée revient, sans les cartes devenues indisponibles", () => {
+  const give = [{ card_id: "a" }, { card_id: "b" }], get = [{ card_id: "x" }, { card_id: "y" }];
+  assert.deepEqual(C.restoreSelection({ give: ["a"], receive: ["y"] }, give, get), { give: ["a"], receive: ["y"], dropped: 0 });
+  assert.deepEqual(C.restoreSelection({ give: ["a", "z"], receive: ["y", "w"] }, give, get), { give: ["a"], receive: ["y"], dropped: 2 },
+    "cartes qui ne sont plus proposées : retirées et comptées");
+  assert.deepEqual(C.restoreSelection({ give: ["a", "a"], receive: [] }, give, get), { give: ["a"], receive: [], dropped: 0 }, "doublons ignorés");
+  assert.deepEqual(C.restoreSelection({ give: [], receive: ["x"] }, give, get), { give: [], receive: ["x"], dropped: 0 }, "un seul côté suffit");
+  assert.equal(C.restoreSelection({ give: ["z"], receive: ["w"] }, give, get), null, "plus rien de disponible : on repart de la proposition");
+  assert.equal(C.restoreSelection({ give: [], receive: [] }, give, get), null, "tout décoché : rien à reprendre");
+  assert.equal(C.restoreSelection(null, give, get), null, "rien de gardé");
+  assert.equal(C.restoreSelection(undefined, give, get), null);
+  assert.equal(C.restoreSelection({ give: ["a"] }, null, undefined), null, "listes absentes");
+  const saved = { give: ["a", "z"], receive: ["y"] };
+  C.restoreSelection(saved, give, get);
+  assert.deepEqual(saved, { give: ["a", "z"], receive: ["y"] }, "la sélection gardée n'est pas modifiée");
+});
+
+test("estInjoignable / causeRecherche : une panne n'est pas « rien trouvé »", () => {
+  const e = st => Object.assign(new Error("x"), st ? { status: st } : {});
+  for(const st of [500, 502, 503, 504, 408, 429]) assert.equal(C.estInjoignable(e(st)), true, `HTTP ${st}`);
+  for(const st of [400, 404, 403]) assert.equal(C.estInjoignable(e(st)), false, `HTTP ${st} : réponse, pas panne`);
+  assert.equal(C.estInjoignable(new TypeError("Failed to fetch")), true, "réseau coupé");
+  assert.equal(C.estInjoignable(new SyntaxError("JSON")), true, "réponse illisible");
+  assert.equal(C.estInjoignable(null), false);
+  assert.equal(C.causeRecherche(e(503), true), "le service des cartes ne répond pas pour le moment");
+  assert.equal(C.causeRecherche(e(503), false), "le service des cartes ne répond pas pour le moment", "un statut prouve que le réseau répond");
+  assert.equal(C.causeRecherche(new TypeError("x"), false), "pas de connexion internet");
+  assert.equal(C.causeRecherche(new TypeError("x"), true), "le réseau ne répond pas");
+  assert.equal(C.causeRecherche(null, undefined), "le réseau ne répond pas");
+});
+
+test("messageFiltre : une carte cachée par le filtre est signalée, pas « aucune carte »", () => {
+  assert.equal(C.messageFiltre("Pikachu", "missing", 1), "« Pikachu » : tu l'as déjà (1 carte).");
+  assert.equal(C.messageFiltre(" pika ", "missing", 2), "« pika » : tu les as déjà (2 cartes).");
+  assert.equal(C.messageFiltre("Mew", "owned", 1), "« Mew » : 1 carte trouvée, aucune cochée.");
+  assert.equal(C.messageFiltre("Mew", "owned", 3), "« Mew » : 3 cartes trouvées, aucune cochée.");
+  assert.equal(C.messageFiltre("Mew", "trade", 2), "« Mew » : 2 cartes trouvées, aucune à échanger.");
+  assert.equal(C.messageFiltre("Mew", "all", 2), null, "sans filtre : rien à dire de plus");
+  assert.equal(C.messageFiltre("Mew", "missing", 0), null, "rien nulle part : le message habituel");
+  assert.equal(C.messageFiltre("  ", "missing", 2), null, "pas de recherche");
+  assert.equal(C.messageFiltre("Mew", "inconnu", 2), null);
+});
+
+test("prixApresPanne : la version anglaise injoignable n'efface pas un prix connu", () => {
+  const ancien = { v: 2, t: 1000, cm: { avg30: 12 }, tp: { u: 1, v: { normal: { m: 9 } } }, r: "Rare" };
+  const neuf = { v: 2, t: 99999, r: "Rare Holo" };
+  const g = C.prixApresPanne(ancien, neuf);
+  assert.deepEqual(g.cm, { avg30: 12 }, "le prix Cardmarket connu est gardé");
+  assert.equal(g.t, 1000, "sa date est gardée : il reste à actualiser");
+  assert.equal(g.r, "Rare Holo", "la rareté du jour est prise");
+  assert.deepEqual(g.tp, ancien.tp);
+  assert.deepEqual(C.prixApresPanne(ancien, { ...neuf, tp: { u: 2, v: {} } }).tp, { u: 2, v: {} }, "un prix américain neuf remplace l'ancien");
+  // Sans prix connu : un prix américain seul est gardé mais jamais « frais »
+  const tp = C.prixApresPanne(null, { v: 2, t: 99999, tp: { u: 3, v: {} }, r: null });
+  assert.equal(tp.t, 0); assert.deepEqual(tp.tp, { u: 3, v: {} });
+  // Rien de connu ni de neuf : ne rien écrire (pas de faux « pas de prix » frais 24 h)
+  assert.equal(C.prixApresPanne(undefined, neuf), null);
+  assert.equal(C.prixApresPanne({ v: 2, t: 5, r: null }, neuf), null, "ancienne entrée sans prix : rien de mieux à garder");
+  // Un neuf avec prix Cardmarket passe tel quel
+  const avec = { v: 2, t: 7, cm: { avg30: 3 } };
+  assert.equal(C.prixApresPanne(ancien, avec), avec);
+  // Rien n'est modifié
+  assert.equal(ancien.t, 1000); assert.equal(neuf.t, 99999); assert.equal(neuf.cm, undefined);
 });

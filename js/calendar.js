@@ -134,15 +134,10 @@
     return ahead.find(e => !e.rumor) || ahead[0] || null;
   }
 
-  // Compte à rebours jusqu'à minuit (heure locale) du jour de sortie
-  function countdown(date, now) {
-    const m = ISO_RE.exec(date);
-    const ms = new Date(+m[1], +m[2] - 1, +m[3]).getTime() - now.getTime();
-    if (ms <= 0) return { done: true, days: 0, hours: 0, minutes: 0, seconds: 0 };
-    const s = Math.floor(ms / 1000);
-    return { done: false, days: Math.floor(s / 86400), hours: Math.floor(s / 3600) % 24,
-      minutes: Math.floor(s / 60) % 60, seconds: s % 60 };
-  }
+  // Jours de CALENDRIER jusqu'à la sortie (0 = aujourd'hui, 1 = demain, négatif = passée), comme la frise (J-13).
+  // Le compte à rebours arrondissait une durée : quand un changement d'heure tombait avant la sortie (une
+  // journée de 25 h), il disait « dans 14 jours » quand la frise disait J-13 (architecte, Europe/Paris).
+  function daysUntil(date, now) { return daysBetween(isoDay(now), date); }
 
   /* ============ Japon → France ============ */
   // Jours écoulés entre la première extension japonaise d'origine et la sortie française
@@ -230,7 +225,7 @@
 
   return {
     UPDATED, RELEASES, ERAS, COUNTRIES, MONTHS,
-    isoDay, validDay, daysBetween, status, nextRelease, countdown,
+    isoDay, validDay, daysBetween, status, nextRelease, daysUntil,
     delayDays, averageDelay, humanDelay, indexById, timeline, validate,
   };
 });
@@ -246,12 +241,51 @@
   const LSget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const LSset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage plein ou bloqué */ } };
   let show = ["both", "jp", "fr"].includes(LSget("pk.calShow", "both")) ? LSget("pk.calShow", "both") : "both";
-  let timer = null, observer = null;
+  let timer = null, observer = null, jour = null;   // jour : la date avec laquelle la page a été dessinée
 
   injectStyles();
-  window.addEventListener("hashchange", () => { if (location.hash === "#calendrier") render(); });
+  // Position de lecture dans la frise, rendue à chaque arrivée sur le calendrier pendant la séance (Précédent
+  // après « Ouvrir l'extension », ou le menu « Plus ») : avant, on retombait tout en haut et il fallait
+  // redescendre chercher la suivante (avocat). Relevée en continu (la page suivante remonte déjà en haut avant
+  // qu'on sache qu'on est parti), sous forme d'une CARTE REPÈRE et de sa hauteur à l'écran, pas d'un scrollY :
+  // des logos introuvables disparaissent après coup et décalaient tout (jusqu'à 782 px, testeur).
+  let lu = null, releve = 0;
+  // Carte repère : la première visible, et sa hauteur à l'écran
+  function relever(cal) {
+    const repere = [...cal.querySelectorAll(".cal-set[id]")].find(x => x.getBoundingClientRect().bottom > 0);
+    return { y: window.scrollY, id: repere?.id || null, top: repere ? repere.getBoundingClientRect().top : 0 };
+  }
+  window.addEventListener("scroll", () => {
+    if (releve) return;
+    releve = requestAnimationFrame(() => {
+      releve = 0;
+      const cal = document.querySelector("#main > .cal");
+      if (location.hash !== "#calendrier" || !cal) return;
+      lu = relever(cal);
+    });
+  }, { passive: true });
+  // Ramène la carte repère à sa hauteur d'avant ; recommence tant que la page change de hauteur (logos qui
+  // tombent) pendant 3 s, sauf si l'utilisateur touche, défile ou tape entre-temps
+  function rendrePosition(m, cal) {
+    let ro = null;
+    const caler = () => {
+      // Page quittée pendant le recalage (Précédent rapide) : surtout ne pas défiler la page suivante (relecteur)
+      if (!cal.isConnected || location.hash !== "#calendrier") { fin(); return; }
+      const el = m.id && document.getElementById(m.id);
+      if (el) window.scrollBy(0, el.getBoundingClientRect().top - m.top); else window.scrollTo({ top: m.y });
+    };
+    const fin = () => { ro?.disconnect(); for (const ev of GESTES) removeEventListener(ev, fin); };
+    caler();
+    if (typeof ResizeObserver !== "function") return;
+    ro = new ResizeObserver(caler);
+    ro.observe(cal);
+    for (const ev of GESTES) addEventListener(ev, fin, { once: true, passive: true });
+    setTimeout(fin, 3000);
+  }
+  const GESTES = ["wheel", "touchstart", "keydown", "pointerdown"];
+  window.addEventListener("hashchange", () => { if (location.hash === "#calendrier") render(lu); });
   if (location.hash === "#calendrier") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render, { once: true });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => render(), { once: true });
     else render();
   }
 
@@ -272,12 +306,13 @@
   }
 
   /* ---------- Page ---------- */
-  function render() {
+  // m : position à rendre (arrivée sur la page) ; sans elle, en haut (1re visite, autre pays affiché)
+  function render(m) {
     const main = document.getElementById("main");
     if (!main) return;
     try { view = "calendar"; current = null; } catch (e) { /* globales absentes */ }
     try { if (typeof renderSide === "function") renderSide(); } catch (e) { /* barre latérale pas prête */ }
-    const today = K.isoDay(new Date());
+    const today = jour = K.isoDay(new Date());
     const nJp = K.RELEASES.filter(e => e.c === "jp" && !e.rumor).length;
     const nFr = K.RELEASES.filter(e => e.c === "fr" && !e.rumor).length;
     const avg = K.averageDelay(K.RELEASES);
@@ -295,7 +330,7 @@
           ${[["both", "Les deux"], ["fr", `${flag("fr")}France`], ["jp", `${flag("jp")}Japon`]].map(([v, l]) =>
             `<button type="button" data-cal-show="${v}" aria-pressed="${show === v}">${l}</button>`).join("")}
         </div>
-        <nav class="cal-years" aria-label="Aller à l'année">${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}<button type="button" class="cal-now" data-cal-today>Aujourd'hui</button></nav>
+        <nav class="cal-years" aria-label="Aller à l'année"><button type="button" class="cal-now" data-cal-today>Aujourd'hui</button>${years().map(y => `<button type="button" data-cal-year="${y}">${y}</button>`).join("")}</nav>
       </div>
       <div class="cal-cols" aria-hidden="true"><span>${flag("jp")}Japon</span><span>${flag("fr")}France</span></div>
       <div class="cal-line">
@@ -308,7 +343,7 @@
     </div>`;
     bind(main.querySelector(".cal"));
     startTicking();
-    window.scrollTo({ top: 0 });
+    if (m) rendrePosition(m, main.querySelector(".cal")); else window.scrollTo({ top: 0 });
   }
 
   function years() {
@@ -327,18 +362,47 @@
     </article>`;
   }
   function count(date) {
-    const t = K.countdown(date, new Date());
-    if (t.done) return `<b>Aujourd'hui</b>`;
-    if (t.days === 0) return `<b>Demain</b>`;
-    return `<span class="cal-in">dans</span><b>${t.days + (t.hours || t.minutes || t.seconds ? 1 : 0)}</b><span>jours</span>`;
+    const d = K.daysUntil(date, new Date());   // même compte que la frise (J-…)
+    if (d <= 0) return `<b>Aujourd'hui</b>`;
+    if (d === 1) return `<b>Demain</b>`;
+    return `<span class="cal-in">dans</span><b>${d}</b><span>jours</span>`;
   }
+  // Chaque minute, et au retour de l'app au premier plan : un nouveau jour redessine toute la page (frise,
+  // repère « Aujourd'hui », étiquettes J-n, prochaine sortie) à la même position de lecture. Avant, seuls les
+  // comptes à rebours suivaient : laissé ouvert la veille, le calendrier disait « Aujourd'hui » pour une sortie
+  // passée (testeur, architecte).
+  function tick() {
+    const cal = document.querySelector("#main > .cal");
+    if (!cal || location.hash !== "#calendrier") { clearInterval(timer); timer = null; observer?.disconnect(); return; }
+    if (document.hidden) return;   // onglet caché : le retour au premier plan (visibilitychange) s'en charge
+    if (K.isoDay(new Date()) !== jour) {
+      // Tout en haut : on y reste (la carte repère, en bas d'écran, ferait défiler si les prochaines sorties
+      // changent de hauteur — testeur). Le focus clavier revient sur le même bouton ou la même carte.
+      const f = document.activeElement, cle = f && cal.contains(f) ? focusCle(f) : null;
+      render(window.scrollY > 0 ? relever(cal) : null);
+      const neuf = document.querySelector("#main > .cal");
+      if (cle && neuf) cle(neuf)?.focus({ preventScroll: true });
+      return;
+    }
+    cal.querySelectorAll(".cal-next-card[data-date]").forEach(t => { t.querySelector(".cal-count").innerHTML = count(t.dataset.date); });
+  }
+  // Retrouve, après un redessin, l'élément qui avait le focus : bouton du calendrier (par son attribut), ou le
+  // même lien/bouton de la même carte (par son rang dans la carte)
+  function focusCle(el) {
+    for (const k of ["calShow", "calYear", "calGoto", "calToday"]) {
+      if (!(k in el.dataset)) continue;
+      const attr = "data-" + k.replace(/[A-Z]/g, c => "-" + c.toLowerCase()), v = el.dataset[k];
+      return cal => [...cal.querySelectorAll(`[${attr}]`)].find(x => x.getAttribute(attr) === v);
+    }
+    const carte = el.closest(".cal-set[id]");
+    if (!carte) return null;
+    const rang = [...carte.querySelectorAll("a, button")].indexOf(el);
+    return rang < 0 ? null : cal => cal.querySelector(`[id="${carte.id}"]`)?.querySelectorAll("a, button")[rang];
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && timer) tick(); });
   function startTicking() {
     clearInterval(timer);
-    timer = setInterval(() => {
-      const cal = document.querySelector(".cal");
-      if (!cal) { clearInterval(timer); timer = null; observer?.disconnect(); return; }
-      cal.querySelectorAll(".cal-next-card[data-date]").forEach(t => { t.querySelector(".cal-count").innerHTML = count(t.dataset.date); });
-    }, 60000);
+    timer = setInterval(tick, 60000);
   }
 
   function row(r, today) {
@@ -480,7 +544,7 @@ body:has(.cal) .overview{display:none}
 .cal-years{display:flex;flex-wrap:wrap;gap:2px}
 .cal-years button{border:0;background:none;border-radius:7px;padding:7px 10px;font-weight:500;color:var(--muted);min-height:36px;font-variant-numeric:tabular-nums}
 .cal-years button:hover{background:var(--surface-2);color:var(--fg)}
-.cal-years .cal-now{color:var(--accent)}
+.cal-years .cal-now{color:var(--ok)}
 .cal-cols{display:grid;grid-template-columns:1fr 80px 1fr;padding:22px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
 .cal-cols span{display:flex;align-items:center}
 .cal-cols span:first-child{justify-content:flex-end}
@@ -521,9 +585,9 @@ body:has(.cal) .overview{display:none}
 .cal-logo img.logo{max-height:36px;max-width:150px;object-fit:contain}
 .cal-logo .set-code,.cal-logo:not(:has(img)){display:none}
 .cal-link{margin:9px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.5}
-.cal-link button{border:0;background:none;padding:0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.cal-link button{border:0;background:none;padding:6px 0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .cal-link button:hover{text-decoration-color:currentColor}
-.cal-open{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
+.cal-open{display:inline-block;margin-top:4px;padding:6px 0;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
 .cal-open:hover{text-decoration:underline}
 .cal-today{position:relative;display:flex;justify-content:center;margin:22px 0;scroll-margin:200px}
 .cal-today::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed color-mix(in srgb,var(--accent) 60%,transparent)}
