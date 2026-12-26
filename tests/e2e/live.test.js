@@ -48,7 +48,9 @@ test("mode continu : chaque carte est reconnue toute seule, avec son prix et un 
   await page.waitForTimeout(1500);
   assert.equal(await page.evaluate(() => window.__notes), notes, "pas de 2e « gling » pour la même carte");
   assert.equal(await page.locator(".ls-list li").count(), 1);
-  assert.match(await page.locator("#scanDlg .scan-msg").innerText(), /Pikachu déjà reconnue/);
+  // Le message alterne à chaque relecture (« N° lu … — recherche… » puis « … déjà reconnue ») : on l'attend au
+  // lieu de le lire à un instant donné (échec intermittent en CI quand la lecture tombait sur « recherche… »)
+  await page.locator("#scanDlg .scan-msg", { hasText: /Pikachu déjà reconnue/ }).waitFor({ timeout: 5000 });
 
   // 2e carte : Mew (déjà dans la collection), n° 002/102
   await page.evaluate(() => { window.__ocrText = "Mew 002/102"; });
