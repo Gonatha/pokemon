@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (12 h). L'architecte : réparer le nom anglais d'une carte
+  cochée pendant une panne française (plan détaillé, voir Idées). L'avocat : rare et touche la synchro — et propose
+  un parcours fréquent : en boutique, filtre « Il me manque », on cherche « Pikachu » qu'on a déjà → « Aucune
+  carte ne correspond… avec ce filtre », et le seul bouton efface la recherche. Retenu l'avocat (fréquent, local,
+  sans données synchronisées). Recherche sans résultat sous un filtre mais avec des cartes hors filtre : « « Pikachu »
+  : tu l'as déjà (1 carte). » / « N cartes trouvées, aucune cochée / aucune à échanger. »
+  (`CardfolioCore.messageFiltre`) ; bouton « Voir dans « Toutes » » (même style) qui passe au filtre « Toutes » en
+  gardant la recherche, focus sur la carte. Rien nulle part : message et bouton habituels. Écartés : remise à zéro
+  automatique du filtre (enchaîner les « Il me manque » est voulu), refonte des filtres.
+  Testeur VERT (sondes : virtuelle, sous-extension, complément anglais, caractères spéciaux, 320–1280 px), relecteur
+  GO. Reste : après « Voir dans « Toutes » », le focus (preventScroll) peut laisser le bas de la carte sous l'écran ;
+  pas de passage a11y dédié pour cet état vide (ce n'est ni un écran ni un dialogue).
 - [architecte + avocat-utilisateur] Passe du 2026-12-26 (10 h). Explorer SANS RÉSEAU disait « Aucun Pokémon
   trouvé… Vérifie l'orthographe » pour un nom absent de la liste locale (la coupure était avalée par deux
   `.catch(() => [])` de `findPokemon`) → retirés : « Recherche impossible : pas de connexion internet » ; et
@@ -129,11 +141,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 ## Idées
 
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
-  `ownedMeta` (vérifié, passe 10 h : `metaFrom` en repli, `ficheIncomplete` ne rafraîchit que si fiche/setId/image
-  manquent) — synchronisé et publié dans les échanges. Rare (panne FR + extension sans copie + cochage). Passe
-  dédiée : marquer `en:true` dans `ownedMeta`, rafraîchir si `m.en && !c.en` SEULEMENT si `lang !== "en"` (sinon
-  va-et-vient entre deux appareils de langues différentes — avocat), couvrir le scanner (`markScanned`) et la
-  fiche ; fonction pure testée avec `stampChanges`. Mieux encore (avocat) : ne pas enregistrer le nom anglais.
+  `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
+  `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
+  set.en)`) et `ficheIncomplete(m, c, set, lang)` += `m.en && lang !== "en" && !c.en && !set?.en` (une seule
+  réécriture quand la base française revient ; `stampChanges` ne tamponne que `@id`) ; `metaFrom` délègue ; les 3
+  réécritures passent `set` ; `openExplore` garde `en: st.en` ; `markScanned` et `getCard` (repli /en marqué).
+  L'avocat préférait ne rien écrire — l'architecte : sans fiche, les échanges publient l'identifiant. Pièges :
+  nom d'EXTENSION anglais avec `c.en` faux ; fiches anglaises déjà enregistrées non réparables.
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».

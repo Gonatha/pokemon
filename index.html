@@ -2536,7 +2536,12 @@ function renderGrid(){
     prevSub = c.sub || null;
     return sep + cardHTML(c);
   }).join("");
-  g.innerHTML = list.length ? html : query.trim() ? `<div class="empty" style="grid-column:1/-1"><p>Aucune carte ne correspond à « ${esc(query.trim())} »${filter === "all" ? "" : " avec ce filtre"}.</p><button type="button" class="btn" id="clearQ">Effacer la recherche</button></div>` :
+  // Recherche vide SOUS UN FILTRE alors que des cartes correspondent ailleurs : le dire, et les montrer d'un toucher
+  // (avant : « Aucune carte ne correspond… avec ce filtre », et le seul bouton effaçait la recherche)
+  const q = query.trim();
+  const ailleurs = !list.length && q && filter !== "all" ? CardfolioCore.messageFiltre(q, filter, current.cards.filter(c => CardfolioCore.cardMatches(q.toLowerCase(), c)).length) : null;
+  g.innerHTML = list.length ? html : ailleurs ? `<div class="empty" style="grid-column:1/-1"><p>${esc(ailleurs)}</p><button type="button" class="btn" id="voirToutes">Voir dans « Toutes »</button></div>`
+    : q ? `<div class="empty" style="grid-column:1/-1"><p>Aucune carte ne correspond à « ${esc(q)} »${filter === "all" ? "" : " avec ce filtre"}.</p><button type="button" class="btn" id="clearQ">Effacer la recherche</button></div>` :
     `<div class="empty" style="grid-column:1/-1">${filter === "owned" ? (current.virtual ? "Tu n'as encore aucune de ces cartes." : "Tu n'as encore coché aucune carte de cette extension.") : filter === "missing" ? (current.virtual ? "Bravo, tu les as toutes !" : "Bravo, l'extension est complète !") : filter === "trade" ? (current.virtual ? "Aucune de ces cartes" : "Aucune carte de cette extension") + " n'est marquée à échanger. Touche une carte pour indiquer combien tu en as et combien tu veux échanger." : "Aucune carte ne correspond."}</div>`;
   syncCheckAll();   // le libellé suit le filtre (« Je l'ai » : tout est coché)
 }
@@ -2666,6 +2671,8 @@ $("#main").addEventListener("click", async e => {
   }
   const op = e.target.closest("[data-open]");
   if(op){ openCard(op.dataset.open, { suite: suiteDe(op) }); return; }
+  // Même geste que le filtre « Toutes » (la recherche est gardée) ; le focus va à la première carte trouvée
+  if(e.target.id === "voirToutes"){ $('[data-f="all"]')?.click(); $("#grid [data-open]")?.focus({ preventScroll: true }); return; }
   if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); memoriserSet(); $("#q").focus(); return; }
   if(e.target.id === "loadPrices") loadAllPrices(e.target);
   if(e.target.id === "keepOffline") keepOffline(e.target);

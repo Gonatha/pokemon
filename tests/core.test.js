@@ -1574,3 +1574,15 @@ test("estInjoignable / causeRecherche : une panne n'est pas « rien trouvé »",
   assert.equal(C.causeRecherche(new TypeError("x"), true), "le réseau ne répond pas");
   assert.equal(C.causeRecherche(null, undefined), "le réseau ne répond pas");
 });
+
+test("messageFiltre : une carte cachée par le filtre est signalée, pas « aucune carte »", () => {
+  assert.equal(C.messageFiltre("Pikachu", "missing", 1), "« Pikachu » : tu l'as déjà (1 carte).");
+  assert.equal(C.messageFiltre(" pika ", "missing", 2), "« pika » : tu les as déjà (2 cartes).");
+  assert.equal(C.messageFiltre("Mew", "owned", 1), "« Mew » : 1 carte trouvée, aucune cochée.");
+  assert.equal(C.messageFiltre("Mew", "owned", 3), "« Mew » : 3 cartes trouvées, aucune cochée.");
+  assert.equal(C.messageFiltre("Mew", "trade", 2), "« Mew » : 2 cartes trouvées, aucune à échanger.");
+  assert.equal(C.messageFiltre("Mew", "all", 2), null, "sans filtre : rien à dire de plus");
+  assert.equal(C.messageFiltre("Mew", "missing", 0), null, "rien nulle part : le message habituel");
+  assert.equal(C.messageFiltre("  ", "missing", 2), null, "pas de recherche");
+  assert.equal(C.messageFiltre("Mew", "inconnu", 2), null);
+});
