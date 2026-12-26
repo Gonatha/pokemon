@@ -104,3 +104,73 @@ test("panne : un nouvel essai raté (retour sur l'app) ne recharge pas la page e
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Recherche de cartes (/cards?…) en 503 tant que `etat.panne` ; `etat.fr` : seule la base française en panne
+const panneRecherche = (etat, demandes) => async ctx => {
+  await ctx.route(/\/v2\/(fr|en)\/cards\?/, route => {
+    const u = route.request().url(); demandes && demandes.push(u);
+    const touche = etat.panne && (!etat.fr || /\/v2\/fr\//.test(u));
+    return touche ? route.fulfill({ status: 503, body: "{}" }) : route.fallback();
+  });
+};
+
+test("recherche pendant une panne : Explorer dit « service », pas « Aucun Pokémon… Vérifie l'orthographe » ; rien n'est gardé, le retour du service suffit", async () => {
+  const etat = { panne: true };
+  const page = await openApp(env.browser, env.url, { hash: "explorer", prepare: panneRecherche(etat) });
+  await page.locator("#exPokeQ").waitFor();
+  await page.locator("#exPokeQ").fill("Zzzorglub");   // absent de la liste locale : demandé au service
+  await page.locator("#exPoke button").click();
+  const msg = page.locator("#exPoke .msg");
+  await msg.filter({ hasText: /Recherche impossible/ }).waitFor();
+  assert.match(await msg.innerText(), /le service des cartes ne répond pas pour le moment/);
+  assert.doesNotMatch(await msg.innerText(), /Aucun Pokémon|orthographe/);
+  // Le service revient : la même recherche, sans recharger, répond vraiment (le vide n'a pas été gardé)
+  etat.panne = false;
+  await page.locator("#exPoke button").click();
+  await msg.filter({ hasText: /Aucun Pokémon trouvé pour « Zzzorglub »/ }).waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("recherche pendant une panne : l'accueil le dit (avant : le bloc Cartes disparaissait) ; base française seule en panne → cartes, et rien de gardé", async () => {
+  const etat = { panne: true }, demandes = [];
+  const page = await openApp(env.browser, env.url, { prepare: panneRecherche(etat, demandes) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("dracaufeu");
+  await page.locator("#homeCardsT", { hasText: "le service ne répond pas pour le moment" }).waitFor();
+  // Le service revient : retaper suffit
+  etat.panne = false;
+  await page.locator("#homeQ").fill("");
+  await page.locator("#homeQ").fill("dracaufeu");
+  await page.locator("#homeCardsT", { hasText: /Cartes/ }).filter({ hasNotText: /service|connexion/ }).waitFor();
+  // Seule la base française en panne : les cartes de l'anglaise s'affichent ; la réponse partielle n'est pas gardée
+  Object.assign(etat, { panne: true, fr: true });
+  await page.locator("#homeQ").fill("");
+  await page.locator("#homeQ").fill("pikachu");
+  await page.locator("#homeCardsT", { hasText: /Cartes/ }).filter({ hasNotText: /service|connexion/ }).waitFor();
+  const n = demandes.filter(u => /\/v2\/fr\/cards\?name=pikachu/i.test(u)).length;
+  await page.locator("#homeQ").fill("");
+  await page.locator("#homeQ").fill("pikachu");
+  for(let i = 0; i < 40 && demandes.filter(u => /\/v2\/fr\/cards\?name=pikachu/i.test(u)).length === n; i++) await page.waitForTimeout(50);
+  assert.ok(demandes.filter(u => /\/v2\/fr\/cards\?name=pikachu/i.test(u)).length > n, "réponse partielle redemandée (pas gardée)");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("recherche du scanner pendant une panne partielle : un numéro parasite ne fait pas tout échouer ; panne totale → cause notée, pas d'erreur", async () => {
+  const etat = { panne: true, fr: true };
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", prepare: panneRecherche(etat) });
+  await page.locator('#grid [data-open="sv01-004"]').waitFor();
+  // Base française en panne, anglaise qui répond : « 001/4 » (Pikachu) et un numéro parasite « 999/4 »
+  const r = await page.evaluate(() => findCards({ nums: [{ num: "001", total: 4, raw: "001/4" }, { num: "999", total: 4, raw: "999/4" }], nameText: "Pikachu" })
+    .then(l => ({ ids: l.map(c => c.id), panne: !!l.panne }), e => ({ erreur: String(e && e.message || e) })));
+  assert.equal(r.erreur, undefined, `aucune erreur levée (${r.erreur})`);
+  assert.ok(r.ids.includes("sv01-001"), `Pikachu trouvé malgré le numéro parasite : ${JSON.stringify(r)}`);
+  // Tout en panne : liste vide qui porte la cause (l'écran la dira), sans lever
+  etat.fr = false;
+  const v = await page.evaluate(() => findCards({ nums: [{ num: "002", total: 4, raw: "002/4" }], nameText: "" })
+    .then(l => ({ n: l.length, cause: l.panne ? CardfolioCore.causeRecherche(l.panne, true) : null }), e => ({ erreur: String(e && e.message || e) })));
+  assert.deepEqual(v, { n: 0, cause: "le service des cartes ne répond pas pour le moment" });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

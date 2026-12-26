@@ -1776,12 +1776,14 @@ function renderHomeCards(){
     const res = await Promise.allSettled(noms.map(n => searchCards("name", n)));
     list = res.flatMap(r => r.status === "fulfilled" ? r.value : []);
     horsLigne = !list.length && res.some(r => r.status === "rejected" && isNetError(r.reason));
+    // Rien trouvé et une recherche sans réponse du service : le dire (avant, le bloc Cartes disparaissait)
+    const enPanne = !list.length && !horsLigne && panneDe(res.map(r => r.status === "fulfilled" ? r.value : null));
     if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
     if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
     const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);
-    if(!r.total && !horsLigne) return cacher();
+    if(!r.total && !horsLigne && !enPanne) return cacher();
     box.hidden = false;
-    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
+    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? "Cartes : le service ne répond pas pour le moment" : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
     box.querySelector("div").innerHTML = r.cards.map(c => {
       const im = imgOf(c.id, c.image), ext = briefSet(idSet(c.id))?.name || idSet(c.id);
       return `<button type="button" data-carte="${esc(c.id)}" aria-label="${esc(`${c.name}, ${ext}, n° ${c.localId}${owned[c.id] ? ", je l'ai" : ""}`)}">
@@ -2150,8 +2152,11 @@ async function illustratorList(){
 // Devine le n° du Pokédex d'un nom tapé (« pikachu », « Évoli »…) : nom exact, sinon approchant
 async function findPokemon(text){
   let cards = await searchCards("name", "eq:" + text).catch(() => []);
+  const panne1 = cards.panne || null;
   if(!cards.length) cards = await searchCards("name", text).catch(() => []);
   const best = CardfolioCore.bestNameMatch(cards, text);
+  // Rien, mais une recherche n'a pas eu de réponse : Explorer dit pourquoi, au lieu de « Aucun Pokémon trouvé »
+  if(!best && (cards.panne || (!cards.length && panne1))) throw cards.panne || panne1;
   if(!best) return null;
   const card = await getCard(best.id);
   return card?.dexId?.[0] || null;
@@ -2280,7 +2285,7 @@ $("#main").addEventListener("submit", async e => {
       if(!found.length) msg.textContent = `Aucun illustrateur trouvé pour « ${text} ».`;
       else { msg.textContent = "Plusieurs illustrateurs correspondent : choisis dans la liste."; input.focus(); input.dispatchEvent(new Event("input")); }
     }
-  }catch(err){ msg.textContent = "Recherche impossible pour le moment. Vérifie ta connexion."; }
+  }catch(err){ msg.textContent = isNetError(err) ? `Recherche impossible : ${causeRecherche(err)}. Réessaie dans un instant.` : "Recherche impossible pour le moment. Réessaie dans un instant."; }
   finally{ if(btn.isConnected) btn.disabled = false; }
 });
 
@@ -3971,7 +3976,13 @@ const { DIGIT_CONF, totalVariants } = CardfolioCore;
 const searchMemo = new Map();
 function searchCards(param, value){
   const k = `${lang}|${param}=${value}`;
-  if(!searchMemo.has(k)) searchMemo.set(k, searchCardsNet(param, value).catch(e => { searchMemo.delete(k); throw e; }));
+  // Seules les réponses complètes sont gardées : un échec ou une réponse partielle (une langue en panne) se
+  // redemande à la prochaine recherche — avant, un vide dû à une panne restait jusqu'au rechargement
+  if(!searchMemo.has(k)){
+    const p = searchCardsNet(param, value).then(l => { if(l.incomplet && searchMemo.get(k) === p) searchMemo.delete(k); return l; },
+      e => { if(searchMemo.get(k) === p) searchMemo.delete(k); throw e; });
+    searchMemo.set(k, p);
+  }
   return searchMemo.get(k);
 }
 // Code officiel d'une extension (« SVI »…), mémorisé
@@ -3997,18 +4008,37 @@ function setForScan(sid){
 }
 // Pas de réseau (fetch rejeté, ou Response.error() du service worker hors ligne) — à distinguer
 // d'une réponse HTTP en erreur, traitée comme « aucun résultat ».
-const isNetError = e => e instanceof TypeError || e?.offline === true;
+const isNetError = e => e instanceof TypeError || e?.offline === true || e?.injoignable === true;
+// Cause d'une recherche impossible (service en panne, pas de connexion, réseau) — sans promettre de nouvel essai
+const causeRecherche = e => CardfolioCore.causeRecherche(e, navigator.onLine);
 const offlineError = () => Object.assign(new Error("pas de connexion internet"), {offline: true});
+// Le contrat ne change pas : une liste (vide si rien), sauf réseau coupé partout. Une langue qui n'a pas pu
+// répondre (service en panne, surchargé…) est NOTÉE sur la liste, sans lever : `incomplet` (pas gardée en
+// mémoire) et, si la liste est vide, `panne` — on ne sait pas, ce n'est pas « rien trouvé ». Seuls les écrans
+// finaux le lisent (accueil, Explorer, scanner) ; une erreur levée ici aurait fait échouer toute une recherche
+// du scanner pour un seul numéro parasite (relecteur).
 async function searchCardsNet(param, value){
   const langs = lang === "en" ? ["en"] : [lang, "en"];
   let down = 0;
+  const pannes = [];
   const res = await Promise.all(langs.map(l =>
-    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(e => { if(isNetError(e)) down++; return []; })));
-  // Toutes les langues injoignables : on le dit, au lieu de faire croire que la carte n'existe pas
+    getJSON(`/${l}/cards?${param}=${encodeURIComponent(value)}`).catch(e => {
+      if(isNetError(e)) down++;
+      if(CardfolioCore.estInjoignable(e)) pannes.push(e);
+      return [];
+    })));
+  // Toutes les langues injoignables par le réseau : on le dit, au lieu de faire croire que la carte n'existe pas
   if(down === langs.length) throw offlineError();
   // image anglaise si la française manque
-  return CardfolioCore.mergeLangCards(res).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
+  const list = CardfolioCore.mergeLangCards(res).filter(c => briefSet(idSet(c.id)));   // ignore TCG Pocket & inconnues
+  if(pannes.length){
+    list.incomplet = true;
+    if(!list.length) list.panne = Object.assign(pannes.find(x => Number(x?.status)) || pannes[0], { injoignable: true });
+  }
+  return list;
 }
+// Première panne notée sur des listes de recherche (voir searchCardsNet)
+const panneDe = lists => lists.find(l => l && l.panne)?.panne || null;
 // Renvoie les cartes candidates, la plus probable en premier : {id, name, localId, image, setId, score}
 // Lance (sans attendre) les recherches par numéro que findCards fera ; elles sont mémorisées
 function localIdQueries(n){
@@ -4024,7 +4054,8 @@ async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
   };
   const ns = nums.slice(0, 3);
   // Toutes les recherches par numéro partent en même temps
-  const lists = await Promise.all(ns.map(n => Promise.all(localIdQueries(n).map(q => searchCards("localId", q))).then(l => l.flat())));
+  let panne = null;   // une recherche sans réponse faute de service : dit si rien n'est trouvé (fin de fonction)
+  const lists = await Promise.all(ns.map(n => Promise.all(localIdQueries(n).map(q => searchCards("localId", q))).then(l => { panne = panne || panneDe(l); return l.flat(); })));
   const fallback = [];
   ns.forEach((n, ni) => {
     const key = normNum(n.num);
@@ -4075,6 +4106,7 @@ async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
     let down = 0;
     const res = await Promise.all(words.map(w => searchCards("name", w).catch(e => { if(isNetError(e)) down++; return []; })));
     if(words.length && down === words.length) throw offlineError();
+    panne = panne || panneDe(res);
     for(const list of res){
       for(const c of list){
         const sim = nameSim(c.name, nameText);
@@ -4083,6 +4115,8 @@ async function findCards({nums = [], nameText = "", bottom = "", snap = null}){
     }
   }
   let list = [...cand.values()].sort((a, b) => b.score - a.score);
+  // Rien trouvé alors qu'une recherche n'a pas eu de réponse : on ne sait pas — l'écran le dira (`panne`)
+  if(!list.length){ if(panne) list.panne = panne; return list; }
   if(list.length > 1){
     const top = list.slice(0, 10);
     // Code d'extension imprimé à côté du numéro (ex. « SVI », « PAL ») et comparaison visuelle
@@ -4415,7 +4449,8 @@ async function scanTick(){
         scanStatus(`N° lu : ${r.nums[0].raw} — vérification…`);
         return;
       }
-      scanStatus(`N° ${r.nums[0].raw} lu, mais aucune carte trouvée. Rapproche ou incline un peu la carte.`);
+      scanStatus(cands.panne ? `N° ${r.nums[0].raw} lu, mais recherche impossible : ${causeRecherche(cands.panne)}.`
+        : `N° ${r.nums[0].raw} lu, mais aucune carte trouvée. Rapproche ou incline un peu la carte.`);
     } else scanStatus("Je cherche le numéro en bas de la carte… (rapproche-toi, évite les reflets)");
   }catch(e){
     scanStatus("Lecture impossible pour le moment : vérifie ta connexion internet.");
@@ -4435,6 +4470,7 @@ async function onScanPhoto(e){
     const r = await readPhoto(img);
     const cands = await findCards(r);
     if(cands.length) showCands(cands, r.nums[0]?.raw);
+    else if(cands.panne) out.innerHTML = `<p class="sub">Photo lue, mais impossible de retrouver la carte : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
   }catch(err){ out.innerHTML = isNetError(err)
     ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
@@ -4454,6 +4490,7 @@ async function onScanManual(e){
   try{
     const cands = await findCards({nums, nameText});
     if(cands.length){ showCands(cands, nums[0]?.raw); scan.tape = q; }   // proposition issue de la saisie
+    else if(cands.panne) out.innerHTML = `<p class="sub">Recherche impossible : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
   }catch(err){
     out.innerHTML = isNetError(err)

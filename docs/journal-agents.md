@@ -722,3 +722,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   lire instantanément que s'il est stable.
 - Action : le test attend « Pikachu déjà reconnue » (5 s) ; la garde « pas de 2e gling » est inchangée.
 
+### 2026-12-26 — [relecteur] Rendre « vide » ou lever : tester la panne PARTIELLE dans chaque `Promise.all`
+- Contexte : pour qu'une panne du service ne passe plus pour « rien trouvé », `searchCardsNet` levait une erreur
+  quand la liste était vide et qu'une langue était injoignable. Suites vertes ; mais le scanner cherche plusieurs
+  numéros en parallèle (`Promise.all`) et l'OCR lit souvent un numéro parasite : pendant une panne PARTIELLE,
+  sa recherche vide levait et faisait échouer toute la recherche, alors que la bonne carte était trouvable. La
+  page de classeur, d'une autre session, aurait jeté un résultat déjà trouvé. Même famille que la leçon d'hier
+  (« une fonction qui se met à lever ») — elle n'avait pas suffi.
+- Leçon : avant de faire lever une fonction partagée, chercher chaque `Promise.all` et chaque repli qui l'appelle,
+  et les essayer avec UNE requête en panne sur plusieurs. Souvent mieux : garder le contrat et NOTER l'état sur
+  le résultat (`list.panne`, `list.incomplet`), que seuls les écrans finaux lisent.
+- Action : liste annotée au lieu d'une erreur ; e2e « numéro parasite pendant une panne partielle » ; point
+  ajouté à la liste du relecteur.
+

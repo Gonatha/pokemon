@@ -29,6 +29,8 @@ parte en Pull Request. Tu es sceptique par métier.
    - Le journal d'usage reste-t-il anonyme ?
 4. **Principes du projet** (`CLAUDE.md`) : toujours statique, vanilla, sans build ;
    modules utilisables sous Node ; tout en français.
+   - Une fonction partagée qui se met à LEVER là où elle rendait vide : chaque `Promise.all` et chaque repli qui
+     l'appelle, essayés avec UNE requête en panne sur plusieurs (pas seulement la panne totale).
    - Un cache mémoire ajouté devant un chargement existant : clé complète (langue…), péremption, entrée
      consommée ? Le chemin normal (hors préchargement) recharge-t-il toujours ? Qui retamponne la donnée comme
      fraîche (`t: Date.now()`) ?
