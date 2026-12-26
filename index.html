@@ -1256,9 +1256,25 @@ const LS = {
     if(!ok){ if(SYNC_KEYS.has(k)){ LS.failed.add(k); storageFull(); } return false; }
     if(LS.failed.delete(k)) LS.failed.healed = true;   // la synchro réenregistrera alors ses tampons
     if(onSyncedWrite && SYNC_KEYS.has(k)){ try{ onSyncedWrite(k); }catch(e){} }
+    if(k === "pk.owned" && v && Object.keys(v).length) garderDonnees();
     return true;
   }
 };
+// Demande au navigateur de ne pas effacer les données du site (place manquante, longue absence) : sans compte,
+// la collection ne vit que sur cet appareil (avocat). Une fois par séance, dès qu'une collection non vide est
+// ENREGISTRÉE — « Je l'ai », « Tout cocher », scanner, import… Sans compte, jamais au simple chargement (il ne fait
+// que lire) ; avec un compte, la synchro qui réécrit la collection à l'ouverture la déclenche aussi (sans effet visible).
+// Rien à l'écran : c'est une demande (Chrome peut refuser en silence, effet incertain sur iPhone), pas une
+// sauvegarde ; l'export et le compte restent les vrais filets. Jamais sur Firefox, qui afficherait une demande
+// d'autorisation au milieu d'un geste (architecte) ; Firefox sur iPhone (FxiOS, WebKit) n'est pas concerné.
+let conservationDemandee = false;
+function garderDonnees(){
+  if(conservationDemandee) return;
+  conservationDemandee = true;   // posé avant toute attente : un seul appel même si les enregistrements s'enchaînent
+  const st = typeof navigator !== "undefined" ? navigator.storage : null;
+  if(!st || typeof st.persist !== "function" || typeof st.persisted !== "function" || /Firefox\//.test(navigator.userAgent || "")) return;
+  (async () => { try{ if(!(await st.persisted())) await st.persist(); }catch(e){ /* refus ou API cassée : rien à dire */ } })();
+}
 function storageFull(){
   if(Date.now() - (storageFull.t || 0) < 60000) return;   // une fois par minute au plus
   storageFull.t = Date.now();

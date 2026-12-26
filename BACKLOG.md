@@ -19,6 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (2 h). La PROCHAINE : demander au navigateur de ne pas
+  effacer les données du site (`navigator.storage.persist()`), pour une collection sans compte qui ne vit que dans
+  le localStorage. Désaccord sur le branchement : l'avocat voulait des appels geste par geste (« Je l'ai »,
+  « Tout cocher », import, scanner, classeurs) et surtout pas sur l'enregistrement (une synchro déclencherait sans
+  geste) ; l'architecte : un seul point, l'enregistrement de `pk.owned` non vide — il couvre tous les gestes, y
+  compris « Annuler » et l'import, et le chargement ne fait que lire. Retenu l'architecte (hors Firefox la demande
+  est silencieuse : un appel venu d'une synchro ne gêne personne). Une fois par séance, `persisted()` d'abord,
+  refus avalé. Firefox exclu (`Firefox/` dans l'agent ; FxiOS non concerné) : il afficherait une demande
+  d'autorisation au milieu d'un geste. Écartés : tout message à l'écran (promesse fausse ou inquiétude sans geste,
+  et accord design), un événement de mesure (liste SQL à rouvrir pour rien), une fonction dans core.js (aucune
+  règle métier : le risque est dans le câblage, couvert par l'e2e). Limites : ce n'est pas une sauvegarde ; Chrome
+  peut refuser ; effet incertain sur iPhone ; Firefox non protégé (il faudrait un bouton explicite : design) ;
+  ne changer que des quantités, des états ou des classeurs ne déclenche pas la demande (seule `pk.owned` compte).
+  Testeur VERT (sondes : import, scanner après « Ajouter », synchro à l'ouverture → appel ; avant « Ajouter » → non).
 - [architecte vs avocat-utilisateur] Passe du 2026-12-26 (0 h). Candidats : calendrier laissé ouvert à minuit, et
   `signup` absent du tableau de bord admin. L'avocat : valeur faible pour les deux (« rouvrir suffit ») et propose
   mieux, `navigator.storage.persist()` (collection sans compte effaçable par le navigateur) → PROCHAINE, avec la
@@ -58,12 +72,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   proposition », le serveur annule l'échange accepté et l'app dit « Proposition retirée ». Faire refuser le retrait
   par le serveur quand le statut a changé (`respond_trade` avec statut attendu) — touche au SQL (accord).
 - [architecte] Admin : l'événement `signup` manque dans `FEATURES` (js/admin.js) — tableau de bord incomplet.
-- [avocat-utilisateur] PROCHAINE. Demander au navigateur de conserver les données du site
-  (`navigator.storage.persist()`) : sans compte, la collection ne vit que dans le localStorage, qu'un navigateur
-  peut effacer après des semaines sans visite. Une fois, après une carte cochée et enregistrée ; sans message.
-  À trancher avec l'architecte : Firefox affiche une demande d'autorisation (ne pas la faire surgir en cochant),
-  Chrome peut refuser en silence, effet incertain sur iPhone ; ne rien promettre à l'écran. Test : faux
-  `navigator.storage`, un seul appel, aucun au chargement, aucune erreur si l'API manque.
 - [avocat-utilisateur] Design (accord du propriétaire) : recherche de l'accueil, les vignettes ne disent « je l'ai »
   qu'aux lecteurs d'écran (`aria-label`, index.html ~1718) : en boutique on ouvre les cartes une à une. Piste :
   « ✓ Je l'ai » (« ×2 ») en tête de la ligne `<small>`, mise à jour sur place après une synchro.
