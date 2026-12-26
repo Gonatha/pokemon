@@ -735,3 +735,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : liste annotée au lieu d'une erreur ; e2e « numéro parasite pendant une panne partielle » ; point
   ajouté à la liste du relecteur.
 
+### 2026-12-26 — [relecteur] Un message d'état vide ajouté sur place : tester le geste INVERSE
+- Contexte : sous « Il me manque », la dernière carte cochée laissait une grille blanche → `refreshCardEl` redessine
+  la grille vide (« Bravo, l'extension est complète ! »). Mais une carte sortie de la grille n'y revient jamais par
+  `refreshCardEl` (sortie si l'élément est absent) : cocher la dernière dans sa FICHE puis la décocher laissait
+  « Bravo » affiché avec une carte manquante — avant, la grille était seulement blanche ; le message la rendait fausse.
+- Leçon : un message d'état (vide, complet, « aucune ») posé par une mise à jour sur place doit être testé avec le
+  geste inverse et par un autre chemin (fiche, « + »/« − », synchro) : ce qui le pose doit aussi savoir le retirer.
+- Action : `refreshCardEl` redessine la grille quand une carte doit y revenir et que la grille affiche son message
+  vide ; e2e « geste inverse depuis la fiche » ; point ajouté à la liste du relecteur.
+

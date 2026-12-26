@@ -3152,7 +3152,7 @@ test("décocher une carte par erreur : la recocher rend ses exemplaires (grille,
   await page.locator('[data-f="missing"]').click();
   await page.locator('.card[data-id="sv01-001"] input[data-own]').click();   // (pas check() : la carte quitte « Il me manque »)
   await page.locator('.card[data-id="sv01-001"]').waitFor({ state: "detached" });
-  assert.equal(await page.locator("#toast").innerText(), "Détails retrouvés : 3 exemplaires, 1 à l'échange, état Near Mint.");
+  assert.equal(await page.locator("#toast").innerText(), "Carte ajoutée : Pikachu. Pour la revoir ou la décocher : filtre «\u00a0Je l'ai\u00a0». Détails retrouvés : 3 exemplaires, 1 à l'échange, état Near Mint.");
   assert.deepEqual((await ls(page, "pk.items"))["sv01-001"], items["sv01-001"]);
   // Fiche carte : même chose
   await page.locator('[data-f="all"]').click();
