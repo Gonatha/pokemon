@@ -87,6 +87,9 @@ test("compositeur : la sélection faite à la main est reprise après Échap, sa
   await page.locator("#composer").waitFor({ state: "hidden" });
   assert.equal(fake.trades.length, 1);
   assert.deepEqual(fake.trades[0].give.map(c => c.card_id).sort(), ["sv01-001", "sv01-002"]);
+  // L'app passe d'elle-même à « Propositions » APRÈS avoir relu les échanges : l'attendre, sinon ce changement
+  // d'adresse tardif recouvre la page de Bob ouverte trop tôt (échec intermittent en CI)
+  await page.locator(".trade", { hasText: "En attente de réponse" }).waitFor();
   await pageDeBob();
   await page.evaluate(() => { const t = document.querySelector(".toast"); if(t) t.hidden = true; });
   await ouvrir();
