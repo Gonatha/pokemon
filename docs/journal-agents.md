@@ -692,3 +692,12 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   d'ouverture vérifié après chaque `await`, et ne se dessine pas si elle a été fermée entre-temps.
 - Action : `compSeq` dans `openComposer` ; `ficheSeq` dans `openCard`.
 
+### 2026-12-26 — [testeur] Un geste qui change d'adresse « plus tard » : l'attendre avant de naviguer
+- Contexte : l'e2e du compositeur (#128) a échoué une fois en CI (PR #129), vert en local. Après « Envoyer », l'app
+  ferme la fenêtre, relit les échanges (`await loadTrades()`) PUIS passe à `#echanges/propositions`. Le test,
+  voyant la fenêtre fermée, ouvrait aussitôt la page de Bob : quand la relecture traînait, le changement
+  d'adresse tardif la recouvrait, et le bouton attendu n'apparaissait jamais.
+- Leçon : « la fenêtre est fermée » n'est pas « l'action est finie ». Après un geste qui navigue de lui-même,
+  attendre la page d'arrivée (ce que voit l'utilisateur) avant toute navigation du test.
+- Action : l'e2e attend « En attente de réponse » sur la page Propositions avant d'ouvrir la page de Bob.
+
