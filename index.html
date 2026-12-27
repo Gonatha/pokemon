@@ -3140,12 +3140,6 @@ function showArtwork(dlg, rarity){
 // Défilement d'une fiche à l'autre : la suite est celle de la grille d'où la fiche a été ouverte (extension,
 // collection, recherche), figée à l'ouverture — cocher ou décocher sous un filtre ne fait pas sauter de carte.
 let ficheSuite = null, ficheDepart = null, ficheSeq = 0;
-// Nom et image des cartes de la suite que l'app ne connaît pas autrement (ex. carte manquante d'un classeur,
-// ni dans l'extension ouverte ni dans la collection) : id → {name, img, n, set} ou rien
-let ficheInfos = null;
-// Dernière carte demandée dans la fiche, gardée après la fermeture (dlg.dataset.card est effacé à la fermeture,
-// avant les écouteurs ajoutés ensuite) : le classeur s'en sert pour revenir à la page de la dernière carte vue
-let ficheVue = null;
 // Voisines préchargées : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
 // comme avant (relecteur : un cache permanent aurait resservi la fiche d'une autre langue et retamponné un vieux prix)
 const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, t }
@@ -3170,12 +3164,11 @@ async function openCard(id, opts = {}){
   memoriserSet();   // la fiche peut mener ailleurs (Explorer) : la position de l'extension est gardée pour le retour
   const dlg = $("#dlg");
   const seq = ++ficheSeq;   // une fiche demandée après celle-ci (défilement rapide) la remplace : la plus récente gagne
-  if(opts.suite){ ficheSuite = opts.suite; ficheDepart = id; ficheInfos = typeof opts.infos === "function" ? opts.infos : null; }
-  else if(!dlg.open || !ficheSuite?.includes(id)) ficheSuite = ficheDepart = ficheInfos = null;
-  const info = id => { try{ return ficheInfos?.(id) || null; }catch(e){ return null; } };
-  dlg.dataset.card = ficheVue = id;   // fiche ouverte : redessinée si la collection est remplacée
+  if(opts.suite){ ficheSuite = opts.suite; ficheDepart = id; }
+  else if(!dlg.open || !ficheSuite?.includes(id)) ficheSuite = ficheDepart = null;
+  dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
-  const m = ownedMeta[id] || info(id) || {};
+  const m = ownedMeta[id] || {};
   const inSet = current?.cards.find(x => x.id === id);
   const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
   const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
@@ -3205,7 +3198,7 @@ async function openCard(id, opts = {}){
   if(seq !== ficheSeq || !dlg.open) return;   // une autre fiche a été demandée, ou la fiche a été fermée
   const nb = CardfolioCore.cardNeighbors(ficheSuite, id), navOk = nb.i >= 0 && nb.n > 1;
   const navBtn = (dir, cible) => {
-    const m = cible && (current?.cards.find(x => x.id === cible) || ownedMeta[cible] || info(cible));
+    const m = cible && (current?.cards.find(x => x.id === cible) || ownedMeta[cible]);
     const nom = m?.name ? ` : ${m.name}` : "";
     return `<button type="button" class="fiche-nav ${dir}" data-nav="${dir}" aria-label="${dir === "prev" ? "Carte précédente" : "Carte suivante"}${esc(nom)}"${cible ? "" : " disabled"}>
       <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
@@ -3312,7 +3305,7 @@ async function openCard(id, opts = {}){
   // Les voisines se préparent pendant qu'on regarde celle-ci : passer à la suivante est immédiat
   if(navOk) for(const v of [nb.next, nb.prev]) if(v){
     prechargerFiche(v);
-    const vc = current?.cards.find(x => x.id === v), vi = imgOf(v, vc?.image || ownedMeta[v]?.img || info(v)?.img);
+    const vc = current?.cards.find(x => x.id === v), vi = imgOf(v, vc?.image || ownedMeta[v]?.img);
     if(vi?.l) new Image().src = vi.l;
   }
   // Les tableaux de prix dépliés le restent (autre carte, fiche reconstruite après « Utiliser ce prix »).
@@ -3553,7 +3546,7 @@ function allerFiche(dir, focus){
     // L'événement arrive après coup : une fiche rouverte entre-temps garde sa suite et son chargement
     if(dlg.open) return;
     const id = dlg.dataset.card, depart = ficheDepart, suite = ficheSuite;
-    ficheSuite = ficheDepart = ficheInfos = null; ficheSeq++;
+    ficheSuite = ficheDepart = null; ficheSeq++;
     if(!suite || !id || id === depart) return;
     const b = [...document.querySelectorAll("#grid [data-open]")].find(x => x.dataset.open === id);
     if(b){ b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest" }); }

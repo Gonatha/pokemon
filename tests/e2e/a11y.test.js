@@ -377,26 +377,3 @@ test("accessibilité : scanner en continu (carte reconnue, liste, enregistrement
   await page.close();
   await cam.close();
 });
-
-test("accessibilité : fiche ouverte depuis un classeur, avec ses flèches ‹ › (mobile)", async () => {
-  const b = { id: "b1", name: "Mon classeur", cols: 2, rows: 2, sheets: 2, duplex: false, created: 1, updated: 1,
-    slots: ["sv01-001", null, "sv01-002", "sv01-003", "sv02-001", "sv01-004", null, null] };
-  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: b } } });
-  await page.setViewportSize({ width: 390, height: 844 });
-  const ecrans = [
-    ["fiche ouverte d'une pochette", async () => {
-      await page.locator('.bd-stage .bd-pocket[data-id="sv01-002"]').click(); await page.locator("#dlg .fiche-pos").waitFor(); }],
-    ["carte suivante, page d'après", async () => {
-      await page.locator('#dlg .fiche-nav[data-nav="next"]').click();
-      await page.waitForFunction(() => /3/.test(document.querySelector("#dlg .fiche-pos")?.textContent || ""));
-      await page.locator('#dlg .fiche-nav[data-nav="next"]').click();
-      await page.waitForFunction(() => /Évoli/.test(document.querySelector("#dlg .card-sheet h2")?.textContent || "")); }],
-  ];
-  for(const [nomEcran, aller] of ecrans){
-    await aller();
-    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
-  }
-  assert.deepEqual(await cibleOk(page, "#dlg .fiche-nav"), [true, true], "flèches de 44 px");
-  assert.deepEqual(page.errors, []);
-  await page.close();
-});
