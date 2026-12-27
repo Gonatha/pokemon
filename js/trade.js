@@ -13,7 +13,7 @@
 (function initTrade(){
   const C = window.CardfolioCore;
   const Cloud = window.Cloud || { enabled: false, ready: true, on(){} };
-  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow };
+  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow, majManque };
   const TABS = [["doubles", "Mes doubles", "echanges"], ["manque", "Ce qu'il me manque", "echanges/manque"],
                 ["partenaires", "Partenaires", "echanges/partenaires"], ["propositions", "Propositions", "echanges/propositions"]];
   let renderSeq = 0;               // ignore les rendus asynchrones devenus obsolètes
@@ -112,15 +112,56 @@
   // Prix des prioritaires en cours de chargement : id → promesse de la file qui le charge. Une vue
   // redessinée attend ces promesses au lieu de redemander (pas de doublon) ou d'abandonner (relecteur, PR #70)
   const enCharge = new Map();
+  // État de « Ce qu'il me manque » à rendre après un redessin en place : extensions dépliées ou non, focus
+  function etatManque(){
+    const m = main(), groupes = new Map();
+    m.querySelectorAll("details.setgroup").forEach(d => { const sid = d.querySelector("[data-exclude]")?.dataset.exclude; if(sid) groupes.set(sid, d.open); });
+    const a = document.activeElement, tuiles = tuilesVisibles(m);
+    return { groupes, y: window.scrollY, focus: m.contains(a) ? a.dataset.open || null : null, rang: m.contains(a) ? tuiles.indexOf(a) : -1 };
+  }
+  // Les cartes qu'on peut atteindre (pas celles d'une extension repliée : un focus y serait sans effet — relecteur)
+  const tuilesVisibles = m => [...m.querySelectorAll("[data-open]")].filter(t => !t.closest("details:not([open])"));
+  function rendreManque(m, avant){
+    window.scrollTo({ top: avant.y });
+    if(!avant.focus) return;
+    // La même carte ; partie (cochée), sa voisine au même rang ; sinon « Copier la liste »
+    const tuiles = tuilesVisibles(m);
+    const cible = tuiles.find(t => t.dataset.open === avant.focus) || tuiles[Math.min(avant.rang, tuiles.length - 1)] || m.querySelector("#copyWants");
+    cible?.focus({ preventScroll: true });
+  }
+  // La collection a changé pendant que « Ce qu'il me manque » est affiché : redessin en place ; fiche ouverte
+  // dessus → à sa fermeture seulement (rien ne bouge sous elle, et sa suite de défilement reste intacte)
+  let majManqueEnAttente = false;
+  function majManque(){
+    const dlg = document.getElementById("dlg");
+    if(dlg && dlg.open){
+      if(majManqueEnAttente) return;
+      majManqueEnAttente = true;
+      // L'adresse, pas seulement l'onglet : après « retour », `view` et `Trade.tab` restent les mêmes alors que la page
+      // a changé — le redessin recouvrait la nouvelle page (relecteur)
+      dlg.addEventListener("close", () => { majManqueEnAttente = false;
+        if(view === "trades" && Trade.tab === "manque" && location.hash === "#echanges/manque") renderWantsTab({ filtre: true, doux: true }); }, { once: true });
+      return;
+    }
+    renderWantsTab({ filtre: true, doux: true });
+  }
   async function renderWantsTab(opts = {}){
-    const seq = begin();
+    // `doux` : la collection a changé sous la page (carte cochée depuis sa fiche, synchro, autre onglet) — on la
+    // redessine EN PLACE : ni chargement, ni retour en haut, extensions dépliées et focus rendus (avocat, architecte)
+    const doux = !!opts.doux;
+    const seq = begin({ garderPosition: doux });
     if(!opts.filtre) window.track?.("wants_view");   // basculer le filtre n'est pas une nouvelle visite
-    main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
+    if(!doux) main().innerHTML = tabsHTML() + loader("Recherche des cartes manquantes…");
     const all = C.startedSets(collection(), []);
     const { setCards, failed } = await loadSets(all, (d, n) => {
       if(!perime(seq)){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
     });
     if(perime(seq)) return;
+    // Une fiche a été ouverte pendant l'attente : rien sous elle, le redessin attend sa fermeture (testeur)
+    if(doux && document.getElementById("dlg")?.open){ majManque(); return; }
+    // État lu APRÈS l'attente (focus et dépliés ont pu changer pendant le chargement — relecteur) ; rien n'est attendu
+    // d'ici au remplacement de la page
+    const avant = doux ? etatManque() : null;
     const excluded = new Set(wantPrefs.excluded || []);
     const wants = C.computeWants(collection(), setCards, wantPrefs);
     const bySet = new Map();
@@ -147,7 +188,8 @@
     const many = !onlyPrio && bySet.size > 3;
     for(const sid of all.filter(s => !excluded.has(s) && shownBySet.has(s))){
       const list = shownBySet.get(sid);
-      html += `<details class="setgroup"${many ? "" : " open"}><summary class="setgroup-head"><h2>${esc(setCards[sid]?.name || sid)}</h2>
+      const ouvert = avant && avant.groupes.has(sid) ? avant.groupes.get(sid) : !many;
+      html += `<details class="setgroup"${ouvert ? " open" : ""}><summary class="setgroup-head"><h2>${esc(setCards[sid]?.name || sid)}</h2>
         <span class="pill">${list.length} manquante${list.length > 1 ? "s" : ""}</span>
         <label><input type="checkbox" data-exclude="${esc(sid)}"> ne pas chercher cette extension</label></summary>
         ${grid(list, w => ({ right: `<button type="button" class="star" data-prio="${esc(w.card_id)}" aria-pressed="${w.priority}" aria-label="Carte prioritaire" title="Carte prioritaire">${w.priority ? "★" : "☆"}</button>` }))}</details>`;
@@ -159,6 +201,7 @@
     }
     main().innerHTML = html;
     const m = main();
+    if(avant) rendreManque(m, avant);
     m.querySelectorAll("[data-exclude]").forEach(x => x.addEventListener("click", e => e.stopPropagation()));
     m.querySelectorAll("[data-exclude]").forEach(x => x.onchange = () => { savePrefs({ excluded: [...excluded, x.dataset.exclude] }); renderWantsTab(); });
     m.querySelectorAll("[data-include]").forEach(x => x.onclick = () => { savePrefs({ excluded: [...excluded].filter(s => s !== x.dataset.include) }); renderWantsTab(); });
