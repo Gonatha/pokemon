@@ -11,14 +11,17 @@
 */
 "use strict";
 
-const VERSION = "v1.21.13";
+const VERSION = "v1.22.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
 const IMAGES = "images-v2";
 const API    = `api-${VERSION}`;   // versionné : borne l'âge de ce que sert « cache d'abord » (prix)
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
-const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR]);
+// Empreintes des cartes (« Prix en direct », 1,6 Mo) : pas dans la coquille, prises au premier usage. Le nom suit
+// le contenu du fichier (8 premiers caractères de son SHA-256, écrits par scripts/prix-direct/build.py).
+const PRINTS = "prints-c8395a52";
+const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR, PRINTS]);
 
 // Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
 const SHELL_ASSETS = [
@@ -44,6 +47,8 @@ const SHELL_ASSETS = [
   "./js/binder.js",
   "./js/multiscan.js",
   "./js/live.js",
+  "./js/vision.js",
+  "./js/direct.js",
 ];
 
 const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage
@@ -181,6 +186,12 @@ self.addEventListener("fetch", (event) => {
   // API TCGdex (données & prix) : cache rapide + mise à jour en fond
   if (host === "api.tcgdex.net") {
     event.respondWith(staleWhileRevalidate(req, API, MAX_API));
+    return;
+  }
+
+  // Empreintes des cartes : gros fichier, figé pour un nom de cache donné — pas retéléchargé à chaque séance
+  if (url.origin === self.location.origin && url.pathname.endsWith("/data/card-prints.bin")) {
+    event.respondWith(cacheFirst(req, PRINTS).catch(() => Response.error()));
     return;
   }
 
