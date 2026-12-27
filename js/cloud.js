@@ -219,7 +219,7 @@
 
   function applyLocal(doc){
     applying = true;
-    const before = { owned, items, binders };
+    const before = { owned, items, binders, custom, wantPrefs };   // custom, wantPrefs : la fiche ouverte suit aussi
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};

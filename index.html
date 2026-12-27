@@ -3315,6 +3315,16 @@ async function openCard(id, opts = {}){
     if(opts.focus === "bouton") (dlg.querySelector(`.fiche-nav[data-nav="${opts.nav}"]:not(:disabled)`) || dlg.querySelector(".close")).focus({ preventScroll: true });
     else { const h = dlg.querySelector(".card-sheet h2"); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
+  // Redessinée parce que la collection a changé ailleurs : on garde sa place dans la fiche (défilement) et le focus
+  // (sinon sur le titre : les flèches du clavier, écoutées sur la fiche, répondent encore) (testeur)
+  if(opts.garder){
+    dlg.scrollTop = opts.garder.y || 0;
+    const f = opts.garder.focus && dlg.querySelector("#" + CSS.escape(opts.garder.focus));
+    const h = dlg.querySelector(".card-sheet h2");
+    f?.focus({ preventScroll: true });
+    // Élément masqué ou replié depuis (prix effacé, carte cochée ailleurs) : le titre
+    if(document.activeElement !== f && h){ h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
   if(navOk){
     // Flèches à mi-hauteur de la carte et contre ses bords, quelle que soit la largeur (l'image peut arriver après)
     const st = dlg.querySelector(".art-stage"), hc = st.querySelector(".holo-card");
@@ -3792,7 +3802,7 @@ $("#importFile").addEventListener("change", async e => {
     // Tout est calculé d'abord (une erreur n'écrit rien), puis écrit d'un bloc
     const res = CardfolioCore.importBackup({ owned, items, custom, ownedMeta, wantPrefs }, d), report = res.report;
     const cl = d.binders && window.CardfolioBinder ? CardfolioBinder.importBinders(binders, d.binders) : { added: 0, kept: 0 };
-    const prev = { owned, items, binders };
+    const prev = { owned, items, binders, custom, wantPrefs };
     window.Cloud?.importAt?.(d.date);   // ce que l'import ajoute est daté du fichier, pas de maintenant
     ({ owned, items, custom, ownedMeta } = res.coll);
     if(cl.added){ binders = cl.binders; LS.set("pk.binders", binders); }
@@ -3828,7 +3838,7 @@ window.addEventListener("storage", e => {
   storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
 });
 function reloadFromStorage(){
-  const prev = { owned, items, binders };
+  const prev = { owned, items, binders, custom, wantPrefs };
   owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
   ownedMeta = LS.get("pk.ownedMeta", {}); wantPrefs = LS.get("pk.wantPrefs", {}); binders = LS.get("pk.binders", {});
   LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
@@ -3842,9 +3852,22 @@ function collectionReplaced(prev){
   retiredCards.clear();      // rien de périmé à rétablir en recochant
   checkAllUndo = null;       // la collection a changé sous « Annuler » : plus rien à défaire
   try{ window.BinderUI?.replaced?.(prev.binders); }catch(e){ console.warn(e); }
-  // Fiche ouverte d'une carte qui a changé : redessinée avec ses chiffres à jour
-  const dlg = $("#dlg"), id = dlg.dataset.card, same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  if(dlg.open && id && (!!prev.owned[id] !== !!owned[id] || !same(prev.items[id], items[id]))) openCard(id);
+  // Fiche ouverte d'une carte qui a changé : redessinée avec ses chiffres à jour. Prix perso et priorité aussi
+  // (architecte : avant, l'étoile pouvait faire l'inverse de ce qu'elle montrait après une synchro). Un prix
+  // perso changé ailleurs ne redessine pas la fiche pendant qu'on tape le sien (la saisie serait perdue) ;
+  // la priorité seule se met à jour sur place (ni chargement, ni défilement perdu).
+  const dlg = $("#dlg"), id = dlg.dataset.card;
+  if(dlg.open && id){
+    const ch = CardfolioCore.ficheChangee(prev, { owned, items, custom, wantPrefs }, id);
+    // En saisie : un prix TAPÉ dans le champ (pas seulement le champ touché — relecteur : la fiche restait sinon
+    // périmée et « Utiliser ce prix » réécrivait l'ancien prix sur tous les appareils)
+    const a = document.activeElement, saisie = a?.id === "myPrice" && dlg.contains(a) && a.value !== a.defaultValue;
+    if(ch.fiche || (ch.prix && !saisie)) openCard(id, { garder: { y: dlg.scrollTop, focus: dlg.contains(a) && a.id ? a.id : null } });
+    else if(ch.prio){
+      const pb = dlg.querySelector("#dlgPrio"), on = CardfolioCore.isPriority(wantPrefs, id);
+      if(pb){ pb.setAttribute("aria-pressed", on); pb.querySelector(".ico-star").textContent = on ? "★" : "☆"; }
+    }
+  }
   try{
     updateGlobal(); renderSide();
     // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse

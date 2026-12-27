@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte] Passe du 2026-12-27 (2 h), 2e évolution (la PROCHAINE notée juste au-dessous) : la fiche ouverte
+  suit désormais le prix perso et la priorité changés par une synchro, un autre onglet ou un import.
+  `CardfolioCore.ficheChangee(prev, next, id)` → `{ fiche, prix, prio }` ; `custom`/`wantPrefs` ajoutés aux `prev`
+  des 3 appelants de `collectionReplaced` (import, autre onglet, `applyLocal`). Priorité seule : étoile mise à
+  jour sur place ; prix perso : fiche redessinée, SAUF pendant une saisie dans `#myPrice` (l'avocat : la saisie
+  perdue serait pire) — « en saisie » = un prix TAPÉ, pas le champ seulement touché (relecteur). Testeur : le
+  redessin perdait la place (défilement à 0, focus sur BODY → flèches du clavier muettes) → `openCard(id, {garder})`
+  remet défilement et focus. Testeur aussi : les e2e « autre onglet » restaient verts sans le correctif de la
+  synchro cloud et de l'import → un e2e par chemin. tests/core.test.js + tests/e2e/fiche-synchro.test.js
+  (rouges sur main ; chaque correctif retiré seul fait rougir son test).
+
 - [avocat-utilisateur vs architecte] Passe du 2026-12-27 (2 h). L'avocat : au scanner, « ＋ Ajouter un exemplaire »
   d'une carte déjà là disait « Pikachu ajoutée à ta collection ✓ », comme une carte neuve → on doute, on rescanne,
   un exemplaire de trop. Désormais « Pikachu : exemplaire ajouté, tu en as 2 ✓ » (carte neuve : inchangé).
@@ -237,9 +248,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [architecte] Mineur : `collectionReplaced` ne redessine la fiche ouverte que si `owned`/`items` changent ;
-  après une synchro du prix perso ou de la priorité, elle reste périmée (l'étoile peut faire l'inverse de ce
-  qu'elle affiche). Aussi : photos de couverture des classeurs absentes de l'export (format plus lourd).
+- [architecte] Photos de couverture des classeurs absentes de l'export (format plus lourd).
 - [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
   `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
   `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||

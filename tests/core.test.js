@@ -1637,3 +1637,24 @@ test("importBackup : détails et prix perso RÉCUPÉRÉS sur des cartes déjà l
     { owned: ["a1", "a2"], items: { a1: { q: 1, c: "EX", t: 0 }, a2: { q: 2, c: "", t: 0, x: ["GD"] } } });
   assert.equal(r.report.details, 2);
 });
+
+test("ficheChangee : possession, détails, prix perso et priorité de LA carte ouverte", () => {
+  const base = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 0 } }, custom: { "a-1": 3 }, wantPrefs: { priority: { "a-2": true } } };
+  const avec = patch => ({ ...base, ...patch });
+  const rien = { fiche: false, prix: false, prio: false };
+  assert.deepEqual(C.ficheChangee(base, avec({}), "a-1"), rien, "rien de changé");
+  assert.deepEqual(C.ficheChangee(base, avec({ owned: {} }), "a-1"), { ...rien, fiche: true }, "décochée");
+  assert.deepEqual(C.ficheChangee(base, avec({ items: { "a-1": { q: 3, c: "", t: 0 } } }), "a-1"), { ...rien, fiche: true }, "exemplaires");
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: { "a-1": 4 } }), "a-1"), { ...rien, prix: true }, "prix perso changé");
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: {} }), "a-1"), { ...rien, prix: true }, "prix perso effacé");
+  assert.deepEqual(C.ficheChangee(base, avec({ wantPrefs: {} }), "a-2"), { ...rien, prio: true }, "priorité retirée");
+  assert.deepEqual(C.ficheChangee(base, avec({ wantPrefs: { priority: { "a-2": true, "a-1": true } } }), "a-1"), { ...rien, prio: true }, "priorité ajoutée");
+  // Une AUTRE carte a changé : rien pour celle-ci
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: { "a-1": 3, "a-9": 1 }, items: { ...base.items, "a-9": { q: 2, c: "", t: 0 } },
+    wantPrefs: { priority: { "a-2": true, "a-9": true } } }), "a-1"), rien);
+  // Ancien appelant (sans custom ni wantPrefs dans prev) : rien de signalé pour eux, sans planter
+  assert.deepEqual(C.ficheChangee({ owned: base.owned, items: base.items }, avec({ custom: {}, wantPrefs: {} }), "a-2"), rien);
+  // Clé héritée : jamais lue comme une carte
+  assert.deepEqual(C.ficheChangee(base, base, "__proto__"), rien);
+  assert.deepEqual(C.ficheChangee(null, undefined, "a-1"), rien);
+});
