@@ -19,6 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-27 (16 h). Plus grave que noté : sur la page d'un partenaire
+  (`#p/`), « Je l'ai » depuis la fiche (et « + »/« − ») remplaçait la page par la liste « Partenaires d'échange »,
+  l'adresse restant `#p/…` — l'échange en cours perdu (mesuré par l'avocat). Cause : tout changement de la collection
+  sur une page d'échange appelait `renderTrades()`, qui redessine l'ONGLET. Désormais `majEchanges()` : page d'un
+  collectionneur (`#p/`, `#u/`) → rien ; Propositions chargées → seul le compteur « Mes doubles » (aussi après une
+  synchro, un autre onglet, le prix de référence, un scan) ; ailleurs comme avant. Le démarrage (`fbReady`) et les
+  gestes de navigation gardent `renderTrades()`. Relecteur NO-GO (reproduit) : un échange appliqué en arrière-plan
+  (`appliquerIci`, l'autre a confirmé) restait « Acceptée — à faire » avec « Annuler » — le redessin venait de
+  `collectionReplaced` → `appliquerIci` redessine lui-même les Propositions. Aussi : `fbReady` redessine la page d'un
+  collectionneur ni remplacée ni redessinée (avant : liste des partenaires à sa place, réseau lent) ; le compteur
+  « Mes doubles » suit aussi sur `#p/`. Limites : sur `#p/`, « tu l'as »
+  et le compositeur (`m.iGet`/`m.iGive`) restent ceux de l'ouverture (« Proposer un échange » peut proposer une carte
+  qu'on vient de cocher) → à recalculer à l'ouverture du compositeur. Découpé :
+  « Ce qu'il me manque » (redessin en douceur) → PROCHAINE. tests/e2e/echanges-sur-place.test.js (#p/ et Propositions
+  rouges sur main, #u/ en garde ; chaque branche retirée seule rougit).
+
 - [avocat-utilisateur vs architecte] Passe du 2026-12-27 (14 h). L'avocat : dans une proposition d'échange, les
   cartes font 58 px, le nom est coupé, et toucher ne faisait rien — impossible de vérifier une carte avant
   « ✓ Accepter » / « Refuser ». Désormais chaque vignette (`minis`, js/trade.js) ouvre la fiche en grand (toucher,
@@ -329,14 +345,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
   délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
   sur téléphone. e2e : contexte tactile vs souris, chaque champ.
-- [relecteur] Échanges : une synchro qui remplace la collection, un changement de prix de référence ou un scan lancé
-  sur l'onglet Propositions, et un toucher « Je l'ai » depuis la fiche sur « Ce qu'il me manque » ou la page d'un
-  partenaire, passent encore par `renderTrades()` : la page est redessinée (dépliés repliés, retour en haut, focus
-  perdu). Même remède que #160 : mettre à jour sur place ce qui dépend de la possession.
+- [architecte + avocat-utilisateur] PROCHAINE. « Ce qu'il me manque » : cocher « Je l'ai » depuis la fiche (ou une
+  synchro, un autre onglet) redessine encore la page (« Recherche… », retour en haut, extensions repliées, focus
+  perdu). Plan : `Trade.majManque()` — rien sous la fiche ouverte, à sa fermeture `renderWantsTab({ doux: true })`
+  (`begin({ garderPosition })`, pas de loader, `details.setgroup` restitués par `data-exclude`, focus sur la même carte
+  ou la voisine) ; compteurs, priorités, « Copier la liste » à jour. Écran « Partenaires » : `renderPartners({ doux })`.
 - [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
   (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
-  js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e par chemin (le scan passe
-  par tests/e2e/multiscan.test.js : zone de la session du scan, à coordonner).
+  js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e dans classeur-page.test.js :
+  « Déplacer » par l'interface (sélection → `sel-move` → cible), le scan par `BinderUI.importPage(slots, { to })`
+  (le contrat qu'appelle multiscan.js) — sans toucher tests/e2e/multiscan.test.js (architecte).
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».

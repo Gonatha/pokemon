@@ -2645,16 +2645,7 @@ function syncCheckAll(){
 
 // Redessine une carte de la grille après un changement
 function refreshCardEl(id){
-  if(view === "trades"){
-    // Propositions (carte cochée depuis la fiche d'une vignette) : rien n'y dépend de la possession — pas de redessin,
-    // qui repliait l'historique, ramenait en haut et perdait le focus (testeur) ; seul le compteur « Mes doubles » suit
-    if(window.Trade?.tab === "propositions" && $("#main .trade")){
-      const n = $('#main .tabs a[data-tab="doubles"] .note');
-      if(n) n.textContent = `(${Object.keys(owned).reduce((a, x) => a + tradeN(x), 0)})`;
-      return;
-    }
-    renderTrades(); return;
-  }
+  if(view === "trades"){ majEchanges(); return; }
   const el = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
   if(!current) return;
   const c = current.cards.find(x => x.id === id); if(!c) return;
@@ -2903,6 +2894,22 @@ function offersValue(){
   const ids = Object.keys(owned).filter(id => tradeN(id) > 0), priced = ids.filter(id => refPrice(id) != null);
   return { txt: priced.length ? fmtEur(priced.reduce((a, id) => a + refPrice(id) * tradeN(id), 0)) : "—",
     label: priced.length < ids.length ? `valeur · ${priced.length}/${ids.length} prix` : "valeur estimée" };
+}
+// La collection a changé pendant une page d'échange (carte cochée depuis une fiche, « + »/« − », synchro, autre onglet,
+// scan, prix de référence) : chaque page sa réponse. Avant, toujours renderTrades() — qui redessine l'ONGLET, et sur la
+// page d'un collectionneur (#p/, #u/) affichait à sa place la liste des partenaires, l'adresse restant la sienne :
+// on perdait l'échange en cours (avocat, architecte).
+function majEchanges(){
+  // Seul le compteur « Mes doubles » des onglets suit, là où la page n'est pas redessinée
+  const compteur = () => { const n = $('#main .tabs a[data-tab="doubles"] .note');
+    if(n) n.textContent = `(${Object.keys(owned).reduce((a, x) => a + tradeN(x), 0)})`; };
+  // Page d'un collectionneur : ses listes ne se recalculent pas sur place (« tu l'as » reste celui de l'ouverture).
+  // Aussi à l'arrivée des images de secours (fbReady) : la page n'est ni remplacée ni recomptée (relecteur)
+  if(/^#(u|p)\//.test(location.hash)){ compteur(); return; }
+  // Propositions chargées : rien n'y dépend de la possession (#160) — pas de redessin (historique replié, retour en
+  // haut, focus perdu)
+  if(window.Trade?.tab === "propositions" && $("#main .tabs") && !$("#main .loader")){ compteur(); return; }
+  renderTrades();
 }
 function renderTrades(){
   if(window.Trade && Trade.tab !== "doubles"){ Trade.render(); return; }
@@ -3961,7 +3968,7 @@ function collectionReplaced(prev){
   try{
     updateGlobal(); renderSide(); rafraichirRepliAccueil();
     // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
-    if(view === "trades"){ if(!/^#(u|p)\//.test(location.hash)) renderTrades(); }
+    if(view === "trades") majEchanges();
     else if(current) renderSet(); else window.BinderUI?.refresh();
   }catch(e){}
 }
@@ -3983,7 +3990,7 @@ $("#gTrend").addEventListener("click", openValueHistory);
 $("#priceMode").value = priceMode;
 $("#priceMode").addEventListener("change", e => {
   priceMode = e.target.value; LS.set("pk.priceMode", priceMode);
-  updateGlobal(); if(current) renderSet(); else if(view === "trades") renderTrades();
+  updateGlobal(); if(current) renderSet(); else if(view === "trades") majEchanges();
   toast("Prix utilisé : " + MODE_LABEL[priceMode].toLowerCase());
 });
 
@@ -4032,7 +4039,8 @@ document.addEventListener("DOMContentLoaded", () => {
 // Une fois les images de secours chargées, on redessine la vue affichée si elle en a besoin
 fbReady.then(d => {
   if(!d) return;
-  if(view === "trades") renderTrades();
+  // Page d'un collectionneur : ni remplacée (renderTrades() y mettait la liste des partenaires) ni redessinée — relecteur
+  if(view === "trades") majEchanges();
   else if(current && $("#grid") && current.cards.some(c => !c.image)) renderGrid();
 });
 
@@ -4537,7 +4545,7 @@ function markScanned(c){
       if(el){ el.classList.add("just-owned"); setTimeout(() => el.classList.remove("just-owned"), 1000); }
     }
     refreshKpis();
-  } else if(view === "trades") renderTrades();
+  } else if(view === "trades") majEchanges();
   updateGlobal(); renderSide();
   fetchPrice(id).then(() => { refreshCardPrice(id); updateGlobal(); if($("#kOwned")) refreshKpis(); }).catch(() => {});
 }
