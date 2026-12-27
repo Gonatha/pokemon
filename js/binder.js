@@ -758,7 +758,7 @@
 
 /* ================= Interface (navigateur uniquement) =================
  * Utilise les globales de index.html : binders, owned, ownedMeta, items, prices, refPrice, qty, copyConds,
- * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, setRank, idSet, LS, esc,
+ * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, ficheFermee, setRank, idSet, LS, esc,
  * fmtEur, toast, lang, priceMode, MODE_LABEL, SET_GROUPS, PARENT_OF, renderSide, view, current.
  */
 (function initBinderUI(){
@@ -1896,16 +1896,22 @@
       <div class="bd-tray-cards">${cards}</div>
     </div>`;
   }
-  // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page
-  function openFiche(id) {
+  // Fiche d'une carte : on passe d'une carte à l'autre du classeur (ordre des pochettes) ou du bac « Mis de côté » ;
+  // au retour, on signale si la carte (désormais possédée) termine une page
+  function openFiche(id, deBac) {
     const b = store.get(ui.id);
     const before = b ? pageDone(b) : null;
-    openCard(id);
+    const suite = b ? [...new Set((deBac ? b.tray || [] : b.slots).filter(Boolean))] : [];
+    openCard(id, suite.includes(id) && suite.length > 1 ? { suite, noms: Object.fromEntries(suite.map(x => [x, cardMeta(x).name])) } : {});
     const d = document.getElementById("dlg");
     d.addEventListener("close", () => {
       if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
-      const nb = store.get(ui.id);
+      const nb = store.get(ui.id), vue = ficheFermee;
+      // Après avoir défilé : le classeur s'ouvre à la page de la dernière carte vue, et le focus y revient
+      const k = !deBac && vue && vue !== id && nb ? nb.slots.indexOf(vue) : -1;
+      if (k >= 0) ui.face = Math.floor(k / B.perFace(nb));
       render(true);
+      if (k >= 0) { const p = document.querySelector(`.bd-pocket[data-slot="${k}"]`); if (p) { p.focus({ preventScroll: true }); p.scrollIntoView({ block: "nearest" }); } }
       if (!nb || !before) return;
       const after = pageDone(nb);
       const done = after.findIndex((x, i) => x && !before[i]);
@@ -1945,7 +1951,7 @@
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, s = swipe; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { turn(dx < 0 ? 1 : -1); return; }
       if (Math.hypot(dx, dy) < 8 && s.p && s.p.dataset.id) openFiche(s.p.dataset.id);
-      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id); }
+      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id, true); }
     });
   }
   function dragMove(e) {
@@ -2588,7 +2594,7 @@
       const x = store.get(b.id); x.invested = p.value != null && p.value > 0 ? p.value : null; store.save(x); financeDialog(x);
     };
     if (focusInvested) inv.focus();
-    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
+    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card, !b.slots.includes(x.dataset.card)); });   // absente des pochettes : du bac
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
     d.querySelector("#bfRefresh").onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;

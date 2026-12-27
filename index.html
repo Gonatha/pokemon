@@ -2719,7 +2719,7 @@ $("#main").addEventListener("click", async e => {
     refreshCardPrice(id); refreshKpis(); updateGlobal(); return;
   }
   const op = e.target.closest("[data-open]");
-  if(op){ openCard(op.dataset.open, { suite: suiteDe(op) }); return; }
+  if(op){ ouvrirDepuis(op); return; }
   // Même geste que le filtre « Toutes » (la recherche est gardée) ; le focus va à la première carte trouvée
   if(e.target.id === "voirToutes"){ $('[data-f="all"]')?.click(); $("#grid [data-open]")?.focus({ preventScroll: true }); return; }
   if(e.target.id === "clearQ"){ query = ""; $("#q").value = ""; appliquerComplement(); renderGrid(); memoriserSet(); $("#q").focus(); return; }
@@ -3144,13 +3144,33 @@ function showArtwork(dlg, rarity){
 
 // Défilement d'une fiche à l'autre : la suite est celle de la grille d'où la fiche a été ouverte (extension,
 // collection, recherche), figée à l'ouverture — cocher ou décocher sous un filtre ne fait pas sauter de carte.
-let ficheSuite = null, ficheDepart = null, ficheSeq = 0;
+// Aussi depuis « Cartes à échanger », les listes d'un échange et les classeurs. ficheDepuis : la liste d'origine
+// (le focus y revient), ficheNoms : le nom des cartes de la suite absentes de l'extension et de la collection.
+let ficheSuite = null, ficheDepart = null, ficheSeq = 0, ficheDepuis = null, ficheNoms = {};
 // Voisines préchargées : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
 // comme avant (relecteur : un cache permanent aurait resservi la fiche d'une autre langue et retamponné un vieux prix)
 const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, t }
+// La suite d'une fiche : les cartes de la liste d'où elle est ouverte, dans l'ordre affiché. Grille de
+// l'extension ou de la collection ; « Cartes à échanger » : toutes ses extensions à la suite ; ailleurs
+// (échanges avec un collectionneur…), la liste touchée seulement.
+function listeDe(el){
+  const g = el?.closest?.(".grid");
+  if(g && !g.closest(".tradegroup")) return { box: g, sel: "[data-open]" };
+  return el?.closest?.(".tradegroup") ? { box: $("#main"), sel: ".tradegroup [data-open]" } : null;
+}
 function suiteDe(el){
-  const g = el?.closest?.("#grid");
-  return g ? [...new Set([...g.querySelectorAll("[data-open]")].map(b => b.dataset.open))] : null;
+  const L = listeDe(el);
+  return L ? [...new Set([...L.box.querySelectorAll(L.sel)].map(b => b.dataset.open))] : null;
+}
+// Ouvre la fiche d'une tuile en retenant sa liste : la même carte peut figurer dans deux listes d'une page
+// (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») et le retour se fait dans celle d'où l'on vient (relecteur)
+function ouvrirDepuis(op){
+  const L = listeDe(op), noms = {};
+  if(L) L.box.querySelectorAll(L.sel).forEach(b => {
+    const n = b.closest("[data-id]")?.querySelector(".cname")?.textContent;
+    if(n && !noms[b.dataset.open]) noms[b.dataset.open] = n;
+  });
+  openCard(op.dataset.open, { suite: suiteDe(op), depuis: L, noms });
 }
 function prechargerFiche(id){
   const k = lang + ":" + id, e = ficheCache.get(k);
@@ -3169,8 +3189,8 @@ async function openCard(id, opts = {}){
   memoriserSet();   // la fiche peut mener ailleurs (Explorer) : la position de l'extension est gardée pour le retour
   const dlg = $("#dlg");
   const seq = ++ficheSeq;   // une fiche demandée après celle-ci (défilement rapide) la remplace : la plus récente gagne
-  if(opts.suite){ ficheSuite = opts.suite; ficheDepart = id; }
-  else if(!dlg.open || !ficheSuite?.includes(id)) ficheSuite = ficheDepart = null;
+  if(opts.suite){ ficheSuite = opts.suite; ficheDepart = id; ficheDepuis = opts.depuis || null; ficheNoms = opts.noms || {}; }
+  else if(!dlg.open || !ficheSuite?.includes(id)){ ficheSuite = ficheDepart = ficheDepuis = null; ficheNoms = {}; }
   dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
   const m = ownedMeta[id] || {};
@@ -3203,7 +3223,7 @@ async function openCard(id, opts = {}){
   if(seq !== ficheSeq || !dlg.open) return;   // une autre fiche a été demandée, ou la fiche a été fermée
   const nb = CardfolioCore.cardNeighbors(ficheSuite, id), navOk = nb.i >= 0 && nb.n > 1;
   const navBtn = (dir, cible) => {
-    const m = cible && (current?.cards.find(x => x.id === cible) || ownedMeta[cible]);
+    const m = cible && (current?.cards.find(x => x.id === cible) || ownedMeta[cible] || (ficheNoms[cible] ? { name: ficheNoms[cible] } : null));
     const nom = m?.name ? ` : ${m.name}` : "";
     return `<button type="button" class="fiche-nav ${dir}" data-nav="${dir}" aria-label="${dir === "prev" ? "Carte précédente" : "Carte suivante"}${esc(nom)}"${cible ? "" : " disabled"}>
       <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${dir === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
@@ -3550,10 +3570,12 @@ function allerFiche(dir, focus){
   dlg.addEventListener("close", () => {
     // L'événement arrive après coup : une fiche rouverte entre-temps garde sa suite et son chargement
     if(dlg.open) return;
-    const id = dlg.dataset.card, depart = ficheDepart, suite = ficheSuite;
-    ficheSuite = ficheDepart = null; ficheSeq++;
+    const id = dlg.dataset.card, depart = ficheDepart, suite = ficheSuite, L = ficheDepuis;
+    ficheSuite = ficheDepart = ficheDepuis = null; ficheNoms = {}; ficheSeq++;
     if(!suite || !id || id === depart) return;
-    const b = [...document.querySelectorAll("#grid [data-open]")].find(x => x.dataset.open === id);
+    // D'abord dans la liste d'origine ; redessinée entre-temps, la grille (ou la page) en tient lieu
+    const dans = L?.box?.isConnected ? L.box.querySelectorAll(L.sel) : document.querySelectorAll($("#grid") ? "#grid [data-open]" : "#main [data-open]");
+    const b = [...dans].find(x => x.dataset.open === id);
     if(b){ b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest" }); }
   });
 })();
@@ -3830,7 +3852,9 @@ function collectionReplaced(prev){
     else if(current) renderSet(); else window.BinderUI?.refresh();
   }catch(e){}
 }
-$("#dlg").addEventListener("close", () => { delete $("#dlg").dataset.card; });
+// ficheFermee : la dernière carte vue dans la fiche, pour qui l'a ouverte (le classeur rouvre à sa page)
+let ficheFermee = null;
+$("#dlg").addEventListener("close", () => { ficheFermee = $("#dlg").dataset.card || null; delete $("#dlg").dataset.card; });
 
 /* ================= Langue ================= */
 $("#lang").value = lang;

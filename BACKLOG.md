@@ -19,6 +19,15 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [propriétaire] 2026-12-27 : « Étendre le défilement » (réponse à la question posée après #127). La fiche passe
+  d'une carte à l'autre depuis « Cartes à échanger » (toutes extensions à la suite, dans l'ordre affiché), depuis
+  chaque liste d'un échange avec un collectionneur et de « Ce qu'il me manque » (la liste touchée seulement), et depuis un classeur (ordre des
+  pochettes, doublons comptés une fois ; le bac « Mis de côté » a sa propre suite). En fermant après avoir défilé,
+  le classeur s'ouvre à la page de la dernière carte vue et le focus revient sur sa pochette (`ficheFermee`).
+  Mêmes gestes que #127 (doigt, flèches, clavier). Relecteur NO-GO : la même carte figure dans deux listes de la
+  page d'un collectionneur (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») → le focus repartait en haut ;
+  corrigé : la fiche retient sa liste d'origine (`ficheDepuis`). Les flèches nomment aussi les cartes d'un
+  partenaire ou d'un classeur (`ficheNoms`). tests/e2e/defilement-listes.test.js (rouge sur main).
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (0 h). La PROCHAINE : l'import d'une sauvegarde disait
   « Rien de nouveau : tout était déjà dans ta collection » alors qu'il venait de rendre exemplaires, état, cartes à
   l'échange (publiées, synchronisées) et prix perso à des cartes déjà là. `importBackup` compte désormais
@@ -215,6 +224,8 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 - [relecteur] Import : une carte avec une entrée locale triviale (`{q:1,c:"",t:0}`) ne reprend pas les
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
+- [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
+  1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
 - [architecte] Mineur : `collectionReplaced` ne redessine la fiche ouverte que si `owned`/`items` changent ;
   après une synchro du prix perso ou de la priorité, elle reste périmée (l'étoile peut faire l'inverse de ce
   qu'elle affiche). Aussi : photos de couverture des classeurs absentes de l'export (format plus lourd).
