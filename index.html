@@ -1487,7 +1487,8 @@ function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.no
 async function priceFromCard(card, id){
   let p = compactPricing(card.pricing) || {}, enEnPanne = false;
   // Les vieilles cartes n'ont parfois un prix que dans la version anglaise de la base
-  if(!p.cm && lang !== "en"){
+  // (fiche déjà anglaise, `en` : c'est elle, inutile de la redemander)
+  if(!p.cm && lang !== "en" && !card.en){
     try{
       const en = await getJSON(`/en/cards/${encodeURIComponent(id)}`);
       const pe = compactPricing(en.pricing) || {};
@@ -1516,15 +1517,27 @@ async function getCard(id){
 }
 async function fetchPrice(id, force){
   if(!force && priceFresh(id)) return prices[id];
-  const card = await getCard(id);
-  return priceFromCard(card, id);
+  // La carte reçue pour son prix sert aussi à sa fiche : l'ouvrir ensuite n'attend plus le réseau
+  const p = getCard(id), prix = p.then(card => priceFromCard(card, id));
+  garderFiche(id, p, prix);
+  return prix;
 }
 // File d'attente : charge les prix de plusieurs cartes, 6 à la fois
 // stop() : renvoie vrai pour abandonner la suite (ex. l'utilisateur a quitté l'extension)
+// Une fiche que l'utilisateur attend passe d'abord : la file ne lance plus rien tant qu'elle charge (4 s au plus,
+// pour qu'une fiche qui ne répond pas ne bloque pas les prix)
+let ficheAttendue = null;
+function passerDevant(charge){
+  const p = Promise.race([charge.catch(() => {}), new Promise(ok => setTimeout(ok, 4000))])
+    .then(() => { if(ficheAttendue === p) ficheAttendue = null; });
+  ficheAttendue = p;
+}
 async function priceQueue(ids, force, onEach, stop){
   let i = 0, done = 0, fail = 0;
   const worker = async () => {
-    while(i < ids.length && !(stop && stop())){
+    while(true){
+      while(ficheAttendue) await ficheAttendue;
+      if(i >= ids.length || (stop && stop())) break;
       const id = ids[i++];
       try{ await fetchPrice(id, force); }catch(e){ fail++; }
       done++; onEach && onEach(id, done);
@@ -3237,9 +3250,9 @@ function showArtwork(dlg, rarity){
 // Aussi depuis « Cartes à échanger », les listes d'un échange et les classeurs. ficheDepuis : la liste d'origine
 // (le focus y revient), ficheNoms : le nom des cartes de la suite absentes de l'extension et de la collection.
 let ficheSuite = null, ficheDepart = null, ficheSeq = 0, ficheDepuis = null, ficheNoms = {};
-// Voisines préchargées : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
+// Voisines préchargées et cartes lues pour leur prix : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
 // comme avant (relecteur : un cache permanent aurait resservi la fiche d'une autre langue et retamponné un vieux prix)
-const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, t }
+const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, prix: promesse de son prix s'il est déjà traité, t }
 // La suite d'une fiche : les cartes de la liste d'où elle est ouverte, dans l'ordre affiché. Grille de
 // l'extension ou de la collection ; « Cartes à échanger » : toutes ses extensions à la suite ; ailleurs
 // (échanges avec un collectionneur…), la liste touchée seulement.
@@ -3268,15 +3281,19 @@ function ouvrirDepuis(op){
 function prechargerFiche(id){
   const k = lang + ":" + id, e = ficheCache.get(k);
   if(e && Date.now() - e.t < 120000) return;
-  const p = getCard(id);
+  garderFiche(id, getCard(id));
+}
+function garderFiche(id, p, prix){
+  const k = lang + ":" + id;
   p.catch(() => { if(ficheCache.get(k)?.p === p) ficheCache.delete(k); });
-  ficheCache.set(k, { p, t: Date.now() });
-  while(ficheCache.size > 6) ficheCache.delete(ficheCache.keys().next().value);
+  ficheCache.delete(k);   // remise en fin de file : la plus ancienne part la première
+  ficheCache.set(k, { p, prix, t: Date.now() });
+  while(ficheCache.size > 300) ficheCache.delete(ficheCache.keys().next().value);   // ≈ 3 Ko par carte
 }
 function chargerFiche(id){
   const k = lang + ":" + id, e = ficheCache.get(k);
   ficheCache.delete(k);
-  return e && Date.now() - e.t < 120000 ? e.p : getCard(id);
+  return e && Date.now() - e.t < 120000 ? e : { p: getCard(id) };
 }
 async function openCard(id, opts = {}){
   memoriserSet();   // la fiche peut mener ailleurs (Explorer) : la position de l'extension est gardée pour le retour
@@ -3303,8 +3320,10 @@ async function openCard(id, opts = {}){
   if(!dlg.open) dlg.showModal();
   let card = null, charge = null;   // charge : la carte telle que TCGdex l'a rendue (jamais la fiche de secours)
   try{
-    card = charge = await chargerFiche(id);
-    await priceFromCard(card, id);
+    const f = chargerFiche(id);
+    passerDevant(f.p);
+    card = charge = await f.p;
+    await (f.prix || priceFromCard(card, id));   // prix déjà traité par la file : ni redemandé, ni redaté
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
   if(seq !== ficheSeq){ return; }
