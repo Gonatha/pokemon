@@ -812,3 +812,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   de l'utilisateur quand celui-ci purge des caches ; une affirmation « chaque correctif rougit » se vérifie chemin
   par chemin ; une PR en attente d'accord se garde fusionnable (docs/amelioration-continue.md).
 - Action : `retenirPage` en écriture directe ; test « cartes à ranger » ; règle ajoutée à la boucle.
+
+### 2026-12-27 — [relecteur] Un garde-fou recommandé rouvre le défaut voisin par un autre chemin
+- Contexte : #158, les photos de classeur suivent la sauvegarde. Le relecteur fait corriger un toast « Rien de
+  nouveau » mensonger quand des photos échouent, et recommande en plus de sauter les photos quand la collection
+  n'a pas pu s'écrire. Appliqué tel quel, ce saut ne comptait pas les photos sautées : le même « Rien de nouveau »
+  revenait par ce chemin. Le relecteur l'a vu à la relecture de confirmation ; corrigé en comptant chaque photo
+  sautée. Aussi : une photo remplacée par une couleur partait dans un fichier qu'on peut transmettre (export
+  aligné sur la règle de l'import), et un plafond par image contre un fichier fabriqué.
+- Leçon : une recommandation appliquée se relit comme un diff neuf ; chaque « sauter / ignorer » se demande ce
+  que dit alors le message à l'utilisateur. Une donnée qu'on croit remplacée ne doit pas partir dans un export.
+- Action : point ajouté à la liste du relecteur.

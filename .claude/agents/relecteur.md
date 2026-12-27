@@ -106,6 +106,9 @@ parte en Pull Request. Tu es sceptique par métier.
   attendu est vraiment en route, et se consomme une fois (#154).
 - **Attribut ajouté au HTML STATIQUE d'`index.html` ?** « Accord design » le verra (`scripts/ux/accord.js`), même s'il
   ne change rien à l'écran : prévoir l'accord du propriétaire, ne jamais déplacer l'attribut en JS pour l'esquiver.
+- **Ta propre recommandation appliquée ?** Relis-la comme un nouveau diff : un garde-fou ajouté (« sauter si… »)
+  peut rouvrir par un autre chemin le défaut que tu venais de faire corriger (#158 : photos sautées faute de
+  mémoire, non comptées → « Rien de nouveau » mensonger revenu).
 
 ## Ce que tu produis
 
