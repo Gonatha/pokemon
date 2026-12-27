@@ -42,6 +42,7 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 | `js/binder.js`           | Classeurs virtuels : logique pure testée (format, rangement, redimensionnement sans perte, valorisation, conseils) + pages `#classeurs` / `#classeur-<id>` |
 | `js/multiscan.js`        | Scan d'une page de classeur entière : repérage de la grille, règles de confiance (pur, testé) + relecture en grille et rangement en classeur. Mesures : `docs/scan-page.md` |
 | `js/live.js`             | Scanner en continu : logique pure testée (format/débit/nom de la vidéo, verdict, anti-répétition, bandeau) + mode continu du scanner (son, liste de séance, enregistrement vidéo sur l'appareil) |
+| `js/vision.js`, `js/direct.js` | « Prix en direct » : cartes reconnues à l'illustration (pur, testé, Web Worker) et prix posés sur l'image de la caméra. Catalogue `data/card-prints.bin`, à régénérer à chaque nouvelle extension : `docs/prix-direct.md` |
 | `js/track.js`            | Journal d'usage anonyme |
 | `config.js`              | Config Supabase (URL + clé anon publique) |
 | `supabase-setup.sql`     | Schéma, fonctions RPC et politiques RLS |

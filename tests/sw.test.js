@@ -134,3 +134,15 @@ test("sw : chaque fichier de la coquille existe, et chaque script local de la pa
   assert.ok(scripts.length >= 5, "scripts trouvés");
   for (const sc of scripts) assert.ok(liste.includes(sc), `${sc} chargé par la page mais absent de la coquille hors ligne`);
 });
+
+test("empreintes des cartes : hors de la coquille, dans un cache nommé d'après leur contenu", async () => {
+  const k = require("node:crypto").createHash("sha256").update(fs.readFileSync(path.join(__dirname, "..", "data", "card-prints.bin"))).digest("hex").slice(0, 8);
+  const sw = monter();
+  sw.reseau = sw.ok("empreintes");
+  assert.equal(await sw.demander("data/card-prints.bin"), "empreintes");
+  assert.ok(sw.caches.get(`prints-${k}`)?.size, "PRINTS (sw.js) ne correspond pas à data/card-prints.bin : relancer scripts/prix-direct/build.py");
+  sw.reseau = () => { throw new TypeError("Failed to fetch"); };
+  assert.equal(await sw.demander("data/card-prints.bin"), "empreintes", "disponible hors ligne ensuite");
+  await sw.activer();
+  assert.ok(sw.caches.has(`prints-${k}`), "gardé quand l'app change de version");
+});

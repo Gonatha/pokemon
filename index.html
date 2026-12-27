@@ -4600,6 +4600,7 @@ function openScanner(){
   sdlg.querySelector("#scanPage").onclick = () => window.MultiScan?.open();
   sdlg.querySelector("#scanForm").onsubmit = onScanManual;
   window.LiveScan?.attach();   // bouton « Mode continu » (js/live.js)
+  window.DirectPrices?.attach();   // bouton « Prix en direct » (js/direct.js)
   if(!sdlg.open) sdlg.showModal();
   startCamera();
   getOCR().catch(() => scanStatus("Impossible de charger la lecture de texte : vérifie ta connexion internet."));
@@ -4811,5 +4812,7 @@ if(LS.get("pk.scanUsed")){
 <script src="js/binder.js"></script>
 <script src="js/multiscan.js"></script>
 <script src="js/live.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/direct.js"></script>
 </body>
 </html>

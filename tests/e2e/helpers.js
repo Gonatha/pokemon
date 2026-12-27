@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { tcgdex } = require("./fixtures");
+const F = require("../fausses-cartes");
 
 const ROOT = path.resolve(__dirname, "../..");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
@@ -110,6 +111,21 @@ async function fakeScanner(page){
   });
 }
 
+// Caméra qui filme des cartes dessinées (tests/fausses-cartes.js), avec le catalogue d'empreintes qui va avec.
+// ids : { identifiant de carte: n° de dessin }
+async function fausseVue(context, cartes, ids = { "sv01-001": 1, "sv02-002": 2 }){
+  const im = F.image(450, 480, cartes);
+  await context.route("**/data/card-prints.bin", route => route.fulfill({ status: 200, contentType: "application/octet-stream", body: F.catalogue(ids) }));
+  await context.addInitScript(({ b64, w, h }) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d"), d = new ImageData(Uint8ClampedArray.from(atob(b64), c => c.charCodeAt(0)), w, h);
+      const pose = () => g.putImageData(d, 0, 0); pose(); setInterval(pose, 40);
+      return cv.captureStream(25);
+    };
+  }, { b64: Buffer.from(im.data).toString("base64"), w: im.width, h: im.height });
+}
+
 const ls = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem(k) || "null"), key);
 
-module.exports = { setup, openApp, ls, FAKE_CAMERA, fakeScanner };
+module.exports = { setup, openApp, ls, FAKE_CAMERA, fakeScanner, fausseVue };
