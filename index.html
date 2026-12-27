@@ -2932,6 +2932,8 @@ function majEchanges(){
   // Propositions chargées : rien n'y dépend de la possession (#160) — pas de redessin (historique replié, retour en
   // haut, focus perdu)
   if(window.Trade?.tab === "propositions" && $("#main .tabs") && !$("#main .loader")){ compteur(); return; }
+  // « Ce qu'il me manque » affiché : redessin en place (position, extensions dépliées, focus), après la fiche
+  if(window.Trade?.tab === "manque" && window.Trade.majManque && $("#main .tabs") && !$("#main .loader")){ Trade.majManque(); return; }
   renderTrades();
 }
 function renderTrades(){

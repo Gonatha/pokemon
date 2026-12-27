@@ -19,6 +19,23 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (18 h). Leur PROCHAINE (validée à la passe de 16 h) :
+  « Ce qu'il me manque » se redessinait entièrement à chaque carte cochée depuis sa fiche (ou dans un autre onglet,
+  par une synchro) : « Recherche… », retour en haut, extensions repliées, focus perdu — à chaque carte achetée en
+  boutique. Désormais `Trade.majManque()` (appelé par `majEchanges`) : fiche ouverte → rien sous elle (ses flèches
+  restent justes), à sa fermeture un redessin EN PLACE (`renderWantsTab({ doux })` : pas de chargement, position et
+  extensions dépliées/repliées rendues par `data-exclude`, focus sur la même carte ou la voisine au même rang, sinon
+  « Copier la liste ») ; compteurs, priorités et « Copier la liste » à jour. Écran « Partenaires » inchangé (redessin).
+  Relecteur NO-GO (2, reproduits) : l'écouteur de fermeture redessinait la liste PAR-DESSUS la page atteinte par
+  « retour » (`view`/`Trade.tab` inchangés) → il revérifie l'adresse ; focus et dépliés capturés avant le chargement,
+  rendus périmés → lus après l'attente. Aussi : la voisine ne se cherche que parmi les cartes visibles (pas dans une
+  extension repliée). Testeur : une fiche ouverte PENDANT un redessin lent (extension à charger) → page redessinée
+  sous elle, focus perdu → le redessin attend sa fermeture ; tests « chargement lent » (focus déplacé pendant
+  l'attente, fiche ouverte pendant l'attente). Mineurs notés : dernière carte d'une extension, autres repliées → focus
+  sur « Copier la liste » hors écran (le titre du groupe voisin serait mieux) ; plusieurs cartes retirées d'un coup →
+  « même rang » saute des voisines. tests/e2e/manque-sur-place.test.js + manque-lent.test.js (rouges sur main ;
+  chaque correctif retiré seul rougit).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-27 (16 h). Plus grave que noté : sur la page d'un partenaire
   (`#p/`), « Je l'ai » depuis la fiche (et « + »/« − ») remplaçait la page par la liste « Partenaires d'échange »,
   l'adresse restant `#p/…` — l'échange en cours perdu (mesuré par l'avocat). Cause : tout changement de la collection
@@ -355,11 +372,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [architecte + avocat-utilisateur] PROCHAINE. « Ce qu'il me manque » : cocher « Je l'ai » depuis la fiche (ou une
-  synchro, un autre onglet) redessine encore la page (« Recherche… », retour en haut, extensions repliées, focus
-  perdu). Plan : `Trade.majManque()` — rien sous la fiche ouverte, à sa fermeture `renderWantsTab({ doux: true })`
-  (`begin({ garderPosition })`, pas de loader, `details.setgroup` restitués par `data-exclude`, focus sur la même carte
-  ou la voisine) ; compteurs, priorités, « Copier la liste » à jour. Écran « Partenaires » : `renderPartners({ doux })`.
 - [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
   (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
   js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e dans classeur-page.test.js :
