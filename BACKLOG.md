@@ -78,6 +78,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   rangée dans un classeur existant (`importPage`) et « Déplacer vers un autre classeur » n'ouvrent pas la cible sur
   les cartes ajoutées. tests/e2e/classeur-page.test.js (rouge sur main ; chaque chemin couvert rougit sans son
   correctif).
+- [avocat-utilisateur + architecte] Passe du 2026-12-27 (8 h). La PROCHAINE de l'avocat : la touche « Rechercher »
+  du clavier d'un téléphone ne faisait rien dans les champs qui filtrent à la frappe (`#q`, `#homeQ`, `#setSearch`,
+  `#bwPickQ`, `#bwSetQ`) : le clavier restait et cachait la grille. L'avocat : Entrée range le clavier et RIEN
+  d'autre (ouvrir le 1er résultat surprendrait, surtout dans l'assistant de classeur). L'architecte : aucun rôle
+  d'Entrée dans ces champs (ni formulaire ni écouteur) ; `enterkeyhint="search"` sert de marqueur ; un écouteur
+  délégué → `blur()`, seulement au doigt (`pointer: coarse`), jamais pendant une composition (IME). Écarté : modifier
+  `tests/e2e/helpers.js` (harnais, accord du propriétaire) → le tactile est émulé dans le test (CDP). Limite : une
+  tablette tactile avec clavier physique perd aussi le focus. Testeur ROUGE : sur l'accueil, « Rechercher » touché
+  avant l'arrivée des cartes → le champ n'avait plus le focus, ne remontait plus, les cartes naissaient hors de vue
+  (tablette) → `homeRange` : le rendu de CE texte remonte le champ une fois, posé seulement si ce rendu est attendu
+  (`homeAttente` ; sinon un changement de langue faisait sauter la page plus tard — relecteur, testeur). Relecteur : un champ de formulaire
+  marqué serait annulé par `blur()` → `e.target.form` exclu. DESIGN : l'attribut sur `#setSearch` (HTML statique)
+  déclenche « Accord design » → PR laissée ouverte pour le propriétaire (seule la touche du clavier change).
+  tests/e2e/recherche-clavier.test.js (rouge sur main ; chaque garde retirée seule rougit).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (6 h). La PROCHAINE de l'architecte, l'avocat d'accord pour
   la faire d'abord (donnée fausse synchronisée et publiée, permanente) : une carte cochée pendant une panne de la
@@ -341,10 +355,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [avocat-utilisateur] PROCHAINE. La touche « Rechercher » du clavier ne fait rien dans les champs de recherche
-  (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
-  délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
-  sur téléphone. e2e : contexte tactile vs souris, chaque champ.
 - [architecte + avocat-utilisateur] PROCHAINE. « Ce qu'il me manque » : cocher « Je l'ai » depuis la fiche (ou une
   synchro, un autre onglet) redessine encore la page (« Recherche… », retour en haut, extensions repliées, focus
   perdu). Plan : `Trade.majManque()` — rien sous la fiche ouverte, à sa fermeture `renderWantsTab({ doux: true })`
