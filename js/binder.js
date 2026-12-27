@@ -1129,10 +1129,26 @@
     all() { return Object.values(binders || {}).map(B.normalize).filter(Boolean).sort((a, b) => a.created - b.created); },
     get(id) { const b = binders && binders[id]; return b ? B.normalize(b) : null; },
     save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); shelvedChanged(); },
-    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); shelvedChanged(); },
+    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); oublierPage(id); shelvedChanged(); },
   };
   // Le résumé « N rangées en classeur · M à ranger » (index.html) suit chaque rangement
   function shelvedChanged() { if (typeof updateShelved === "function") updateShelved(); }
+  // Page où chaque classeur a été laissé : rouvert (depuis « Classeurs » ou après un rechargement), il reprend là
+  // (avocat : avant, toujours la page 1 — onze « › » pour revenir en page 12). Propre à cet appareil : ni synchro,
+  // ni export (pas dans SYNC_KEYS, aucun tampon).
+  const FACE_KEY = "pk.binderFace";
+  const pagesLues = () => { const m = LS.get(FACE_KEY, {}); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; };
+  function pageMemo(id) { const f = Object.prototype.hasOwnProperty.call(pagesLues(), id) ? pagesLues()[id] : 0; return Number.isInteger(f) && f > 0 ? f : 0; }
+  function retenirPage(id, f) {
+    if (!id || !Number.isInteger(f) || f < 0) return;
+    const m = pagesLues();
+    if (m[id] === f || (!f && !Object.prototype.hasOwnProperty.call(m, id))) return;   // rien de neuf : pas d'écriture
+    const n = { ...m }; if (f) n[id] = f; else delete n[id];
+    // Directement, sans LS.set : un simple marque-page ne doit jamais faire purger les caches hors ligne
+    // (extensions, prix) quand la mémoire est pleine — au pire il n'est pas retenu (relecteur)
+    try { localStorage.setItem(FACE_KEY, JSON.stringify(n)); } catch (e) {}
+  }
+  function oublierPage(id) { retenirPage(id, 0); }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
@@ -1690,7 +1706,7 @@
     const b = store.get(id);
     const main = document.getElementById("main"); if (!main) return;
     if (!b) { main.innerHTML = `<div class="error">Ce classeur n'existe plus. <a href="#classeurs">Voir mes classeurs</a></div>`; return; }
-    if (ui.id !== id) { ui.id = id; ui.face = 0; ui.edit = false; ui.sel = new Set(); ui.undo = []; ui.place = false; }
+    if (ui.id !== id) { ui.id = id; ui.face = pageMemo(id); ui.edit = false; ui.sel = new Set(); ui.undo = []; ui.place = false; }
     begin("binder");
     render();
     window.scrollTo({ top: 0 });
@@ -1712,6 +1728,7 @@
     const two = wide();
     const f = B.faces(b);
     ui.face = Math.max(0, Math.min(f - 1, ui.face));
+    retenirPage(b.id, ui.face);
     const spread = B.spreadOf(ui.face, two).filter(x => x < f);
     // Le bac compte dans la valeur et la progression : une carte mise de côté reste dans le classeur
     const stAll = B.slotStates(B.allCards(b), ctx);
@@ -2408,7 +2425,7 @@
       snapshot(x);
       const p = B.append(x, ids, { newPage: d.querySelector("#adNew").checked });
       const nb = { ...x, slots: p.slots, sheets: p.sheets };
-      ui.face = Math.floor(p.at / B.perFace(x));
+      ui.face = Math.floor(p.at / B.perFace(x)); retenirPage(x.id, ui.face);
       d.close();
       commit(nb, `${plural(ids.filter(Boolean).length, "carte ajoutée", "cartes ajoutées")}${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
     };
@@ -2456,7 +2473,8 @@
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
-        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
+        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
@@ -2494,7 +2512,8 @@
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
-        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
+        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
