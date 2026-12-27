@@ -22,6 +22,8 @@ payant ni image envoyée ; seuls les prix viennent de TCGdex (Cardmarket).
 - Deux reconnaissances concordantes avant d'afficher un prix (une seule si ≥ 0,85 et total ≥ 1,05).
 - **Même illustration dans plusieurs extensions** (Set de Base / Évolutions…) : l'image ne tranche pas, or les prix
   vont de 0,26 € à 5 €. On affiche « dès 0,26 € » et la fiche demande l'édition. Jamais un prix au hasard.
+- Fiche ouverte : la carte affichée ne change jamais seule ; si l'image hésite, la fiche demande l'édition. Un choix de
+  l'utilisateur tient toute la séance, même si la carte sort du champ (`session()` dans `js/direct.js`).
 - Rien n'entre dans la collection sans un geste : « ＋ Je l'ai » par carte, ou « Ajouter les N nouvelles cartes », qui
   laisse de côté les éditions à choisir et les cartes déjà possédées (revoir une carte n'en fait pas un double).
 
