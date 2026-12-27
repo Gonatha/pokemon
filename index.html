@@ -3232,8 +3232,8 @@ async function openCard(id, opts = {}){
   else if(!dlg.open || !ficheSuite?.includes(id)){ ficheSuite = ficheDepart = ficheDepuis = null; ficheNoms = {}; }
   dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
-  // Fiche connue de la carte : gardée tant que la MÊME carte reste ouverte — décochée (fiche retirée), puis la
-  // fiche redessinée hors ligne (prix, synchro) et recochée : son nom n'est pas perdu (testeur)
+  // Fiche connue de la DERNIÈRE carte ouverte (remplacée à l'ouverture d'une autre) : décochée (fiche retirée), puis
+  // redessinée ou rouverte hors ligne (prix, synchro) et recochée, son nom n'est pas perdu (testeur)
   const m = ownedMeta[id] || (ficheConnue?.id === id ? ficheConnue.m : null) || {};
   ficheConnue = m.name ? { id, m } : null;
   const inSet = current?.cards.find(x => x.id === id);
