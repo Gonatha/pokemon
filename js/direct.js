@@ -48,21 +48,23 @@
   // Centre d'une étiquette de largeur w, ramené dans la vue (0..max) : coupée au bord, « 0,75 € » se lirait « 75 € »
   function keepIn(x, w, max) { return Math.max(w / 2 + 2, Math.min(max - w / 2 - 2, x)); }
   // Cartes vues pendant la séance : une ligne par carte, dans l'ordre d'arrivée (rien ne bouge sous le doigt).
-  // Ligne : {n, id, ids (éditions encore possibles), all (toutes celles envisagées), picked (tranché par
+  // Ligne : {n, id, ids (éditions encore possibles), all (celles
+  // entre lesquelles l'utilisateur a choisi ; une lecture abandonnée n'y reste pas), picked (tranché par
   // l'utilisateur : choix d'édition ou ajout, l'image n'y change plus rien), added}.
   function session() {
     let rows = [], next = 1;
     const track = new Map(), removed = new Set();      // piste du suivi -> ligne ; cartes écartées par « × »
     const meet = (a, b) => a.some((x) => b.includes(x));
     // Deux lignes devenues la même carte n'en font plus qu'une ; celle qui est tranchée l'emporte
-    function join(r) {
+    function join(r, open) {
       if (r.ids.length > 1) return r;
       const o = rows.find((x) => x !== r && x.ids.length === 1 && x.id === r.id); if (!o) return r;
-      const keep = o.added || (o.picked && !r.added) || (!r.picked && o.n < r.n) ? o : r, out = keep === o ? r : o;
+      const rank = (x) => (x.added ? 4 : 0) + (x.picked ? 2 : 0) + (x === open ? 1 : 0);
+      const keep = rank(o) > rank(r) || (rank(o) === rank(r) && o.n < r.n) ? o : r, out = keep === o ? r : o;
       keep.added = keep.added || out.added; keep.picked = keep.picked || out.picked;
       out.all.forEach((x) => keep.all.add(x));
       for (const [k, x] of track) if (x === out) track.set(k, keep);
-      rows = rows.filter((x) => x !== out);
+      rows = rows.filter((x) => x !== out); out.into = keep;      // une fiche ouverte sur `out` suit `keep`
       return keep;
     }
     return {
@@ -82,16 +84,17 @@
           track.set(t.key, r);
         }
         if (r.picked) return false;
-        t.ids.forEach((x) => r.all.add(x));
         // fiche ouverte (ou deux exemplaires à l'écran) : un doute s'ajoute, l'identité affichée ne change jamais seule
         const wide = r === open || shared(r), ids = wide ? r.ids.concat(t.ids.filter((x) => !r.ids.includes(x))) : t.ids.slice();
         const id = wide ? r.id : t.id;
         if (id === r.id && ids.length === r.ids.length && ids.every((x) => r.ids.includes(x))) return false;
-        r.id = id; r.ids = ids; join(r);
+        r.id = id; r.ids = ids; r.all = new Set(ids); join(r, open);
         return true;
       },
       // Édition choisie : renvoie la ligne qui reste (fusionnée si la carte était déjà dans la liste)
-      pick(r, id) { r.id = id; r.ids = [id]; r.all.add(id); r.picked = true; return join(r); },
+      pick(r, id) { r.all = new Set(r.ids.concat(id)); r.id = id; r.ids = [id]; r.picked = true; return join(r, r); },
+      // Mauvaise édition choisie : on repose la question
+      unpick(r) { r.picked = false; r.ids = [...r.all]; },
       // Mauvaise reconnaissance : ni cette carte ni ses rééditions ne reviennent. Renvoie les pistes à oublier
       drop(r) {
         r.all.forEach((x) => removed.add(x)); rows = rows.filter((x) => x !== r);
@@ -238,6 +241,7 @@
       const ids = t.picked ? [t.id] : t.alts;
       return { ...t, ids, name: need(t.id).name, ...D.priceTag(pricesOf(ids), fmtEur) };
     });
+    while (st.open?.into) st.open = st.open.into;
     if (news) { renderList(); renderCard(); }
     const top = D.topKey(cards), live = new Set();
     for (const t of cards) {
@@ -274,7 +278,8 @@
 
   /* --- Cartes vues pendant la séance --- */
   const rows = () => st.ses.rows().map((x) => ({ ...x, ...D.priceTag(pricesOf(x.ids), fmtEur) }));
-  // Réécrit un bloc seulement s'il change (un toucher en cours ne perd pas son bouton) et rend le focus à sa ligne
+  // Réécrit un bloc seulement s'il change (un toucher en cours ne perd pas son bouton) et rend le focus au même bouton,
+  // sinon à sa ligne : jamais à un autre bouton, qu'une 2e pression sur Entrée déclencherait (« × » après « Je l'ai »)
   function put(el, html) {
     if (el._html === html) return;
     const a = el.contains(document.activeElement) ? document.activeElement : null, n = a?.closest("[data-n]")?.dataset.n;
@@ -282,7 +287,7 @@
     el._html = html; el.innerHTML = html;
     if (!a) return;
     const zone = (n && el.querySelector(`[data-n="${n}"]`)) || el;
-    ((attr && [...zone.querySelectorAll(`[${attr.name}]`)].find((x) => !x.disabled && x.getAttribute(attr.name) === attr.value)) || zone.querySelector("button:not([disabled])"))?.focus({ preventScroll: true });
+    ((attr && [...zone.querySelectorAll(`[${attr.name}]`)].find((x) => !x.disabled && x.getAttribute(attr.name) === attr.value)) || zone).focus({ preventScroll: true });
   }
   const thumb = (id) => imgOf(id, need(id).card?.image)?.s || "";
   let sched = 0;
@@ -294,7 +299,7 @@
     const k = ready().length;      // bouton toujours présent : son apparition décalerait la liste sous le doigt
     put(el, `<p class="dx-sum">Vu pendant la séance : <b>${esc(D.summary(l, fmtEur))}</b></p>
       <button type="button" class="btn primary" data-dx-all ${k ? "" : "disabled"}>${k > 1 ? `＋ Ajouter les ${k} nouvelles cartes` : k ? "＋ Ajouter la nouvelle carte" : "Aucune nouvelle carte à ajouter"}</button>
-      <ul class="ls-list">${l.map((x) => { const i = need(x.id); return `<li data-n="${x.n}"><img src="${esc(thumb(x.id))}" alt="" onerror="this.style.visibility='hidden'">
+      <ul class="ls-list">${l.map((x) => { const i = need(x.id); return `<li data-n="${x.n}" tabindex="-1"><img src="${esc(thumb(x.id))}" alt="" onerror="this.style.visibility='hidden'">
         <div class="ls-txt"><b>${esc(i.name || "…")}</b><span>${x.ids.length > 1 ? "Plusieurs éditions possibles" : i.error && !i.card ? "Fiche non chargée : vérifie ta connexion" : `${owned[x.id] && !x.added ? `Déjà ×${qty(x.id)} · ` : ""}${esc(setLabel(x.id))} · n° ${esc(i.card?.localId || x.id.split("-").pop())}`}</span></div>
         <b class="ls-price">${esc(x.text)}</b>
         ${x.added ? `<span class="ls-ok">✓ Ajoutée</span>` : x.ids.length === 1 && !owned[x.id] && i.card
@@ -312,7 +317,7 @@
   }
 
   /* --- Une carte touchée : détail, choix de l'édition, ajout --- */
-  function openRow(x, focus) { st.open = x; renderCard(); const b = $s(".dx-card"); b?.scrollIntoView({ block: "nearest" }); if (focus) b?.querySelector("button")?.focus({ preventScroll: true }); }
+  function openRow(x, focus) { st.open = x; renderCard(); const b = $s(".dx-card"); b?.scrollIntoView({ block: "nearest" }); if (focus) b?.focus({ preventScroll: true }); }
   function renderCard() {
     const el = $s(".dx-card"); if (!el) return;
     const x = st.open; if (!x) { el.hidden = true; el.innerHTML = el._html = ""; return; }
@@ -324,6 +329,7 @@
         <p class="sub">${esc(setLabel(id))} · n° ${esc(i.card?.localId || id.split("-").pop())}</p><b class="dx-price">${esc(p.text)}</b>
         <p class="sub">${n ? `Déjà dans ta collection ×${n}` : "Pas encore dans ta collection"}</p></div></div>`}
       <div class="dx-acts">${many ? "" : x.added ? `<span class="ls-ok">✓ Ajoutée</span>` : `<button type="button" class="btn primary" data-dx-add="${esc(id)}" ${i.card ? "" : "disabled"}>＋ ${n ? "Ajouter un exemplaire" : "Je l'ai"}</button>`}
+      ${!many && !x.added && x.picked && x.all.size > 1 ? `<button type="button" class="btn" data-dx-change>Changer d'édition</button>` : ""}
       <button type="button" class="btn" data-dx-shut>Fermer la fiche</button></div>`);
   }
 
@@ -337,7 +343,7 @@
     $s(".scan h2").textContent = "Prix en direct";
     $s(".scan .sub").textContent = "Une carte, une page de classeur, une table : le prix s'affiche sur chaque carte.";
     $s(".scan-view").insertAdjacentHTML("beforeend", `<div class="dx-layer"><svg aria-hidden="true"></svg></div>`);
-    $s(".scan-view").insertAdjacentHTML("afterend", `<div class="dx-panel"><div class="dx-card" hidden></div><div class="dx-seen"></div>
+    $s(".scan-view").insertAdjacentHTML("afterend", `<div class="dx-panel"><div class="dx-card" tabindex="-1" role="group" aria-label="Fiche de la carte" hidden></div><div class="dx-seen" tabindex="-1"></div>
       <button type="button" class="btn" data-dx-off>Quitter les prix en direct</button></div>`);
     boot(); renderList(); status(); awake(true); next();
   }
@@ -377,10 +383,13 @@
     if (tag) { const x = st.ses.row(+tag.dataset.dx); if (x) openRow(x); return; }
     if (t.closest("[data-dx-see]")) { if (line) openRow(line, true); return; }
     const pk = t.closest("[data-dx-pick]");
-    if (pk && st.open) { const x = st.open = st.ses.pick(st.open, pk.dataset.dxPick); for (const k of st.ses.keys(x)) st.trk.pick(k, x.id); renderCard(); renderList(); $s(".dx-card button")?.focus(); return; }
+    if (pk && st.open) { const x = st.open = st.ses.pick(st.open, pk.dataset.dxPick); for (const k of st.ses.keys(x)) st.trk.pick(k, x.id); renderCard(); renderList(); $s(".dx-card")?.focus({ preventScroll: true }); return; }
+    if (t.closest("[data-dx-change]") && st.open) { for (const k of st.ses.keys(st.open)) st.trk.pick(k, null); st.ses.unpick(st.open); renderCard(); renderList(); $s(".dx-card")?.focus({ preventScroll: true }); return; }
     const add = t.closest("[data-dx-add]");
     if (add && st.open) {
-      const x = st.open, c = x.id === add.dataset.dxAdd && addSeen(x);      // la carte affichée, et elle seule if (!c) return;
+      const x = st.open, c = x.id === add.dataset.dxAdd && addSeen(x);
+      // la carte affichée, et elle seule
+      if (!c) return;
       const n = qty(x.id);
       toast(n > 1 ? `${c.name} : exemplaire ajouté, tu en as ${n} ✓` : `${c.name} ajoutée à ta collection ✓`);
       renderCard(); renderList(); $s("[data-dx-shut]")?.focus(); return;
@@ -418,6 +427,7 @@
 .dx-tag{position:absolute;left:0;top:0;border:0;border-radius:9px;padding:5px 9px;background:rgba(12,16,20,.9);color:#fff;font:800 14px/1.2 var(--f-display);white-space:nowrap;cursor:pointer;will-change:transform}
 .dx-tag::before{content:"";position:absolute;inset:-10px -6px}
 .dx-tag.top{background:#2fe06d;color:#06200f;font-size:17px;padding:7px 12px;border-radius:999px;z-index:2}
+.dx-panel [tabindex="-1"]:focus{outline:none}.dx-panel [tabindex="-1"]:focus-visible{outline:2px solid var(--gold)}
 .dx-panel{display:flex;flex-direction:column;gap:10px}
 .dx-sum{margin:0;font-size:14px}
 .dx-card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px}

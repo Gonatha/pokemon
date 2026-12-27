@@ -66,6 +66,30 @@ test("séance : édition choisie, carte perdue puis revue : toujours une seule l
   s.note({ key: 4, id: "a", ids: ["a"] }, null, new Set([3, 4]));
   assert.deepEqual(vues(s), ["b!", "a"]);
 });
+test("séance : une première lecture fausse n'est pas retenue contre la vraie carte", () => {
+  const s = D.session(); s.note({ key: 1, id: "mew", ids: ["mew"] }, null, new Set([1]));
+  s.note({ key: 1, id: "pika", ids: ["pika"] }, null, new Set([1]));
+  const r = s.row(1); r.added = r.picked = true;
+  s.note({ key: 2, id: "mew", ids: ["mew"] }, null, new Set([2]));
+  assert.deepEqual(vues(s), ["pika!", "mew"]);
+  s.drop(r); assert.equal(s.refused({ id: "mew" }), false);
+});
+test("séance : fiche ouverte pendant une fusion : elle suit la ligne qui reste", () => {
+  const s = D.session(), e = new Set([1, 2]);
+  s.note({ key: 1, id: "c", ids: ["c"] }, null, e); s.note({ key: 2, id: "b", ids: ["b"] }, null, e);
+  const open = s.row(2);
+  s.note({ key: 1, id: "b", ids: ["b"] }, open, e);
+  assert.ok(s.rows().includes(open)); assert.equal(s.row(1), open);
+  // l'autre ligne était déjà ajoutée : c'est elle qui reste, et la fiche est renvoyée vers elle
+  s.note({ key: 3, id: "d", ids: ["d"] }, null, new Set([3])); const d = s.row(3); d.added = d.picked = true;
+  s.note({ key: 4, id: "e", ids: ["e", "f"] }, null, new Set([4])); const f = s.row(4);
+  f.ids = ["e", "f", "d"]; assert.equal(s.pick(f, "d"), d); assert.equal(f.into, d);
+});
+test("séance : changer d'édition repose la question avec les mêmes éditions", () => {
+  const s = D.session(); s.note({ key: 1, id: "a", ids: ["a", "b"] }, null, new Set([1]));
+  const r = s.pick(s.row(1), "b"); s.unpick(r);
+  assert.deepEqual(r.ids.slice().sort(), ["a", "b"]); assert.equal(s.pick(r, "a").id, "a");
+});
 test("séance : deux lignes devenues la même carte fusionnent, « Tout ajouter » ne la compte qu'une fois", () => {
   const s = D.session(), e = new Set([1, 2]);
   s.note({ key: 1, id: "b", ids: ["b"] }, null, e); s.note({ key: 2, id: "c", ids: ["c", "d"] }, null, e);

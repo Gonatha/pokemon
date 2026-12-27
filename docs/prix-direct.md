@@ -42,7 +42,8 @@ Sur l'extrait vidéo réel fourni par l'humain (classeur filmé à main levée, 
 étiquettes incrustées) : dans la vraie app, 5 cartes en 1 s environ, 8 en 2 s. Une analyse :
 0,1 à 0,4 s en tâche de fond ; suivi : moins de 10 ms par image.
 
-**Limites** : pas encore essayé sur un vrai téléphone. Dos de cartes, cartes très penchées (plus de 30° environ),
+**Limites** : deux éditions de même illustration posées côte à côte ne font qu'une ligne, et le choix vaut pour les deux ;
+pas encore essayé sur un vrai téléphone. Dos de cartes, cartes très penchées (plus de 30° environ),
 cartes absentes du catalogue ou sans image chez TCGdex : non reconnues. La langue, l'état et la version (holo,
 reverse, 1re édition) ne se voient pas : le prix est la référence habituelle de l'app.
 

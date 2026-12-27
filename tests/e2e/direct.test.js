@@ -140,6 +140,8 @@ test("édition choisie, carte sortie du champ puis revue : une ligne, un exempla
   const page = await dicte();
   await voir(page, [0.3, [A, B]]);
   await page.getByRole("button", { name: /^Choisir l'édition/ }).click();
+  await page.locator(`[data-dx-pick="${A}"]`).click();
+  await page.locator("[data-dx-change]").click();      // trompé d'édition
   await page.locator(`[data-dx-pick="${B}"]`).click();
   for (const ids of [[A, B], [B]]) {
     await voir(page); await page.waitForFunction(() => !document.querySelector(".dx-tag"));
@@ -166,7 +168,9 @@ test("deux exemplaires à l'écran : les deux étiquettes ouvrent la fiche ; le 
   }
   await page.locator("[data-dx-quick]").focus(); await page.keyboard.press("Enter");
   await page.locator(".dx-seen .ls-ok").waitFor();
-  assert.ok(await page.evaluate(() => !!document.activeElement.closest(".dx-seen li")));
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "LI");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".dx-seen li").count(), 1, "une 2e pression sur Entrée ne retire pas la carte");
   assert.deepEqual(page.errors, []); await page.close();
 });
 
@@ -181,5 +185,17 @@ test("fermer pendant le chargement des prix, puis rouvrir : les prix arrivent", 
   await page.waitForFunction(() => document.querySelector("#scanDlg video")?.videoWidth > 0);
   await page.locator("#scanDirect").click(); await voir(page, [0.3, [A]]);
   await page.getByRole("button", { name: /^Pikachu : 5,00/ }).waitFor({ timeout: 8000 });
+  assert.deepEqual(page.errors, []); await page.close();
+});
+
+test("première lecture fausse puis corrigée : la vraie carte, filmée ensuite, a son prix et sa ligne", async () => {
+  const page = await dicte();
+  await voir(page, [0.3, [B]]); await page.getByRole("button", { name: /^Mew :/ }).waitFor();
+  await voir(page, [0.3, [A]]); await page.getByRole("button", { name: /^Pikachu : 5,00/ }).waitFor();
+  await page.getByRole("button", { name: "Ajouter Pikachu à ma collection" }).click();
+  await voir(page); await page.waitForFunction(() => !document.querySelector(".dx-tag"));
+  await voir(page, [0.3, [B]]);
+  await page.getByRole("button", { name: /^Mew : 12,00/ }).waitFor();
+  await page.getByRole("button", { name: "Ajouter Mew à ma collection" }).waitFor();
   assert.deepEqual(page.errors, []); await page.close();
 });
