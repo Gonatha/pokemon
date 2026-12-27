@@ -834,3 +834,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   quand la page n'en dépend pas — mettre à jour sur place ce qui en dépend (ici : le compteur « Mes doubles »).
 - Action : point ajouté aux règles du testeur. Restent au backlog : synchro / prix de référence / scan sur l'onglet
   Propositions, et « Ce qu'il me manque » / page d'un partenaire passent encore par `renderTrades()`.
+
+### 2026-12-27 — [avocat + relecteur] Une page remplacée par une autre ; un redessin retiré dont dépendait un autre état
+- Contexte : #163. L'avocat a MESURÉ ce que le backlog décrivait comme un simple retour en haut : sur la page d'un
+  partenaire, « Je l'ai » depuis la fiche remplaçait la page par la liste des partenaires (`renderTrades()` redessine
+  l'ONGLET, pas la page affichée). Le correctif (`majEchanges()`) retirait ce redessin partout où la page n'en dépend
+  pas ; le relecteur a reproduit qu'un échange appliqué en arrière-plan ne se rafraîchissait plus — ce chemin passait
+  par le redessin retiré. Le testeur a trouvé une branche sans garde-fou (images de secours tardives) et un compteur
+  périmé.
+- Leçon : une entrée du backlog se vérifie avant d'être classée « mineure » (l'avocat mesure). Retirer un redessin,
+  c'est lister ses appelants et ce que chacun change d'autre que la collection.
+- Action : point ajouté à la liste du relecteur.
