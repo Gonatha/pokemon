@@ -419,30 +419,36 @@
     const out = { owned: { ...(L.owned || {}) }, items: { ...(L.items || {}) }, custom: { ...(L.custom || {}) }, ownedMeta: { ...(L.ownedMeta || {}) } };
     const bItems = isObj(backup.items) ? backup.items : {}, bMeta = isObj(backup.details) ? backup.details : {};
     const bCustom = isObj(backup.customPrices) ? backup.customPrices : {};
-    let added = 0, kept = 0;
+    // details / prix : ce que l'import rend à des cartes DÉJÀ là (exemplaires, état, à l'échange ; prix perso) —
+    // avant, seul l'ajout de cartes comptait, et le message disait « Rien de nouveau » (architecte)
+    let added = 0, kept = 0, details = 0, prix = 0;
+    const nouvelles = new Set();
     for (const id of new Set(backup.owned.filter(okId))) {
-      if (out.owned[id]) kept++; else { out.owned[id] = true; added++; }
-      if (!hasOwn(out.items, id) && hasOwn(bItems, id) && isObj(bItems[id])) out.items[id] = normalizeItem(bItems[id]);
+      if (out.owned[id]) kept++; else { out.owned[id] = true; added++; nouvelles.add(id); }
+      if (!hasOwn(out.items, id) && hasOwn(bItems, id) && isObj(bItems[id])) {
+        const it = out.items[id] = normalizeItem(bItems[id]);
+        if (!nouvelles.has(id) && (it.q > 1 || it.t > 0 || it.c || (it.x && it.x.length))) details++;
+      }
       if (!hasOwn(out.ownedMeta, id) && hasOwn(bMeta, id) && isObj(bMeta[id])) out.ownedMeta[id] = { ...bMeta[id] };
     }
     for (const id of Object.keys(bCustom)) {
       const v = bCustom[id];
-      if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) out.custom[id] = v;
+      if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) { out.custom[id] = v; if (!nouvelles.has(id)) prix++; }
     }
     // Préférences de recherche : l'objet local est gardé tel quel s'il n'y a rien à ajouter
     // (sinon `stampChanges` le retamponnerait et le propagerait pour rien)
     const lw = isObj(L.wantPrefs) ? L.wantPrefs : {}, bw = isObj(backup.wantPrefs) ? backup.wantPrefs : {};
     const lp = isObj(lw.priority) ? lw.priority : {}, bp = isObj(bw.priority) ? bw.priority : {};
-    const nouvelles = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
+    const prioNeuves = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
     const vierge = !Object.keys(lp).length && !(Array.isArray(lw.excluded) && lw.excluded.length);
     const excl = vierge && Array.isArray(bw.excluded) ? [...new Set(bw.excluded.filter(okId))] : [];
     out.wantPrefs = lw;
-    if (nouvelles.length || excl.length) {
+    if (prioNeuves.length || excl.length) {
       out.wantPrefs = { ...lw };
-      if (nouvelles.length) { const p = { ...lp }; nouvelles.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
+      if (prioNeuves.length) { const p = { ...lp }; prioNeuves.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
       if (excl.length) out.wantPrefs.excluded = excl;
     }
-    return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
+    return { coll: out, report: { added, kept, prio: prioNeuves.length, excl: excl.length, details, prix } };
   }
 
   // Montant en euros tapé par l'utilisateur (prix perso, montant investi), lu de la même façon quelle que soit

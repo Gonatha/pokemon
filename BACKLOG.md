@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (0 h). La PROCHAINE : l'import d'une sauvegarde disait
+  « Rien de nouveau : tout était déjà dans ta collection » alors qu'il venait de rendre exemplaires, état, cartes à
+  l'échange (publiées, synchronisées) et prix perso à des cartes déjà là. `importBackup` compte désormais
+  `details` (carte déjà possédée SANS entrée locale qui reçoit un détail non trivial : q>1, t>0, état, états des
+  doubles) et `prix` (prix perso ajouté à une carte non nouvelle, possédée ou non) ; fusion inchangée (additive).
+  Message (libellés de l'avocat) : « Cartes déjà là ; détails de 3 cartes récupérés, 1 prix perso récupéré » ;
+  6 s. Les fiches (`ownedMeta`) restent silencieuses (invisibles). Les `deepEqual` existants complétés avec les
+  vraies valeurs (dont `prix: 1` pour un prix rendu à une carte non possédée), sans affaiblissement.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-26 (22 h). L'avocat : au scanner, « Ou tape le n° » — « 025 165 »,
   « 025-165 », « 025.165 » n'étaient pas lus comme un numéro (le « / » est sur la 2e page du clavier d'un
   téléphone) → « Aucune carte trouvée ». L'architecte : l'import d'une sauvegarde dit « Rien de nouveau » alors
@@ -205,12 +213,8 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [architecte] PROCHAINE. L'import d'une sauvegarde peut dire « Rien de nouveau : tout était déjà dans ta
-  collection » alors qu'il vient de compléter `items` (exemplaires, état, à l'échange — publiés et synchronisés)
-  et `custom` (prix perso) de cartes déjà là : `importBackup` ne compte que `added, kept, prio, excl`. Plan :
-  compter `details` (entrée `items` non triviale reçue par une carte déjà possédée) et `prix` (prix perso ajouté
-  à une carte non nouvelle), les dire dans le message (« détails de N cartes récupérés », « N prix perso
-  récupérés », 6 s) ; fusion inchangée (additive) ; compléter les `deepEqual` existants (sans les affaiblir).
+- [relecteur] Import : une carte avec une entrée locale triviale (`{q:1,c:"",t:0}`) ne reprend pas les
+  détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [architecte] Mineur : `collectionReplaced` ne redessine la fiche ouverte que si `owned`/`items` changent ;
   après une synchro du prix perso ou de la priorité, elle reste périmée (l'étoile peut faire l'inverse de ce
   qu'elle affiche). Aussi : photos de couverture des classeurs absentes de l'export (format plus lourd).

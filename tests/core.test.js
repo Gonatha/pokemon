@@ -958,17 +958,17 @@ test("importBackup : une vieille sauvegarde n'écrase rien de local (quantité, 
   assert.deepEqual(coll.items["s1-3"], { q: 2, c: "EX", t: 1 });
   assert.equal(coll.custom["s1-3"], 7);
   assert.equal(coll.ownedMeta["s1-2"].name, "B");
-  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0 });
+  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0, details: 0, prix: 0 }, "détails et prix locaux gardés : rien de récupéré");
 });
 test("importBackup : complète une carte possédée sans exemplaires détaillés ; idempotent ; sans mutation", () => {
   const local = Object.freeze({ owned: Object.freeze({ "s1-3": true }), items: Object.freeze({}), custom: Object.freeze({}), ownedMeta: Object.freeze({}) });
   const b = SAUVEGARDE();
   const r1 = C.importBackup(local, b);
   assert.deepEqual(r1.coll.items["s1-3"], { q: 2, c: "EX", t: 1 }, "manque complété");
-  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0 });
+  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0, details: 1, prix: 1 }, "la carte déjà là reçoit ses exemplaires et son prix : c'est compté");
   const r2 = C.importBackup(r1.coll, b);
   assert.deepEqual(r2.coll, r1.coll, "importer deux fois ne change rien");
-  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0 });
+  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0, details: 0, prix: 0 }, "rien de plus au 2e import");
   assert.deepEqual(b, SAUVEGARDE(), "la sauvegarde n'est pas modifiée");
 });
 test("importBackup : fichiers invalides et entrées dangereuses", () => {
@@ -981,7 +981,7 @@ test("importBackup : fichiers invalides et entrées dangereuses", () => {
   assert.deepEqual(coll.items["s1-1"], { q: 1, c: "", t: 0 }, "exemplaires nettoyés");
   assert.equal(hasOwn(coll.ownedMeta, "s1-1"), false, "fiche invalide ignorée");
   assert.deepEqual(coll.custom, { "s1-4": 2.5 }, "seuls les prix numériques positifs");
-  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0 });
+  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0, details: 0, prix: 1 }, "le prix de s1-4 (carte non possédée) est rendu");
   assert.equal({}.q, undefined, "aucune pollution du prototype");
 });
 test("importBackup + stampChanges : seuls les ajouts et compléments sont tamponnés (rien de local ne repart vers le cloud)", () => {
@@ -1017,7 +1017,7 @@ test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro 
   assert.deepEqual(r.coll.wantPrefs, { priority: { "s1-3": true }, excluded: ["s5"] });
   assert.equal({}.polluted, undefined);
   for (const bad of [{ owned: [], wantPrefs: "x" }, { owned: [], wantPrefs: { priority: [], excluded: "s1" } }]) {
-    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0 });
+    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0, details: 0, prix: 0 });
   }
   // Rien de nouveau : `#wantPrefs` n'est pas retamponné (sinon il serait propagé et écraserait l'autre appareil)
   const local = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "s1-3": true } } } };
@@ -1619,4 +1619,21 @@ test("saisieNumero : un numéro tapé sans « / » (clavier de téléphone) vaut
   // Le résultat est bien lu comme un numéro par parseNums
   assert.equal(C.parseNums(C.saisieNumero("025 165"))[0].num, C.parseNums("025/165")[0].num);
   assert.equal(C.parseNums(C.saisieNumero("TG05 TG30")).length, C.parseNums("TG05/TG30").length);
+});
+
+test("importBackup : détails et prix perso RÉCUPÉRÉS sur des cartes déjà là sont comptés (pas « Rien de nouveau »)", () => {
+  // Carte gardée, décochée par erreur puis recochée (exemplaires perdus), prix perso effacé
+  const local = { owned: { "s1-1": true, "s1-2": true, "s1-4": true }, items: { "s1-4": { q: 1, c: "", t: 0 } }, custom: {}, ownedMeta: {} };
+  const backup = { version: 2, owned: ["s1-1", "s1-2", "s1-4"],
+    items: { "s1-1": { q: 3, c: "NM", t: 2 }, "s1-2": { q: 1, c: "", t: 0 }, "s1-4": { q: 4, c: "", t: 0 } },
+    customPrices: { "s1-1": 12, "s9-9": 3 } };
+  const { coll, report } = C.importBackup(local, backup);
+  assert.deepEqual(coll.items["s1-1"], { q: 3, c: "NM", t: 2 });
+  assert.equal(report.added, 0);
+  assert.equal(report.details, 1, "s1-1 : 3 exemplaires dont 2 à l'échange ; s1-2 (1 exemplaire, rien) et s1-4 (entrée locale gardée) ne comptent pas");
+  assert.equal(report.prix, 2, "prix perso rendus, y compris pour une carte non possédée");
+  // État seul, ou états des doubles : comptés aussi
+  const r = C.importBackup({ owned: { a1: true, a2: true }, items: {}, custom: {}, ownedMeta: {} },
+    { owned: ["a1", "a2"], items: { a1: { q: 1, c: "EX", t: 0 }, a2: { q: 2, c: "", t: 0, x: ["GD"] } } });
+  assert.equal(r.report.details, 2);
 });
