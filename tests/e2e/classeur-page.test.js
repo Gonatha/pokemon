@@ -99,3 +99,54 @@ test("cartes à ranger, classeur feuilleté ailleurs : il s'ouvre sur les cartes
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Cible pour « Déplacer » et le scan : 2 × 1, 4 cartes (pages 1 et 2 pleines) sur 6 pages
+const cible = () => B.create({ id: "b", cols: 2, rows: 1, sheets: 3, name: "Classeur B", content: ["sv01-001", "sv01-002", "sv01-003", "sv01-004"], source: { kind: "pick" } });
+async function deplacerVersB(page){
+  await page.locator(".bd-pocket").first().waitFor();
+  await page.locator('[data-act="edit"]').first().click();
+  await page.locator('.bd-pocket[data-id="sv02-001"]').click();
+  await page.locator('.bd-pocket[data-id="sv02-002"]').click();
+  await page.locator('.bd-selbar [data-act="sel-move"]').click();
+  await page.locator('.bd-choice[data-to="b"]').click();
+  await page.waitForFunction(() => binders.b.slots.includes("sv02-001"));
+}
+const sourceA = () => B.create({ id: "a", cols: 2, rows: 1, sheets: 1, name: "Classeur A", content: ["sv02-001", "sv02-002"], source: { kind: "pick" } });
+
+test("« Déplacer » vers un classeur feuilleté ailleurs : ouvert ensuite, il montre les cartes déplacées", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeur-a", storage: { "pk.binders": { a: sourceA(), b: cible() }, "pk.binderFace": { b: 0 } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await deplacerVersB(page);
+  await ouvrir(page, "b");
+  assert.match(await ou(page), /^Page 3 sur \d+$/, "la page des cartes déplacées (après les 4 de B)");
+  assert.equal(await page.locator('.bd-pocket[data-id="sv02-001"]').count(), 1);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("« Déplacer » puis « Annuler » : le classeur cible retrouve sa page, pas une page vidée", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeur-a", storage: { "pk.binders": { a: sourceA(), b: cible() }, "pk.binderFace": { b: 1 } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await deplacerVersB(page);
+  await page.locator('[data-act="undo"]:not([disabled])').first().click();
+  await page.waitForFunction(() => !binders.b.slots.includes("sv02-001"));
+  await ouvrir(page, "b");
+  assert.match(await ou(page), /^Page 2 sur \d+$/, "la page d'avant le déplacement");
+  assert.equal(await page.locator('.bd-pocket[data-id="sv01-003"]').count(), 1);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("scan d'une page rangé dans un classeur existant : « Voir le classeur » l'ouvre sur la 1re carte scannée", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.binders": { b: cible() }, "pk.binderFace": { b: 0 } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#main h1", { hasText: "Mes classeurs" }).waitFor();
+  // Le contrat qu'appelle le scan de page (js/multiscan.js) : 2 cases vides puis une carte (grille scannée en partie)
+  const r = await page.evaluate(() => BinderUI.importPage([null, null, "sv02-001"], { to: "b" }));
+  assert.equal(r.id, "b");
+  await ouvrir(page, "b");
+  assert.match(await ou(page), /^Page 4 sur \d+$/, "la page de la carte, pas celle des cases vides");
+  assert.equal(await page.locator('.bd-pocket[data-id="sv02-001"]').count(), 1);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
