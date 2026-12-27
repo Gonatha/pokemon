@@ -4641,7 +4641,10 @@ sdlg.addEventListener("click", e => {
     if(scan.tape && champ && champ.value.trim() === scan.tape) champ.value = "";
     scan.tape = null;
     window.track?.("scan_success", { set: idSet(c.id) });
-    toast(`${c.name} ajoutée à ta collection ✓`);
+    // Un double : dire combien on en a désormais — avant, le même message qu'une carte neuve laissait douter
+    // que l'exemplaire ait été compté (rescanner = un exemplaire de trop) (avocat)
+    const n = qty(c.id);
+    toast(n > 1 ? `${c.name} : exemplaire ajouté, tu en as ${n} ✓` : `${c.name} ajoutée à ta collection ✓`);
     const done = sdlg.querySelector("#scanDone");
     done.hidden = false; done.textContent = `${scan.added} carte${scan.added > 1 ? "s" : ""} ajoutée${scan.added > 1 ? "s" : ""} pendant ce scan.`;
     resumeScan(); return;
