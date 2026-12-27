@@ -705,18 +705,20 @@
 
   function bindAccount(){
     const run = async (fn, okText) => { say(""); try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
-    // Réglage refusé par le réseau : la case revient à ce qui est vraiment enregistré. Sinon « Privé » restait
-    // coché alors que les listes étaient toujours visibles.
-    const regler = async patch => {
-      try{ await updateProfile(patch); }
-      catch(e){
-        const p = Cloud.profile || {};
-        dlg.querySelectorAll('input[name="pfVis"]').forEach(x => { x.checked = x.value === p.visibility; });
-        const t = dlg.querySelector("#pfTrades"), s = dlg.querySelector("#pfShare");
-        if(t) t.checked = !!p.accepts_trades;
-        if(s) s.checked = !!p.share_enabled;
-        throw e;
-      }
+    // Réglages du profil : envoyés un par un, dans l'ordre des gestes. Après le dernier, réussi ou non, les cases
+    // reviennent à ce qui est vraiment enregistré : « Privé » restait coché après un échec, listes toujours visibles.
+    let file = Promise.resolve(), enAttente = 0;
+    const recaler = () => {
+      const p = Cloud.profile || {}, t = dlg.querySelector("#pfTrades"), s = dlg.querySelector("#pfShare");
+      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => { x.checked = x.value === p.visibility; });
+      if(t) t.checked = !!p.accepts_trades;
+      if(s) s.checked = !!p.share_enabled;
+    };
+    const regler = patch => {
+      enAttente++;
+      const envoi = file.then(() => updateProfile(patch)).finally(() => { if(!--enAttente) recaler(); });
+      file = envoi.catch(() => {});
+      return envoi;
     };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient

@@ -1040,6 +1040,25 @@ test("fenêtre de compte : une erreur s'efface dès l'essai suivant, et un régl
     await page.locator("#acMsg.err:not(:empty)").waitFor();
     assert.deepEqual(await etat(), avant, `${sel} : revient à l'état enregistré`);
   }
+  // Deux réglages coup sur coup, réseau lent : le partage échoue (ou réussit), les échanges réussissent
+  for(const echec of [true, false]){
+    panne = "";
+    await page.evaluate(echec => {
+      const vrai = window.__vraiUpdate ||= Cloud.api.updateProfile;
+      Cloud.api.updateProfile = async patch => {
+        await new Promise(r => setTimeout(r, 150));
+        if(echec && "share_enabled" in patch) throw new Error("network down");
+        return vrai.call(Cloud.api, patch);
+      };
+      window.__cible = !Cloud.profile.accepts_trades;
+      document.querySelector("#pfShare").click(); document.querySelector("#pfTrades").click();
+    }, echec);
+    await page.waitForFunction(() => Cloud.profile.accepts_trades === window.__cible);
+    await page.waitForFunction(() => document.querySelector("#pfTrades").checked === Cloud.profile.accepts_trades
+      && document.querySelector("#pfShare").checked === Cloud.profile.share_enabled, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => Cloud.profile.share_enabled), echec ? avant[2] : !avant[2]);
+    assert.equal(await page.locator("#acMsg.err").count(), echec ? 1 : 0, "l'échec du premier reste annoncé");
+  }
   await page.context().close();
   // Mot de passe oublié : l'erreur puis la confirmation, sans changer d'écran
   const page2 = await openApp(env.browser, env.url, { fake });
