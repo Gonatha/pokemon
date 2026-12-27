@@ -3862,12 +3862,13 @@ $("#importFile").addEventListener("change", async e => {
     // Photos de classeur, APRÈS la collection (leur place se prend sur les caches, jamais sur elle) : jamais
     // d'écrasement d'une photo de l'appareil, jamais un choix de couleur ou de fond défait (CardfolioBinder.photosARecuperer)
     let photosOk = 0, photosKo = 0;
-    // La collection n'a pas pu s'écrire (mémoire pleine) : les photos n'iront pas lui prendre la place qui reste
-    if(window.CardfolioBinder && d.photos && !LS.failed.size){
+    if(window.CardfolioBinder && d.photos){
       const aDeja = (id, part) => { try{ return !!localStorage.getItem(`pk.binderImg.${id}.${part}`); }catch(e){ return true; } };
       for(const ph of CardfolioBinder.photosARecuperer(d.photos, d.binders, binders, aDeja)){
+        // La collection n'a pas pu s'écrire (mémoire pleine) : les photos ne lui prennent pas la place qui reste, et
+        // sont comptées comme non récupérées (le message reste exact — relecteur)
         let ok = false;
-        try{ ok = CardfolioCore.safeSet(localStorage, `pk.binderImg.${ph.id}.${ph.part}`, ph.url); }catch(e){ ok = false; }
+        if(!LS.failed.size) try{ ok = CardfolioCore.safeSet(localStorage, `pk.binderImg.${ph.id}.${ph.part}`, ph.url); }catch(e){ ok = false; }
         if(ok) photosOk++; else photosKo++;
       }
     }
