@@ -74,6 +74,9 @@ npm run test:all    # tout
   avec `scrollIntoView({block:"end"})`) puis mesure sans nouveau clic (leçon des PR #50 à #55).
 - En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
   asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
+- **Un correctif posé sur PLUSIEURS chemins (autre onglet, synchro cloud, import…) : un test par chemin.**
+  Retire le correctif d'UN chemin à la fois : son test doit rougir. Un test sur le seul chemin facile laisse
+  les autres sans garde-fou (#148 : les e2e « autre onglet » restaient verts sans le correctif cloud ni import).
 
 ## Ce que tu produis
 

@@ -755,3 +755,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Aussi : la production est désormais servie par pokeclat.fr (redirection 301 depuis gonatha.github.io) : vérifier
   la version déployée avec `curl -sL`.
 - Action : `ficheDepuis` ; e2e « même carte dans deux listes » ; point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Un correctif sur trois chemins, un test sur un seul ; un redessin qui perd la place
+- Contexte : #148, la fiche ouverte suit le prix perso et la priorité synchronisés. Le correctif touchait les trois
+  appelants de `collectionReplaced` (autre onglet, synchro cloud, import), mais les e2e ne passaient que par
+  « autre onglet » : en retirant le correctif cloud et import, ils restaient verts. Et le redessin (`openCard`)
+  remettait la fiche en haut et le focus sur BODY — les flèches du clavier, écoutées sur la fiche, devenaient muettes.
+- Leçon : un test par chemin d'entrée, chacun rougissant quand on retire SON correctif (contrôles négatifs un par
+  un). Un redessin déclenché par autre chose que l'utilisateur garde sa place (défilement, focus, avec repli sur un
+  élément focalisable). Et « en saisie » = une valeur TAPÉE, pas un champ seulement touché (relecteur).
+- Action : e2e cloud + import ajoutés ; `openCard(id, { garder })` ; point ajouté aux règles du testeur.
