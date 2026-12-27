@@ -1342,11 +1342,12 @@ function setCopyCond(id, i, cond){
 }
 const copyConds = id => CardfolioCore.copyConds(items[id]);
 const tradeCondOf = id => CardfolioCore.tradeCond(items[id]);
-// Fiche à compléter par l'extension (ou Explorer) : absente, sans extension, ou sans image alors que la carte en a
-// une (fiche prise hors extension sans image dans la langue : l'extension a l'anglaise — relecteur). Toute la fiche
-// est alors réécrite (nom et extension dans la langue courante), une seule fois : l'image écrite rend la condition fausse.
-const ficheIncomplete = (m, c) => !m || !m.setId || (!m.img && !!c.image);
-function metaFrom(c, set){ return {name:c.name, set:set.name, setId:set.id, n:c.localId, img:c.image || null}; }
+// Fiche enregistrée d'une carte cochée (voir CardfolioCore.ficheDe / ficheIncomplete). À compléter par l'extension
+// (ou Explorer) : absente, sans extension, sans image alors que la carte en a une (fiche prise hors extension sans
+// image dans la langue — relecteur), ou marquée `en` (écrite en anglais pendant une panne du français) alors que la
+// carte et son extension sont maintenant connues en français. Toute la fiche est alors réécrite, une seule fois.
+const ficheIncomplete = (m, c, set) => CardfolioCore.ficheIncomplete(m, c, lang, set);
+function metaFrom(c, set, ancienne){ return CardfolioCore.ficheDe(c, set, lang, ancienne); }
 
 /* ================= Extensions regroupées ================= */
 // Les reprints « Collection Classique » sont affichés avec leur anniversaire (une seule entrée à gauche).
@@ -1506,7 +1507,8 @@ async function priceFromCard(card, id){
 // Fiche d'une carte dans la langue choisie, sinon en anglais (cartes absentes de la base française)
 async function getCard(id){
   try{ return await getJSON(`/${lang}/cards/${encodeURIComponent(id)}`); }
-  catch(e){ if(lang === "en") throw e; return getJSON(`/en/cards/${encodeURIComponent(id)}`); }
+  // Repli sur l'anglais : la carte est marquée `en` (sa fiche enregistrée sera réécrite au retour du français)
+  catch(e){ if(lang === "en") throw e; return { ...(await getJSON(`/en/cards/${encodeURIComponent(id)}`)), en: true }; }
 }
 async function fetchPrice(id, force){
   if(!force && priceFresh(id)) return prices[id];
@@ -2063,7 +2065,7 @@ function appliquerComplement(){
   current.cards = x.cards; current.cardCount = x.cardCount;
   // Tenir à jour les autres consommateurs : fiche des cartes possédées, puis prix des nouvelles
   let metaChanged = false;
-  current.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.subSet || current); metaChanged = true; } });
+  current.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c, c.subSet || current)){ ownedMeta[c.id] = metaFrom(c, c.subSet || current, ownedMeta[c.id]); metaChanged = true; } });
   if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
   refreshKpis();
   autoPriceSet(current);
@@ -2128,7 +2130,7 @@ async function openSet(id){
     current = set; view = "set";
     window.track?.("set_open", { set: set.id, name: set.name });
     let metaChanged = false;
-    set.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set); metaChanged = true; } });
+    set.cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c, c.subSet || set)){ ownedMeta[c.id] = metaFrom(c, c.subSet || set, ownedMeta[c.id]); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
     await fbReady;   // images de secours (cartes sans image, ou dont l'image TCGdex est introuvable)
     if(current !== set || parti()) return;                         // l'utilisateur a changé d'extension entre-temps
@@ -2176,14 +2178,14 @@ async function openExplore(q){
   try{
     const found = await exploreCards(q);
     if(decodeURIComponent(location.hash.slice(1)) !== decodeURIComponent(hash)) return;   // l'utilisateur est parti ailleurs
-    const cards = found.map(c => { const st = briefSet(idSet(c.id)); return {...c, set:{id:st.id, name:st.name}}; });
+    const cards = found.map(c => { const st = briefSet(idSet(c.id)); return {...c, set:{id:st.id, name:st.name, en:st.en}}; });
     if(q.kind === "pokemon") pokeNamesList = await pokeNamesReady().catch(() => pokeNamesList) || pokeNamesList;
     const name = q.kind === "pokemon" ? (pokemonNameOf(q.dexId) || CardfolioCore.pokemonName(cards.filter(c => !c.en)) || CardfolioCore.pokemonName(cards) || "Pokémon n° " + q.dexId) : q.name;
     const set = {id:hash, name, virtual:true, q, cards, subsets:[], cardCount:{official:cards.length, total:cards.length}};
     current = set; view = "set"; query = "";
     if(sortBy === "num") sortBy = "recent";
     let metaChanged = false;
-    cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c)){ ownedMeta[c.id] = metaFrom(c, c.set); metaChanged = true; } });
+    cards.forEach(c => { if(owned[c.id] && ficheIncomplete(ownedMeta[c.id], c, c.set)){ ownedMeta[c.id] = metaFrom(c, c.set, ownedMeta[c.id]); metaChanged = true; } });
     if(metaChanged) LS.set("pk.ownedMeta", ownedMeta);
     await fbReady;
     if(current !== set) return;
@@ -2710,7 +2712,7 @@ function setOwned(id, val, fiche){
     const c = current?.cards.find(x => x.id === id);
     // La fiche gardée au décochage gagne sur celle de la fiche ouverte (relecteur : l'image retenue se perdait)
     const garde = retiredCards.get(id);
-    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, garde, c ? metaFrom(c, c.set || current) : (garde?.meta ? null : fiche || null));
+    const r = CardfolioCore.restoreCard({ owned, items, ownedMeta }, id, garde, c ? metaFrom(c, c.set || current, garde?.meta) : (garde?.meta ? null : fiche || null));
     ({ owned, items, ownedMeta } = r.coll); retiredCards.delete(id); r0 = r;
     if(r.restored){ LS.set("pk.items", items); toast(`Détails retrouvés : ${detailsTxt(r.restored)}.`); }
   } else {
@@ -2827,7 +2829,7 @@ $("#main").addEventListener("click", async e => {
         if(owned[c.id]) return;
         ids.push(c.id);
         if(retiredCards.has(c.id)) stash[c.id] = retiredCards.get(c.id);
-        owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current); retiredCards.delete(c.id);
+        owned[c.id] = true; ownedMeta[c.id] = metaFrom(c, c.set || current, retiredCards.get(c.id)?.meta); retiredCards.delete(c.id);
       });
       checkAllUndo = { sens: "on", ids, stash, t: Date.now() };
     }
@@ -3259,8 +3261,8 @@ async function openCard(id, opts = {}){
   const sid = charge?.set?.id || idSet(id);
   // Carte non chargée (hors ligne) : la fiche déjà connue à l'ouverture — sinon décocher puis recocher effaçait son
   // nom (`retireCard` retire la fiche, et rien ne la réécrivait) (relecteur)
-  const fiche = !inSet && charge?.name ? { name: charge.name, set: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid,
-    setId: sid, n: charge.localId || c.localId, img: charge.image || ownedMeta[id]?.img || null } : !inSet && m.name ? { ...m } : null;
+  const fiche = !inSet && charge?.name ? CardfolioCore.ficheDe({ name: charge.name, localId: charge.localId || c.localId, image: charge.image || ownedMeta[id]?.img, en: charge.en },
+    { id: sid, name: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid }, lang, m.name ? m : null) : !inSet && m.name ? { ...m } : null;
   const p = prices[id] || {};
   await fbReady;
   clearTimeout(lent);
@@ -4479,8 +4481,9 @@ function markScanned(c){
   oublierDuLot(id);
   if(owned[id]) setItem(id, {q:qty(id) + 1});
   else {
-    owned[id] = true; retiredCards.delete(id);   // un scan vaut un exemplaire, pas une restauration
-    ownedMeta[id] = {name:c.name, set:SUBSETS[c.setId]?.name || st?.name || c.setId, setId:c.setId, n:c.localId, img:c.image || null};
+    // Un scan vaut un exemplaire, pas une restauration ; seule la fiche française mise de côté est reprise (panne)
+    ownedMeta[id] = CardfolioCore.ficheDe(c, { id: c.setId, name: SUBSETS[c.setId]?.name || st?.name || c.setId, en: !SUBSETS[c.setId] && !!st?.en }, lang, retiredCards.get(id)?.meta);
+    owned[id] = true; retiredCards.delete(id);
     LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
   }
   if(view === "set" && current && $("#grid")){

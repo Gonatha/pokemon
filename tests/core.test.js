@@ -1674,3 +1674,44 @@ test("cartesPossedees : mes cartes cochées avec un nom enregistré, au format d
   assert.deepEqual(C.cartesPossedees(null, null), []);
   assert.deepEqual(C.cartesPossedees({ "a-1": true }, null), [], "sans fiches : rien (jamais deviné)");
 });
+
+test("ficheDe / ficheIncomplete : une fiche en anglais faute de français est marquée, puis réécrite au retour du français", () => {
+  const setFr = { id: "sv01", name: "Écarlate et Violet" }, setEn = { id: "sv01", name: "Scarlet & Violet" };
+  const fr = { id: "sv01-004", name: "Dracaufeu ex", localId: "004", image: "https://i/fr" };
+  const en = { id: "sv01-004", name: "Charizard ex", localId: "004", image: "https://i/en", en: true };
+  // Français : fiche comme avant, sans marque
+  assert.deepEqual(C.ficheDe(fr, setFr, "fr"), { name: "Dracaufeu ex", set: "Écarlate et Violet", setId: "sv01", n: "004", img: "https://i/fr" });
+  // Panne du français : anglais, marqué
+  const fEn = C.ficheDe(en, setEn, "fr");
+  assert.deepEqual(fEn, { name: "Charizard ex", set: "Scarlet & Violet", setId: "sv01", n: "004", img: "https://i/en", en: true });
+  // App réglée en anglais : jamais marquée (rien à réparer)
+  assert.equal("en" in C.ficheDe(en, setEn, "en"), false);
+  // Une fiche française déjà connue n'est jamais remplacée par l'anglais (image complétée seulement)
+  const ancienne = { name: "Dracaufeu ex", set: "Écarlate et Violet", setId: "sv01", n: "004", img: null };
+  assert.deepEqual(C.ficheDe(en, setEn, "fr", ancienne), { ...ancienne, img: "https://i/en" });
+  // … mais une ancienne fiche ANGLAISE, si (elle ne protège rien)
+  assert.equal(C.ficheDe(fr, setFr, "fr", fEn).name, "Dracaufeu ex");
+  assert.equal(C.ficheDe(en, setEn, "fr", fEn).en, true);
+  // Réparation : la fiche anglaise est incomplète dès que la carte est connue en français, une seule fois
+  assert.equal(C.ficheIncomplete(fEn, fr, "fr"), true, "le français est revenu : à réécrire");
+  assert.equal(C.ficheIncomplete(fEn, en, "fr"), false, "toujours en anglais (carte absente du français) : pas de réécriture en boucle");
+  assert.equal(C.ficheIncomplete(fEn, fr, "en"), false, "app en anglais : rien à réparer");
+  const reparee = C.ficheDe(fr, setFr, "fr", fEn);
+  assert.equal(C.ficheIncomplete(reparee, fr, "fr"), false, "réparée : plus rien à faire");
+  // Extension en anglais (liste des séries chargée pendant la panne) sur une carte française : marquée aussi, et pas
+  // « réparée » tant que l'extension reste anglaise (sinon nom d'extension anglais figé pour toujours — testeur)
+  const fSet = C.ficheDe(fr, { ...setEn, en: true }, "fr");
+  assert.deepEqual(fSet, { name: "Dracaufeu ex", set: "Scarlet & Violet", setId: "sv01", n: "004", img: "https://i/fr", en: true });
+  assert.equal(C.ficheIncomplete(fSet, fr, "fr", { ...setEn, en: true }), false, "extension toujours anglaise : on attend");
+  assert.equal(C.ficheIncomplete(fSet, fr, "fr", setFr), true, "extension française : réécrite");
+  // Les règles d'avant restent
+  assert.equal(C.ficheIncomplete(null, fr, "fr"), true);
+  assert.equal(C.ficheIncomplete({ name: "x", img: "i" }, fr, "fr"), true, "sans extension");
+  assert.equal(C.ficheIncomplete({ name: "x", setId: "sv01", img: null }, fr, "fr"), true, "sans image alors que la carte en a une");
+  // La réparation ne touche que la fiche de la carte : un seul tampon
+  const prev = { owned: { "sv01-004": true }, items: {}, custom: {}, ownedMeta: { "sv01-004": fEn }, prefs: {} };
+  const next = { ...prev, ownedMeta: { "sv01-004": reparee } };
+  const stamps = {};
+  assert.equal(C.stampChanges(prev, next, stamps, 1000), 1);
+  assert.deepEqual(Object.keys(stamps), ["@sv01-004"]);
+});

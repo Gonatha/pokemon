@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (6 h). La PROCHAINE de l'architecte, l'avocat d'accord pour
+  la faire d'abord (donnée fausse synchronisée et publiée, permanente) : une carte cochée pendant une panne de la
+  base française gardait nom et extension ANGLAIS dans `ownedMeta` pour toujours. `CardfolioCore.ficheDe(c, set,
+  lang, ancienne)` marque `en:true` une fiche en anglais faute de français ; une fiche française déjà connue (mise
+  de côté, ouverte) n'est jamais remplacée par l'anglais ; `ficheIncomplete(m, c, lang)` la fait réécrire dès que la
+  carte est connue en français (une seule fois ; un seul tampon `@id`). Chemins : grille (`setOwned`), « Tout
+  cocher », Explorer, fiche hors extension (`getCard` : repli /en marqué), scanner (`markScanned`). Limites :
+  fiches anglaises déjà enregistrées (sans marque) non réparables ; cartes reçues par échange (nom du partenaire).
+  Testeur ROUGE (relecteur : même point) : liste des séries chargée pendant la panne → nom d'EXTENSION anglais
+  sur une carte française, la réparation retirait la marque → figé pour toujours. Corrigé : l'extension anglaise
+  (`set.en`, Explorer et scanner la transmettent) marque aussi, et `ficheIncomplete(m, c, lang, set)` attend que
+  la carte ET l'extension soient françaises.
+  L'avocat : sa proposition (touche « Rechercher » du clavier) → PROCHAINE. tests/core.test.js +
+  tests/e2e/fiche-anglaise.test.js (un e2e par chemin, chacun rouge sans son correctif ; rouges sur main).
+
 - [avocat-utilisateur vs architecte] Passe du 2026-12-27 (4 h). L'avocat : en boutique sans réseau, chercher
   « Dracaufeu » sur l'accueil disait « Cartes : il faut une connexion pour les chercher » alors que mes cartes sont
   sur le téléphone. Désormais, hors ligne ou service en panne et rien trouvé : mes cartes possédées qui
@@ -267,14 +282,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
 - [architecte] Photos de couverture des classeurs absentes de l'export (format plus lourd).
-- [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
-  `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
-  `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
-  set.en)`) et `ficheIncomplete(m, c, set, lang)` += `m.en && lang !== "en" && !c.en && !set?.en` (une seule
-  réécriture quand la base française revient ; `stampChanges` ne tamponne que `@id`) ; `metaFrom` délègue ; les 3
-  réécritures passent `set` ; `openExplore` garde `en: st.en` ; `markScanned` et `getCard` (repli /en marqué).
-  L'avocat préférait ne rien écrire — l'architecte : sans fiche, les échanges publient l'identifiant. Pièges :
-  nom d'EXTENSION anglais avec `c.en` faux ; fiches anglaises déjà enregistrées non réparables.
+- [avocat-utilisateur] PROCHAINE. La touche « Rechercher » du clavier ne fait rien dans les champs de recherche
+  (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
+  délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
+  sur téléphone. e2e : contexte tactile vs souris, chaque champ.
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».
