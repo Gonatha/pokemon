@@ -219,7 +219,7 @@
 
   function applyLocal(doc){
     applying = true;
-    const before = { owned, items, binders };
+    const before = { owned, items, binders, custom, wantPrefs };   // custom, wantPrefs : la fiche ouverte suit aussi
     const prev = onSyncedWrite; onSyncedWrite = null;
     try{
       owned = doc.owned || {}; items = doc.items || {}; custom = doc.custom || {}; ownedMeta = doc.ownedMeta || {};
@@ -540,13 +540,14 @@
   }
   // Le message naît en bas de la fenêtre : sur téléphone il tombait hors de l'écran, sous le bouton touché.
   // On l'amène à l'écran au plus près (le bouton reste visible juste au-dessus).
-  const say = t => { const m = dlg.querySelector("#acMsg"); if(m){ m.textContent = t; if(t) m.scrollIntoView({ block: "nearest" }); } };
+  const say = (t, erreur = false) => { const m = dlg.querySelector("#acMsg"); if(m){ m.classList.toggle("err", erreur); m.textContent = t; if(t) m.scrollIntoView({ block: "nearest" }); } };
+  const sayErr = t => say(t, true);   // barre rouge : une erreur ne ressemble pas à « Lien envoyé ! »
   // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle
   async function busy(form, fn){
     const btn = form.querySelector("button[type=submit]");
     if(btn) btn.disabled = true;
     try{ await fn(); }
-    catch(e){ say(errText(e)); }
+    catch(e){ sayErr(errText(e)); }
     finally{ if(btn && btn.isConnected) btn.disabled = false; }
   }
 
@@ -596,7 +597,7 @@
       e.preventDefault();
       const v = name => form.querySelector(`[name=${name}]`)?.value || "";
       const mail = v("email").trim();
-      if(!/^\S+@\S+\.\S+$/.test(mail)) return say("Indique une adresse e-mail valide.");
+      if(!/^\S+@\S+\.\S+$/.test(mail)) return sayErr("Indique une adresse e-mail valide.");
       busy(form, async () => {
         if(mode === "forgot"){
           await Cloud.api.resetPassword(mail);
@@ -607,7 +608,7 @@
           const err = detailsError(details) || (!C.validPseudo(pseudo) ? "Pseudo invalide : 3 à 20 caractères, lettres sans accent, chiffres, - ou _." : "")
             || (v("password").length < 8 ? "Mot de passe trop court : 8 caractères au moins." : "")
             || (v("password") !== v("password2") ? "Les deux mots de passe ne sont pas identiques." : "");
-          if(err) return say(err);
+          if(err) return sayErr(err);
           say("Création du compte…");
           cederAuCompte();
           const res = await Cloud.api.signUp(mail, v("password"), { ...details, pseudo });
@@ -618,7 +619,7 @@
             <p><button type="button" class="btn" data-mode="login">J'ai confirmé : me connecter</button></p>`)
             .querySelector("[data-mode]").onclick = () => openAuthDialog("login", mail);
         } else {
-          if(!v("password")) return say("Indique ton mot de passe.");
+          if(!v("password")) return sayErr("Indique ton mot de passe.");
           cederAuCompte();
           const user = await Cloud.api.signIn(mail, v("password"));
           dlg.close();
@@ -641,8 +642,8 @@
     form.onsubmit = e => {
       e.preventDefault();
       const a = form.password.value, b = form.password2.value;
-      if(a.length < 8) return say("Mot de passe trop court : 8 caractères au moins.");
-      if(a !== b) return say("Les deux mots de passe ne sont pas identiques.");
+      if(a.length < 8) return sayErr("Mot de passe trop court : 8 caractères au moins.");
+      if(a !== b) return sayErr("Les deux mots de passe ne sont pas identiques.");
       busy(form, async () => { await Cloud.api.updatePassword(a); dlg.close(); toast("Mot de passe enregistré ✓"); requireCompletion(); });
     };
   }
@@ -666,7 +667,7 @@
       const details = needDetails ? readDetails(form) : null;
       const pseudo = needPseudo ? form.pseudo.value.trim() : "";
       const err = (details && detailsError(details)) || (needPseudo && !C.validPseudo(pseudo) ? "Pseudo invalide : 3 à 20 caractères, lettres sans accent, chiffres, - ou _." : "");
-      if(err) return say(err);
+      if(err) return sayErr(err);
       busy(form, async () => {
         if(details && Cloud.details === null) await saveDetails(details);
         if(needPseudo && !Cloud.profile) await createProfile(pseudo);
@@ -702,7 +703,7 @@
   Cloud.openAccount = openAccountDialog;
 
   function bindAccount(){
-    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ say(errText(e)); } };
+    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
     // alors aucune saisie)

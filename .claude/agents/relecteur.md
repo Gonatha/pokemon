@@ -95,6 +95,24 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Rendu après un `await` (chargement, action) ?** Il doit vérifier que la page affichée est toujours la sienne
   (compteur avancé à TOUTE navigation, ou adresse inchangée), erreurs comprises — sinon une réponse tardive
   remplace la page où l'utilisateur est allé (classeurs #114, échanges 2026-12-25).
+- **Retour (focus, défilement) retrouvé par identifiant dans un conteneur élargi ?** La même carte peut figurer
+  dans deux listes d'une page (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») : retiens la liste
+  d'origine à l'ouverture et cherche d'abord dedans (#145).
+- **Un geste existant devient accessible par une NOUVELLE porte (hors ligne, autre écran) ?** Rejoue-le par cette
+  porte avec le geste inverse (décocher puis recocher) et lis les données synchronisées (`ownedMeta`, `items`) : la
+  nouvelle porte révèle souvent un défaut latent que l'ancienne masquait (#150 : nom effacé hors ligne).
+- **Le diff déplace le focus (`blur()`, `focus()`) ?** Cherche toute condition sur `document.activeElement` (défilement,
+  remontée d'un champ, rendu différé) : elle change de sens. Un marqueur qui la remplace ne s'arme que si l'événement
+  attendu est vraiment en route, et se consomme une fois (#154).
+- **Attribut ajouté au HTML STATIQUE d'`index.html` ?** « Accord design » le verra (`scripts/ux/accord.js`), même s'il
+  ne change rien à l'écran : prévoir l'accord du propriétaire, ne jamais déplacer l'attribut en JS pour l'esquiver.
+- **Ta propre recommandation appliquée ?** Relis-la comme un nouveau diff : un garde-fou ajouté (« sauter si… »)
+  peut rouvrir par un autre chemin le défaut que tu venais de faire corriger (#158 : photos sautées faute de
+  mémoire, non comptées → « Rien de nouveau » mensonger revenu).
+- **Un redessin remplacé par « rien » ou par une mise à jour sur place ?** Liste TOUS les appelants du redessin
+  retiré et, pour chacun, les données de la page qui changent dans le MÊME geste que la collection (pas seulement ce
+  qui dépend de la possession) : #163, un échange appliqué en arrière-plan changeait aussi l'état de l'échange, qui
+  ne se rafraîchissait plus (« Annuler » resté sur un échange terminé).
 
 ## Ce que tu produis
 

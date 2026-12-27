@@ -762,6 +762,9 @@ test("« Effacer mes données en ligne » : un autre appareil encore connecté n
   const tab = await openApp(env.browser, env.url, { fake, user: ALICE, storage });
   for(const p of [tel, tab]) await p.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.lastSyncFrom > 0);
   assert.ok(fake.collections.get(ALICE), "collection en ligne");
+  // Écouté dès maintenant : son envoi automatique (1 s) peut découvrir l'effacement avant checkRemote()
+  let message = null;
+  tab.on("dialog", d => { message = d.message(); d.accept(); });
   // La tablette a une modification en attente
   await tab.evaluate(() => { owned["sv01-003"] = true; LS.set("pk.owned", owned); });
   // Effacement depuis le téléphone, par l'interface
@@ -772,8 +775,6 @@ test("« Effacer mes données en ligne » : un autre appareil encore connecté n
   await tel.waitForTimeout(500);
   assert.equal(fake.collections.get(ALICE), undefined, "le téléphone n'a rien renvoyé en se déconnectant");
   // La tablette vérifie le cloud : avant, elle renvoyait toute la collection
-  let message = null;
-  tab.on("dialog", d => { message = d.message(); d.accept(); });
   await tab.evaluate(() => Cloud.checkRemote());
   assert.ok(await attendre(async () => !!message), "message affiché");
   assert.match(message, /effacées [\s\S]*reconnecte-toi/);
@@ -1858,7 +1859,18 @@ test("messages sous le bouton touché, sur téléphone : inscription, échange, 
   await toucherEnBas(page, "#authForm button[type=submit]");
   await page.waitForFunction(() => /pas identiques/.test(document.querySelector("#acMsg")?.textContent));
   assert.equal(await aLEcran(page, "#acMsg"), true, "erreur d'inscription visible");
+  // Une erreur a la barre rouge, une confirmation non
+  const barre = () => page.locator("#acMsg").evaluate(e => {
+    const i = document.createElement("i"); i.style.color = "var(--bad)"; document.body.append(i);
+    const rouge = getComputedStyle(i).color; i.remove(); return getComputedStyle(e).borderLeftColor === rouge; });
+  assert.equal(await barre(), true, "erreur : barre rouge");
   assert.equal(await aLEcran(page, "#authForm button[type=submit]"), true, "le bouton reste visible");
+  await page.locator(".authtabs [data-mode=login]").click();
+  await page.locator("[data-mode=forgot]").click();
+  await page.fill("[name=email]", "z@x.test");
+  await page.locator("#authForm button[type=submit]").click();
+  await page.locator("#acMsg", { hasText: "Lien envoyé" }).waitFor();
+  assert.equal(await barre(), false, "confirmation : pas de barre rouge");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 

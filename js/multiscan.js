@@ -632,7 +632,7 @@
 .ms-tile.st-empty{opacity:.55}
 .ms-tile.sel{outline:3px solid var(--ink,#111);outline-offset:1px}
 .ms-badge{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 1px 3px rgba(0,0,0,.4);background:var(--gold);color:#111}
-.ms-tile.on .ms-badge{background:var(--ok);color:#fff}
+.ms-tile.on .ms-badge{background:var(--ok);color:var(--surface)}
 .ms-tile.st-none:not(.on) .ms-badge{background:var(--surface);color:var(--muted)}
 .ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:600;line-height:1.25;padding:4px 6px;text-align:left;overflow-wrap:anywhere}
 .ms-cap small{display:block;font-size:12px;font-weight:400}

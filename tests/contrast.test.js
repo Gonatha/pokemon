@@ -22,7 +22,7 @@ const PAIRES = [
   ["fg", "bg", 4.5], ["fg", "surface", 4.5], ["fg", "surface-2", 4.5], ["fg", "tint", 4.5], ["fg", "slot", 4.5],
   ["muted", "bg", 4.5], ["muted", "surface", 4.5], ["muted", "surface-2", 4.5], ["muted", "tint", 4.5], ["muted", "slot", 4.5],
   ["accent", "bg", 4.5], ["accent", "surface", 4.5], ["accent", "surface-2", 4.5], ["accent-ink", "accent", 4.5],
-  ["ok", "bg", 4.5], ["ok", "surface", 4.5], ["ok", "tint", 4.5],
+  ["ok", "bg", 4.5], ["ok", "surface", 4.5], ["ok", "tint", 4.5], ["surface", "ok", 4.5],
   ["sel", "bg", 4.5], ["sel", "surface", 4.5], ["sel", "surface-2", 4.5], ["sel", "tint", 4.5],
   ["bad", "bg", 4.5], ["bad", "surface", 4.5], ["bad", "surface-2", 4.5], ["new-ink", "new", 4.5], ["logo", "surface", 3],
 ];
@@ -42,3 +42,9 @@ for(const [nom, t] of [["clair", clair], ["sombre", sombre]]){
     assert.deepEqual(faibles, []);
   });
 }
+
+test("aucun texte blanc en dur sur --ok : ce vert est clair en thème sombre (1,7:1)", () => {
+  const js = fs.readdirSync(path.join(__dirname, "../js")).map(f => fs.readFileSync(path.join(__dirname, "../js", f), "utf8"));
+  const fautes = [html, ...js].flatMap(s => s.match(/[^{}]*\{[^{}]*background:var\(--ok\)[^{}]*\}/g) || []).filter(r => /[;{]color:(#fff\b|#ffffff\b|white)/i.test(r));
+  assert.deepEqual(fautes, []);
+});
