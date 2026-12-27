@@ -1702,6 +1702,9 @@ function renderShelves(shelves, sets){
       </section>`;
     $("#homeCards").addEventListener("click", e => {
       const b = e.target.closest("[data-carte]"); if(!b) return;
+      // Cartes trouvées sans réseau, parmi les miennes : la fiche s'ouvre ici (l'extension, elle, ne s'ouvrirait
+      // peut-être pas hors ligne) ; en la fermant, on retrouve l'accueil et sa recherche
+      if($("#homeCards").dataset.repli === "1"){ openCard(b.dataset.carte); return; }
       // La fiche s'ouvre dans l'extension de la carte : la cocher l'enregistre avec sa vraie extension
       const sid = idSet(b.dataset.carte); openAfter = b.dataset.carte;
       location.hash = "set-" + encodeURIComponent(PARENT_OF[sid] || sid);
@@ -1773,6 +1776,36 @@ let homeCardsTimer = 0, openAfter = null;   // openAfter : fiche à ouvrir une f
 // Accueil quitté puis rendu par Précédent : sa recherche et sa position (voir route()). Déclarées ICI, avant tout
 // rendu de l'accueil (un `let` lu avant sa ligne lève une erreur).
 let homeMemo = null, homeScroll = null;   // homeScroll : position à rendre une fois les cartes trouvées affichées
+// Vignettes du bloc « Cartes » de l'accueil (recherche en ligne, ou repli sur mes cartes hors ligne)
+function cartesAccueilHTML(cards){
+  return cards.map(c => {
+    const im = imgOf(c.id, c.image), ext = briefSet(idSet(c.id))?.name || c.setName || idSet(c.id);
+    return `<button type="button" data-carte="${esc(c.id)}" aria-label="${esc(`${c.name}, ${ext}, n° ${c.localId}${owned[c.id] ? ", je l'ai" : ""}`)}">
+      <span class="hc-img">${im ? `<img src="${esc(im.s)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span><b>${esc(c.name)}</b><small>${esc(ext)} · ${esc(c.localId)}</small></button>`;
+  }).join("");
+}
+const titreRepli = (repli, r) => `${repli} : tes cartes qui correspondent <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
+// Repli affiché (hors ligne) : ce qu'il faut pour le recalculer quand la collection change sous lui — carte décochée
+// dans la fiche ouverte d'ici, synchro, autre onglet (relecteur : sinon la liste « tes cartes » mentait)
+let repliAccueil = null, ficheConnue = null;
+function rafraichirRepliAccueil(){
+  const box = $("#homeCards");
+  // Fiche ouverte : rien n'est réécrit sous elle (le navigateur y rendra le focus) ; sa fermeture recalcule
+  if(!box?.isConnected || box.hidden || !repliAccueil || $("#dlg").open) return;
+  const a = document.activeElement, fid = box.contains(a) ? a.dataset.carte : null;
+  const r = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), repliAccueil.noms, setRank, 6);
+  // Plus aucune carte : le message d'avant ; une carte recochée ailleurs ensuite y revient (repliAccueil gardé)
+  $("#homeCardsT").innerHTML = r.total ? titreRepli(repliAccueil.repli, r) : repliAccueil.vide;
+  box.dataset.repli = r.total ? "1" : "";
+  box.querySelector("div").innerHTML = cartesAccueilHTML(r.cards);
+  // Le focus était sur une vignette (rendu par la fiche qui se ferme) : il y revient, sinon sur le titre du bloc —
+  // pas sur le champ, qui ferait surgir le clavier du téléphone (relecteur)
+  if(fid){
+    const b = box.querySelector(`[data-carte="${CSS.escape(fid)}"]`), t = $("#homeCardsT");
+    if(b) b.focus({ preventScroll: true }); else { t.tabIndex = -1; t.focus({ preventScroll: true }); }
+  }
+}
+$("#dlg").addEventListener("close", rafraichirRepliAccueil);
 function renderHomeCards(){
   const box = $("#homeCards"), text = $("#homeQ").value.trim();
   clearTimeout(homeCardsTimer);
@@ -1794,15 +1827,21 @@ function renderHomeCards(){
     const enPanne = !list.length && !horsLigne && panneDe(res.map(r => r.status === "fulfilled" ? r.value : null));
     if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
     if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
-    const r = CardfolioCore.rankCardsByName(list, noms, setRank, 6);
+    let r = CardfolioCore.rankCardsByName(list, noms, setRank, 6), repli = "";
+    const vide = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? `Cartes : ${Number(enPanne.status) ? "le service ne répond pas pour le moment" : esc(causeRecherche(enPanne))}` : "";
+    // Sans réseau (ou service en panne) : « est-ce que je l'ai ? » trouve quand même réponse dans les cartes
+    // possédées enregistrées sur l'appareil (avocat : en boutique, sans réseau). Rien trouvé : message inchangé —
+    // jamais « tu ne l'as pas » (une fiche ancienne peut manquer de nom).
+    if(!r.total && (horsLigne || enPanne)){
+      const m = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), noms, setRank, 6);
+      if(m.total){ r = m; repli = horsLigne ? "Hors ligne" : "Le service ne répond pas"; }
+    }
+    box.dataset.repli = repli ? "1" : "";
+    repliAccueil = repli ? { noms, repli, vide } : null;
     if(!r.total && !horsLigne && !enPanne) return cacher();
     box.hidden = false;
-    $("#homeCardsT").innerHTML = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? `Cartes : ${Number(enPanne.status) ? "le service ne répond pas pour le moment" : esc(causeRecherche(enPanne))}` : `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
-    box.querySelector("div").innerHTML = r.cards.map(c => {
-      const im = imgOf(c.id, c.image), ext = briefSet(idSet(c.id))?.name || idSet(c.id);
-      return `<button type="button" data-carte="${esc(c.id)}" aria-label="${esc(`${c.name}, ${ext}, n° ${c.localId}${owned[c.id] ? ", je l'ai" : ""}`)}">
-        <span class="hc-img">${im ? `<img src="${esc(im.s)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</span><b>${esc(c.name)}</b><small>${esc(ext)} · ${esc(c.localId)}</small></button>`;
-    }).join("");
+    $("#homeCardsT").innerHTML = repli ? titreRepli(repli, r) : vide || `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
+    box.querySelector("div").innerHTML = cartesAccueilHTML(r.cards);
     // Des extensions correspondent ? Elles restent en premier ; sinon les cartes passent devant
     const sets = $("#allSets");
     if(sets.querySelector(".setlink")) sets.after(box); else sets.before(box);
@@ -3193,7 +3232,10 @@ async function openCard(id, opts = {}){
   else if(!dlg.open || !ficheSuite?.includes(id)){ ficheSuite = ficheDepart = ficheDepuis = null; ficheNoms = {}; }
   dlg.dataset.card = id;   // fiche ouverte : redessinée si la collection est remplacée
   dlg.disposeArtwork?.();
-  const m = ownedMeta[id] || {};
+  // Fiche connue de la carte : gardée tant que la MÊME carte reste ouverte — décochée (fiche retirée), puis la
+  // fiche redessinée hors ligne (prix, synchro) et recochée : son nom n'est pas perdu (testeur)
+  const m = ownedMeta[id] || (ficheConnue?.id === id ? ficheConnue.m : null) || {};
+  ficheConnue = m.name ? { id, m } : null;
   const inSet = current?.cards.find(x => x.id === id);
   const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
   const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
@@ -3215,8 +3257,10 @@ async function openCard(id, opts = {}){
   // Comme le scanner : l'extension propre de la carte, et le nom « Collection Classique » des reprints.
   // Rempli dès que la carte est chargée, même si son prix a échoué ensuite (architecte).
   const sid = charge?.set?.id || idSet(id);
+  // Carte non chargée (hors ligne) : la fiche déjà connue à l'ouverture — sinon décocher puis recocher effaçait son
+  // nom (`retireCard` retire la fiche, et rien ne la réécrivait) (relecteur)
   const fiche = !inSet && charge?.name ? { name: charge.name, set: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid,
-    setId: sid, n: charge.localId || c.localId, img: charge.image || ownedMeta[id]?.img || null } : null;
+    setId: sid, n: charge.localId || c.localId, img: charge.image || ownedMeta[id]?.img || null } : !inSet && m.name ? { ...m } : null;
   const p = prices[id] || {};
   await fbReady;
   clearTimeout(lent);
@@ -3869,7 +3913,7 @@ function collectionReplaced(prev){
     }
   }
   try{
-    updateGlobal(); renderSide();
+    updateGlobal(); renderSide(); rafraichirRepliAccueil();
     // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
     if(view === "trades"){ if(!/^#(u|p)\//.test(location.hash)) renderTrades(); }
     else if(current) renderSet(); else window.BinderUI?.refresh();

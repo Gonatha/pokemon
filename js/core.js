@@ -1083,6 +1083,20 @@
   }
   // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
   // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
+  // Les cartes possédées, telles que l'appareil les connaît (`ownedMeta`), au format d'une recherche TCGdex : pour
+  // répondre « est-ce que je l'ai ? » sans réseau. Une carte sans nom enregistré est ignorée (jamais devinée).
+  function cartesPossedees(owned, ownedMeta) {
+    const out = [];
+    if (!isObj(owned)) return out;
+    for (const id of Object.keys(owned)) {
+      if (owned[id] !== true) continue;
+      const m = isObj(ownedMeta) && hasOwn(ownedMeta, id) && isObj(ownedMeta[id]) ? ownedMeta[id] : null;
+      if (!m || typeof m.name !== "string" || !m.name.trim()) continue;
+      out.push({ id, name: m.name, localId: m.n != null && m.n !== "" ? String(m.n) : id.slice(id.lastIndexOf("-") + 1),
+        image: typeof m.img === "string" ? m.img : null, setName: typeof m.set === "string" ? m.set : null });
+    }
+    return out;
+  }
   function rankCardsByName(cards, texts, setRank, max) {
     // searchFold : « ’ » = « ' », « œ » = « oe » (avant : « N’s Zoroark » ne classait pas « N's Zoroark »)
     const qs = (texts || []).map(searchFold).filter(Boolean), seen = new Map();
@@ -1384,7 +1398,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
+    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
