@@ -410,7 +410,7 @@
       mr = new MediaRecorder(new MediaStream(tracks), { mimeType: type.mime, videoBitsPerSecond: L.recordingBitrate(w, h, fps), audioBitsPerSecond: 128000 });
     } catch (e) {
       try { mr = new MediaRecorder(new MediaStream(tracks), { mimeType: type.mime }); }
-      catch (e2) { tracks.forEach(t => t.stop()); rec.dest = null; toast("Enregistrement impossible sur cet appareil."); return; }
+      catch (e2) { tracks.forEach(t => t.stop()); rec.dest = null; renderRec(); toast("Enregistrement impossible sur cet appareil."); return; }
     }
     Object.assign(rec, { mr, chunks: [], bytes: 0, t0: now(), type, canvas: cv, w, h });
     mr.ondataavailable = ev => {
@@ -425,7 +425,11 @@
       if (video.videoWidth) drawFrame(g, video, w, h);
       rec.raf = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : requestAnimationFrame(loop);
     };
-    mr.start(1000);   // avant la boucle : elle s'arrête dès que l'enregistreur est inactif
+    try { mr.start(1000); }   // avant la boucle : elle s'arrête dès que l'enregistreur est inactif
+    catch (e) {   // sinon rec.mr resterait posé et la fenêtre ne se fermerait plus
+      rec.mr = null; rec.dest = null; tracks.forEach(t => t.stop()); renderRec();
+      toast("Enregistrement impossible sur cet appareil."); return;
+    }
     loop();
     rec.timer = setInterval(tickRec, 500);
     tickRec(); renderRec();
@@ -456,16 +460,23 @@
   function discardVideo() {
     // Révocation différée : un téléchargement lancé juste avant (gros fichier, Safari) n'est pas coupé
     if (rec.url) { const u = rec.url; setTimeout(() => URL.revokeObjectURL(u), REVOKE_MS); }
-    rec.blob = null; rec.url = ""; rec.saved = false; recWarned = false;
+    rec.blob = null; rec.url = ""; rec.saved = false;
+    warn.close = warn.rec = 0;   // la vidéo suivante aura droit à ses propres avertissements
   }
-  // « Nouvelle vidéo » alors que la précédente n'est pas enregistrée : on prévient d'abord
-  let recWarned = false;
+  // Avertissements avant de perdre une vidéo pas enregistrée : heure de l'avertissement (0 = pas encore averti).
+  // Le geste suivant confirme, sauf s'il arrive moins de DOUBLE_MS après : c'est le 2ᵉ toucher d'un double
+  // toucher, pas une décision (#73) — ignoré.
+  const DOUBLE_MS = 400;
+  const warn = { close: 0, rec: 0 };
   function newVideo() {
-    if (rec.blob && !rec.saved && !recWarned) {
-      recWarned = true;
-      toast("Ta vidéo précédente n'est pas enregistrée : télécharge-la, ou appuie encore pour l'abandonner.");
-      $s("[data-live-dl]")?.focus();
-      return;
+    if (rec.blob && !rec.saved) {
+      if (!warn.rec) {
+        warn.rec = now();
+        toast("Ta vidéo précédente n'est pas enregistrée : télécharge-la, ou appuie encore pour l'abandonner.");
+        $s("[data-live-dl]")?.focus();
+        return;
+      }
+      if (now() - warn.rec <= DOUBLE_MS) return;
     }
     startRec();
   }
@@ -558,15 +569,17 @@
   }
   // Fermeture demandée (×, Échap, clic à côté). Renvoie vrai si on la retient : un enregistrement en
   // cours est d'abord arrêté, et une vidéo pas encore enregistrée n'est pas perdue sans prévenir.
-  let warned = false;
   function beforeClose() {
-    if (rec.mr) { stopRec(); warned = true; toast("Enregistrement arrêté : télécharge ta vidéo, sinon elle sera perdue en quittant."); return true; }
-    if (rec.blob && !rec.saved && !warned) { warned = true; toast("Ta vidéo n'est pas enregistrée : télécharge-la, ou recommence pour la supprimer."); $s("[data-live-dl]")?.focus(); return true; }
-    warned = false;
+    if (rec.mr) { stopRec(); warn.close = now(); toast("Enregistrement arrêté : télécharge ta vidéo, sinon elle sera perdue en quittant."); return true; }
+    if (rec.blob && !rec.saved) {
+      if (!warn.close) { warn.close = now(); toast("Ta vidéo n'est pas enregistrée : télécharge-la, ou recommence pour la supprimer."); $s("[data-live-dl]")?.focus(); return true; }
+      if (now() - warn.close <= DOUBLE_MS) return true;   // double toucher : pas une confirmation
+    }
+    warn.close = 0;
     return false;
   }
   function closed() {
-    warned = false;
+    warn.close = warn.rec = 0;
     if (rec.mr) { const mr = rec.mr; rec.mr = null; clearInterval(rec.timer); try { mr.stop(); } catch (e) {} mr.stream.getTracks().forEach(t => t.stop()); }
     rec.dest = null; rec.chunks = [];
     discardVideo();
