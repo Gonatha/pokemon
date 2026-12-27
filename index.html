@@ -3777,14 +3777,18 @@ $("#importFile").addEventListener("change", async e => {
     if(report.prio || report.excl){ wantPrefs = res.coll.wantPrefs; LS.set("pk.wantPrefs", wantPrefs); }
     LS.set("pk.custom", custom); LS.set("pk.items", items); LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
     collectionReplaced(prev);   // mémoires purgées (« Annuler »…) et écran redessiné, page Classeurs comprise
-    const { added, kept, prio, excl } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
-    const prefs = [prio && pl(prio, "carte prioritaire récupérée", "cartes prioritaires récupérées"),
+    const { added, kept, prio, excl, details, prix } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
+    // Détails (exemplaires, état, à l'échange) et prix perso rendus à des cartes déjà là : dits aussi — avant,
+    // « Rien de nouveau » alors que l'import venait de les rendre (architecte)
+    const prefs = [details && `détails de ${pl(details, "carte récupérés", "cartes récupérés")}`,
+      prix && pl(prix, "prix perso récupéré", "prix perso récupérés"),
+      prio && pl(prio, "carte prioritaire récupérée", "cartes prioritaires récupérées"),
       excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées"),
       cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés")].filter(Boolean).join(", ");
     const gardes = cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "";
     toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${kept} déjà dans ta collection` : ""}${prefs ? ` ; ${prefs}` : ""}${gardes ? ` ; ${gardes}` : ""}`
       : prefs ? `${kept ? "Cartes déjà là ; " : ""}${prefs}${gardes ? ` ; ${gardes}` : ""}`   // sauvegarde sans carte : on n'en parle pas
-      : `Rien de nouveau : tout était déjà dans ta collection${gardes ? ` (${gardes})` : ""}`, gardes || cl.added ? 6000 : 2200);
+      : `Rien de nouveau : tout était déjà dans ta collection${gardes ? ` (${gardes})` : ""}`, gardes || cl.added || prefs ? 6000 : 2200);
     window.track?.("import", { cards: added });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }
   e.target.value = "";
