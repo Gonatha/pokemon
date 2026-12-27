@@ -3,7 +3,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { setup, openApp, FAKE_CAMERA, fakeScanner } = require("./helpers");
+const { setup, openApp, FAKE_CAMERA, fakeScanner, fausseVue } = require("./helpers");
 const { tcgdex } = require("./fixtures");
 
 let env;
@@ -373,6 +373,28 @@ test("accessibilité : scanner en continu (carte reconnue, liste, enregistrement
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
   assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, [data-live-dl], [data-live-sound], [data-live-off]")).every(Boolean), "cibles tactiles de 44 px");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  await cam.close();
+});
+
+test("accessibilité : prix en direct (étiquettes, liste, fiche, choix de l'édition) sur mobile", async () => {
+  const cam = await setup(FAKE_CAMERA);
+  const page = await openApp(cam.browser, cam.url, { hash: "set-sv01", prepare: ctx => fausseVue(ctx, [{ n: 1, x: 120, y: 240, w: 170 }, { n: 2, x: 330, y: 240, w: 170 }], { "sv01-001": 1, "sv02-002": 2, "sv02-001": 2 }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await fakeScanner(page);
+  const ecrans = [
+    ["bouton du scanner", async () => { await page.locator("#scanBtn").click(); await page.waitForFunction(() => document.querySelector("#scanDlg video")?.videoWidth > 0); await page.locator("#scanDirect").waitFor(); }],
+    ["prix sur les cartes", async () => { await page.locator("#scanDirect").click(); await page.waitForFunction(() => document.querySelectorAll(".dx-tag").length === 2 && document.querySelectorAll(".ls-list li").length === 2, null, { timeout: 20000 }); }],
+    ["fiche d'une carte", async () => { await page.getByRole("button", { name: /^Pikachu :/ }).dispatchEvent("click"); await page.locator(".dx-one h3").waitFor(); }],
+    ["choix de l'édition", async () => { await page.locator(".ls-list li", { hasText: "Plusieurs éditions" }).locator("[data-dx-see]").click(); await page.locator(".dx-alts").waitFor(); }],
+  ];
+  for(const [nomEcran, aller] of ecrans){
+    await aller();
+    assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
+  }
+  assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, [data-dx-all], .dx-alts button, .dx-acts .btn, [data-dx-off]")).every(Boolean), "cibles tactiles de 44 px");
   assert.deepEqual(page.errors, []);
   await page.close();
   await cam.close();
