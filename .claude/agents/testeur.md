@@ -77,6 +77,9 @@ npm run test:all    # tout
 - **Un correctif posé sur PLUSIEURS chemins (autre onglet, synchro cloud, import…) : un test par chemin.**
   Retire le correctif d'UN chemin à la fois : son test doit rougir. Un test sur le seul chemin facile laisse
   les autres sans garde-fou (#148 : les e2e « autre onglet » restaient verts sans le correctif cloud ni import).
+- **Une donnée réparée se vérifie champ par champ** (nom, extension, image, marque) : un test qui ne lit que le
+  champ visible laisse passer une réparation à moitié faite. Et rejoue la réparation dans l'état réel où elle arrive
+  (service revenu SANS recharger : les listes chargées pendant la panne sont encore là) — #152.
 
 ## Ce que tu produis
 
