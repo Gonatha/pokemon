@@ -157,10 +157,10 @@
       if(!perime(seq)){ const l = main().querySelector(".loader"); if(l) l.lastChild.textContent = `Chargement des extensions… ${d}/${n}`; }
     });
     if(perime(seq)) return;
-    // État lu APRÈS l'attente (focus et dépliés ont pu changer pendant le chargement — relecteur) ; rien n'est attendu
-    // d'ici au remplacement de la page
     // Une fiche a été ouverte pendant l'attente : rien sous elle, le redessin attend sa fermeture (testeur)
     if(doux && document.getElementById("dlg")?.open){ majManque(); return; }
+    // État lu APRÈS l'attente (focus et dépliés ont pu changer pendant le chargement — relecteur) ; rien n'est attendu
+    // d'ici au remplacement de la page
     const avant = doux ? etatManque() : null;
     const excluded = new Set(wantPrefs.excluded || []);
     const wants = C.computeWants(collection(), setCards, wantPrefs);
