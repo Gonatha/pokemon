@@ -111,6 +111,59 @@
     const pre = "pk.binderImg." + id + ".";
     return (keys || []).filter(k => typeof k === "string" && k.startsWith(pre) && k.length > pre.length);
   }
+  /* Photos de classeur dans la sauvegarde exportée (avant : jamais — un changement de téléphone les perdait, elles
+   * ne sont pas synchronisées). Seulement des images encodées (jamais une adresse distante), des parties connues,
+   * des classeurs existants. */
+  const IMG_PART = /^(cover|bg|p\d{1,4})$/;
+  const IMG_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, IMG_MAX = 1500000;
+  // Photo encore utilisée par le classeur : fond et page seulement s'il dit « img » (une photo remplacée par une
+  // couleur reste sur l'appareil mais ne part pas dans un fichier qu'on peut transmettre — relecteur)
+  const photoUtile = (b, part) => part === "cover" || (part === "bg" ? b.bg === "img" : !!b.pageBg && b.pageBg[part.slice(1)] === "img");
+  const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
+  // Valeur lue telle quelle (l'app écrit l'image brute ; une valeur JSON entre guillemets est aussi comprise)
+  function imgValue(v) {
+    if (typeof v !== "string") return null;
+    if (v[0] === '"') { try { v = JSON.parse(v); } catch (e) { return null; } }
+    // Plafond : l'app réduit ses photos à 700 px (~200 Ko) ; un fichier fabriqué ne remplit pas le stockage (relecteur)
+    return typeof v === "string" && v.length <= IMG_MAX && IMG_URL.test(v) ? v : null;
+  }
+  // { idClasseur: { cover|bg|p<n>: dataURL } } pour les classeurs de `binders` ; `keys` : clés du stockage,
+  // `lire(clé)` : sa valeur
+  function exportPhotos(binders, keys, lire) {
+    const out = {};
+    for (const id of Object.keys(binders || {})) {
+      const pre = "pk.binderImg." + id + ".", b = normalize(binders[id]);
+      if (!b) continue;
+      for (const k of imageKeys(keys, id)) {
+        const part = k.slice(pre.length);
+        if (!IMG_PART.test(part) || !photoUtile(b, part)) continue;
+        const v = imgValue(lire(k));
+        if (v) (out[id] = out[id] || {})[part] = v;
+      }
+    }
+    return out;
+  }
+  // Photos d'une sauvegarde à écrire sur l'appareil : [{ id, part, url }]. Jamais d'écrasement d'une photo locale
+  // (`aDeja(id, part)`), jamais un choix défait : la couverture seulement si la couleur du classeur est encore celle
+  // du fichier (une couverture retirée au profit d'une couleur ne revient pas), le fond et une page seulement si le
+  // classeur dit encore « img ». `fichier` : les classeurs du fichier ; `apres` : ceux de l'appareil après l'import.
+  function photosARecuperer(photos, fichier, apres, aDeja) {
+    const out = [];
+    if (!photos || typeof photos !== "object" || Array.isArray(photos)) return out;
+    for (const id of Object.keys(photos)) {
+      const b = ownKey(apres, id) ? normalize(apres[id]) : null;
+      const ph = photos[id];
+      if (!b || !ph || typeof ph !== "object") continue;
+      const f = ownKey(fichier, id) ? normalize(fichier[id]) : null;
+      for (const part of Object.keys(ph)) {
+        const url = IMG_PART.test(part) ? imgValue(ph[part]) : null;
+        if (!url || (aDeja && aDeja(id, part))) continue;
+        if (part === "cover" ? !f || f.color !== b.color : !photoUtile(b, part)) continue;
+        out.push({ id, part, url });
+      }
+    }
+    return out;
+  }
   // Coupe un texte à n unités sans laisser une moitié d'emoji (paire de substitution) : un caractère isolé est
   // refusé par PostgreSQL (jsonb), et toute la collection ne partirait plus (relecteur et testeur).
   function cutText(s, n) {
@@ -752,7 +805,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2656,7 +2709,7 @@
         <h3>Textures</h3>
         <div class="bw-swatches">${[null].concat(B.PATTERNS).map(p => `<button type="button" class="sw tex${p ? " pat-" + p : ""}" data-pat="${p || ""}" aria-pressed="${(x.pattern || null) === p}" aria-label="${p ? "Texture " + p : "Sans texture"}">${p ? "" : "∅"}</button>`).join("")}</div>
         <h3>Image personnelle</h3>
-        <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil uniquement.</small></div>`);
+        <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil et dans tes sauvegardes exportées.</small></div>`);
       const apply = val => {
         const y = store.get(b.id);
         if (scope === "cover") { y.color = val; try { localStorage.removeItem(imgKey(y.id, "cover")); } catch (e) { /* rien */ } }

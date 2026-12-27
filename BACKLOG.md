@@ -19,6 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (12 h). La PROCHAINE de l'architecte, l'avocat d'accord
+  (perte définitive, et l'export se présente comme le filet de sécurité) : les photos de classeur (couverture, fond,
+  pages) ne suivaient pas la sauvegarde — un changement de téléphone les perdait (jamais synchronisées).
+  `CardfolioBinder.exportPhotos` (images encodées seulement, classeurs présents, sans orphelines) et
+  `photosARecuperer` (jamais d'écrasement d'une photo locale ; couverture seulement si la couleur est encore celle
+  du fichier, fond et page seulement si le classeur dit encore « img » ; classeur déjà là par la synchro : ses
+  photos reviennent). Import : écrites APRÈS la collection, par `safeSet` sans `LS.set` (clé locale, ni tampon ni
+  synchro). Libellés de l'avocat : « Sauvegarde exportée, avec 3 photos de classeur », « 3 photos de classeur
+  récupérées », « 2 photos de classeur non récupérées : mémoire de l'appareil pleine » ; « Gardée sur cet appareil
+  et dans tes sauvegardes exportées. ». Limite : une photo retirée par « Retirer l'image » sans changer la couleur
+  revient à l'import (rien ne mémorise ce retrait). Relecteur GO + testeur VERT, puis : une photo remplacée par une
+  couleur (fond, page) ne part plus dans le fichier ; plafond de 1,5 Mo par image (fichier fabriqué) ; jamais « Rien
+  de nouveau » quand des photos n'ont pas pu revenir ; photos sautées si la collection n'a pas pu s'écrire (non
+  testé en e2e). tests/binder.test.js + tests/e2e/sauvegarde-photos.test.js (les tests d'import et d'export sont
+  rouges sur main ; le test de garde y passe ; chaque règle retirée seule rougit).
+
 - [avocat-utilisateur vs architecte] Passe du 2026-12-27 (10 h). L'avocat : un classeur se rouvrait TOUJOURS en
   page 1 (depuis « Classeurs » ou après un rechargement) — onze « › » pour revenir en page 12. Désormais la page de
   chaque classeur est retenue sur l'appareil (`pk.binderFace`, ni synchro ni export ni tampon), bornée au rendu
@@ -294,12 +310,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [architecte] PROCHAINE. Les photos de classeur (couverture, fond, pages) ne suivent pas la sauvegarde : un
-  changement de téléphone les perd (pas synchronisées). Plan : `exportPhotos` / `photosARecuperer` purs dans
-  js/binder.js (seulement `data:image/(jpeg|png|webp);base64,`, classeurs présents, jamais d'écrasement d'une photo
-  locale, ne pas défaire un choix de couleur ou de fond) ; export `photos`, import par `safeSet` sans `LS.set`
-  (clé locale) ; toast « N photos de classeur récupérées » / « mémoire pleine ». e2e : appareil vierge, classeur
-  déjà là, photo locale gardée, stockage plein.
 - [avocat-utilisateur] PROCHAINE. La touche « Rechercher » du clavier ne fait rien dans les champs de recherche
   (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
   délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
