@@ -146,3 +146,17 @@ test("empreintes des cartes : hors de la coquille, dans un cache nommé d'après
   await sw.activer();
   assert.ok(sw.caches.has(`prints-${k}`), "gardé quand l'app change de version");
 });
+
+test("sw : charger les prix d'une extension ne relit pas tout le cache de l'API à chaque carte, et le plafond tient", async () => {
+  const sw = monter();
+  let listes = 0;
+  sw.reseau = sw.ok("{}");
+  await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-0");
+  const [nom, m] = [...sw.caches].find(([n]) => n.startsWith("api-"));
+  const keys = m.keys.bind(m);
+  m.keys = () => { listes++; return keys(); };
+  for (let i = 1; i <= 600; i++) await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-" + i);
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(listes <= 13, `${nom} listé ${listes} fois pour 600 cartes`);
+  assert.ok(m.size <= 450, `plafond (400, à 50 près) : ${m.size}`);
+});

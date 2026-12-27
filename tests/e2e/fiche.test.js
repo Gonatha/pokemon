@@ -190,7 +190,10 @@ test("fiche : un second doigt pendant le geste remet la fiche en place", async (
 
 test("fiche : une voisine préchargée n'est jamais resservie périmée (langue, réouverture)", async () => {
   const appels = [];
-  const page = await openApp(env.browser, env.url, { hash: "set-sv01", prepare: async ctx => {
+  // Prix déjà frais : la file des prix ne lit aucune carte (sinon la voisine, déjà reçue, n'aurait pas à être
+  // préchargée — voir fiche-extension.test.js)
+  const frais = Object.fromEntries([1, 2, 3, 4].map(i => ["sv01-00" + i, { v: 2, t: Date.now(), cm: { avg30: 1 } }]));
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.prices": frais }, prepare: async ctx => {
     await ctx.route(/\/cards\/sv01-00\d$/, route => { appels.push(new URL(route.request().url()).pathname); return route.fallback(); });
   } });
   await page.setViewportSize({ width: 1280, height: 900 });

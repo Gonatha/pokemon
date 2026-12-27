@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.22.3";
+const VERSION = "v1.22.4";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -52,7 +52,7 @@ const SHELL_ASSETS = [
 ];
 
 const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage
-const TRIM_EVERY = 50;   // on ne compte les entrées du cache qu'une écriture sur 50 (lister 3000 clés coûte)
+const TRIM_EVERY = 50;   // on ne compte les entrées d'un cache qu'une écriture sur 50 (lister ses clés coûte)
 const MAX_API = 400;
 
 self.addEventListener("install", (event) => {
@@ -87,10 +87,18 @@ async function trimCache(cacheName, max) {
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
 
+// Lister les clés à CHAQUE écriture occupait le cache pendant le chargement des prix d'une extension (une
+// écriture par carte) : même une carte déjà en cache mettait longtemps à s'ouvrir.
+const puts = new Map();   // nom du cache → écritures depuis le démarrage
+function trimSometimes(cacheName, max) {
+  const n = (puts.get(cacheName) || 0) + 1;
+  puts.set(cacheName, n);
+  if (n % TRIM_EVERY === 1) trimCache(cacheName, max).catch(() => {});
+}
+
 // Images des cartes : la page les demande en « no-cors » (balise <img>), ce qui donne une réponse
 // opaque, illisible et donc jamais mise en cache. Les serveurs d'images autorisent le CORS : on
 // redemande l'image en CORS pour obtenir une vraie réponse, rangée sous son URL.
-let imagePuts = 0;
 async function imageFirst(request) {
   const cache = await caches.open(IMAGES);
   const url = request.url;
@@ -104,7 +112,7 @@ async function imageFirst(request) {
   }
   if (res && res.ok) {
     await cache.put(url, res.clone());
-    if (++imagePuts % TRIM_EVERY === 1) trimCache(IMAGES, MAX_IMAGES);
+    trimSometimes(IMAGES, MAX_IMAGES);
   }
   return res;
 }
@@ -116,7 +124,7 @@ async function cacheFirst(request, cacheName, max) {
   const res = await fetch(request);
   if (res && res.ok) {
     cache.put(request, res.clone());
-    if (max) trimCache(cacheName, max);
+    if (max) trimSometimes(cacheName, max);
   }
   return res;
 }
@@ -128,7 +136,7 @@ async function staleWhileRevalidate(request, cacheName, max) {
   const network = fetch(request).then((res) => {
     if (res && res.ok) {
       cache.put(request, res.clone());
-      if (max) trimCache(cacheName, max);
+      if (max) trimSometimes(cacheName, max);
     }
     return res;
   }).catch(() => null);
