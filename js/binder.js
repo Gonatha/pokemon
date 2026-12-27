@@ -1202,6 +1202,13 @@
     try { localStorage.setItem(FACE_KEY, JSON.stringify(n)); } catch (e) {}
   }
   function oublierPage(id) { retenirPage(id, 0); }
+  // Des cartes viennent d'être ajoutées à `b` à partir de la pochette `at` : il s'ouvrira sur elles (page retenue, et
+  // posée tout de suite s'il est affiché) — ajout d'une extension, « Les ranger », « Déplacer », scan d'une page
+  function ouvrirSur(b, at) {
+    const face = Math.floor(at / B.perFace(b));
+    retenirPage(b.id, face);
+    if (ui.id === b.id) ui.face = face;
+  }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
@@ -2189,6 +2196,9 @@
         // Un « Nouveau classeur » créé par ce geste et resté vide disparaît ; il est gardé s'il a reçu autre chose
         if (renvoi.created && B.isEmpty(back)) store.remove(cible.id);
         else if (n) store.save(B.normalize(back));   // rien à retirer : le classeur cible n'est pas réécrit
+        // Le classeur cible retrouve la page où on l'avait laissé (le déplacement l'avait mise sur les cartes déplacées,
+        // désormais reparties — testeur : il s'ouvrait sur une page vide)
+        if (!renvoi.created && Number.isInteger(renvoi.face)) retenirPage(cible.id, renvoi.face);
         if (n) msg = `Déplacement annulé : ${plural(n, "carte revenue", "cartes revenues")} de « ${cible.name} »`;
       }
       render(true); toast(msg);
@@ -2413,7 +2423,8 @@
       if (x.dataset.to) {
         const o = store.get(x.dataset.to); const p = B.append(o, ids);
         target = { ...o, slots: p.slots, sheets: p.sheets };
-        renvoi = { to: o.id, at: p.at, ids, sheets: o.sheets, created: false };
+        renvoi = { to: o.id, at: p.at, ids, sheets: o.sheets, created: false, face: pageMemo(o.id) };   // page lue AVANT
+        ouvrirSur(target, p.at);   // ouvert ensuite, l'autre classeur montre les cartes déplacées (avant : sa page retenue)
       } else {
         target = B.create({ cols: b.cols, rows: b.rows, sheets: 1, duplex: b.duplex, autoFit: true, content: ids, name: "Nouveau classeur", color: b.color, bg: b.bg });
         renvoi = { to: target.id, at: 0, ids, sheets: target.sheets, created: true };
@@ -2478,7 +2489,7 @@
       snapshot(x);
       const p = B.append(x, ids, { newPage: d.querySelector("#adNew").checked });
       const nb = { ...x, slots: p.slots, sheets: p.sheets };
-      ui.face = Math.floor(p.at / B.perFace(x)); retenirPage(x.id, ui.face);
+      ouvrirSur(x, p.at);
       d.close();
       commit(nb, `${plural(ids.filter(Boolean).length, "carte ajoutée", "cartes ajoutées")}${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
     };
@@ -2527,7 +2538,7 @@
         d.close();
         toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
         // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
-        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
+        ouvrirSur(b, p.at);
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
@@ -2566,7 +2577,7 @@
         d.close();
         toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
         // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
-        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
+        ouvrirSur(b, p.at);
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
@@ -2848,7 +2859,8 @@
     const ids = (slots || []).map(s => (typeof s === "string" && s ? s : null));
     if (!ids.some(Boolean)) return null;
     let b = o && o.to ? store.get(o.to) : null;
-    if (b) { const p = B.append(b, ids, { newPage: true }); avantAjout(b); b = { ...b, slots: p.slots, sheets: p.sheets }; }
+    // Classeur existant : il s'ouvrira sur la page scannée (avant : sa page retenue, souvent la 1re)
+    if (b) { const p = B.append(b, ids, { newPage: true }); avantAjout(b); b = { ...b, slots: p.slots, sheets: p.sheets }; ouvrirSur(b, p.at + Math.max(0, ids.findIndex(Boolean))); }   // la 1re carte (pas une case vide du scan — relecteur)
     else b = B.create({ cols: o.cols, rows: o.rows, sheets: 1, autoFit: true, content: ids, source: { kind: "pick" },
       name: `Scan du ${new Date().toLocaleDateString("fr-FR")}` });
     store.save(b);

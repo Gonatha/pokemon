@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (20 h). La PROCHAINE de l'architecte (plan validé aux
+  passes de 14 h et 16 h) : après un « Déplacer vers un autre classeur » ou le scan d'une page rangé dans un classeur
+  existant, ce classeur s'ouvrait à sa page retenue (souvent la 1re), loin des cartes ajoutées. `ouvrirSur(b, at)`
+  (js/binder.js) retient la page des cartes ajoutées et la pose si le classeur est affiché ; appelé par « Déplacer »,
+  `importPage` (le contrat de js/multiscan.js, inchangé) et les 3 ajouts existants (extension, « Les ranger »,
+  « Ajouter une extension »). Un nouveau classeur commence déjà page 1. tests/e2e/classeur-page.test.js (2 tests de
+  plus ; le scan passe par `BinderUI.importPage`, sans toucher tests/e2e/multiscan.test.js) — rouges sans leur appel.
+  Testeur VERT avec réserve : « Déplacer » puis « Annuler » laissait la cible sur une page vidée → la page d'avant
+  est gardée dans `_renvoi` et rendue à l'annulation. Relecteur GO : un scan dont les 1res cases sont vides ouvre sur
+  la 1re CARTE, pas sur une page vide. Tests précisés (cartes absentes de la cible, page exacte attendue).
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (18 h). Leur PROCHAINE (validée à la passe de 16 h) :
   « Ce qu'il me manque » se redessinait entièrement à chaque carte cochée depuis sa fiche (ou dans un autre onglet,
   par une synchro) : « Recherche… », retour en haut, extensions repliées, focus perdu — à chaque carte achetée en
@@ -372,11 +383,6 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
-  (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
-  js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e dans classeur-page.test.js :
-  « Déplacer » par l'interface (sélection → `sel-move` → cible), le scan par `BinderUI.importPage(slots, { to })`
-  (le contrat qu'appelle multiscan.js) — sans toucher tests/e2e/multiscan.test.js (architecte).
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».
