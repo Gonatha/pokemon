@@ -1072,6 +1072,8 @@ dialog::backdrop{background:#101714b5}
 /* Petit téléphone : « Collection » et « Classeurs » ne se touchent plus */
 @media(max-width:350px){
   .sections>.btn,#moreBtn{font-size:11px;letter-spacing:-.02em}
+  /* Largeur selon le libellé : même espace entre tous, y compris avec une police de secours plus large */
+  .sections{grid-template-columns:repeat(5,minmax(44px,auto))}
 }
 @media(prefers-reduced-motion:reduce){
   *::before,*::after{animation:none!important;transition:none!important}
@@ -2102,6 +2104,11 @@ window.addEventListener("popstate", () => {
     if(Date.now() > retour.fin) retour = null;
     else if(location.href !== retour.page){ if(!n) retour.vers = location.hash; }
     else if(!n){ const vers = retour.vers; retour = null; if(vers !== null){ apresRetour = null; defilement("auto"); location.hash = vers; return; } }
+  }
+  // Autre fiche ouverte pendant le retrait de la première : elle reste, avec sa propre entrée
+  if(retour && l.length){
+    const attendu = location.href === retour.page && Date.now() <= retour.fin; retour = null;
+    if(attendu && l.length > n){ apresRetour = null; try{ history.pushState({ ...(history.state || {}), couche: l.length }, ""); }catch(e){} return; }
   }
   if(l.length > n) l.slice(n).reverse().forEach(d => d.close());
   // Entrée d'une fiche qui n'est plus ouverte (Suivant, page rechargée, lien suivi depuis la fiche) : rien à y voir

@@ -215,6 +215,28 @@ test("PK-03 : une page demandée aussitôt la fiche fermée s'ouvre bien, et Pr�
   await fin(page);
 });
 
+test("PK-03 : une autre fiche ouverte aussitôt la première fermée reste ouverte, et Précédent la ferme", async () => {
+  const page = await ouvrir({ hash: "set-sv03.5" });
+  await page.locator('.card[data-id="sv03.5-001"]').waitFor();
+  for(const attente of [null, 0, 2, 10]){
+    await page.locator('.card[data-id="sv03.5-001"] [data-open]').click();
+    await page.locator("#dlg .price-main").waitFor();
+    await page.evaluate(ms => new Promise(ok => {
+      const rouvrir = () => { openCard("sv03.5-002"); ok(); }, d = document.querySelector("#dlg");
+      // L'événement « close » arrive après coup : le retrait de l'entrée est alors en cours
+      d.addEventListener("close", () => { if(ms === null) rouvrir(); else setTimeout(rouvrir, ms); }, { once: true });
+      d.close();
+    }), attente);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator("#dlg[open]").getAttribute("data-card", { timeout: 2000 }), "sv03.5-002", `rouverte après ${attente} ms`);
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector("#dlg[open]"));
+    assert.equal(await page.evaluate(() => location.hash), "#set-sv03.5", "Précédent ferme la fiche, pas la page");
+    await page.waitForTimeout(100);
+  }
+  await fin(page);
+});
+
 test("PK-04 : chaque étape du classeur s'ouvre sur son titre ; format, contenu et nom survivent à un aller-retour", async () => {
   const page = await ouvrir({ hash: "classeurs" });
   const creer = page.locator('[data-act="new"]').first();
