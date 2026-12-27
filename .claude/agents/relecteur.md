@@ -95,6 +95,9 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Rendu après un `await` (chargement, action) ?** Il doit vérifier que la page affichée est toujours la sienne
   (compteur avancé à TOUTE navigation, ou adresse inchangée), erreurs comprises — sinon une réponse tardive
   remplace la page où l'utilisateur est allé (classeurs #114, échanges 2026-12-25).
+- **Retour (focus, défilement) retrouvé par identifiant dans un conteneur élargi ?** La même carte peut figurer
+  dans deux listes d'une page (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») : retiens la liste
+  d'origine à l'ouverture et cherche d'abord dedans (#145).
 
 ## Ce que tu produis
 

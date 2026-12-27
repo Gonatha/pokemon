@@ -745,3 +745,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : `refreshCardEl` redessine la grille quand une carte doit y revenir et que la grille affiche son message
   vide ; e2e « geste inverse depuis la fiche » ; point ajouté à la liste du relecteur.
 
+### 2026-12-27 — [relecteur] Un retour de focus cherché « dans la page » peut atterrir dans une autre liste
+- Contexte : défilement d'une fiche à l'autre étendu aux échanges et aux classeurs (#145, demande du propriétaire).
+  À la fermeture, le focus était cherché par identifiant dans tout `#main` ; sur la page d'un collectionneur, la
+  même carte est dans deux listes → la page remontait d'un coup en haut, l'utilisateur perdait sa place.
+- Leçon : un retour (focus, défilement) se fait dans la liste D'ORIGINE, retenue à l'ouverture ; le test met la
+  même carte dans deux listes. Et l'événement « close » d'un `<dialog>` est asynchrone : un test de focus ATTEND
+  l'état (le dialogue rend d'abord le focus à l'élément d'ouverture).
+- Aussi : la production est désormais servie par pokeclat.fr (redirection 301 depuis gonatha.github.io) : vérifier
+  la version déployée avec `curl -sL`.
+- Action : `ficheDepuis` ; e2e « même carte dans deux listes » ; point ajouté à la liste du relecteur.
