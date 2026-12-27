@@ -542,10 +542,11 @@
   // On l'amène à l'écran au plus près (le bouton reste visible juste au-dessus).
   const say = (t, erreur = false) => { const m = dlg.querySelector("#acMsg"); if(m){ m.classList.toggle("err", erreur); m.textContent = t; if(t) m.scrollIntoView({ block: "nearest" }); } };
   const sayErr = t => say(t, true);   // barre rouge : une erreur ne ressemble pas à « Lien envoyé ! »
-  // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle
+  // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle (celle de l'essai précédent s'efface)
   async function busy(form, fn){
     const btn = form.querySelector("button[type=submit]");
     if(btn) btn.disabled = true;
+    say("");
     try{ await fn(); }
     catch(e){ sayErr(errText(e)); }
     finally{ if(btn && btn.isConnected) btn.disabled = false; }
@@ -703,7 +704,7 @@
   Cloud.openAccount = openAccountDialog;
 
   function bindAccount(){
-    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
+    const run = async (fn, okText) => { say(""); try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
     // alors aucune saisie)
@@ -731,7 +732,7 @@
     }
     bindProfile();
     const df = dlg.querySelector("#acDetails");
-    if(df) df.onsubmit = e => { e.preventDefault(); busy(df, async () => { await saveDetails(readDetails(df)); say(""); toast("Informations enregistrées ✓"); }); };
+    if(df) df.onsubmit = e => { e.preventDefault(); busy(df, async () => { await saveDetails(readDetails(df)); toast("Informations enregistrées ✓"); }); };
     dlg.querySelector("#acRetry").onclick = () => sync();
     dlg.querySelector("#acPw").onclick = openNewPasswordDialog;
     dlg.querySelector("#acOut").onclick = () => signOut();

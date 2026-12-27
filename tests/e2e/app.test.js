@@ -997,6 +997,43 @@ test("listes d'échange publiées : une extension en panne garde ses recherches 
   await neuf.context().close();
 });
 
+test("fenêtre de compte : une erreur s'efface dès l'essai suivant, réussi ou non", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Sacha" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const orig = fake.handle.bind(fake);
+  let panne = "updateProfile";
+  fake.handle = (me, m, a) => { if(m === panne) throw new Error("network down"); return orig(me, m, a); };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.profile);
+  await page.locator("#accountBtn").click();
+  const msg = page.locator("#acMsg");
+  // Mon compte : le pseudo refusé, puis accepté
+  await page.fill("#pfPseudo", "Sacha_2");
+  await page.locator("#pfRename button").click();
+  await page.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page.locator("#pfRename button").click();
+  await page.waitForFunction(() => Cloud.profile.pseudo === "Sacha_2");
+  assert.equal(await msg.textContent(), "", "l'ancienne erreur ne reste pas à côté de « Pseudo modifié »");
+  assert.equal(await page.locator("#acMsg.err").count(), 0);
+  await page.context().close();
+  // Mot de passe oublié : l'erreur puis la confirmation, sans changer d'écran
+  const page2 = await openApp(env.browser, env.url, { fake });
+  await page2.locator("#accountBtn").click();
+  await page2.locator("[data-mode=forgot]").click();
+  panne = "resetPassword";
+  await page2.fill("[name=email]", "alice@example.test");
+  await page2.locator("#authForm button[type=submit]").click();
+  await page2.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page2.locator("#authForm button[type=submit]").click();
+  await page2.locator("#acMsg", { hasText: "Lien envoyé" }).waitFor();
+  assert.equal(await page2.locator("#acMsg.err").count(), 0, "la confirmation n'a pas la barre rouge");
+  await page2.context().close();
+});
+
 test("profil injoignable au démarrage : on ne réclame pas un pseudo à qui en a un ; il revient tout seul avec le réseau", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
