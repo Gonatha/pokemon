@@ -509,6 +509,20 @@
     const it = normalizeItem(item);
     return it.q > 1 || it.c || it.t > 0 || it.x ? it : null;
   };
+  /* Fiche ouverte, collection remplacée (synchro, autre onglet, import) : qu'est-ce qui a changé pour CETTE carte ?
+   * `fiche` : possession ou détails (exemplaires, état, échange) ; `prix` : prix perso ; `prio` : carte prioritaire.
+   * Un `prev` qui ne connaît pas `custom` ou `wantPrefs` (ancien appelant) ne signale rien pour eux. */
+  function ficheChangee(prev, next, id) {
+    const P = isObj(prev) ? prev : {}, N = isObj(next) ? next : {};
+    const de = (o, k) => (isObj(o) && hasOwn(o, k) ? o[k] : undefined);
+    const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    return {
+      fiche: !!de(P.owned, id) !== !!de(N.owned, id) || !same(de(P.items, id), de(N.items, id)),
+      prix: hasOwn(P, "custom") && !same(de(P.custom, id), de(N.custom, id)),
+      prio: hasOwn(P, "wantPrefs") && isPriority(P.wantPrefs, id) !== isPriority(N.wantPrefs, id),
+    };
+  }
+
   function retireCard(coll, id) {
     const c = coll || {};
     const owned = { ...(c.owned || {}) }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
@@ -1370,7 +1384,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
+    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
