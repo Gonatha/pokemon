@@ -79,6 +79,11 @@ dans cet ordre, puis on fait un tour de contradiction.
   une passe interrompue est simplement reprise par la suivante — rien n'est perdu.
 - Chaque incrément = **une PR fusionnée au vert**, atomique, pour qu'une interruption
   (budget épuisé) ne laisse jamais `main` cassé ni une PR à moitié faite bloquante.
+- Une PR de **design** attend l'accord du propriétaire (invariant 6) : la passe la laisse ouverte et
+  continue. Mais chaque PR fusionnée ensuite peut la mettre en conflit (`VERSION` de `sw.js`, `BACKLOG.md`) :
+  après chaque fusion, la passe **rebase la PR en attente** sur `main`, prend une `VERSION` plus haute, relance
+  ses tests et la repousse, pour qu'elle reste fusionnable d'un clic. Une nouvelle poussée retire l'étiquette
+  `design-validé` : ne jamais rebaser une PR que le propriétaire vient de valider sans le lui dire.
 
 ## Règles qui ne plient jamais
 

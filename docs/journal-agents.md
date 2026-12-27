@@ -798,3 +798,17 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   ne s'arme que si l'événement attendu est en route, se consomme une fois, et le test couvre aussi « déjà arrivé ».
   Un attribut ajouté au HTML statique déclenche « Accord design » même sans effet visible : PR laissée au propriétaire.
 - Action : `homeRange` + `homeAttente` ; tests 3 et 4 de recherche-clavier ; deux points à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Un test de non-régression révèle un défaut voisin ; une PR de design en attente se rebase
+- Contexte : #156, chaque classeur se rouvre à sa page. Le test « ajout d'une extension à un classeur feuilleté
+  ailleurs » a montré un défaut PRÉEXISTANT : après un ajout depuis une extension, le classeur s'ouvrait en page 1,
+  loin des cartes ajoutées (la page n'était posée que si ce classeur était déjà affiché). Corrigé avec la page
+  retenue. Le relecteur : un marque-page écrit par `LS.set` pouvait, mémoire pleine, purger les caches hors ligne
+  (`safeSet` fait de la place pour les données de l'utilisateur) → écriture directe, sans purge. Le testeur : un
+  chemin d'ajout (« Les ranger ») sans test → ajouté ; la phrase « chaque correctif rougit » était fausse.
+- Aussi : #154 (design, en attente du propriétaire) entrait en conflit avec #156 (`VERSION` de `sw.js`,
+  `BACKLOG.md`) → rebasée et repoussée aussitôt, `VERSION` plus haute, tests relancés.
+- Leçon : une donnée d'agrément (marque-page, préférence d'affichage) ne s'écrit pas par le chemin des données
+  de l'utilisateur quand celui-ci purge des caches ; une affirmation « chaque correctif rougit » se vérifie chemin
+  par chemin ; une PR en attente d'accord se garde fusionnable (docs/amelioration-continue.md).
+- Action : `retenirPage` en écriture directe ; test « cartes à ranger » ; règle ajoutée à la boucle.
