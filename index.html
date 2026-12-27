@@ -1153,7 +1153,7 @@ dialog::backdrop{background:#101714b5}
 <div class="app">
   <aside class="side" id="side">
     <div class="side-title"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Extensions</div>
-    <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="setSearch" type="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
+    <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="setSearch" type="search" enterkeyhint="search" placeholder="Chercher une extension…" aria-label="Chercher une extension"></label>
     <div id="series"><div class="loader"><span class="spin"></span>Chargement des collections…</div></div>
   </aside>
   <div class="desk">
@@ -1694,7 +1694,7 @@ function renderShelves(shelves, sets){
       <section class="shelf all-sets" aria-labelledby="allSetsTitle">
         <h2 id="allSetsTitle">Toutes les extensions</h2>
         <div class="home-find">
-          <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" placeholder="Extension, Pokémon, carte…" aria-label="Chercher une extension, un Pokémon ou une carte"></label>
+          <label class="find-set"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg><input class="side-search" id="homeQ" type="search" enterkeyhint="search" placeholder="Extension, Pokémon, carte…" aria-label="Chercher une extension, un Pokémon ou une carte"></label>
           <a class="home-explore" href="#explorer">Un Pokémon ou un illustrateur ? <b>Explorer toutes les cartes</b></a>
           <span class="sr" id="homePokeSr" role="status"></span>
           <div class="home-poke" id="homePoke" hidden><span id="homePokeT">Voir toutes les cartes :</span><ul aria-labelledby="homePokeT"></ul></div>
@@ -1711,7 +1711,7 @@ function renderShelves(shelves, sets){
       const sid = idSet(b.dataset.carte); openAfter = b.dataset.carte;
       location.hash = "set-" + encodeURIComponent(PARENT_OF[sid] || sid);
     });
-    $("#homeQ").addEventListener("input", () => { homeScroll = null; renderHomePoke(); renderAllSets(); renderHomeCards(); });
+    $("#homeQ").addEventListener("input", () => { homeScroll = null; homeRange = null; renderHomePoke(); renderAllSets(); renderHomeCards(); });
     // Sur téléphone, le clavier cache le bas de l'écran : le champ monte en haut, pour que les
     // propositions et les extensions trouvées restent visibles au-dessus du clavier.
     $("#homeQ").addEventListener("focus", () => {
@@ -1774,7 +1774,9 @@ function renderHomePoke(){
   if(sr.textContent !== say) sr.textContent = say;
 }
 // Les cartes dont le nom correspond, dans le même champ que les extensions
-let homeCardsTimer = 0, openAfter = null;   // openAfter : fiche à ouvrir une fois son extension affichée
+// homeRange : texte de l'accueil validé par « Rechercher » (clavier rangé) dont les cartes ne sont pas encore là ;
+// homeAttente : un rendu des cartes est en route (le marqueur n'est posé que dans ce cas — relecteur, testeur)
+let homeCardsTimer = 0, openAfter = null, homeRange = null, homeAttente = false;   // openAfter : fiche à ouvrir une fois son extension affichée
 // Accueil quitté puis rendu par Précédent : sa recherche et sa position (voir route()). Déclarées ICI, avant tout
 // rendu de l'accueil (un `let` lu avant sa ligne lève une erreur).
 let homeMemo = null, homeScroll = null;   // homeScroll : position à rendre une fois les cartes trouvées affichées
@@ -1810,10 +1812,11 @@ function rafraichirRepliAccueil(){
 $("#dlg").addEventListener("close", rafraichirRepliAccueil);
 function renderHomeCards(){
   const box = $("#homeCards"), text = $("#homeQ").value.trim();
-  clearTimeout(homeCardsTimer);
+  clearTimeout(homeCardsTimer); homeAttente = false;
   const cacher = () => { box.hidden = true; box.querySelector("div").innerHTML = ""; homeScroll = null; };
   if((text.match(/\p{L}/gu) || []).length < 3) return cacher();
   box.dataset.lang = lang;
+  homeAttente = true;
   homeCardsTimer = setTimeout(async () => {
     // Le nom exact du Pokémon retrouve ses accents (« evoli » → « Évoli »)
     const poke = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 1)[0];
@@ -1829,6 +1832,7 @@ function renderHomeCards(){
     const enPanne = !list.length && !horsLigne && panneDe(res.map(r => r.status === "fulfilled" ? r.value : null));
     if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
     if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
+    const range = homeRange === text; homeRange = null; homeAttente = false;   // « Rechercher » avant les cartes : ce rendu seul
     let r = CardfolioCore.rankCardsByName(list, noms, setRank, 6), repli = "";
     const vide = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? `Cartes : ${Number(enPanne.status) ? "le service ne répond pas pour le moment" : esc(causeRecherche(enPanne))}` : "";
     // Sans réseau (ou service en panne) : « est-ce que je l'ai ? » trouve quand même réponse dans les cartes
@@ -1849,7 +1853,7 @@ function renderHomeCards(){
     if(sets.querySelector(".setlink")) sets.after(box); else sets.before(box);
     // Champ en bas de l'écran (ordinateur) : il monte, sinon les cartes trouvées naîtraient hors de vue
     const f = $(".home-find");
-    if(document.activeElement === $("#homeQ") && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
+    if((document.activeElement === $("#homeQ") || range) && f.getBoundingClientRect().top > innerHeight * 0.4) f.scrollIntoView({block:"start"});
     // Retour sur l'accueil : la position d'avant n'existait qu'avec ces cartes affichées. On la rend, sauf si
     // l'utilisateur a touché, molette ou clavier entre-temps (on ne lui reprend pas la main). Pas de comparaison
     // de scrollY : le navigateur le décale lui-même quand les cartes naissent au-dessus (ancrage, relecteur).
@@ -2084,6 +2088,18 @@ function memoriserSet(){
 addEventListener("scroll", () => { clearTimeout(memoSetTimer); memoSetTimer = setTimeout(memoriserSet, 250); }, { passive: true });
 // Un clic peut faire quitter la page avant la fin de l'anti-rebond : on relève d'abord (phase de capture)
 document.addEventListener("click", () => { clearTimeout(memoSetTimer); memoriserSet(); }, true);
+// Touche « Rechercher » du clavier d'un téléphone dans un champ qui filtre à la frappe : les résultats sont déjà là,
+// elle range le clavier pour les voir — sans rien ouvrir ni choisir (avant : elle ne faisait rien, le clavier cachait
+// la grille). Au doigt seulement : au clavier d'un ordinateur, garder le focus garde sa place (avocat, architecte).
+document.addEventListener("keydown", e => {
+  if(e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+  // Champ d'un formulaire : Entrée l'envoie (blur l'annulerait — relecteur)
+  if(!e.target.matches?.('input[enterkeyhint="search"]') || e.target.form || !matchMedia("(pointer: coarse)").matches) return;
+  // Accueil : le clavier rangé AVANT l'arrivée des cartes, le champ doit quand même monter quand elles arrivent
+  // (sinon elles naissaient hors de vue — testeur) : renderHomeCards le fait pour ce texte, une fois
+  if(e.target.id === "homeQ" && homeAttente) homeRange = e.target.value.trim();
+  e.target.blur();
+});
 function rendrePositionSet(p){
   const grille = $("#grid"); if(!grille) return;
   const ici = location.hash;
@@ -2394,7 +2410,7 @@ function renderSet(){
         <button type="button" data-f="missing" aria-pressed="${filter==="missing"}">Il me manque</button>
         <button type="button" data-f="trade" aria-pressed="${filter==="trade"}">À échanger</button>
       </div>
-      <input type="search" id="q" placeholder="${v ? "Nom, n° ou extension…" : "Nom ou n°…"}" value="${esc(query)}" aria-label="Chercher une carte">
+      <input type="search" id="q" enterkeyhint="search" placeholder="${v ? "Nom, n° ou extension…" : "Nom ou n°…"}" value="${esc(query)}" aria-label="Chercher une carte">
       <select class="btn" id="sort" aria-label="Trier">
         ${v ? `<option value="recent"${sortBy==="recent"?" selected":""}>Tri : récentes</option>
         <option value="num"${sortBy==="num"?" selected":""}>Tri : anciennes</option>` : `<option value="num"${sortBy==="num"?" selected":""}>Tri : numéro</option>`}
