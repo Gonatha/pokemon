@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (2 h). L'avocat : au scanner, « ＋ Ajouter un exemplaire »
+  d'une carte déjà là disait « Pikachu ajoutée à ta collection ✓ », comme une carte neuve → on doute, on rescanne,
+  un exemplaire de trop. Désormais « Pikachu : exemplaire ajouté, tu en as 2 ✓ » (carte neuve : inchangé).
+  L'architecte : la fiche ouverte n'est pas redessinée après une synchro du prix perso ou de la priorité (l'étoile
+  peut faire l'inverse) → PROCHAINE, plan : `ficheChangee(prev, next, id)` pure dans core.js, `custom`/`wantPrefs`
+  ajoutés aux `prev` des 3 appelants de `collectionReplaced`, étoile mise à jour sur place, jamais de redessin
+  pendant une saisie dans `#myPrice`. Retenu l'avocat (geste fréquent après chaque booster, sans risque).
+  Écartés : import avec entrée locale triviale, doublon dans un classeur (rares, mineurs). Hors périmètre :
+  `js/live.js` (scanner en continu, autre session) garde l'ancien message — à aligner par sa session.
+  tests/e2e/scanner-double.test.js (rouge sur main).
+
 - [propriétaire] 2026-12-27 : « Étendre le défilement » (réponse à la question posée après #127). La fiche passe
   d'une carte à l'autre depuis « Cartes à échanger » (toutes extensions à la suite, dans l'ordre affiché), depuis
   chaque liste d'un échange avec un collectionneur et de « Ce qu'il me manque » (la liste touchée seulement), et depuis un classeur (ordre des
