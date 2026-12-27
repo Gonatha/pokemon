@@ -542,10 +542,11 @@
   // On l'amène à l'écran au plus près (le bouton reste visible juste au-dessus).
   const say = (t, erreur = false) => { const m = dlg.querySelector("#acMsg"); if(m){ m.classList.toggle("err", erreur); m.textContent = t; if(t) m.scrollIntoView({ block: "nearest" }); } };
   const sayErr = t => say(t, true);   // barre rouge : une erreur ne ressemble pas à « Lien envoyé ! »
-  // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle
+  // Désactive le bouton pendant l'envoi et affiche l'erreur éventuelle (celle de l'essai précédent s'efface)
   async function busy(form, fn){
     const btn = form.querySelector("button[type=submit]");
     if(btn) btn.disabled = true;
+    say("");
     try{ await fn(); }
     catch(e){ sayErr(errText(e)); }
     finally{ if(btn && btn.isConnected) btn.disabled = false; }
@@ -703,7 +704,22 @@
   Cloud.openAccount = openAccountDialog;
 
   function bindAccount(){
-    const run = async (fn, okText) => { try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
+    const run = async (fn, okText) => { say(""); try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
+    // Réglages du profil : envoyés un par un, dans l'ordre des gestes. Après le dernier, réussi ou non, les cases
+    // reviennent à ce qui est vraiment enregistré : « Privé » restait coché après un échec, listes toujours visibles.
+    let file = Promise.resolve(), enAttente = 0;
+    const recaler = () => {
+      const p = Cloud.profile || {}, t = dlg.querySelector("#pfTrades"), s = dlg.querySelector("#pfShare");
+      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => { x.checked = x.value === p.visibility; });
+      if(t) t.checked = !!p.accepts_trades;
+      if(s) s.checked = !!p.share_enabled;
+    };
+    const regler = patch => {
+      enAttente++;
+      const envoi = file.then(() => updateProfile(patch)).finally(() => { if(!--enAttente) recaler(); });
+      file = envoi.catch(() => {});
+      return envoi;
+    };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
     // alors aucune saisie)
@@ -718,11 +734,11 @@
         const v = dlg.querySelector("#pfPseudo").value.trim();
         if(!C.validPseudo(v)) throw new Error("profiles_pseudo_check");
         await updateProfile({ pseudo: v }); reprofile(); }, "Pseudo modifié ✓"); };
-      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await updateProfile({ visibility: x.value }); window.track?.("visibility_changed", { to: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
+      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await regler({ visibility: x.value }); window.track?.("visibility_changed", { to: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
       const tr = dlg.querySelector("#pfTrades");
-      if(tr) tr.onchange = () => run(() => updateProfile({ accepts_trades: tr.checked }), "Enregistré ✓");
+      if(tr) tr.onchange = () => run(() => regler({ accepts_trades: tr.checked }), "Enregistré ✓");
       const sh = dlg.querySelector("#pfShare");
-      if(sh) sh.onchange = () => run(async () => { await updateProfile({ share_enabled: sh.checked }); if(sh.checked) window.track?.("share_enabled"); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
+      if(sh) sh.onchange = () => run(async () => { await regler({ share_enabled: sh.checked }); if(sh.checked) window.track?.("share_enabled"); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
       const copy = (text, ok) => navigator.clipboard?.writeText(text).then(() => toast(ok), () => toast("Sélectionne le texte puis copie-le"));
       const cp = dlg.querySelector("#pfCopy"); if(cp) cp.onclick = () => copy(Cloud.shareUrl(), "Lien copié");
       const cc = dlg.querySelector("#pfCode"); if(cc) cc.onclick = () => copy(Cloud.profile.friend_code, "Code ami copié");
@@ -731,7 +747,7 @@
     }
     bindProfile();
     const df = dlg.querySelector("#acDetails");
-    if(df) df.onsubmit = e => { e.preventDefault(); busy(df, async () => { await saveDetails(readDetails(df)); say(""); toast("Informations enregistrées ✓"); }); };
+    if(df) df.onsubmit = e => { e.preventDefault(); busy(df, async () => { await saveDetails(readDetails(df)); toast("Informations enregistrées ✓"); }); };
     dlg.querySelector("#acRetry").onclick = () => sync();
     dlg.querySelector("#acPw").onclick = openNewPasswordDialog;
     dlg.querySelector("#acOut").onclick = () => signOut();

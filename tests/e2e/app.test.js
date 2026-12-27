@@ -997,6 +997,84 @@ test("listes d'échange publiées : une extension en panne garde ses recherches 
   await neuf.context().close();
 });
 
+test("fenêtre de compte : une erreur s'efface dès l'essai suivant, et un réglage refusé revient à l'état enregistré", async () => {
+  const fake = new FakeServer();
+  fake.addUser(ALICE, "alice@example.test");
+  fake.setProfile(ALICE, { pseudo: "Sacha" });
+  fake.setDetails(ALICE, { first_name: "A", last_name: "B", birth_date: "2000-01-01" });
+  const orig = fake.handle.bind(fake);
+  let panne = "updateProfile";
+  fake.handle = (me, m, a) => { if(m === panne) throw new Error("network down"); return orig(me, m, a); };
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE });
+  await page.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.profile);
+  await page.locator("#accountBtn").click();
+  const msg = page.locator("#acMsg");
+  // Mon compte : le pseudo refusé, puis accepté
+  await page.fill("#pfPseudo", "Sacha_2");
+  await page.locator("#pfRename button").click();
+  await page.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page.locator("#pfRename button").click();
+  await page.waitForFunction(() => Cloud.profile.pseudo === "Sacha_2");
+  assert.equal(await msg.textContent(), "", "l'ancienne erreur ne reste pas à côté de « Pseudo modifié »");
+  assert.equal(await page.locator("#acMsg.err").count(), 0);
+  // Mes informations : même règle (formulaires, autre chemin du code)
+  panne = "saveDetails";
+  await page.locator("#acDetails button[type=submit]").click();
+  await page.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page.fill("#acDetails [name=first_name]", "Alice");
+  await page.locator("#acDetails button[type=submit]").click();
+  await page.waitForFunction(() => Cloud.details.first_name === "Alice");
+  assert.equal(await msg.textContent(), "", "l'ancienne erreur ne reste pas à côté de « Informations enregistrées »");
+  // Réglages : l'envoi échoue, la case ne doit pas affirmer le contraire de ce qui est enregistré
+  const etat = () => page.evaluate(() => [document.querySelector('[name="pfVis"]:checked')?.value, document.querySelector("#pfTrades").checked, document.querySelector("#pfShare").checked]);
+  const avant = await etat();
+  const autre = avant[0] === "private" ? "public" : "private";
+  for(const sel of [`[name="pfVis"][value="${autre}"]`, "#pfTrades", "#pfShare"]){
+    panne = "";
+    await page.locator("#acDetails button[type=submit]").click();
+    await page.locator("#acMsg.err").waitFor({ state: "detached" });
+    panne = "updateProfile";
+    await page.locator(sel).click();
+    await page.locator("#acMsg.err:not(:empty)").waitFor();
+    assert.deepEqual(await etat(), avant, `${sel} : revient à l'état enregistré`);
+  }
+  // Deux réglages coup sur coup, réseau lent : le partage échoue (ou réussit), les échanges réussissent
+  for(const echec of [true, false]){
+    panne = "";
+    await page.evaluate(echec => {
+      const vrai = window.__vraiUpdate ||= Cloud.api.updateProfile;
+      Cloud.api.updateProfile = async patch => {
+        await new Promise(r => setTimeout(r, 150));
+        if(echec && "share_enabled" in patch) throw new Error("network down");
+        return vrai.call(Cloud.api, patch);
+      };
+      window.__cible = !Cloud.profile.accepts_trades;
+      document.querySelector("#pfShare").click(); document.querySelector("#pfTrades").click();
+    }, echec);
+    await page.waitForFunction(() => Cloud.profile.accepts_trades === window.__cible);
+    await page.waitForFunction(() => document.querySelector("#pfTrades").checked === Cloud.profile.accepts_trades
+      && document.querySelector("#pfShare").checked === Cloud.profile.share_enabled, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => Cloud.profile.share_enabled), echec ? avant[2] : !avant[2]);
+    assert.equal(await page.locator("#acMsg.err").count(), echec ? 1 : 0, "l'échec du premier reste annoncé");
+  }
+  await page.context().close();
+  // Mot de passe oublié : l'erreur puis la confirmation, sans changer d'écran
+  const page2 = await openApp(env.browser, env.url, { fake });
+  await page2.locator("#accountBtn").click();
+  await page2.locator("[data-mode=forgot]").click();
+  panne = "resetPassword";
+  await page2.fill("[name=email]", "alice@example.test");
+  await page2.locator("#authForm button[type=submit]").click();
+  await page2.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page2.locator("#authForm button[type=submit]").click();
+  await page2.locator("#acMsg", { hasText: "Lien envoyé" }).waitFor();
+  assert.equal(await page2.locator("#acMsg.err").count(), 0, "la confirmation n'a pas la barre rouge");
+  await page2.context().close();
+});
+
 test("profil injoignable au démarrage : on ne réclame pas un pseudo à qui en a un ; il revient tout seul avec le réseau", { timeout: 60000 }, async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
