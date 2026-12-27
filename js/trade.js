@@ -13,7 +13,7 @@
 (function initTrade(){
   const C = window.CardfolioCore;
   const Cloud = window.Cloud || { enabled: false, ready: true, on(){} };
-  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow, majManque };
+  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow, majManque, majPartenaire };
   const TABS = [["doubles", "Mes doubles", "echanges"], ["manque", "Ce qu'il me manque", "echanges/manque"],
                 ["partenaires", "Partenaires", "echanges/partenaires"], ["propositions", "Propositions", "echanges/propositions"]];
   let renderSeq = 0;               // ignore les rendus asynchrones devenus obsolètes
@@ -75,7 +75,7 @@
       <div class="crow"><span class="cond note" title="${esc(c.set_name || "")}">${esc(c.set_name || "")}</span>${opts.right || (c.cond && CONDS_SHORT[c.cond] ? condTag(c.cond) : "")}</div>
     </article>`;
   }
-  const grid = (list, opts) => list.length ? `<div class="grid">${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
+  const grid = (list, opts, liste) => list.length ? `<div class="grid"${liste ? ` data-liste="${liste}"` : ""}>${list.map(c => cardTile(c, typeof opts === "function" ? opts(c) : opts)).join("")}</div>` : "";
 
   /* ================= Ce qu'il me manque ================= */
   const setMem = new Map();        // `${lang}:${setId}` → {name, cards, incomplet, t}
@@ -555,13 +555,25 @@
     showLists(seq, data, { token });
   }
 
+  // Page d'un collectionneur affichée (rendu `seq`, ses listes `data`) : de quoi la recalculer sur place quand la
+  // collection change (carte cochée depuis sa fiche, double ajouté, synchro), sans redemander son profil au serveur
+  let pagePartenaire = null, majPartenaireSeq = 0, majPartenaireEnAttente = false;
   async function showLists(seq, data, opts){
+    main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
+    const wants = await myWants();
+    if(perime(seq)) return;
+    pagePartenaire = { seq, data, opts };
+    dessinerListes(data, opts, wants);
+  }
+  // Ce qu'on peut échanger avec lui, d'après la collection À CET INSTANT (lue après toute attente)
+  const comparer = (data, wants) => {
+    const mine = { offers: C.computeOffers(collection()), wants };
+    return { mine, m: C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] }) };
+  };
+  function dessinerListes(data, opts, wants){
     const prof = data.profile;
     const isMe = me() === prof.user_id;
-    main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
-    const mine = { offers: C.computeOffers(collection()), wants: await myWants() };
-    if(perime(seq)) return;
-    const m = C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] });
+    const { mine, m } = comparer(data, wants);
     const iGetIds = new Set(m.iGet.map(c => c.card_id)), myOfferIds = new Set(mine.offers.map(o => o.card_id));
     const canPropose = !isMe && Cloud.user && Cloud.profile && prof.accepts_trades;
     let html = (opts.tabs ? tabsHTML() : "") + `<section class="sethead"><div style="min-width:0">
@@ -577,19 +589,95 @@
         ${!isMe && Cloud.user ? `<button class="btn" id="report">Signaler</button><button class="btn" id="block">Bloquer</button>` : ""}
       </div>`;
     html += `<h2 class="setgroup-head"><span>Ses doubles qui te manquent (${m.iGet.length})</span></h2>`
-      + (grid(m.iGet, c => ({ flag: c.priority ? "★ prioritaire" : "" })) || `<div class="empty">Aucun de ses doubles ne te manque${Cloud.user || Object.keys(owned).length ? "" : " (coche d'abord tes cartes)"}.</div>`);
+      + (grid(m.iGet, c => ({ flag: c.priority ? "★ prioritaire" : "" }), "recues") || `<div class="empty">Aucun de ses doubles ne te manque${Cloud.user || Object.keys(owned).length ? "" : " (coche d'abord tes cartes)"}.</div>`);
     html += `<h2 class="setgroup-head"><span>Tes doubles qu'il cherche (${m.iGive.length})</span></h2>`
-      + (grid(m.iGive, c => ({ owned: true, flag: c.priority ? "★ il la veut" : "" })) || `<div class="empty">Aucun de tes doubles (cartes « Prêt à échanger ») n'est dans sa liste. <a href="#echanges">Choisir mes doubles</a></div>`);
+      + (grid(m.iGive, c => ({ owned: true, flag: c.priority ? "★ il la veut" : "" }), "donnees") || `<div class="empty">Aucun de tes doubles (cartes « Prêt à échanger ») n'est dans sa liste. <a href="#echanges">Choisir mes doubles</a></div>`);
     html += `<details class="panel"><summary><b>Tous ses doubles (${(data.offers || []).length})</b></summary>
-        ${grid(data.offers || [], c => ({ owned: !!owned[c.card_id], hl: iGetIds.has(c.card_id), flag: iGetIds.has(c.card_id) ? "il te manque" : owned[c.card_id] ? "tu l'as" : "" })) || `<p class="note">Aucun double.</p>`}</details>
+        ${grid(data.offers || [], c => ({ owned: !!owned[c.card_id], hl: iGetIds.has(c.card_id), flag: iGetIds.has(c.card_id) ? "il te manque" : owned[c.card_id] ? "tu l'as" : "" }), "sesdoubles") || `<p class="note">Aucun double.</p>`}</details>
       <details class="panel"><summary><b>Toutes les cartes qu'il lui manque (${(data.wants || []).length})</b></summary>
-        ${grid(data.wants || [], c => ({ owned: !!owned[c.card_id], hl: myOfferIds.has(c.card_id), flag: myOfferIds.has(c.card_id) ? "ton double" : owned[c.card_id] ? "tu l'as" : "" })) || `<p class="note">Rien.</p>`}</details>`;
+        ${grid(data.wants || [], c => ({ owned: !!owned[c.card_id], hl: myOfferIds.has(c.card_id), flag: myOfferIds.has(c.card_id) ? "ton double" : owned[c.card_id] ? "tu l'as" : "" }), "sesmanques") || `<p class="note">Rien.</p>`}</details>`;
     main().innerHTML = html;
     const r = main();
     const pr = r.querySelector("#propose");
-    if(pr) pr.onclick = () => openComposer({ partner: prof, iGive: m.iGive, iGet: m.iGet, token: opts.token });
+    // Les listes du compositeur sont recalculées au toucher : une carte cochée depuis sa fiche ne doit plus être
+    // demandée, un double ajouté doit pouvoir être donné (la page peut ne pas encore être redessinée)
+    if(pr) pr.onclick = async () => {
+      // Bouton désactivé pendant le calcul (extension à recharger sur un réseau lent : il ne paraît pas mort, et un
+      // second toucher ne relance rien — relecteur)
+      const seq = pagePartenaire?.seq, avaitFocus = document.activeElement === pr;
+      pr.disabled = true; pr.setAttribute("aria-busy", "true");
+      let w;
+      try{ w = await myWants(); }
+      finally{ pr.disabled = false; pr.removeAttribute("aria-busy"); }
+      if(seq !== pagePartenaire?.seq || perime(seq) || fenetreOuverte()) return;
+      // Désactivé, il a pu perdre le focus : le compositeur doit le lui rendre à sa fermeture (relecteur)
+      if(avaitFocus && pr.isConnected && document.activeElement === document.body) pr.focus({ preventScroll: true });
+      const now = comparer(data, w).m;
+      openComposer({ partner: prof, iGive: now.iGive, iGet: now.iGet, token: opts.token });
+    };
     const rp = r.querySelector("#report"); if(rp) rp.onclick = () => reportUser(prof);
     const bl = r.querySelector("#block"); if(bl) bl.onclick = () => blockUser(prof);
+  }
+  // Fenêtre ouverte sur la page (fiche, compositeur) : rien ne se redessine dessous — à sa fermeture le focus doit
+  // retrouver l'élément qui l'a ouverte (relecteur)
+  const fenetreOuverte = () => ["dlg", "composer"].map(id => document.getElementById(id)).find(d => d && d.open) || null;
+  // État de la page d'un collectionneur à rendre après un redessin en place : position, volets dépliés, focus.
+  // Chaque liste a sa clé (`data-liste`) : une liste vidée ne décale pas les autres (relecteur, testeur)
+  function etatPartenaire(){
+    const m = main(), a = document.activeElement, ici = a && a !== m && m.contains(a);
+    const volets = [...m.querySelectorAll("details.panel")].map(d => d.open);
+    if(!ici) return { y: window.scrollY, volets, focus: null };
+    const g = a.closest("[data-liste]"), resumes = [...m.querySelectorAll("summary")];
+    const focus = g && a.dataset.open ? { carte: a.dataset.open, liste: g.dataset.liste, rang: [...g.querySelectorAll("[data-open]")].indexOf(a) }
+      : a.id ? { sel: "#" + CSS.escape(a.id) }
+      : a.dataset.tab ? { sel: `[data-tab="${CSS.escape(a.dataset.tab)}"]` }
+      : a.tagName === "SUMMARY" ? { resume: resumes.indexOf(a) }
+      : a.matches("a[href]") ? { href: a.getAttribute("href") }
+      : { autre: true };
+    return { y: window.scrollY, volets, focus };
+  }
+  // Un élément qu'on peut vraiment atteindre (pas dans un volet replié : un focus y serait sans effet — #145)
+  const atteignable = el => !!el && !el.closest("details:not([open]) > :not(summary)") && !el.disabled;
+  function rendrePartenaire(avant){
+    const m = main();
+    m.querySelectorAll("details.panel").forEach((d, i) => { if(i in avant.volets) d.open = avant.volets[i]; });
+    window.scrollTo({ top: avant.y });
+    const f = avant.focus;
+    if(!f) return;
+    let cible = null;
+    if(f.carte){
+      // La même carte dans la même liste ; partie (cochée, plus double), sa voisine au même rang
+      const tuiles = [...(m.querySelector(`[data-liste="${f.liste}"]`)?.querySelectorAll("[data-open]") || [])];
+      cible = tuiles.find(t => t.dataset.open === f.carte) || tuiles[Math.min(f.rang, tuiles.length - 1)] || null;
+    } else if(f.sel) cible = m.querySelector(f.sel);
+    else if(f.resume >= 0) cible = m.querySelectorAll("summary")[f.resume] || null;
+    else if(f.href) cible = [...m.querySelectorAll("a[href]")].find(x => x.getAttribute("href") === f.href) || null;
+    // Sinon (liste vidée…) : « Proposer un échange » s'il est actif, puis le titre de la page
+    if(!atteignable(cible)) cible = [m.querySelector("#propose"), m.querySelector("h1")].find(atteignable) || null;
+    if(cible && cible.tagName === "H1" && !cible.hasAttribute("tabindex")) cible.setAttribute("tabindex", "-1");
+    cible?.focus({ preventScroll: true });
+  }
+  // La collection a changé sous la page d'un collectionneur (#p/, #u/) : ses listes, compteurs, « tu l'as » et le
+  // bouton « Proposer un échange » suivent, EN PLACE ; fiche ou compositeur ouvert dessus → à sa fermeture (avocat)
+  function majPartenaire(){
+    const p = pagePartenaire;
+    if(!p || perime(p.seq) || main().querySelector(".loader")) return;
+    const dlg = fenetreOuverte();
+    if(dlg){
+      if(majPartenaireEnAttente) return;
+      majPartenaireEnAttente = true;
+      dlg.addEventListener("close", () => { majPartenaireEnAttente = false; majPartenaire(); }, { once: true });
+      return;
+    }
+    const n = ++majPartenaireSeq;
+    myWants().then(w => {
+      // Une mise à jour plus récente, une autre page, ou une fenêtre ouverte pendant l'attente : on laisse faire
+      if(n !== majPartenaireSeq || p !== pagePartenaire || perime(p.seq)) return;
+      if(fenetreOuverte()){ majPartenaire(); return; }
+      const avant = etatPartenaire();   // lu après l'attente
+      dessinerListes(p.data, p.opts, w);
+      rendrePartenaire(avant);
+    }).catch(e => console.warn("Page du collectionneur non recalculée :", e));
   }
   async function reportUser(prof, tradeId){
     const reason = prompt(`Pourquoi signales-tu ${prof.pseudo || prof.partner_pseudo || "cet utilisateur"} ? (comportement, pseudo inapproprié, arnaque…)`);

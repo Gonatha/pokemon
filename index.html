@@ -2926,9 +2926,9 @@ function majEchanges(){
   // Seul le compteur « Mes doubles » des onglets suit, là où la page n'est pas redessinée
   const compteur = () => { const n = $('#main .tabs a[data-tab="doubles"] .note');
     if(n) n.textContent = `(${Object.keys(owned).reduce((a, x) => a + tradeN(x), 0)})`; };
-  // Page d'un collectionneur : ses listes ne se recalculent pas sur place (« tu l'as » reste celui de l'ouverture).
-  // Aussi à l'arrivée des images de secours (fbReady) : la page n'est ni remplacée ni recomptée (relecteur)
-  if(/^#(u|p)\//.test(location.hash)){ compteur(); return; }
+  // Page d'un collectionneur : jamais remplacée par l'onglet (relecteur) ; ses listes, « tu l'as » et « Proposer un
+  // échange » se recalculent EN PLACE, sans redemander son profil (après la fiche si elle est ouverte)
+  if(/^#(u|p)\//.test(location.hash)){ compteur(); window.Trade?.majPartenaire?.(); return; }
   // Propositions chargées : rien n'y dépend de la possession (#160) — pas de redessin (historique replié, retour en
   // haut, focus perdu)
   if(window.Trade?.tab === "propositions" && $("#main .tabs") && !$("#main .loader")){ compteur(); return; }
@@ -3992,7 +3992,7 @@ function collectionReplaced(prev){
   }
   try{
     updateGlobal(); renderSide(); rafraichirRepliAccueil();
-    // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
+    // Pages d'échange : majEchanges() choisit (page d'un collectionneur recalculée en place, onglets…)
     if(view === "trades") majEchanges();
     else if(current) renderSet(); else window.BinderUI?.refresh();
   }catch(e){}
