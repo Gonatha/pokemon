@@ -867,3 +867,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : tout rendu différé revérifie l'adresse, lit l'état à restituer après l'attente, et se reporte si une fiche
   s'est ouverte ; un test de « pendant le chargement » retient la réponse (porte) au lieu d'attendre au hasard.
 - Action : point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [relecteur + testeur] Un test qui passe pour une mauvaise raison ; le geste inverse oublié
+- Contexte : #171, après « Déplacer » ou un scan de page, le classeur cible s'ouvre sur les cartes ajoutées. Les
+  premiers tests vérifiaient qu'une carte était « à l'écran » alors que la cible la contenait déjà : ils rougissaient
+  bien sans le correctif, mais pour la page, pas pour la carte (relecteur). Le testeur a trouvé que « Annuler » un
+  déplacement laissait la cible sur une page vidée.
+- Leçon : viser la page exacte, avec des données absentes avant le geste ; tester le geste qui défait.
+- Action : point ajouté aux règles du testeur.
