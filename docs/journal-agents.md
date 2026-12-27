@@ -856,3 +856,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   occurrence ; un « appuie encore pour confirmer » ignore le 2e toucher d'un double toucher (#73).
 - Action : `warn.close` / `warn.rec` horodatés, réarmés par `discardVideo()` ; test e2e de la suite de gestes et
   des doubles clics ; point ajouté à la liste du relecteur.
+
+
+### 2026-12-27 — [relecteur + testeur] Un rendu différé : l'adresse, l'état après l'attente, la fiche ouverte entre-temps
+- Contexte : #169, « Ce qu'il me manque » redessiné en place quand une carte est cochée. Trois défauts du même geste
+  « rendre plus tard » : l'écouteur de fermeture de la fiche recouvrait la page atteinte par « retour » (`view` et
+  `Trade.tab` inchangés — reproduit par le relecteur) ; focus et dépliés lus AVANT le chargement, rendus périmés ; une
+  fiche ouverte PENDANT un chargement lent voyait la page redessinée sous elle (testeur, avec un chargement retenu par
+  une porte plutôt qu'un délai).
+- Leçon : tout rendu différé revérifie l'adresse, lit l'état à restituer après l'attente, et se reporte si une fiche
+  s'est ouverte ; un test de « pendant le chargement » retient la réponse (porte) au lieu d'attendre au hasard.
+- Action : point ajouté à la liste du relecteur.
