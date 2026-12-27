@@ -311,6 +311,9 @@
     const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
     Cloud.replaceCollection(next);
     if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
+    // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
+    if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
     toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
