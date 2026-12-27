@@ -823,3 +823,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : une recommandation appliquée se relit comme un diff neuf ; chaque « sauter / ignorer » se demande ce
   que dit alors le message à l'utilisateur. Une donnée qu'on croit remplacée ne doit pas partir dans un export.
 - Action : point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Même leçon, troisième porte : la page d'origine redessinée sous la fiche
+- Contexte : #160, les cartes d'une proposition d'échange s'ouvrent en grand. Cocher ou décocher depuis cette fiche
+  passait par `refreshCardEl` → `renderTrades` : l'historique dépliée se repliait, la page remontait en haut, le focus
+  tombait sur BODY. Même famille que #150 (accueil hors ligne) et #145 (retour de focus) : une nouvelle porte vers un
+  geste existant rend fréquent un redessin global jusque-là rare.
+- Leçon : pour toute nouvelle porte vers la fiche, le testeur rejoue « ouvrir → cocher/décocher → fermer » et mesure
+  la page d'origine (défilement, dépliés, focus) ; un redessin global n'est pas une réponse à un changement d'une carte
+  quand la page n'en dépend pas — mettre à jour sur place ce qui en dépend (ici : le compteur « Mes doubles »).
+- Action : point ajouté aux règles du testeur. Restent au backlog : synchro / prix de référence / scan sur l'onglet
+  Propositions, et « Ce qu'il me manque » / page d'un partenaire passent encore par `renderTrades()`.

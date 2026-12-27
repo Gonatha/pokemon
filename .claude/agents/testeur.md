@@ -80,6 +80,9 @@ npm run test:all    # tout
 - **Une donnée réparée se vérifie champ par champ** (nom, extension, image, marque) : un test qui ne lit que le
   champ visible laisse passer une réparation à moitié faite. Et rejoue la réparation dans l'état réel où elle arrive
   (service revenu SANS recharger : les listes chargées pendant la panne sont encore là) — #152.
+- **Nouvelle porte vers la fiche d'une carte (une liste de plus où un toucher l'ouvre) ?** Ouvre la fiche par cette
+  porte, coche ET décoche, ferme : la page d'origine garde-t-elle son défilement, ses blocs dépliés et le focus ?
+  Un redessin global déclenché par la possession la remet à zéro (#160 : propositions, historique replié).
 
 ## Ce que tu produis
 
