@@ -608,3 +608,18 @@ test("undoAppend : annuler un déplacement vers un autre classeur retire seuleme
   assert.equal(B.isEmpty(o), false);
   assert.equal(B.isEmpty({ ...B.create({ id: "t", cols: 3, rows: 3, sheets: 1, content: [] }), tray: ["a"] }), false, "une carte dans le bac compte");
 });
+
+test("contentModes : les intitulés annoncent ce que chaque choix contient (151 : 165 + 42 secrètes)", () => {
+  const cards = Array.from({ length: 207 }, (_, i) => ({ id: `s-${i + 1}`, localId: String(i + 1) }));
+  const parMode = (m) => Object.fromEntries(m.map((x) => [x.mode, x]));
+  const m = parMode(B.contentModes(cards, (id) => id === "s-1", 165));
+  assert.equal(m.owned.detail, "1 carte");
+  assert.equal(m.owned.disabled, false);
+  assert.deepEqual([m.complete.label, m.complete.count, m.complete.detail], ["Série principale", 165, "165 cartes"]);
+  assert.deepEqual([m.master.label, m.master.count, m.master.detail], ["Master Set", 207, "165 + 42 secrètes · 207 cartes"]);
+  // Aucune carte cochée : choix indisponible, et dit pourquoi ; extension sans secrète : le dit aussi
+  const v = parMode(B.contentModes(cards.slice(0, 165), () => false, 165));
+  assert.equal(v.owned.disabled, true);
+  assert.match(v.owned.detail, /Aucune carte cochée/);
+  assert.equal(v.master.detail, "165 cartes · aucune secrète");
+});

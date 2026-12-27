@@ -83,6 +83,19 @@
     }
     return list.map((c) => c.id);
   }
+  // Les trois contenus possibles d'une extension, avec leur vrai compte : la série principale (numérotée) ne passe
+  // plus pour « complète » alors que des secrètes existent. Calculé sur le catalogue de l'extension.
+  function contentModes(cards, isOwned, official) {
+    const n = (m) => setContent(cards, m, isOwned, official).length, s = (x, w) => `${x} ${w}${x > 1 ? "s" : ""}`;
+    const own = n("owned"), main = n("complete"), all = n("master"), subs = (cards || []).filter((c) => c.sub).length;
+    const secret = all - main - subs;
+    const plus = [secret > 0 && s(secret, "secrète"), subs > 0 && `${subs} de sous-extension`].filter(Boolean);
+    return [
+      { mode: "owned", label: "Mes cartes possédées", count: own, detail: own ? s(own, "carte") : "Aucune carte cochée dans cette extension", disabled: !own },
+      { mode: "complete", label: "Série principale", count: main, detail: s(main, "carte") },
+      { mode: "master", label: "Master Set", count: all, detail: plus.length ? `${[main, ...plus].join(" + ")} · ${s(all, "carte")}` : `${s(all, "carte")} · aucune secrète` },
+    ];
+  }
   // Range une liste de cartes dans des pochettes. Options :
   //   reserve (vrai par défaut) : les manquantes gardent leur place ; sinon elles sont retirées
   //   ownedFirst                : les possédées d'abord (dans l'ordre), puis les manquantes
@@ -578,6 +591,12 @@
     { id: "ardoise", name: "Ardoise", cover: "#3b4441", bg: "#e7e9e6" },
   ];
   const SWATCHES = ["#ae321f", "#d9682b", "#dfac49", "#106048", "#2f8f6b", "#315e65", "#2b6cb0", "#243549", "#6a4c93", "#c2557a", "#3b4441", "#111111"];
+  // Le nom de chaque couleur proposée (lecteurs d'écran, choix actif écrit en toutes lettres)
+  const COLOR_NAMES = { "#ae321f": "Rouge brique", "#d9682b": "Orange", "#dfac49": "Jaune doré", "#106048": "Vert forêt", "#2f8f6b": "Vert menthe",
+    "#315e65": "Bleu canard", "#2b6cb0": "Bleu", "#243549": "Bleu nuit", "#6a4c93": "Violet", "#c2557a": "Rose", "#3b4441": "Gris ardoise", "#111111": "Noir",
+    "#b8862b": "Or", "#f3efe4": "Ivoire", "#ffffff": "Blanc", "#e4efe8": "Vert pâle", "#e2eef0": "Bleu pâle", "#eee8f6": "Lavande", "#1b2430": "Nuit",
+    "#2a2a2a": "Anthracite", "#f7efd9": "Crème", "#f9e8ee": "Rose pâle", "#e7e9e6": "Gris clair" };
+  const colorName = (v) => COLOR_NAMES[String(v).toLowerCase()] || "Couleur personnalisée";
   const GRADIENTS = [
     "linear-gradient(135deg,#ff9a6b,#ae321f)", "linear-gradient(135deg,#7fd1c0,#315e65)",
     "linear-gradient(135deg,#ffd97a,#b8862b)", "linear-gradient(135deg,#b39ddb,#243549)",
@@ -748,7 +767,7 @@
     return { stack: s, state };
   }
 
-  return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
+  return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, COLOR_NAMES, colorName, contentModes, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
@@ -924,6 +943,11 @@
 .bw-swatches{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sw{width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);padding:0;position:relative;overflow:hidden}
 .sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--fg)}
+.sw[aria-pressed=true]:not(.sw-custom,.tex)::after{content:"✓";font:700 15px/1 var(--f-body)}
+.bw-title small{font:600 13px var(--f-body);color:var(--muted);letter-spacing:0}
+.bw-title:focus{outline:none}
+.bw-mode:disabled{opacity:.6;cursor:not-allowed}
+.bw-modes+.bw-hint{margin:10px 0 0}
 .sw-custom{background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);cursor:pointer}
 .sw-custom input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .sw.tex{background-color:var(--surface-2);color:var(--muted);font-size:14px;border-radius:8px}
@@ -1364,6 +1388,11 @@
     const tiles = kinds.map(k => `<button type="button" class="bw-kind" data-kind="${k}" aria-pressed="${c.kind === k}">${KINDS[k][2]}<b>${KINDS[k][0]}</b><span>${KINDS[k][1]}</span></button>`).join("");
     return `<div class="bw-kinds">${tiles}</div><div class="bw-sub" id="bwSub"></div>`;
   }
+  const modesHTML = (set, actif, reserve) => {
+    const modes = B.contentModes(set.cards, isOwned, set.official);
+    return `<div class="bw-modes" role="radiogroup" aria-label="Cartes à ranger">${modes.map(m => `<button type="button" role="radio" class="bw-mode" data-mode="${m.mode}" aria-checked="${actif === m.mode}"${m.disabled ? " disabled" : ""}><b>${m.label}</b><span>${m.detail}</span></button>`).join("")}</div>
+      ${reserve ? `<p class="bw-hint bw-res">Les cartes qui te manquent ont leur place réservée.</p>` : ""}`;
+  };
   function subHTML(c, per) {
     if (c.kind === "set") {
       if (c.loading) return `<div class="loader"><span class="spin"></span>Chargement de l'extension…</div>`;
@@ -1377,10 +1406,8 @@
           }).join("") || `<p class="bw-none">Aucune extension trouvée.</p>`}</div>`;
       }
       const s = c.set;
-      const count = m => B.setContent(s.cards, m, isOwned, s.official).length;
-      const modes = [["owned", "Cartes possédées uniquement", count("owned")], ["complete", "Collection complète avec les manquantes", count("complete")], ["master", "Master Set", count("master")]];
       return `<div class="bw-chosen"><b>${enc(s.name)}</b><button type="button" class="linkbtn" data-act="reset-set">Changer d'extension</button></div>
-        <div class="bw-modes" role="radiogroup" aria-label="Cartes à ranger">${modes.map(([m, l, n]) => `<button type="button" role="radio" class="bw-mode" data-mode="${m}" aria-checked="${c.mode === m}"><b>${l}</b><span>${plural(n, "carte")}${m === "master" ? " · secrètes et sous-extensions comprises" : m === "complete" ? " · numérotées officielles" : ""}</span></button>`).join("")}</div>
+        ${modesHTML(s, c.mode, c.mode !== "owned" && c.opts.reserve)}
         <details class="bw-more"><summary>Personnaliser le rangement</summary>
           <label class="bw-check"><input type="checkbox" data-opt="reserve"${c.opts.reserve ? " checked" : ""}${c.mode === "owned" ? " disabled" : ""}> Réserver la place des cartes manquantes</label>
           <label class="bw-check"><input type="checkbox" data-opt="ownedFirst"${c.opts.ownedFirst ? " checked" : ""}> Mes cartes d'abord, les manquantes à la fin</label>
@@ -1425,7 +1452,7 @@
       });
       const rs = sub.querySelector("[data-act=reset-set]"); if (rs) rs.onclick = () => { c.set = null; paint(); };
       sub.querySelectorAll(".bw-mode").forEach(m => m.onclick = () => { c.mode = m.dataset.mode; paint(); });
-      sub.querySelectorAll("[data-opt]").forEach(o => o.onchange = () => { c.opts[o.dataset.opt] = o.checked; onChange(); });
+      sub.querySelectorAll("[data-opt]").forEach(o => o.onchange = () => { c.opts[o.dataset.opt] = o.checked; const res = sub.querySelector(".bw-res"); if (res) res.hidden = !c.opts.reserve; onChange(); });
       const pq = sub.querySelector("#bwPickQ");
       if (pq) pq.oninput = () => { c.q = pq.value; const pos = pq.selectionStart; paint(); const n = sub.querySelector("#bwPickQ"); n.focus(); n.setSelectionRange(pos, pos); };
       sub.querySelectorAll(".bw-pick").forEach(p => p.onclick = () => {
@@ -1461,11 +1488,18 @@
     const p = pre || {};
     const w = { step: p.step || 1, cols: 3, rows: 3, sheets: 10, duplex: true, autoFit: false, gridMax: 6,
       content: p.content || newContent(null), name: "", nameEdited: false, color: B.PALETTES[0].cover, bg: B.PALETTES[0].bg, cover: null, target: p.target || null };
-    const d = showDlg("bw", `<h2 id="bdDlgTitle" class="bw-title">Nouveau classeur</h2>
+    const d = showDlg("bw", `<h2 id="bdDlgTitle" class="bw-title" tabindex="-1"></h2>
       <ol class="bw-steps">${["Format", "Contenu", "Personnalisation"].map((s, i) => `<li><button type="button" data-step="${i + 1}"><b>${i + 1}</b>${s}</button></li>`).join("")}</ol>
       <div class="bw-body" id="bwBody"></div>
       <div class="bw-foot" id="bwFoot"></div>`);
-    d.querySelectorAll("[data-step]").forEach(s => s.onclick = () => { w.step = +s.dataset.step; paint(); });
+    d.querySelectorAll("[data-step]").forEach(s => s.onclick = () => go(+s.dataset.step));
+    // Changer d'étape : la fenêtre repart du haut et le focus va au titre, qui annonce l'étape. (Un simple redessin,
+    // couleur choisie…, ne passe pas par ici : la position ne bouge pas.)
+    function go(step) {
+      w.step = step; paint();
+      d.scrollTop = 0; d.querySelector("#bwBody").scrollTop = 0;
+      d.querySelector("#bdDlgTitle").focus({ preventScroll: true });
+    }
     const draft = () => {
       const per = w.cols * w.rows;
       const content = contentIds(w.content, per);
@@ -1476,6 +1510,7 @@
     function paint() {
       autoName();
       d.querySelectorAll("[data-step]").forEach(s => s.setAttribute("aria-current", String(+s.dataset.step === w.step)));
+      d.querySelector("#bdDlgTitle").innerHTML = `${["Format du classeur", "Contenu du classeur", "Personnaliser"][w.step - 1]} <small>Étape ${w.step} sur 3${w.step === 3 ? " · facultative" : ""}</small>`;
       const body = d.querySelector("#bwBody"), foot = d.querySelector("#bwFoot");
       if (w.step === 1) { body.innerHTML = step1HTML(w); bindStep1(body, w, () => updateStep1(body, w)); updateStep1(body, w); }
       if (w.step === 2) { body.innerHTML = `<div class="bw-s2">${pickerHTML(w.content, ["empty", "set", "collection", "pick"])}<p class="bw-split" id="bwSplit"></p></div>`; bindPicker(body, w.content, w.cols * w.rows, () => updateSplit()); }
@@ -1485,7 +1520,7 @@
         + (w.step === 1 ? `<button type="button" class="btn primary" data-go="2">Suivant : le contenu</button>`
           : w.step === 2 ? `<span class="bw-go"><button type="button" class="btn" data-go="3">Personnaliser</button><button type="button" class="btn primary" data-act="create">Créer mon classeur</button></span>`
           : `<button type="button" class="btn primary" data-act="create">Créer mon classeur</button>`);
-      foot.querySelectorAll("[data-go]").forEach(g => g.onclick = () => { w.step = +g.dataset.go; paint(); });
+      foot.querySelectorAll("[data-go]").forEach(g => g.onclick = () => go(+g.dataset.go));
       foot.querySelector("[data-act=create]") && (foot.querySelector("[data-act=create]").onclick = create);
       updateCap();
     }
@@ -1501,8 +1536,10 @@
       if (!n) { el.innerHTML = w.content.kind === "empty" ? `Classeur vide : ${plural(B.capacity(b), "emplacement disponible", "emplacements disponibles")}.` : ""; updateCap(); return; }
       const st = B.stats(content.filter(Boolean), ctx);
       const empty = B.create({ cols: w.cols, rows: w.rows, sheets: w.sheets, duplex: w.duplex, content: [] });
-      el.innerHTML = `<b>Répartition proposée :</b> ${plural(n, "carte")} sur ${plural(B.facesFor(content.length, w.cols, w.rows), "face")} de ${w.cols * w.rows}${w.autoFit ? ` · ${plural(b.sheets, "feuille")} (nombre adapté automatiquement)` : ` · ${B.fitMessage(content.length, empty)}`}
-        <span class="bw-money">${st.owned} possédée${st.owned > 1 ? "s" : ""}${st.priced ? ` · valeur actuelle ${eur(st.value)}` : ""}${st.missing ? ` · ${st.missing} manquante${st.missing > 1 ? "s" : ""}${st.budget ? ` · budget pour terminer ${eur(st.budget)}` : ""}${st.unknownMissing ? ` (${st.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
+      const faces = B.facesFor(content.length, w.cols, w.rows), libres = B.capacity(empty) - content.length;
+      el.innerHTML = `<b>Répartition :</b> ${plural(n, "carte")} sur ${plural(faces, "face")} de ${w.cols * w.rows}${w.autoFit ? ` · ${plural(b.sheets, "feuille")} (nombre adapté automatiquement)`
+        : libres >= 0 ? ` · classeur de ${plural(B.faces(empty), "face")}, ${libres > 1 ? `${libres} places libres` : libres ? "1 place libre" : "plein"}` : ` · ${B.fitMessage(content.length, empty)}`}
+        <span class="bw-money">${st.owned} possédée${st.owned > 1 ? "s" : ""}${st.priced ? ` · valeur actuelle ${eur(st.value)}` : ""}${st.missing ? ` · ${st.missing} manquante${st.missing > 1 ? "s" : ""}${st.budget ? ` · ${st.unknownMissing ? "sous-total connu pour terminer" : "budget pour terminer"} ${eur(st.budget)}` : ""}${st.unknownMissing ? ` (${st.unknownMissing} sans estimation)` : ""}` : ""}</span>`;
       updateCap();
     }
     function create() {
@@ -1522,7 +1559,7 @@
     return `<div class="bw-s1">
       <div class="bw-left">
         <h3>Choisis ton format</h3>
-        <p class="bw-hint">Survole et clique (ou fais glisser) pour choisir les colonnes et les lignes d'une face.</p>
+        <p class="bw-hint">${FINE ? "Survole et clique" : "Touche la grille"} (ou fais glisser) pour choisir les colonnes et les lignes d'une face.</p>
         <div class="bw-gridpick" id="bwGrid" role="grid" tabindex="0" aria-label="Dimensions d'une face : flèches pour ajuster"></div>
         <div class="bw-gridtools"><span class="bw-dims" id="bwDims" aria-live="polite"></span>
           <button type="button" class="linkbtn" id="bwGrow">Agrandir la grille</button></div>
@@ -1626,13 +1663,13 @@
         ${miniBinder({ cols: b.cols, rows: b.rows, color: w.color, bg: w.bg, preview: b.slots })}
       </div>
       <div class="bw-right">
-        <h3>Couleur</h3>
-        <div class="bw-swatches">${B.SWATCHES.map(c => `<button type="button" class="sw" data-color="${c}" style="background:${c}" aria-label="Couleur ${c}" aria-pressed="${w.color === c}"></button>`).join("")}
+        <h3>Couverture · ${B.colorName(w.color)}</h3>
+        <div class="bw-swatches">${B.SWATCHES.map(c => `<button type="button" class="sw" data-color="${c}" style="background:${c};color:${B.inkOn(c)}" title="${B.colorName(c)}" aria-label="${B.colorName(c)}" aria-pressed="${w.color === c}"></button>`).join("")}
           <label class="sw sw-custom" title="Couleur personnalisée"><input type="color" id="bwColor" value="${/^#/.test(w.color) ? w.color : "#ae321f"}" aria-label="Couleur personnalisée"></label></div>
         <h3>Palette</h3>
         <div class="bw-palettes">${B.PALETTES.map(p => `<button type="button" class="pal" data-pal="${p.id}" aria-pressed="${w.color === p.cover && w.bg === p.bg}"><i style="background:${p.cover}"></i><i style="background:${p.bg}"></i>${p.name}</button>`).join("")}</div>
-        <h3>Fond intérieur</h3>
-        <div class="bw-swatches">${["#f3efe4", "#ffffff", "#e4efe8", "#e2eef0", "#eee8f6", "#1b2430", "#2a2a2a"].map(c => `<button type="button" class="sw" data-bg="${c}" style="background:${c}" aria-label="Fond ${c}" aria-pressed="${w.bg === c}"></button>`).join("")}</div>
+        <h3>Fond des pages · ${B.colorName(w.bg)}</h3>
+        <div class="bw-swatches">${["#f3efe4", "#ffffff", "#e4efe8", "#e2eef0", "#eee8f6", "#1b2430", "#2a2a2a"].map(c => `<button type="button" class="sw" data-bg="${c}" style="background:${c};color:${B.inkOn(c)}" title="${B.colorName(c)}" aria-label="Fond ${B.colorName(c)}" aria-pressed="${w.bg === c}"></button>`).join("")}</div>
         <h3>Illustration de couverture</h3>
         ${choices.length ? `<div class="bw-covers"><button type="button" class="bw-cv${w.cover ? "" : " on"}" data-cover="">Aucune</button>${choices.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-cv${w.cover === id ? " on" : ""}" data-cover="${enc(id)}" title="${enc(m.name)}">${thumbHTML(id, m.img, m.name) || enc(m.name)}</button>`; }).join("")}</div>`
           : `<p class="bw-none">Ajoute des cartes pour choisir une illustration.</p>`}
@@ -2465,11 +2502,10 @@
     let mode = "complete", target = binderId || (list[0] && list[0].id) || "";
     const paint = () => {
       const ids = B.setContent(set.cards, mode, isOwned, set.official);
-      const count = m => B.setContent(set.cards, m, isOwned, set.official).length;
       const b = target ? store.get(target) : null;
       d.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
         <h2 id="bdDlgTitle">Ajouter « ${enc(set.name)} » à un classeur</h2>
-        <div class="bw-modes" role="radiogroup" aria-label="Cartes à ranger">${[["owned", "Cartes possédées uniquement"], ["complete", "Collection complète avec les manquantes"], ["master", "Master Set"]].map(([m, l]) => `<button type="button" role="radio" class="bw-mode" data-mode="${m}" aria-checked="${mode === m}"><b>${l}</b><span>${plural(count(m), "carte")}</span></button>`).join("")}</div>
+        ${modesHTML(set, mode, mode !== "owned")}
         <h3>Dans quel classeur ?</h3>
         <div class="bd-choices">${list.map(x => `<button type="button" class="bd-choice" data-target="${enc(x.id)}" aria-pressed="${x.id === target}"><b>${enc(x.name)}</b><span>${B.fitMessage(ids.length, x, { newPage: true })}</span></button>`).join("")}
           <button type="button" class="bd-choice" data-target="" aria-pressed="${!target}"><b>Un nouveau classeur</b><span>Créé pour cette extension, en trois étapes.</span></button></div>

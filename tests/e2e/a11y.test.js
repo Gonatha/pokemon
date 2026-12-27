@@ -102,6 +102,32 @@ test("accessibilité : accueil du premier lancement (aucune carte)", async () =>
   await page.close();
 });
 
+test("accessibilité : recherche sans résultat, puis choix entre deux cartes de même numéro au scanner (mobile)", async () => {
+  // Deux extensions de même total : « 001/040 » désigne alors une carte de chacune
+  const page = await openApp(env.browser, env.url, { prepare: ctx => ctx.route("https://api.tcgdex.net/**", r => {
+    const d = tcgdex(r.request().url()), meme = s => { if(s?.cardCount) s.cardCount = { official: 40, total: 40 }; };
+    if(d){ meme(d); (d.sets || []).forEach(meme); }
+    return r.fulfill({ status: d ? 200 : 404, contentType: "application/json", body: JSON.stringify(d || {}) });
+  }) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("zzzxxy");
+  await page.locator("#shelves", { hasText: "Aucun résultat" }).waitFor();
+  assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, "recherche sans résultat");
+  assert.ok((await cibleOk(page, "#homeClear")).every(Boolean), "« Effacer » : 44 px");
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("non"), { name: "NotFoundError" })); });
+  await page.locator("#scanBtn").click();
+  await page.locator("#scanQ").fill("001/040"); await page.locator("#scanQ").press("Enter");
+  await page.locator("#scanDlg .scan-opt").nth(1).waitFor();
+  const attendu = { sansNom: [], sansAlt: [], horsEcran: [] };
+  assert.deepEqual(await defauts(page), attendu, "aucune carte choisie");
+  await page.locator("#scanDlg .scan-opt").first().click();
+  assert.deepEqual(await defauts(page), attendu, "une carte choisie");
+  const cibles = await cibleOk(page, "#scanDlg .scan-opt, #scanDlg [data-scan-ok]");
+  assert.equal(cibles.length, 3);
+  assert.ok(cibles.every(Boolean), "choix et confirmation : 44 px");
+  await page.close();
+});
+
 test("accessibilité : chaque bouton, lien et champ a un nom ; chaque image un alt", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.setViewportSize({ width: 390, height: 844 });

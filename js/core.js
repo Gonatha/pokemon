@@ -585,16 +585,31 @@
     return out;
   }
 
-  // Chiffres de prix d'une extension, sans inventer : une somme de prix INCONNUS n'est pas 0 €. Aucune
-  // manquante avec un prix → null (« — ») ; certaines sans prix → la somme partielle, et le libellé le dit.
-  // st : { n, total, vOwned, vMissing, ownedPriced, missingPriced }.
+  // Valeur des cartes possédées d'une extension, sans inventer : une somme de prix INCONNUS n'est pas 0 €
+  // (null → « — »). st : { n, vOwned, ownedPriced }.
   function priceKpis(st) {
-    const s = st || {}, manque = Math.max(0, (s.total || 0) - (s.n || 0)), mp = s.missingPriced || 0;
-    return {
-      own: (s.n || 0) > 0 && !s.ownedPriced ? null : s.vOwned || 0,
-      miss: manque > 0 && !mp ? null : s.vMissing || 0,
-      missLabel: mp > 0 && mp < manque ? `manquantes · ${manque - mp} sans prix` : "coût des manquantes",
-    };
+    const s = st || {};
+    return { own: (s.n || 0) > 0 && !s.ownedPriced ? null : s.vOwned || 0 };
+  }
+
+  // Budget des cartes manquantes : un montant provisoire n'occupe jamais la place du total. Quatre sorts pour une
+  // carte : en attente, cotée, sans cote (réponse reçue, aucun prix), en erreur (aucune réponse).
+  // st : { n, total, vMissing, missingPriced (cotées), missingAnswered (réponse reçue, cotées comprises) }.
+  // opts.enCours : les prix se chargent ; opts.tente : un chargement est allé au bout.
+  // → { etat: "calcul" | "complet" | "partiel" | "indisponible" | "non-charge", montant (null si aucun à montrer),
+  //     titre (à la place du montant), detail, erreurs (cartes sans réponse, à redemander) }
+  function budgetManquantes(st, opts) {
+    const s = st || {}, o = opts || {}, manque = Math.max(0, (s.total || 0) - (s.n || 0));
+    const cotees = s.missingPriced || 0, recues = Math.max(cotees, s.missingAnswered || 0);
+    if (!manque) return { etat: "complet", montant: 0, titre: "", detail: "coût des manquantes", erreurs: 0 };
+    if (o.enCours && recues < manque)
+      return { etat: "calcul", montant: null, titre: "Calcul en cours", detail: `budget · ${recues}/${manque} prix`, erreurs: 0 };
+    const erreurs = o.tente ? manque - recues : 0;
+    if (!cotees) return o.tente || recues === manque
+      ? { etat: "indisponible", montant: null, titre: "Indisponible", detail: "coût des manquantes", erreurs }
+      : { etat: "non-charge", montant: null, titre: "—", detail: "coût des manquantes · prix non chargés", erreurs };
+    if (cotees < manque) return { etat: "partiel", montant: s.vMissing || 0, titre: "", detail: `sous-total connu · ${cotees}/${manque}`, erreurs };
+    return { etat: "complet", montant: s.vMissing || 0, titre: "", detail: "coût des manquantes", erreurs: 0 };
   }
 
   // Ce que chacun peut donner à l'autre
@@ -1353,12 +1368,24 @@
     return out;
   }
 
+  // Candidates du scanner : la plus probable d'abord ; à égalité, celle dont le numéro est imprimé tel que lu
+  // (« 025 » avant « 25 »). Le numéro seul ne désigne pas une carte : il ne fait que départager.
+  function trierCandidates(list, nums) {
+    const lus = new Set((nums || []).map(n => String(n.num).toUpperCase()));
+    const tel = c => (lus.has(String(c.localId).toUpperCase()) ? 1 : 0);
+    return (list || []).slice().sort((a, b) => b.score - a.score || tel(b) - tel(a));
+  }
+  // Plusieurs cartes répondent aussi bien (même numéro, même total…) : à l'utilisateur de choisir, rien n'est
+  // proposé d'office. 30 points : le même écart que pour un résultat « net » de la caméra.
+  const ECART_NET = 30;
+  const choixRequis = cands => !!cands && cands.length > 1 && cands[0].score - cands[1].score < ECART_NET;
+
   return {
     idSet, emptyCollection, normalize, ensureStamps, stampChanges, stampsToPersist, mergeCollections, sameContent, restoreContent,
     COND_CODES, normalizeItem, copyConds, setCopyCond, addCopy, keepCopy, removeCopy, stepQty, tradeCond,
     spareDoubles, offerAllDoubles,
-    normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants,
-    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
+    normTxt, normNum, PROMO, parseNums, lev, nameSim, DIGIT_CONF, totalVariants, trierCandidates, choixRequis, ECART_NET,
+    computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, budgetManquantes, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
