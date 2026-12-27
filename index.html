@@ -3830,13 +3830,18 @@ function openValueHistory(){
 /* ================= Sauvegarde ================= */
 $("#exportBtn").addEventListener("click", () => {
   const data = {app:"classeur-pokemon", version:1, date:new Date().toISOString(), owned:Object.keys(owned), details:ownedMeta, customPrices:custom, items, binders, wantPrefs};
+  // Photos de classeur (sur l'appareil seulement, jamais synchronisées) : la sauvegarde est leur seul filet
+  let photos = {};
+  try{ photos = window.CardfolioBinder ? CardfolioBinder.exportPhotos(binders, Object.keys(localStorage), k => localStorage.getItem(k)) : {}; }catch(e){ photos = {}; }
+  const nbPhotos = Object.values(photos).reduce((n, p) => n + Object.keys(p).length, 0);
+  if(nbPhotos) data.photos = photos;
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `classeur-pokemon-${new Date().toISOString().slice(0,10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("Sauvegarde exportée");
+  toast(nbPhotos ? `Sauvegarde exportée, avec ${nbPhotos} photo${nbPhotos > 1 ? "s" : ""} de classeur` : "Sauvegarde exportée");
   window.track?.("export", { cards: Object.keys(owned).length });
 });
 $("#importBtn").addEventListener("click", () => $("#importFile").click());
@@ -3854,6 +3859,18 @@ $("#importFile").addEventListener("change", async e => {
     if(cl.added){ binders = cl.binders; LS.set("pk.binders", binders); }
     if(report.prio || report.excl){ wantPrefs = res.coll.wantPrefs; LS.set("pk.wantPrefs", wantPrefs); }
     LS.set("pk.custom", custom); LS.set("pk.items", items); LS.set("pk.owned", owned); LS.set("pk.ownedMeta", ownedMeta);
+    // Photos de classeur, APRÈS la collection (leur place se prend sur les caches, jamais sur elle) : jamais
+    // d'écrasement d'une photo de l'appareil, jamais un choix de couleur ou de fond défait (CardfolioBinder.photosARecuperer)
+    let photosOk = 0, photosKo = 0;
+    // La collection n'a pas pu s'écrire (mémoire pleine) : les photos n'iront pas lui prendre la place qui reste
+    if(window.CardfolioBinder && d.photos && !LS.failed.size){
+      const aDeja = (id, part) => { try{ return !!localStorage.getItem(`pk.binderImg.${id}.${part}`); }catch(e){ return true; } };
+      for(const ph of CardfolioBinder.photosARecuperer(d.photos, d.binders, binders, aDeja)){
+        let ok = false;
+        try{ ok = CardfolioCore.safeSet(localStorage, `pk.binderImg.${ph.id}.${ph.part}`, ph.url); }catch(e){ ok = false; }
+        if(ok) photosOk++; else photosKo++;
+      }
+    }
     collectionReplaced(prev);   // mémoires purgées (« Annuler »…) et écran redessiné, page Classeurs comprise
     const { added, kept, prio, excl, details, prix } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
     // Détails (exemplaires, état, à l'échange) et prix perso rendus à des cartes déjà là : dits aussi — avant,
@@ -3862,10 +3879,15 @@ $("#importFile").addEventListener("change", async e => {
       prix && pl(prix, "prix perso récupéré", "prix perso récupérés"),
       prio && pl(prio, "carte prioritaire récupérée", "cartes prioritaires récupérées"),
       excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées"),
-      cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés")].filter(Boolean).join(", ");
-    const gardes = cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "";
+      cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés"),
+      photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées")].filter(Boolean).join(", ");
+    const gardes = [cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "",
+      photosKo ? `${pl(photosKo, "photo de classeur non récupérée", "photos de classeur non récupérées")} : mémoire de l'appareil pleine` : ""].filter(Boolean).join(" ; ");
+    // Des photos n'ont pas pu revenir : jamais « Rien de nouveau : tout était déjà là » (elles n'y étaient pas)
+    const ko = !added && !prefs && photosKo;
     toast(added ? `${pl(added, "nouvelle carte ajoutée", "nouvelles cartes ajoutées")}${kept ? `, ${kept} déjà dans ta collection` : ""}${prefs ? ` ; ${prefs}` : ""}${gardes ? ` ; ${gardes}` : ""}`
       : prefs ? `${kept ? "Cartes déjà là ; " : ""}${prefs}${gardes ? ` ; ${gardes}` : ""}`   // sauvegarde sans carte : on n'en parle pas
+      : ko ? `${kept ? "Cartes déjà là ; " : ""}${gardes}`
       : `Rien de nouveau : tout était déjà dans ta collection${gardes ? ` (${gardes})` : ""}`, gardes || cl.added || prefs ? 6000 : 2200);
     window.track?.("import", { cards: added });
   }catch(err){ toast("Ce fichier n'est pas une sauvegarde du classeur"); }

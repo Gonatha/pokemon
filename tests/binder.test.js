@@ -608,3 +608,46 @@ test("undoAppend : annuler un déplacement vers un autre classeur retire seuleme
   assert.equal(B.isEmpty(o), false);
   assert.equal(B.isEmpty({ ...B.create({ id: "t", cols: 3, rows: 3, sheets: 1, content: [] }), tray: ["a"] }), false, "une carte dans le bac compte");
 });
+
+test("photos de classeur : exportées pour les classeurs présents seulement, images encodées seulement", () => {
+  const binders = { b1: { ...B.create({ id: "b1", cols: 3, rows: 3, sheets: 1, name: "A", content: [], source: { kind: "pick" } }), bg: "img" } };
+  const store = {
+    "pk.binderImg.b1.cover": "data:image/jpeg;base64,AAAA",
+    "pk.binderImg.b1.bg": JSON.stringify("data:image/png;base64,BBBB"),   // valeur JSON entre guillemets : comprise
+    "pk.binderImg.b1.p2": "https://exemple.test/espion.png",              // adresse distante : jamais
+    "pk.binderImg.b1.autre": "data:image/png;base64,CCCC",                // partie inconnue : jamais
+    "pk.binderImg.b10.cover": "data:image/png;base64,DDDD",               // « b1 » ne prend pas « b10 »
+    "pk.binderImg.zz.cover": "data:image/png;base64,EEEE",                // classeur absent : orpheline, ignorée
+  };
+  assert.deepEqual(B.exportPhotos(binders, Object.keys(store), k => store[k]),
+    { b1: { cover: "data:image/jpeg;base64,AAAA", bg: "data:image/png;base64,BBBB" } });
+  assert.deepEqual(B.exportPhotos({}, Object.keys(store), k => store[k]), {});
+  // Fond repassé en couleur : sa photo reste sur l'appareil mais ne part pas dans le fichier
+  assert.deepEqual(B.exportPhotos({ b1: { ...binders.b1, bg: "#ffffff" } }, Object.keys(store), k => store[k]), { b1: { cover: "data:image/jpeg;base64,AAAA" } });
+  // Image démesurée (fichier fabriqué) : jamais exportée ni récupérée
+  const enorme = "data:image/png;base64," + "A".repeat(1600000);
+  assert.deepEqual(B.exportPhotos(binders, ["pk.binderImg.b1.cover"], () => enorme), {});
+  assert.deepEqual(B.photosARecuperer({ b1: { bg: enorme } }, binders, binders, () => false), []);
+});
+
+test("photos de classeur : récupérées sans jamais écraser une photo locale ni défaire un choix", () => {
+  const fichier = { a: { ...B.create({ id: "a", cols: 3, rows: 3, sheets: 2, name: "A", content: [], source: { kind: "pick" } }), color: "#123456", bg: "img", pageBg: { 1: "img" } } };
+  const photos = { a: { cover: "data:image/jpeg;base64,AAAA", bg: "data:image/png;base64,BBBB", p1: "data:image/png;base64,CCCC" },
+    zz: { cover: "data:image/png;base64,DDDD" } };
+  const rien = () => false;
+  // Appareil vierge (classeur arrivé par l'import) : tout revient ; un classeur absent : rien
+  assert.deepEqual(B.photosARecuperer(photos, fichier, fichier, rien).map(p => p.part), ["cover", "bg", "p1"]);
+  // Classeur déjà là (synchro) sans photos : elles reviennent
+  const local = { a: { ...fichier.a } };
+  assert.equal(B.photosARecuperer(photos, fichier, local, rien).length, 3);
+  // Photo locale : jamais écrasée
+  assert.deepEqual(B.photosARecuperer(photos, fichier, local, (id, part) => part === "cover").map(p => p.part), ["bg", "p1"]);
+  // Couverture retirée au profit d'une couleur, fond et page repassés en couleur : rien ne revient
+  const choisi = { a: { ...fichier.a, color: "#ff0000", bg: "#ffffff", pageBg: {} } };
+  assert.deepEqual(B.photosARecuperer(photos, fichier, choisi, rien), []);
+  // Données piégées
+  assert.deepEqual(B.photosARecuperer({ a: { cover: "javascript:alert(1)", p1: 42, ["__proto__"]: "data:image/png;base64,A" } }, fichier, fichier, rien), []);
+  assert.deepEqual(B.photosARecuperer(null, fichier, fichier, rien), []);
+  assert.deepEqual(B.photosARecuperer([], fichier, fichier, rien), []);
+  assert.deepEqual(B.photosARecuperer(photos, undefined, fichier, rien).map(p => p.part), ["bg", "p1"], "sans classeur dans le fichier : couverture non reprise");
+});
