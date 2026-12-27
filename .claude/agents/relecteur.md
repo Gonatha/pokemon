@@ -98,6 +98,9 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Retour (focus, défilement) retrouvé par identifiant dans un conteneur élargi ?** La même carte peut figurer
   dans deux listes d'une page (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») : retiens la liste
   d'origine à l'ouverture et cherche d'abord dedans (#145).
+- **Un geste existant devient accessible par une NOUVELLE porte (hors ligne, autre écran) ?** Rejoue-le par cette
+  porte avec le geste inverse (décocher puis recocher) et lis les données synchronisées (`ownedMeta`, `items`) : la
+  nouvelle porte révèle souvent un défaut latent que l'ancienne masquait (#150 : nom effacé hors ligne).
 
 ## Ce que tu produis
 

@@ -765,3 +765,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   un). Un redessin déclenché par autre chose que l'utilisateur garde sa place (défilement, focus, avec repli sur un
   élément focalisable). Et « en saisie » = une valeur TAPÉE, pas un champ seulement touché (relecteur).
 - Action : e2e cloud + import ajoutés ; `openCard(id, { garder })` ; point ajouté aux règles du testeur.
+
+### 2026-12-27 — [relecteur] Une nouvelle porte vers un geste existant révèle un défaut latent
+- Contexte : #150, la recherche de l'accueil hors ligne trouve mes cartes et ouvre leur fiche sur place. Avant, la
+  vignette menait à l'extension ; la fiche s'ouvrait désormais HORS extension et HORS ligne. Décocher puis recocher
+  y effaçait le nom de la carte (`retireCard` retire la fiche, rien ne la réécrivait : carte non chargée) — défaut
+  latent, rendu fréquent par la nouvelle porte. Et la liste affichée mentait après le geste inverse.
+- Leçon : quand un geste existant gagne une porte d'entrée, rejouer par cette porte le geste ET son inverse, dans
+  les conditions de la porte (hors ligne), puis lire les données qui partent à la synchro. Une liste « ce que j'ai »
+  affichée sur place doit suivre la collection (fiche fermée, synchro, autre onglet).
+- Action : `openCard` reprend la fiche connue ; `rafraichirRepliAccueil` ; point ajouté à la liste du relecteur.
