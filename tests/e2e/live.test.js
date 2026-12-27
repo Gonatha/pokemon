@@ -162,6 +162,9 @@ test("mode continu : une vidéo pas encore enregistrée n'est pas perdue au prem
   });
   await page.locator("#scanDlg .close").click();
   await page.waitForFunction(() => !document.querySelector("#scanDlg").open);
+  // L'événement « close » (qui ferme le moteur) arrive à la tâche suivante, après le passage à « fermée » :
+  // on l'attend au lieu de lire le compteur entre les deux (rouge en CI sur 03c8a1f)
+  await page.waitForFunction(() => window.__audioClosed > 0, null, { timeout: 5000 }).catch(() => {});
   assert.equal(await page.evaluate(() => window.__audioClosed), 1, "moteur de son fermé");
   // Réouverture : séance remise à zéro, caméra relancée
   await page.locator("#scanBtn").click();
