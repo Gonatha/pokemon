@@ -788,3 +788,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   traitée avant la fusion.
 - Action : `ficheDe` marque aussi l'extension anglaise, `ficheIncomplete` attend carte et extension françaises ;
   e2e « sans recharger » ; point ajouté aux règles du testeur.
+
+### 2026-12-27 — [testeur] Retirer le focus change le sens de tout ce qui teste le focus
+- Contexte : #154, la touche « Rechercher » du clavier range le clavier (`blur()`). Sur l'accueil, le champ ne
+  remontait à l'arrivée des cartes que s'il avait encore le focus : touché avant elles, elles naissaient hors de vue
+  (tablette). Le marqueur de remplacement, posé à chaque Entrée, restait armé quand les cartes étaient déjà là et
+  faisait sauter la page au rendu suivant (changement de langue). Deux ROUGE du testeur, mesurés en positions.
+- Leçon : un changement de focus se relit avec toutes les conditions sur `document.activeElement` ; un marqueur
+  ne s'arme que si l'événement attendu est en route, se consomme une fois, et le test couvre aussi « déjà arrivé ».
+  Un attribut ajouté au HTML statique déclenche « Accord design » même sans effet visible : PR laissée au propriétaire.
+- Action : `homeRange` + `homeAttente` ; tests 3 et 4 de recherche-clavier ; deux points à la liste du relecteur.
