@@ -1439,7 +1439,7 @@
       if (!c.set) {
         const q = (c.q || "").trim().toLowerCase();
         const sets = allSets().filter(x => C.textMatches(q, x.set.name, x.set.id)).slice(0, 60);
-        return `<label class="bw-search"><input type="search" id="bwSetQ" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
+        return `<label class="bw-search"><input type="search" id="bwSetQ" enterkeyhint="search" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
           <div class="bw-sets">${sets.map(x => {
             const { n, total } = setProgress(x.set);
             return `<button type="button" class="bw-set" data-set="${enc(x.set.id)}">${setLogo(x.set, x.serie)}<span><b>${enc(x.set.name)}</b><small>${enc(x.serie.name)} · ${n}/${total}</small></span></button>`;
@@ -1469,7 +1469,7 @@
       const q = (c.q || "").trim().toLowerCase();
       const sel = new Set(c.picks);
       const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return C.textMatches(q, m.name, m.set) || String(m.n) === q; }).slice(0, 240);
-      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
+      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" enterkeyhint="search" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
         <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
     }
     if (c.kind === "empty") return `<p class="bw-info">Un classeur tout neuf, prêt à accueillir tes cartes.</p>`;
