@@ -101,6 +101,11 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Un geste existant devient accessible par une NOUVELLE porte (hors ligne, autre écran) ?** Rejoue-le par cette
   porte avec le geste inverse (décocher puis recocher) et lis les données synchronisées (`ownedMeta`, `items`) : la
   nouvelle porte révèle souvent un défaut latent que l'ancienne masquait (#150 : nom effacé hors ligne).
+- **Le diff déplace le focus (`blur()`, `focus()`) ?** Cherche toute condition sur `document.activeElement` (défilement,
+  remontée d'un champ, rendu différé) : elle change de sens. Un marqueur qui la remplace ne s'arme que si l'événement
+  attendu est vraiment en route, et se consomme une fois (#154).
+- **Attribut ajouté au HTML STATIQUE d'`index.html` ?** « Accord design » le verra (`scripts/ux/accord.js`), même s'il
+  ne change rien à l'écran : prévoir l'accord du propriétaire, ne jamais déplacer l'attribut en JS pour l'esquiver.
 
 ## Ce que tu produis
 
