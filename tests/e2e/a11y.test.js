@@ -163,7 +163,7 @@ test("accessibilité : accueil Collection, menu « Plus » et résumé des class
       await page.locator("#homePoke a").first().waitFor(); }],
     ["accueil : cartes trouvées", async () => {
       await page.locator("#homeCards [data-carte]").first().waitFor(); await page.locator("#homeCards").scrollIntoViewIfNeeded(); }],
-    ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#calBtn").waitFor(); }],
+    ["menu « Plus »", async () => { await page.click("#moreBtn"); await page.locator("#exportBtn").waitFor(); }],
     ["classeurs avec résumé", async () => {
       await page.keyboard.press("Escape"); await page.evaluate(() => { location.hash = "classeurs"; });
       await page.locator(".bs [data-act=shelve]").waitFor(); }],

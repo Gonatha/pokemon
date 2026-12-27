@@ -1485,7 +1485,7 @@ test("mobile : le panneau des réglages passe au-dessus de la page", async t => 
   await page.setViewportSize({ width:390, height:844 });
   await page.locator("#allSets .hserie").first().waitFor();
   await page.click("#moreBtn");
-  for(const sel of ["#exploreBtn", "#calBtn", "#lang", "#priceMode", "#exportBtn", "#menuLegal"]){
+  for(const sel of ["#lang", "#priceMode", "#exportBtn", "#menuLegal"]){
     const top = await page.locator(sel).evaluate(el => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -1496,11 +1496,30 @@ test("mobile : le panneau des réglages passe au-dessus de la page", async t => 
   assert.deepEqual(page.errors,[]);
 });
 
+test("accueil : Explorer et Calendrier côte à côte, entiers à l'écran, avec ou sans carte ; plus dans le menu « Plus »", async () => {
+  for(const storage of [{}, { "pk.owned": { "sv01-001": true } }]){
+    const page = await openApp(env.browser, env.url, { storage });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#allSets .hserie").first().waitFor();
+    for(const sel of ["#exploreBtn", "#calBtn"]) assert.equal(await entierVisible(page, sel), true, `${sel} entier à l'écran sans défiler`);
+    const [a, b] = await page.locator(".home-tiles a").evaluateAll(l => l.map(e => e.getBoundingClientRect().top));
+    assert.equal(a, b, "sur la même rangée");
+    assert.equal(await page.locator('#settings a[href="#explorer"], #settings a[href="#calendrier"]').count(), 0);
+    await page.locator("#exploreBtn").click();
+    await page.locator("#exPokeQ").waitFor();
+    await page.goBack();
+    await page.locator("#calBtn").click();
+    await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  }
+});
+
 test("calendrier des sorties : France et Japon, filtres et liens vers les extensions", async () => {
   const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
   await page.locator('.card[data-id="sv01-001"]').waitFor();
   await page.locator('input[data-own="sv01-001"]').check();
-  await page.click("#moreBtn"); await page.locator("#calBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#calBtn").click();
   await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
   assert.equal(await page.locator(".cal-next-card").count(), 2, "un compte à rebours par pays");
   assert.ok(await page.locator(".cal-set.jp").count() > 10);
@@ -1728,7 +1747,7 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   await page.locator("#sort").selectOption("num");
   assert.deepEqual(await page.locator("#grid .card").evaluateAll(l => l.map(e => e.dataset.id)), ["sv01-001", "sv02-001"]);
   // Page Explorer : recherche d'un Pokémon par son nom (sans accent ni majuscule)
-  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("mew");
   await page.locator("#exPoke button").click();
   await page.locator('.card[data-id="sv02-002"]').waitFor();
@@ -1736,7 +1755,7 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   assert.equal(await page.locator("#grid .card").count(), 1);
   assert.match(await page.locator(".sethead").innerText(), /Pokémon n° 151[\s\S]*Mew/i);
   // Complétion : « drac » propose Dracaufeu (avec son nom anglais), choisi au clavier
-  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("drac");
   const opt = page.locator("#exPokeQList li").first();
   await opt.waitFor();
@@ -1748,18 +1767,18 @@ test("explorer : toutes les cartes d'un illustrateur et d'un Pokémon, toutes ex
   assert.equal(await page.evaluate(() => location.hash), "#pokemon-6");
   assert.match(await page.locator(".sethead h1").innerText(), /Dracaufeu/);
   // Complétion des illustrateurs : on touche une suggestion
-  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#exploreBtn").click();
   await page.locator("#exIllusQ").fill("himeno");
   await page.locator("#exIllusQList li", { hasText: "Kagemaru Himeno" }).click();
   await page.locator('.card[data-id="sv01-002"]').waitFor();
   assert.equal(decodeURIComponent(await page.evaluate(() => location.hash)), "#illustrateur-Kagemaru Himeno");
   // Recherche d'un illustrateur approchant : suggestions
-  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#exploreBtn").click();
   await page.locator("#exIllusQ").fill("planeta");
   await page.locator("#exIllus button").click();
   await page.locator('.card[data-id="sv01-004"]').waitFor();
   // Un nom inconnu : message clair
-  await page.click("#moreBtn"); await page.locator("#exploreBtn").click();
+  await page.click(".sections .home-link"); await page.locator("#exploreBtn").click();
   await page.locator("#exPokeQ").fill("Zzzz");
   await page.locator("#exPoke button").click();
   await page.locator("#exPokeMsg", { hasText: "Aucun Pokémon" }).waitFor();
@@ -1834,8 +1853,10 @@ test("accueil : lien « en classeur · à ranger » vers les classeurs, qui suit
   assert.match(await page.locator(".bs").innerText(), /1 carte à ranger/);
   await page.evaluate(() => { binders = {}; updateShelved(); });
   assert.equal(await page.locator("#gShelvedTxt").innerText(), "en classeur · 3 à ranger");
-  // Calendrier : dans le menu « Plus », qui se referme en y allant
+  // Calendrier : depuis l'accueil ; le menu « Plus » resté ouvert se referme en changeant de page
   await page.locator("#moreBtn").click();
+  assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "true");
+  await page.locator(".sections .home-link").click();
   await page.locator("#calBtn").click();
   await page.locator("h1", { hasText: "Calendrier des sorties" }).waitFor();
   assert.equal(await page.locator("#moreBtn").getAttribute("aria-expanded"), "false");
