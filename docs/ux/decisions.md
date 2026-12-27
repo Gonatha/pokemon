@@ -19,6 +19,8 @@ Format : date — question — choix — raison.
   validé sur les captures avant/après.
 - 2026-12-26 — Le nom « Pokéclat » ? — **Oui**, retenu par le propriétaire, informé du risque de marque lié à « Poké ».
   « Cardfolio » reste le nom interne dans le code. La mise en ligne reste à décider.
+- 2026-12-27 — Où placer « Explorer » et « Calendrier des sorties », jusque-là en haut du menu « Plus » ? — **Sur
+  l'accueil**, deux raccourcis côte à côte ; « Plus » ne garde que réglages, sauvegarde et mentions.
 - 2026-12-27 — *(proposé, à trancher)* Revue UX V3, fiches PK-01 à PK-09 : accueil avec la recherche en premier et
   un bandeau plus court, choix explicite au scanner entre deux cartes de même numéro, « sous-total connu » tant
   qu'il manque des prix, Précédent qui ferme la fiche sans perdre la recherche. — **En attente** du propriétaire,

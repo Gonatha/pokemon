@@ -763,12 +763,9 @@ header.top{position:sticky;top:0;z-index:30;background:var(--surface);border-bot
 .settings select{width:100%;font-size:16px}
 .settings label{font-size:13px;font-weight:600;color:var(--muted)}
 #moreBtn[aria-expanded=false]+.settings{display:none}
-.menu-link{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px 8px;margin:0 -8px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:600}
-.menu-link:hover{background:var(--surface-2)}
-.menu-link .ico{color:var(--sel)}
-.menu-link small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
 .menu-note{grid-column:1/-1;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
 .menu-sep{grid-column:1/-1;margin:6px 0 -2px;padding-top:12px;border-top:1px solid var(--line);font:700 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.menu-sep:first-child{margin-top:0;padding-top:0;border-top:0}
 /* Collection = accueil + pages d'extension ; la liste latérale n'accompagne que les pages d'extension.
    Le bandeau « Ma collection » ne s'affiche que sur l'accueil (les autres pages ont leurs propres chiffres). */
 body:not(.in-set) .app{grid-template-columns:minmax(0,1fr)}
@@ -862,6 +859,11 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .home-find .find-set{flex:1 1 320px;max-width:520px;margin:0}
 .home-find .side-search{font-size:15px;background:var(--surface)}
 .home-explore{font-size:14px;color:var(--muted);text-decoration:none}
+@media(min-width:861px){   /* ordinateur : raccourcis sur la rangée de la recherche */
+  #shelves:not(.cherche):has(>#startSlot:empty){display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);column-gap:18px}
+  #shelves:has(>#startSlot:empty)>:not(.home-find,.home-tiles){grid-column:1/-1}
+  #shelves:has(>#startSlot:empty)>.home-tiles{grid-area:1/2;margin:0;align-self:start;height:44px}
+}
 .home-find{scroll-margin-top:90px} @media(max-width:860px){.home-find{scroll-margin-top:12px}}
 #homeCards:not([hidden])+#allSets:has(>.empty){border:0;background:none} #homeCards:not([hidden])+#allSets .empty{border:0;background:none;padding:4px 0 16px;text-align:left}
 .home-poke{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--muted)}
@@ -878,7 +880,7 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .all-sets>.home-explore{display:block;margin:-6px 0 14px}
 #homeCards .home-cards:has([data-relance]){display:block}
 /* Pendant une recherche : les résultats juste sous le champ */
-.cherche :is(#startSlot,#mineShelf,#allSetsTitle){display:none}
+.cherche :is(#startSlot,.home-tiles,#mineShelf,#allSetsTitle){display:none}
 .welcome.cherche{min-height:100vh}   /* de quoi garder le champ en haut, au-dessus du clavier, même avec peu de résultats */
 .cherche .all-sets{margin-top:12px}
 .cherche .all-sets>.home-explore{margin-top:0}
@@ -898,6 +900,13 @@ a.gshelf:hover b,a.gshelf:focus-visible b{text-decoration:underline}
 .hsets .setlink .nm{display:block}
 .hsets .setlink .meta{margin-top:5px}
 .shelf{margin-top:30px}
+/* Raccourcis de l'accueil : une seule rangée basse, pour ne pas repousser « Mes extensions » */
+.home-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:420px;margin-top:8px}
+.home-tiles a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:40px;padding:0 12px;border:1px solid var(--line);
+  border-radius:12px;background:var(--surface);color:var(--fg);font-size:14px;font-weight:600;text-decoration:none}
+.home-tiles a:hover{background:var(--tint)}
+.home-tiles .ico{color:var(--sel)}
+.welcome .home-tiles+.shelf{margin-top:8px}
 .start{margin:0 0 6px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--tint)}
 .start h2{font-size:20px;margin:0 0 6px}
 .start p{margin:12px 0 0;line-height:1.5}
@@ -1051,7 +1060,12 @@ dialog::backdrop{background:#101714b5}
   .desk:has(.welcome) .gstats{max-width:none;min-height:62px;gap:12px 22px;margin-top:16px;border-top:1px solid #ffffff36;padding-top:15px}
   .desk:has(.welcome) .gstat b{font-size:21px}
   .desk:has(.welcome) .gstat span{font-size:12px}
+  /* « Évolution » à droite de la valeur, « Calculer » dans la case libre : pas de rangée de plus au-dessus des extensions */
+  .desk:has(.welcome) .gstat .trend{grid-column:3;grid-row:1/3;align-self:center;margin:0 0 0 14px}
+  .desk:has(.welcome) #gCalc{flex:0 1 auto;min-height:44px}
   .shelf{margin-top:24px}
+  .home-tiles{max-width:none} .home-tiles a{min-height:44px}
+  .welcome .home-tiles+.shelf{margin-top:8px}
   .shelf h2{font-size:20px;margin-bottom:12px}
   .album{border-radius:10px}
   .album:only-child{grid-column:1/-1;display:grid;grid-template-columns:37% minmax(0,1fr)}
@@ -1153,10 +1167,8 @@ dialog::backdrop{background:#101714b5}
     <button class="btn primary" id="scanBtn" title="Scanner une carte avec la caméra"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3M2 12h20M9 8h6M9 16h6"/></svg>Scanner</button>
     <button class="btn" id="tradeBtn" title="Mes doubles, cartes manquantes et échanges"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Échanges<b id="gTrade" hidden>0</b><span class="inbox" id="gInbox" hidden aria-hidden="true" title="Propositions qui attendent ta réponse"></span></button>
     <div class="more-tools">
-      <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Explorer, calendrier, réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
+      <button class="btn" id="moreBtn" aria-controls="settings" aria-expanded="false" title="Réglages et sauvegarde"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Plus</button>
       <div class="settings" id="settings">
-    <a class="menu-link" id="exploreBtn" href="#explorer"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg><span>Explorer<small>Toutes les cartes d'un Pokémon ou d'un illustrateur</small></span></a>
-    <a class="menu-link" id="calBtn" href="#calendrier"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg><span>Calendrier des sorties<small>France et Japon</small></span></a>
     <p class="menu-sep">Réglages</p>
     <label for="lang">Langue des cartes</label>
     <select class="btn" id="lang" aria-label="Langue des cartes">
@@ -1241,7 +1253,7 @@ dialog::backdrop{background:#101714b5}
 <script src="js/core.js"></script>
 <script>
 "use strict";
-/* ================= Menu « Plus » : explorer, calendrier, réglages ================= */
+/* ================= Menu « Plus » : réglages et sauvegarde ================= */
 const moreBtn = document.getElementById("moreBtn");
 function toggleTools(open){
   moreBtn.setAttribute("aria-expanded", String(open));
@@ -1730,6 +1742,10 @@ function renderShelves(shelves, sets){
           <div class="home-poke" id="homePoke" hidden><span id="homePokeT">Voir toutes les cartes :</span><ul aria-labelledby="homePokeT"></ul></div>
       </div>
       <div id="startSlot"></div>
+      <nav class="home-tiles" aria-label="Raccourcis">
+        <a id="exploreBtn" href="#explorer" title="Toutes les cartes d'un Pokémon ou d'un illustrateur"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6M7 10h6M10 7v6"/></svg>Explorer</a>
+        <a id="calBtn" href="#calendrier" title="Calendrier des sorties, France et Japon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>Calendrier</a>
+      </nav>
       <section class="shelf" id="mineShelf"></section>
       <section class="shelf all-sets" aria-labelledby="allSetsTitle">
         <h2 id="allSetsTitle">Toutes les extensions</h2>
@@ -2013,8 +2029,7 @@ $("#setSearch").addEventListener("input", renderSide);
 // Onglet de la page affichée : même repère pour l'œil (style) et pour les lecteurs d'écran (aria-current)
 function markSection(h){
   const on = /^(echanges|[up]\/)/.test(h) ? "#tradeBtn" : /^(classeur|voir-)/.test(h) ? "#binderBtn"
-    : h === "calendrier" || h === "explorer" || CardfolioCore.parseExploreHash(h) ? "#moreBtn"
-    : !h || h.startsWith("set-") ? ".home-link" : null;
+    : !h || h.startsWith("set-") || h === "calendrier" || h === "explorer" || CardfolioCore.parseExploreHash(h) ? ".home-link" : null;
   document.querySelectorAll(".sections > .btn, #moreBtn").forEach(b => {
     if(on && b.matches(on)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
@@ -4769,6 +4784,7 @@ function openScanner(){
   // Corriger la saisie annule ce qu'elle avait trouvé ou choisi (une proposition de la caméra, elle, reste)
   sdlg.querySelector("#scanQ").addEventListener("input", () => { if(scan.manuel) resumeScan(); });
   window.LiveScan?.attach();   // bouton « Mode continu » (js/live.js)
+  window.DirectPrices?.attach();   // bouton « Prix en direct » (js/direct.js)
   if(!sdlg.open) sdlg.showModal();
   startCamera();
   getOCR().catch(() => scanStatus("Impossible de charger la lecture de texte : vérifie ta connexion internet."));
@@ -5007,5 +5023,7 @@ if(LS.get("pk.scanUsed")){
 <script src="js/binder.js"></script>
 <script src="js/multiscan.js"></script>
 <script src="js/live.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/direct.js"></script>
 </body>
 </html>

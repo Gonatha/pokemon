@@ -242,7 +242,7 @@ test("téléphone : badges compacts, barre du bas sans chevauchement, un seul on
   bords.slice(1).forEach(([g], i) => assert.ok(g >= bords[i][1] - .5, `boutons ${i + 1} et ${i + 2} se chevauchent`));
   const courant = () => page.locator(".sections [aria-current=page]").evaluateAll(l => l.map(e => e.textContent.trim()));
   assert.deepEqual(await courant(), ["Collection"]);
-  for(const [hash, nom] of [["classeurs", /^Classeurs/], ["echanges", /^Échanges/], ["calendrier", /^Plus/], ["pokemon-25", /^Plus/], ["", /^Collection/]]){
+  for(const [hash, nom] of [["classeurs", /^Classeurs/], ["echanges", /^Échanges/], ["calendrier", /^Collection/], ["explorer", /^Collection/], ["pokemon-25", /^Collection/], ["", /^Collection/]]){
     await page.evaluate(h => { location.hash = h; }, hash);
     await page.waitForTimeout(50);
     const c = await courant(); assert.equal(c.length, 1, hash); assert.match(c[0], nom);
