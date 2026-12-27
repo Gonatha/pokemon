@@ -522,14 +522,14 @@ body:has(.cal) .overview{display:none}
 .cal-flag.jp{background:radial-gradient(circle,#c8102e 0 26%,transparent 29%),#fff}
 .cal-flag.fr{background:linear-gradient(90deg,#1d4fa3 0 33.3%,#fff 33.3% 66.6%,#d6303c 66.6%)}
 .cal-head{padding:12px 0 22px}
-.cal-head h1{margin:0;font:800 34px/1.1 var(--f-display);letter-spacing:-.04em}
+.cal-head h1{margin:0;font:800 34px/1.1 var(--f-display);letter-spacing:-.02em}
 .cal-lead{margin:10px 0 0;max-width:600px;color:var(--muted);font-size:15px;line-height:1.55}
 .cal-next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .cal-next-card{padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
 .cal-next-card.rumor{border-style:dashed}
 .cal-next-lbl{display:flex;align-items:center;margin:0;font-size:13px;font-weight:600;color:var(--muted)}
 .cal-count{display:flex;align-items:baseline;gap:8px;margin:12px 0 2px;color:var(--fg)}
-.cal-count b{font:800 46px/1 var(--f-display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cal-count b{font:800 46px/1 var(--f-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .cal-count span{font-size:15px;color:var(--muted)}
 .cal .cal-next-name{display:block;margin:6px 0 2px;padding:0;border:0;background:none;text-align:left;font:700 18px/1.3 var(--f-display);letter-spacing:-.02em}
 .cal .cal-next-name:hover{text-decoration:underline;text-underline-offset:3px}
@@ -540,11 +540,11 @@ body:has(.cal) .overview{display:none}
   margin:26px 0 0;padding:10px 0;background:var(--bg);border-bottom:1px solid var(--line)}
 .cal-seg{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .cal-seg button{display:flex;align-items:center;border:0;background:none;padding:7px 14px;border-radius:7px;font-weight:500;color:var(--muted);min-height:36px}
-.cal-seg button[aria-pressed=true]{background:var(--tint);color:var(--ok);font-weight:600}
+.cal-seg button[aria-pressed=true]{background:var(--tint);color:var(--sel);font-weight:600}
 .cal-years{display:flex;flex-wrap:wrap;gap:2px}
 .cal-years button{border:0;background:none;border-radius:7px;padding:7px 10px;font-weight:500;color:var(--muted);min-height:36px;font-variant-numeric:tabular-nums}
 .cal-years button:hover{background:var(--surface-2);color:var(--fg)}
-.cal-years .cal-now{color:var(--ok)}
+.cal-years .cal-now{color:var(--sel)}
 .cal-cols{display:grid;grid-template-columns:1fr 80px 1fr;padding:22px 0 0;font-size:13px;font-weight:600;color:var(--muted)}
 .cal-cols span{display:flex;align-items:center}
 .cal-cols span:first-child{justify-content:flex-end}
@@ -576,7 +576,7 @@ body:has(.cal) .overview{display:none}
 .cal-top time::first-letter{text-transform:uppercase}
 .cal-code{font:500 12px var(--f-mono);color:var(--muted);padding:1px 6px;border-radius:5px;background:var(--surface-2)}
 .cal-tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
-.cal-tag.soon{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.cal-tag.soon{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--sel)}
 .cal-tag.rumor{border:1px dashed var(--line);color:var(--muted)}
 .cal-set h3{margin:8px 0 0;font:700 16px/1.3 var(--f-display);letter-spacing:-.02em}
 .cal-sub{margin:1px 0 0;font-size:13px;color:var(--muted);font-style:italic}
@@ -587,7 +587,7 @@ body:has(.cal) .overview{display:none}
 .cal-link{margin:9px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.5}
 .cal-link button{border:0;background:none;padding:6px 0;color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .cal-link button:hover{text-decoration-color:currentColor}
-.cal-open{display:inline-block;margin-top:4px;padding:6px 0;font-size:13px;font-weight:600;color:var(--ok);text-decoration:none}
+.cal-open{display:inline-block;margin-top:4px;padding:6px 0;font-size:13px;font-weight:600;color:var(--sel);text-decoration:none}
 .cal-open:hover{text-decoration:underline}
 .cal-today{position:relative;display:flex;justify-content:center;margin:22px 0;scroll-margin:200px}
 .cal-today::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed color-mix(in srgb,var(--accent) 60%,transparent)}

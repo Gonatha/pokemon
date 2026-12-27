@@ -74,6 +74,15 @@ npm run test:all    # tout
   avec `scrollIntoView({block:"end"})`) puis mesure sans nouveau clic (leçon des PR #50 à #55).
 - En e2e, `selectOption` ne déplace pas le focus et une fiche rouverte se remplit de façon
   asynchrone : `focus()` avant d'agir, `waitFor()` avant de compter.
+- **Un correctif posé sur PLUSIEURS chemins (autre onglet, synchro cloud, import…) : un test par chemin.**
+  Retire le correctif d'UN chemin à la fois : son test doit rougir. Un test sur le seul chemin facile laisse
+  les autres sans garde-fou (#148 : les e2e « autre onglet » restaient verts sans le correctif cloud ni import).
+- **Une donnée réparée se vérifie champ par champ** (nom, extension, image, marque) : un test qui ne lit que le
+  champ visible laisse passer une réparation à moitié faite. Et rejoue la réparation dans l'état réel où elle arrive
+  (service revenu SANS recharger : les listes chargées pendant la panne sont encore là) — #152.
+- **Nouvelle porte vers la fiche d'une carte (une liste de plus où un toucher l'ouvre) ?** Ouvre la fiche par cette
+  porte, coche ET décoche, ferme : la page d'origine garde-t-elle son défilement, ses blocs dépliés et le focus ?
+  Un redessin global déclenché par la possession la remet à zéro (#160 : propositions, historique replié).
 
 ## Ce que tu produis
 

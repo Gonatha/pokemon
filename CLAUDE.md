@@ -4,7 +4,7 @@ Contexte du projet pour Claude Code et les sous-agents. **Lis ce fichier en prem
 
 ## Ce qu'est le projet
 
-**Cardfolio** : application web (PWA) pour recenser ses cartes à collectionner
+**Pokéclat** (nom affiché ; « Cardfolio » reste le nom interne : modules `Cardfolio*`, paquet npm) : application web (PWA) pour recenser ses cartes à collectionner
 (Pokémon, via l'API TCGdex). Rangement par série/extension, image de chaque carte,
 case « Je l'ai », prix du marché, échanges entre collectionneurs, scanner par caméra,
 comptes et synchronisation cloud optionnelle.

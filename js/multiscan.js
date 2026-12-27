@@ -618,7 +618,7 @@
 .ms .ms-fmt label{position:relative}
 .ms .ms-fmt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .ms .ms-fmt span{display:inline-block;min-width:64px;min-height:44px;line-height:42px;text-align:center;border:2px solid var(--line);border-radius:10px;font-weight:700;background:var(--surface-2)}
-.ms .ms-fmt input:checked+span{border-color:var(--ok);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--ok)}
+.ms .ms-fmt input:checked+span{border-color:var(--sel);color:var(--ink,inherit);box-shadow:inset 0 0 0 1px var(--sel)}
 .ms .ms-fmt input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
 .ms progress{width:100%;height:8px}
 .ms-sum{margin:0;font-weight:700;font-size:17px}
@@ -632,7 +632,7 @@
 .ms-tile.st-empty{opacity:.55}
 .ms-tile.sel{outline:3px solid var(--ink,#111);outline-offset:1px}
 .ms-badge{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 1px 3px rgba(0,0,0,.4);background:var(--gold);color:#111}
-.ms-tile.on .ms-badge{background:var(--ok);color:#fff}
+.ms-tile.on .ms-badge{background:var(--ok);color:var(--surface)}
 .ms-tile.st-none:not(.on) .ms-badge{background:var(--surface);color:var(--muted)}
 .ms-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;font-size:13px;font-weight:600;line-height:1.25;padding:4px 6px;text-align:left;overflow-wrap:anywhere}
 .ms-cap small{display:block;font-size:12px;font-weight:400}

@@ -1,4 +1,6 @@
-# Cardfolio
+# Pokéclat
+
+**Chaque carte a son histoire.**
 
 Application web (PWA) pour recenser ses cartes à collectionner : rangement par série et par extension, image de chaque carte, case « Je l'ai » et prix actuel du marché (Cardmarket en €, TCGplayer en $).
 
@@ -43,7 +45,7 @@ Un workflow `.github/workflows/deploy-pages.yml` publie le site à chaque mise �
 1. Dans le dépôt : **Settings → Pages → Source : GitHub Actions**.
 2. Pousser sur `main` (ou fusionner une pull request) : le site se déploie tout seul.
 3. L'URL publique s'affiche dans l'onglet **Actions** et dans **Settings → Pages**
-   (de la forme `https://<utilisateur>.github.io/pokemon/`).
+   (ici `https://pokeclat.fr/` ; sans domaine à soi, `https://<utilisateur>.github.io/pokemon/`).
 
 ### Option B — Cloudflare Pages ou Netlify
 
@@ -116,7 +118,7 @@ Fonctionnalité **optionnelle** : sans configuration, l'app reste 100 % locale. 
 1. Crée un projet gratuit sur [supabase.com](https://supabase.com).
 2. **Settings → API** : copie « Project URL » et la clé « anon public » dans `config.js`.
 3. **SQL Editor** : colle le contenu de `supabase-setup.sql` et clique **Run** (crée les tables et leur sécurité). Le script peut être relancé sans risque à chaque mise à jour de l'app : **relance-le à chaque fois que `supabase-setup.sql` change** — une fusion dans `main` ne met pas à jour la base. Dernier changement : les sauvegardes automatiques gardent désormais la version d'AVANT la modification (les copies déjà faites ne sont pas réparées).
-4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://gonatha.github.io/pokemon/`) en **Site URL** et ajoute-la dans **Redirect URLs** (utilisée par les liens de confirmation d'adresse et de mot de passe oublié).
+4. **Authentication → URL Configuration** : mets l'adresse du site (ex. `https://pokeclat.fr/`) en **Site URL** et ajoute-la dans **Redirect URLs** (utilisée par les liens de confirmation d'adresse et de mot de passe oublié).
 5. **Authentication → Providers → Email** : laisse **Email** activé. « Confirm email » activé (conseillé) = un e-mail de confirmation est envoyé à l'inscription ; désactivé = connexion immédiate. Mets la longueur minimale du mot de passe à **8** (l'app l'exige déjà).
 6. Pousse les changements : le bouton **« Se connecter »** apparaît dans l'app.
 
@@ -212,7 +214,7 @@ npm run test:e2e    # bout en bout dans Chromium (Playwright) : deux utilisateur
 
 ## Pistes d'évolution
 
-- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque (le nom « Cardfolio » a justement été choisi pour s'en éloigner).
+- **Publication sur les stores** : une fois PWA, l'app peut être empaquetée pour le Play Store (TWA / Bubblewrap) et l'App Store (Capacitor). ⚠️ Vérifier au préalable les contraintes liées à la marque : « Pokéclat » (nom retenu le 26 décembre 2026, avant « Cardfolio ») évoque Pokémon, un store peut le refuser.
 
 ## Structure du projet
 

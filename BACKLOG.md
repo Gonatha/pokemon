@@ -19,6 +19,163 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-27 (16 h). Plus grave que noté : sur la page d'un partenaire
+  (`#p/`), « Je l'ai » depuis la fiche (et « + »/« − ») remplaçait la page par la liste « Partenaires d'échange »,
+  l'adresse restant `#p/…` — l'échange en cours perdu (mesuré par l'avocat). Cause : tout changement de la collection
+  sur une page d'échange appelait `renderTrades()`, qui redessine l'ONGLET. Désormais `majEchanges()` : page d'un
+  collectionneur (`#p/`, `#u/`) → rien ; Propositions chargées → seul le compteur « Mes doubles » (aussi après une
+  synchro, un autre onglet, le prix de référence, un scan) ; ailleurs comme avant. Le démarrage (`fbReady`) et les
+  gestes de navigation gardent `renderTrades()`. Relecteur NO-GO (reproduit) : un échange appliqué en arrière-plan
+  (`appliquerIci`, l'autre a confirmé) restait « Acceptée — à faire » avec « Annuler » — le redessin venait de
+  `collectionReplaced` → `appliquerIci` redessine lui-même les Propositions. Aussi : `fbReady` redessine la page d'un
+  collectionneur ni remplacée ni redessinée (avant : liste des partenaires à sa place, réseau lent) ; le compteur
+  « Mes doubles » suit aussi sur `#p/`. Limites : sur `#p/`, « tu l'as »
+  et le compositeur (`m.iGet`/`m.iGive`) restent ceux de l'ouverture (« Proposer un échange » peut proposer une carte
+  qu'on vient de cocher) → à recalculer à l'ouverture du compositeur. Découpé :
+  « Ce qu'il me manque » (redessin en douceur) → PROCHAINE. tests/e2e/echanges-sur-place.test.js (#p/ et Propositions
+  rouges sur main, #u/ en garde ; chaque branche retirée seule rougit).
+
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (14 h). L'avocat : dans une proposition d'échange, les
+  cartes font 58 px, le nom est coupé, et toucher ne faisait rien — impossible de vérifier une carte avant
+  « ✓ Accepter » / « Refuser ». Désormais chaque vignette (`minis`, js/trade.js) ouvre la fiche en grand (toucher,
+  Entrée, Espace), la suite reste dans le côté touché (« Tu donnes » / « Tu reçois »), le focus revient sur la
+  dernière vue ; nom accessible « Voir Carapuce en grand, Excellent, 4,80 € » ; hors ligne, la fiche porte le nom
+  de la proposition (`ficheNoms`), pas l'identifiant. Aucun changement d'apparence (attributs seulement). L'architecte :
+  scan de page / « Déplacer » n'ouvrant pas la cible sur les cartes (`ouvrirSur`) → PROCHAINE (son test passe par
+  tests/e2e/multiscan.test.js, zone d'une autre session : à coordonner). Relecteur GO ; testeur ROUGE (reproduit) :
+  cocher/décocher depuis la fiche d'une proposition redessinait toute la page (historique replié, retour en haut,
+  focus perdu) → sur l'onglet Propositions, plus de redessin, seul le compteur « Mes doubles » suit. Notés :
+  carte cochée HORS LIGNE depuis une proposition (ou la liste d'un partenaire) → possédée sans `ownedMeta` (jamais
+  le nom du partenaire recopié) ; pas de `cursor:pointer` sur les vignettes (style : accord du propriétaire) ;
+  image de la vignette absente de la fiche hors ligne. tests/e2e/proposition-fiche.test.js (rouge sur main ;
+  chaque correctif retiré seul rougit).
+
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (12 h). La PROCHAINE de l'architecte, l'avocat d'accord
+  (perte définitive, et l'export se présente comme le filet de sécurité) : les photos de classeur (couverture, fond,
+  pages) ne suivaient pas la sauvegarde — un changement de téléphone les perdait (jamais synchronisées).
+  `CardfolioBinder.exportPhotos` (images encodées seulement, classeurs présents, sans orphelines) et
+  `photosARecuperer` (jamais d'écrasement d'une photo locale ; couverture seulement si la couleur est encore celle
+  du fichier, fond et page seulement si le classeur dit encore « img » ; classeur déjà là par la synchro : ses
+  photos reviennent). Import : écrites APRÈS la collection, par `safeSet` sans `LS.set` (clé locale, ni tampon ni
+  synchro). Libellés de l'avocat : « Sauvegarde exportée, avec 3 photos de classeur », « 3 photos de classeur
+  récupérées », « 2 photos de classeur non récupérées : mémoire de l'appareil pleine » ; « Gardée sur cet appareil
+  et dans tes sauvegardes exportées. ». Limite : une photo retirée par « Retirer l'image » sans changer la couleur
+  revient à l'import (rien ne mémorise ce retrait). Relecteur GO + testeur VERT, puis : une photo remplacée par une
+  couleur (fond, page) ne part plus dans le fichier ; plafond de 1,5 Mo par image (fichier fabriqué) ; jamais « Rien
+  de nouveau » quand des photos n'ont pas pu revenir ; photos sautées si la collection n'a pas pu s'écrire (non
+  testé en e2e). tests/binder.test.js + tests/e2e/sauvegarde-photos.test.js (les tests d'import et d'export sont
+  rouges sur main ; le test de garde y passe ; chaque règle retirée seule rougit).
+
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (10 h). L'avocat : un classeur se rouvrait TOUJOURS en
+  page 1 (depuis « Classeurs » ou après un rechargement) — onze « › » pour revenir en page 12. Désormais la page de
+  chaque classeur est retenue sur l'appareil (`pk.binderFace`, ni synchro ni export ni tampon), bornée au rendu
+  (feuilles retirées ailleurs → dernière page), oubliée à la suppression. Les ajouts (extension, cartes à ranger,
+  « Ajouter une extension ») la fixent sur les cartes ajoutées — défaut préexistant découvert par le test : le
+  classeur ouvert après un ajout depuis une extension retombait en page 1, loin des cartes ajoutées. Le classeur
+  partagé (`#voir-`) n'est pas concerné. L'architecte : photos de classeur dans la sauvegarde → PROCHAINE.
+  Relecteur GO : marque-page écrit directement (jamais de purge des caches hors ligne quand la mémoire est pleine).
+  Testeur VERT, réserve levée : test « cartes à ranger » ajouté. Restent (préexistant, noté) : le scan d'une page
+  rangée dans un classeur existant (`importPage`) et « Déplacer vers un autre classeur » n'ouvrent pas la cible sur
+  les cartes ajoutées. tests/e2e/classeur-page.test.js (rouge sur main ; chaque chemin couvert rougit sans son
+  correctif).
+- [avocat-utilisateur + architecte] Passe du 2026-12-27 (8 h). La PROCHAINE de l'avocat : la touche « Rechercher »
+  du clavier d'un téléphone ne faisait rien dans les champs qui filtrent à la frappe (`#q`, `#homeQ`, `#setSearch`,
+  `#bwPickQ`, `#bwSetQ`) : le clavier restait et cachait la grille. L'avocat : Entrée range le clavier et RIEN
+  d'autre (ouvrir le 1er résultat surprendrait, surtout dans l'assistant de classeur). L'architecte : aucun rôle
+  d'Entrée dans ces champs (ni formulaire ni écouteur) ; `enterkeyhint="search"` sert de marqueur ; un écouteur
+  délégué → `blur()`, seulement au doigt (`pointer: coarse`), jamais pendant une composition (IME). Écarté : modifier
+  `tests/e2e/helpers.js` (harnais, accord du propriétaire) → le tactile est émulé dans le test (CDP). Limite : une
+  tablette tactile avec clavier physique perd aussi le focus. Testeur ROUGE : sur l'accueil, « Rechercher » touché
+  avant l'arrivée des cartes → le champ n'avait plus le focus, ne remontait plus, les cartes naissaient hors de vue
+  (tablette) → `homeRange` : le rendu de CE texte remonte le champ une fois, posé seulement si ce rendu est attendu
+  (`homeAttente` ; sinon un changement de langue faisait sauter la page plus tard — relecteur, testeur). Relecteur : un champ de formulaire
+  marqué serait annulé par `blur()` → `e.target.form` exclu. DESIGN : l'attribut sur `#setSearch` (HTML statique)
+  déclenche « Accord design » → PR laissée ouverte pour le propriétaire (seule la touche du clavier change).
+  tests/e2e/recherche-clavier.test.js (rouge sur main ; chaque garde retirée seule rougit).
+
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (6 h). La PROCHAINE de l'architecte, l'avocat d'accord pour
+  la faire d'abord (donnée fausse synchronisée et publiée, permanente) : une carte cochée pendant une panne de la
+  base française gardait nom et extension ANGLAIS dans `ownedMeta` pour toujours. `CardfolioCore.ficheDe(c, set,
+  lang, ancienne)` marque `en:true` une fiche en anglais faute de français ; une fiche française déjà connue (mise
+  de côté, ouverte) n'est jamais remplacée par l'anglais ; `ficheIncomplete(m, c, lang)` la fait réécrire dès que la
+  carte est connue en français (une seule fois ; un seul tampon `@id`). Chemins : grille (`setOwned`), « Tout
+  cocher », Explorer, fiche hors extension (`getCard` : repli /en marqué), scanner (`markScanned`). Limites :
+  fiches anglaises déjà enregistrées (sans marque) non réparables ; cartes reçues par échange (nom du partenaire).
+  Testeur ROUGE (relecteur : même point) : liste des séries chargée pendant la panne → nom d'EXTENSION anglais
+  sur une carte française, la réparation retirait la marque → figé pour toujours. Corrigé : l'extension anglaise
+  (`set.en`, Explorer et scanner la transmettent) marque aussi, et `ficheIncomplete(m, c, lang, set)` attend que
+  la carte ET l'extension soient françaises.
+  L'avocat : sa proposition (touche « Rechercher » du clavier) → PROCHAINE. tests/core.test.js +
+  tests/e2e/fiche-anglaise.test.js (un e2e par chemin, chacun rouge sans son correctif ; rouges sur main).
+
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (4 h). L'avocat : en boutique sans réseau, chercher
+  « Dracaufeu » sur l'accueil disait « Cartes : il faut une connexion pour les chercher » alors que mes cartes sont
+  sur le téléphone. Désormais, hors ligne ou service en panne et rien trouvé : mes cartes possédées qui
+  correspondent (`CardfolioCore.cartesPossedees` + `rankCardsByName`, accents ignorés), titre « Hors ligne : tes
+  cartes qui correspondent N » (ou « Le service ne répond pas : … ») ; le toucher ouvre la fiche sur place (l'extension
+  ne s'ouvrirait peut-être pas hors ligne). Aucune correspondance : message inchangé, jamais « tu ne l'as pas ».
+  L'architecte : sa PROCHAINE (nom anglais gardé dans `ownedMeta` pendant une panne du français) reste PROCHAINE,
+  plan revalidé (ne touche ni multiscan ni live ; un e2e par chemin : grille, « Tout cocher », Explorer, fiche hors
+  extension, scanner). Retenu l'avocat (usage courant, lecture seule, petite PR). Relecteur NO-GO (2, reproduits) :
+  décocher puis recocher hors ligne effaçait le nom (`retireCard` retire la fiche ; carte non chargée → rien ne la
+  réécrivait) → `openCard` reprend la fiche connue à l'ouverture ; et la liste « tes cartes » mentait après le geste
+  inverse ou une synchro → `rafraichirRepliAccueil` (fermeture de la fiche, `collectionReplaced`), focus gardé.
+  Testeur VERT, cas limites aussi corrigés : fiche gardée tant que la même carte reste ouverte (`ficheConnue` :
+  décocher, redessin hors ligne, recocher) ; liste vidée qui revient si la carte est recochée ailleurs ; focus sur le
+  titre du bloc (pas le champ : clavier du téléphone) ; rien réécrit sous la fiche ouverte (sa fermeture recalcule).
+  Détail noté : titre « Le service ne répond pas » aussi quand la panne notée est réseau sans statut (rare).
+  tests/core.test.js + tests/e2e/accueil-hors-ligne.test.js (rouges sur main ; chaque correctif retiré seul rougit).
+
+- [architecte] Passe du 2026-12-27 (2 h), 2e évolution (la PROCHAINE notée juste au-dessous) : la fiche ouverte
+  suit désormais le prix perso et la priorité changés par une synchro, un autre onglet ou un import.
+  `CardfolioCore.ficheChangee(prev, next, id)` → `{ fiche, prix, prio }` ; `custom`/`wantPrefs` ajoutés aux `prev`
+  des 3 appelants de `collectionReplaced` (import, autre onglet, `applyLocal`). Priorité seule : étoile mise à
+  jour sur place ; prix perso : fiche redessinée, SAUF pendant une saisie dans `#myPrice` (l'avocat : la saisie
+  perdue serait pire) — « en saisie » = un prix TAPÉ, pas le champ seulement touché (relecteur). Testeur : le
+  redessin perdait la place (défilement à 0, focus sur BODY → flèches du clavier muettes) → `openCard(id, {garder})`
+  remet défilement et focus. Testeur aussi : les e2e « autre onglet » restaient verts sans le correctif de la
+  synchro cloud et de l'import → un e2e par chemin. tests/core.test.js + tests/e2e/fiche-synchro.test.js
+  (rouges sur main ; chaque correctif retiré seul fait rougir son test).
+
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (2 h). L'avocat : au scanner, « ＋ Ajouter un exemplaire »
+  d'une carte déjà là disait « Pikachu ajoutée à ta collection ✓ », comme une carte neuve → on doute, on rescanne,
+  un exemplaire de trop. Désormais « Pikachu : exemplaire ajouté, tu en as 2 ✓ » (carte neuve : inchangé).
+  L'architecte : la fiche ouverte n'est pas redessinée après une synchro du prix perso ou de la priorité (l'étoile
+  peut faire l'inverse) → PROCHAINE, plan : `ficheChangee(prev, next, id)` pure dans core.js, `custom`/`wantPrefs`
+  ajoutés aux `prev` des 3 appelants de `collectionReplaced`, étoile mise à jour sur place, jamais de redessin
+  pendant une saisie dans `#myPrice`. Retenu l'avocat (geste fréquent après chaque booster, sans risque).
+  Écartés : import avec entrée locale triviale, doublon dans un classeur (rares, mineurs). Hors périmètre :
+  `js/live.js` (scanner en continu, autre session) garde l'ancien message — à aligner par sa session.
+  tests/e2e/scanner-double.test.js (rouge sur main).
+
+- [propriétaire] 2026-12-27 : « Étendre le défilement » (réponse à la question posée après #127). La fiche passe
+  d'une carte à l'autre depuis « Cartes à échanger » (toutes extensions à la suite, dans l'ordre affiché), depuis
+  chaque liste d'un échange avec un collectionneur et de « Ce qu'il me manque » (la liste touchée seulement), et depuis un classeur (ordre des
+  pochettes, doublons comptés une fois ; le bac « Mis de côté » a sa propre suite). En fermant après avoir défilé,
+  le classeur s'ouvre à la page de la dernière carte vue et le focus revient sur sa pochette (`ficheFermee`).
+  Mêmes gestes que #127 (doigt, flèches, clavier). Relecteur NO-GO : la même carte figure dans deux listes de la
+  page d'un collectionneur (« Ses doubles qui te manquent » ⊂ « Tous ses doubles ») → le focus repartait en haut ;
+  corrigé : la fiche retient sa liste d'origine (`ficheDepuis`). Les flèches nomment aussi les cartes d'un
+  partenaire ou d'un classeur (`ficheNoms`). tests/e2e/defilement-listes.test.js (rouge sur main).
+- [architecte + avocat-utilisateur] Passe du 2026-12-27 (0 h). La PROCHAINE : l'import d'une sauvegarde disait
+  « Rien de nouveau : tout était déjà dans ta collection » alors qu'il venait de rendre exemplaires, état, cartes à
+  l'échange (publiées, synchronisées) et prix perso à des cartes déjà là. `importBackup` compte désormais
+  `details` (carte déjà possédée SANS entrée locale qui reçoit un détail non trivial : q>1, t>0, état, états des
+  doubles) et `prix` (prix perso ajouté à une carte non nouvelle, possédée ou non) ; fusion inchangée (additive).
+  Message (libellés de l'avocat) : « Cartes déjà là ; détails de 3 cartes récupérés, 1 prix perso récupéré » ;
+  6 s. Les fiches (`ownedMeta`) restent silencieuses (invisibles). Les `deepEqual` existants complétés avec les
+  vraies valeurs (dont `prix: 1` pour un prix rendu à une carte non possédée), sans affaiblissement.
+- [avocat-utilisateur vs architecte] Passe du 2026-12-26 (22 h). L'avocat : au scanner, « Ou tape le n° » — « 025 165 »,
+  « 025-165 », « 025.165 » n'étaient pas lus comme un numéro (le « / » est sur la 2e page du clavier d'un
+  téléphone) → « Aucune carte trouvée ». L'architecte : l'import d'une sauvegarde dit « Rien de nouveau » alors
+  qu'il a rendu détails et prix perso → PROCHAINE. Retenu l'avocat (geste fréquent, pur, sans risque).
+  `CardfolioCore.saisieNumero` : seulement la saisie ENTIÈRE « [lettres]chiffres, séparateur (espace, -, ., –),
+  [lettres]2-3 chiffres » devient « …/… » ; appelée par la seule saisie manuelle (`onScanManual`) — l'avocat contre
+  l'élargissement de `parseNums` : la caméra et le scan de page y liraient des PV ou des dégâts comme numéros.
+  Inchangés : « Pikachu », « Porygon 2 », « SWSH 050 », « 25 », « me02 025 » (même préfixe exigé des deux côtés —
+  relecteur), virgule acceptée. Écarté : « Pikachu 25 » (ambigu). Testeur VERT (caméra non affectée, « 1 165 »
+  et « 001 / 165 » trouvés), relecteur GO. Reste (autre session) : la recherche manuelle d'une case du scan de
+  page (js/multiscan.js `onSearch`, `#msQ`) a la même gêne — y appeler `CardfolioCore.saisieNumero`.
 - [architecte] Passe du 2026-12-26 (20 h). La PROCHAINE : hors ligne ou en panne, la page Partenaires affichait
   l'erreur ET « Personne pour l'instant… » / « Partage ton code ami… » (les amis semblaient disparus), et un échec
   de la publication des doubles empêchait même de lire les amis ;
@@ -194,14 +351,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Idées
 
-- [architecte] Une carte cochée pendant une panne de la base française garde nom et extension ANGLAIS dans
-  `ownedMeta` (vérifié) — synchronisé, publié dans les échanges. Rare. Plan de l'architecte (passe 12 h) :
-  `CardfolioCore.ficheDe(c, set, lang, ancienne)` (garde l'ancienne image ; `en:true` si `lang !== "en" && (c.en ||
-  set.en)`) et `ficheIncomplete(m, c, set, lang)` += `m.en && lang !== "en" && !c.en && !set?.en` (une seule
-  réécriture quand la base française revient ; `stampChanges` ne tamponne que `@id`) ; `metaFrom` délègue ; les 3
-  réécritures passent `set` ; `openExplore` garde `en: st.en` ; `markScanned` et `getCard` (repli /en marqué).
-  L'avocat préférait ne rien écrire — l'architecte : sans fiche, les échanges publient l'identifiant. Pièges :
-  nom d'EXTENSION anglais avec `c.en` faux ; fiches anglaises déjà enregistrées non réparables.
+- [relecteur] Import : une carte avec une entrée locale triviale (`{q:1,c:"",t:0}`) ne reprend pas les
+  détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
+- [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
+  1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
+- [architecte + avocat-utilisateur] PROCHAINE. « Ce qu'il me manque » : cocher « Je l'ai » depuis la fiche (ou une
+  synchro, un autre onglet) redessine encore la page (« Recherche… », retour en haut, extensions repliées, focus
+  perdu). Plan : `Trade.majManque()` — rien sous la fiche ouverte, à sa fermeture `renderWantsTab({ doux: true })`
+  (`begin({ garderPosition })`, pas de loader, `details.setgroup` restitués par `data-exclude`, focus sur la même carte
+  ou la voisine) ; compteurs, priorités, « Copier la liste » à jour. Écran « Partenaires » : `renderPartners({ doux })`.
+- [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
+  (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
+  js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e dans classeur-page.test.js :
+  « Déplacer » par l'interface (sélection → `sel-move` → cible), le scan par `BinderUI.importPage(slots, { to })`
+  (le contrat qu'appelle multiscan.js) — sans toucher tests/e2e/multiscan.test.js (architecte).
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».

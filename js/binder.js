@@ -111,6 +111,59 @@
     const pre = "pk.binderImg." + id + ".";
     return (keys || []).filter(k => typeof k === "string" && k.startsWith(pre) && k.length > pre.length);
   }
+  /* Photos de classeur dans la sauvegarde exportée (avant : jamais — un changement de téléphone les perdait, elles
+   * ne sont pas synchronisées). Seulement des images encodées (jamais une adresse distante), des parties connues,
+   * des classeurs existants. */
+  const IMG_PART = /^(cover|bg|p\d{1,4})$/;
+  const IMG_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, IMG_MAX = 1500000;
+  // Photo encore utilisée par le classeur : fond et page seulement s'il dit « img » (une photo remplacée par une
+  // couleur reste sur l'appareil mais ne part pas dans un fichier qu'on peut transmettre — relecteur)
+  const photoUtile = (b, part) => part === "cover" || (part === "bg" ? b.bg === "img" : !!b.pageBg && b.pageBg[part.slice(1)] === "img");
+  const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
+  // Valeur lue telle quelle (l'app écrit l'image brute ; une valeur JSON entre guillemets est aussi comprise)
+  function imgValue(v) {
+    if (typeof v !== "string") return null;
+    if (v[0] === '"') { try { v = JSON.parse(v); } catch (e) { return null; } }
+    // Plafond : l'app réduit ses photos à 700 px (~200 Ko) ; un fichier fabriqué ne remplit pas le stockage (relecteur)
+    return typeof v === "string" && v.length <= IMG_MAX && IMG_URL.test(v) ? v : null;
+  }
+  // { idClasseur: { cover|bg|p<n>: dataURL } } pour les classeurs de `binders` ; `keys` : clés du stockage,
+  // `lire(clé)` : sa valeur
+  function exportPhotos(binders, keys, lire) {
+    const out = {};
+    for (const id of Object.keys(binders || {})) {
+      const pre = "pk.binderImg." + id + ".", b = normalize(binders[id]);
+      if (!b) continue;
+      for (const k of imageKeys(keys, id)) {
+        const part = k.slice(pre.length);
+        if (!IMG_PART.test(part) || !photoUtile(b, part)) continue;
+        const v = imgValue(lire(k));
+        if (v) (out[id] = out[id] || {})[part] = v;
+      }
+    }
+    return out;
+  }
+  // Photos d'une sauvegarde à écrire sur l'appareil : [{ id, part, url }]. Jamais d'écrasement d'une photo locale
+  // (`aDeja(id, part)`), jamais un choix défait : la couverture seulement si la couleur du classeur est encore celle
+  // du fichier (une couverture retirée au profit d'une couleur ne revient pas), le fond et une page seulement si le
+  // classeur dit encore « img ». `fichier` : les classeurs du fichier ; `apres` : ceux de l'appareil après l'import.
+  function photosARecuperer(photos, fichier, apres, aDeja) {
+    const out = [];
+    if (!photos || typeof photos !== "object" || Array.isArray(photos)) return out;
+    for (const id of Object.keys(photos)) {
+      const b = ownKey(apres, id) ? normalize(apres[id]) : null;
+      const ph = photos[id];
+      if (!b || !ph || typeof ph !== "object") continue;
+      const f = ownKey(fichier, id) ? normalize(fichier[id]) : null;
+      for (const part of Object.keys(ph)) {
+        const url = IMG_PART.test(part) ? imgValue(ph[part]) : null;
+        if (!url || (aDeja && aDeja(id, part))) continue;
+        if (part === "cover" ? !f || f.color !== b.color : !photoUtile(b, part)) continue;
+        out.push({ id, part, url });
+      }
+    }
+    return out;
+  }
   // Coupe un texte à n unités sans laisser une moitié d'emoji (paire de substitution) : un caractère isolé est
   // refusé par PostgreSQL (jsonb), et toute la collection ne partirait plus (relecteur et testeur).
   function cutText(s, n) {
@@ -752,13 +805,13 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
 /* ================= Interface (navigateur uniquement) =================
  * Utilise les globales de index.html : binders, owned, ownedMeta, items, prices, refPrice, qty, copyConds,
- * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, setRank, idSet, LS, esc,
+ * priceFresh, priceQueue, fetchSet, seriesData, setLogo, thumbHTML, openCard, ficheFermee, setRank, idSet, LS, esc,
  * fmtEur, toast, lang, priceMode, MODE_LABEL, SET_GROUPS, PARENT_OF, renderSide, view, current.
  */
 (function initBinderUI(){
@@ -813,7 +866,7 @@
 .bl-meta b{font:700 17px var(--f-mono)}
 .bl-meta>span:not(.bar){color:var(--muted);font-size:12px}
 .bl-new{aspect-ratio:3/3.6;border:2px dashed var(--line);border-radius:6px 14px 14px 6px;background:none;color:var(--muted);display:grid;place-content:center;gap:8px;font-weight:600}
-.bl-new:hover{border-color:var(--ok);color:var(--ok)}
+.bl-new:hover{border-color:var(--sel);color:var(--sel)}
 .bl-new .ico{width:32px;height:32px;margin:auto}
 .bl-empty{text-align:center;padding:48px 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
 .bl-empty h2{font:800 22px var(--f-display);margin:18px 0 6px}
@@ -832,38 +885,38 @@
 .bw-steps button{border:0;background:var(--surface-2);border-radius:999px;padding:6px 14px 6px 6px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--muted)}
 .bw-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line);color:var(--fg);font:700 12px var(--f-mono)}
 .bw-steps [aria-current=true]{background:var(--tint);color:var(--fg)}
-.bw-steps [aria-current=true] b{background:var(--ok);color:var(--surface)}
+.bw-steps [aria-current=true] b{background:var(--sel);color:var(--surface)}
 .bw-body{min-height:360px}
 .bw-s1,.bw-s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
 .bw-hint{color:var(--muted);font-size:13px;margin:0 0 10px}
 .bw-left h3:first-child,.bw-right h3:first-child{margin-top:0}
 .bw-gridpick{--n:6;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;width:min(100%,360px);touch-action:none;user-select:none;padding:8px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .bw-cell{aspect-ratio:63/88;border-radius:3px;border:1px solid var(--line);background:var(--surface);transition:background .08s,border-color .08s;cursor:pointer}
-.bw-cell.hov{background:color-mix(in srgb,var(--ok) 22%,var(--surface));border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
-.bw-cell.on{background:var(--ok);border-color:var(--ok)}
+.bw-cell.hov{background:color-mix(in srgb,var(--sel) 22%,var(--surface));border-color:color-mix(in srgb,var(--sel) 50%,var(--line))}
+.bw-cell.on{background:var(--sel);border-color:var(--sel)}
 .bw-gridtools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 14px;width:min(100%,360px)}
 .bw-dims{font:600 14px var(--f-body)}
-.linkbtn{border:0;background:none;color:var(--ok);text-decoration:underline;padding:0;font-weight:500}
+.linkbtn{border:0;background:none;color:var(--sel);text-decoration:underline;padding:0;font-weight:500}
 .bw-presets{display:flex;gap:8px;flex-wrap:wrap}
 .bw-preset{display:grid;justify-items:center;gap:3px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;min-width:72px}
-.bw-preset[aria-pressed=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.bw-preset[aria-pressed=true]{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
 .bw-preset b{font:700 13px var(--f-mono)}
 .bw-preset small{font-size:11px;color:var(--muted)}
 .bw-pv{display:grid;grid-template-columns:repeat(var(--cols),9px);gap:2px}
-.bw-pv i{height:12px;border-radius:1.5px;background:var(--ok);opacity:.75}
+.bw-pv i{height:12px;border-radius:1.5px;background:var(--sel);opacity:.75}
 .bw-field{margin:16px 0 10px}
 .bw-lab{display:block;font-weight:600;margin-bottom:6px}
 .bw-stepper{display:flex;align-items:center;gap:8px}
 .bw-stepper .btn{width:40px;height:40px;padding:0;font-size:20px;border-radius:10px}
-.bw-stepper input[type=range]{flex:1;accent-color:var(--ok);min-width:80px}
+.bw-stepper input[type=range]{flex:1;accent-color:var(--sel);min-width:80px}
 .bw-stepper input[type=number]{width:72px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-align:center;font:600 15px var(--f-mono)}
 .bw-switch{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer;font-weight:500}
 .bw-switch input{position:absolute;opacity:0;width:1px;height:1px}
 .bw-switch span{flex:none;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
 .bw-switch span::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0004;transition:transform .15s}
-.bw-switch input:checked+span{background:var(--ok)}
+.bw-switch input:checked+span{background:var(--sel)}
 .bw-switch input:checked+span::after{transform:translateX(18px)}
-.bw-switch input:focus-visible+span{outline:2px solid var(--ok);outline-offset:2px}
+.bw-switch input:focus-visible+span{outline:2px solid var(--sel);outline-offset:2px}
 .bw-total{background:var(--tint);border-radius:12px;padding:12px 14px;margin:14px 0 0;line-height:1.6}
 .bw-total strong{font:700 17px var(--f-display)}
 .bw-book{display:flex;gap:0;padding:10px;border-radius:10px;background:var(--bd-cover,#ae321f);box-shadow:0 10px 24px #18241d30;position:relative;max-width:100%}
@@ -880,15 +933,15 @@
 .bw-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .bw-kind{display:grid;gap:4px;justify-items:start;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:14px;transition:border-color .15s,transform .15s}
 .bw-kind:hover{border-color:var(--muted);transform:translateY(-1px)}
-.bw-kind[aria-pressed=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok);background:color-mix(in srgb,var(--ok) 6%,var(--surface))}
-.bw-kind svg{width:40px;height:40px;fill:none;stroke:var(--ok);stroke-width:2.4;stroke-linejoin:round;margin-bottom:4px}
+.bw-kind[aria-pressed=true]{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);background:color-mix(in srgb,var(--sel) 6%,var(--surface))}
+.bw-kind svg{width:40px;height:40px;fill:none;stroke:var(--sel);stroke-width:2.4;stroke-linejoin:round;margin-bottom:4px}
 .bw-kind b{font:700 15px var(--f-display)}
 .bw-kind span{font-size:12px;color:var(--muted)}
 .bw-sub{margin-top:16px}
 .bw-search input,.bw-pickbar input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .bw-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:10px;padding:2px}
 .bw-set{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:6px}
-.bw-set:hover{border-color:var(--ok)}
+.bw-set:hover{border-color:var(--sel)}
 .bw-set img{width:56px;height:30px;object-fit:contain}
 .bw-set b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bw-set small{color:var(--muted);font-size:11px}
@@ -896,12 +949,12 @@
 .bw-chosen b{font:700 17px var(--f-display)}
 .bw-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .bw-mode{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
-.bw-mode[aria-checked=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.bw-mode[aria-checked=true]{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
 .bw-mode b{font-size:14px}.bw-mode span{font-size:12px;color:var(--muted)}
 .bw-more{margin-top:12px}
 .bw-more summary{cursor:pointer;color:var(--muted);font-weight:500}
 .bw-check{display:flex;align-items:center;gap:8px;margin:8px 0}
-.bw-check input{accent-color:var(--ok);width:18px;height:18px}
+.bw-check input{accent-color:var(--sel);width:18px;height:18px}
 .bw-info,.bw-none{color:var(--muted)}
 .bw-split{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--surface-2);line-height:1.6}
 .bw-split:empty{display:none}
@@ -913,8 +966,8 @@
 .bw-pick img{width:100%;height:100%;object-fit:cover;display:block}
 .bw-pick i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--surface);display:none;place-items:center}
 .bw-pick i .ico{width:14px;height:14px;margin:0}
-.bw-pick[aria-pressed=true]{border-color:var(--ok)}
-.bw-pick[aria-pressed=true] i{display:grid;background:var(--ok);color:var(--surface)}
+.bw-pick[aria-pressed=true]{border-color:var(--sel)}
+.bw-pick[aria-pressed=true] i{display:grid;background:var(--sel);color:var(--surface)}
 .bw-cover{position:relative;aspect-ratio:4/3;border-radius:6px 14px 14px 6px;padding:18px 18px 18px 32px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden;box-shadow:0 10px 22px #18241d33;margin-bottom:16px}
 .bw-cover .bl-art{inset:16px 18px auto 32px}
 .bw-cover .bl-art img{width:30%}
@@ -931,18 +984,18 @@
 .pal{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px 4px 4px;font-size:12px;font-weight:600}
 .pal i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
 .pal i+i{margin-left:-10px}
-.pal[aria-pressed=true]{border-color:var(--ok)}
+.pal[aria-pressed=true]{border-color:var(--sel)}
 .bw-covers{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 .bw-cv{flex:none;width:58px;aspect-ratio:63/88;border:2px solid transparent;border-radius:6px;padding:0;background:var(--surface-2);overflow:hidden;font-size:11px}
 .bw-cv img{width:100%;height:100%;object-fit:cover;display:block}
-.bw-cv.on{border-color:var(--ok)}
+.bw-cv.on{border-color:var(--sel)}
 
 /* ---------- Classeur ouvert ---------- */
 .bd{max-width:1300px;margin:0 auto;padding-bottom:30px}
 .bd-head{display:flex;align-items:center;gap:14px 18px;flex-wrap:wrap;margin-bottom:10px}
 .bd-back{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--surface-2);color:var(--fg);text-decoration:none;font-size:22px;flex:none}
 .bd-name{font:800 24px/1.15 var(--f-display);margin:0;min-width:0;flex:1 1 220px;overflow-wrap:anywhere}
-.bd-name-in{border:0;border-bottom:2px solid var(--ok);background:none;padding:2px 0}
+.bd-name-in{border:0;border-bottom:2px solid var(--sel);background:none;padding:2px 0}
 .bd-value{border:0;background:none;padding:4px 8px;border-radius:10px;text-align:right;display:grid}
 .bd-value:hover{background:var(--surface-2)}
 .bd-value b{font:700 22px var(--f-mono);color:var(--ok)}
@@ -957,7 +1010,7 @@
 .bd-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #18241d30;padding:6px;min-width:220px;display:grid}
 .bd-pop button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:8px}
 .bd-pop button:hover{background:var(--surface-2)}
-.bd-pop .danger{color:var(--accent)}
+.bd-pop .danger{color:var(--bad)}
 .bd-hints{list-style:none;margin:0 0 12px;padding:0;display:flex;gap:8px;flex-wrap:wrap}
 .bd-hints li{background:var(--tint);border-radius:999px;padding:5px 12px;font-size:13px}
 .bd-hints li[data-go]{cursor:pointer;text-decoration:underline dotted}
@@ -1000,29 +1053,29 @@
 .bd-tcard{position:relative;flex:none;width:64px;aspect-ratio:63/88;border-radius:5px;overflow:hidden;background:var(--surface-2);box-shadow:0 3px 8px #18241d30;touch-action:none;cursor:grab}
 .bd-tcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bd-tcard.miss img{filter:grayscale(1);opacity:.4}
-.bd-tcard.pick{outline:3px solid var(--ok);outline-offset:1px;transform:translateY(-3px)}
+.bd-tcard.pick{outline:3px solid var(--sel);outline-offset:1px;transform:translateY(-3px)}
 .bd-tcard.lifted{opacity:.35}
 .bd:not(.editing) .bd-tcard{cursor:pointer;touch-action:auto}
 /* Collée en bas comme la barre d'actions (et par-dessus elle) : sur mobile, toucher une carte doit montrer
    ses actions sans faire défiler — sinon elles apparaissaient sous la navigation, hors de l'écran */
 .bd-selbar{position:sticky;bottom:10px;z-index:6;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 auto 10px;padding:8px 12px;border-radius:12px;
   background:linear-gradient(var(--tint),var(--tint)),var(--surface);border:1px solid var(--line);box-shadow:0 8px 24px #18241d26;width:fit-content;max-width:100%}
-.bd-selbar.placing{outline:2px dashed var(--ok);outline-offset:2px}
+.bd-selbar.placing{outline:2px dashed var(--sel);outline-offset:2px}
 .bd-hint{color:var(--muted);font-size:12px}
 /* Mode édition */
 .editing .bd-pocket{touch-action:none;cursor:grab}
 .editing .bd-pocket.empty{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--fg) 5%,transparent) 6px 7px)}
-.bd-pocket.sel{outline:3px solid var(--ok)}
-.bd-pocket.sel::before{content:"✓";position:absolute;z-index:2;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--ok);color:var(--surface);font-size:12px;display:grid;place-items:center}
+.bd-pocket.sel{outline:3px solid var(--sel)}
+.bd-pocket.sel::before{content:"✓";position:absolute;z-index:2;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:var(--sel);color:var(--surface);font-size:12px;display:grid;place-items:center}
 .bd-pocket.lifted{opacity:.35}
 .bd-pocket.target{outline:3px dashed var(--gold);outline-offset:-2px;transform:scale(1.04)}
-.bd-pocket.ghosty{background:color-mix(in srgb,var(--ok) 20%,var(--surface))}
+.bd-pocket.ghosty{background:color-mix(in srgb,var(--sel) 20%,var(--surface))}
 .bd-dragging,.bd-dragging *{cursor:grabbing!important;user-select:none}
 .bd-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;aspect-ratio:63/88;border-radius:6px;overflow:hidden;box-shadow:0 18px 34px #0006;background:var(--surface)}
 .bd-ghost img{width:100%;height:100%;object-fit:cover;display:block}
 .bd-ghost .bd-miss{display:none}
 .bd-count{position:absolute;top:6px;right:6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:1px 8px;font:700 13px var(--f-mono)}
-.bd-h{position:absolute;z-index:3;background:var(--ok);opacity:.55;border-radius:4px;touch-action:none}
+.bd-h{position:absolute;z-index:3;background:var(--sel);opacity:.55;border-radius:4px;touch-action:none}
 .bd-h:hover{opacity:1}
 .h-r{right:-11px;top:20%;bottom:20%;width:6px;cursor:ew-resize}
 .h-b{bottom:-11px;left:20%;right:20%;height:6px;cursor:ns-resize}
@@ -1050,8 +1103,8 @@
 .bs-loose{display:grid;gap:4px;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 .bs-loose label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
 .bd-choice{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
-.bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--ok)}
-.bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--ok)}
+.bd-choice:hover,.bd-choice[aria-pressed=true]{border-color:var(--sel)}
+.bd-choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--sel)}
 .bd-choice span{font-size:12px;color:var(--muted)}
 .bp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;max-height:65vh;overflow:auto;padding:4px;touch-action:none}
 .bp-thumb{display:grid;gap:6px;border:2px solid transparent;background:none;border-radius:10px;padding:6px;font-size:11px;color:var(--muted)}
@@ -1085,7 +1138,7 @@
 .bf-evo span,.bf-evo small{font-size:11px;color:var(--muted)}
 .bf-evo b{font:700 17px var(--f-mono)}
 .bf-evo.up b,.up{color:var(--ok)}
-.bf-evo.down b,.down{color:var(--accent)}
+.bf-evo.down b,.down{color:var(--bad)}
 .bf-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .bf-inv input{width:120px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-family:var(--f-mono)}
 .bf-list{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
@@ -1129,10 +1182,26 @@
     all() { return Object.values(binders || {}).map(B.normalize).filter(Boolean).sort((a, b) => a.created - b.created); },
     get(id) { const b = binders && binders[id]; return b ? B.normalize(b) : null; },
     save(b) { b.updated = Date.now(); binders = { ...binders, [b.id]: b }; LS.set("pk.binders", binders); shelvedChanged(); },
-    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); shelvedChanged(); },
+    remove(id) { const n = { ...binders }; delete n[id]; binders = n; LS.set("pk.binders", binders); oublierPage(id); shelvedChanged(); },
   };
   // Le résumé « N rangées en classeur · M à ranger » (index.html) suit chaque rangement
   function shelvedChanged() { if (typeof updateShelved === "function") updateShelved(); }
+  // Page où chaque classeur a été laissé : rouvert (depuis « Classeurs » ou après un rechargement), il reprend là
+  // (avocat : avant, toujours la page 1 — onze « › » pour revenir en page 12). Propre à cet appareil : ni synchro,
+  // ni export (pas dans SYNC_KEYS, aucun tampon).
+  const FACE_KEY = "pk.binderFace";
+  const pagesLues = () => { const m = LS.get(FACE_KEY, {}); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; };
+  function pageMemo(id) { const f = Object.prototype.hasOwnProperty.call(pagesLues(), id) ? pagesLues()[id] : 0; return Number.isInteger(f) && f > 0 ? f : 0; }
+  function retenirPage(id, f) {
+    if (!id || !Number.isInteger(f) || f < 0) return;
+    const m = pagesLues();
+    if (m[id] === f || (!f && !Object.prototype.hasOwnProperty.call(m, id))) return;   // rien de neuf : pas d'écriture
+    const n = { ...m }; if (f) n[id] = f; else delete n[id];
+    // Directement, sans LS.set : un simple marque-page ne doit jamais faire purger les caches hors ligne
+    // (extensions, prix) quand la mémoire est pleine — au pire il n'est pas retenu (relecteur)
+    try { localStorage.setItem(FACE_KEY, JSON.stringify(n)); } catch (e) {}
+  }
+  function oublierPage(id) { retenirPage(id, 0); }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
@@ -1370,7 +1439,7 @@
       if (!c.set) {
         const q = (c.q || "").trim().toLowerCase();
         const sets = allSets().filter(x => C.textMatches(q, x.set.name, x.set.id)).slice(0, 60);
-        return `<label class="bw-search"><input type="search" id="bwSetQ" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
+        return `<label class="bw-search"><input type="search" id="bwSetQ" enterkeyhint="search" placeholder="Chercher une extension…" value="${enc(c.q)}" aria-label="Chercher une extension"></label>
           <div class="bw-sets">${sets.map(x => {
             const { n, total } = setProgress(x.set);
             return `<button type="button" class="bw-set" data-set="${enc(x.set.id)}">${setLogo(x.set, x.serie)}<span><b>${enc(x.set.name)}</b><small>${enc(x.serie.name)} · ${n}/${total}</small></span></button>`;
@@ -1400,7 +1469,7 @@
       const q = (c.q || "").trim().toLowerCase();
       const sel = new Set(c.picks);
       const shown = all.filter(id => { if (!q) return true; const m = cardMeta(id); return C.textMatches(q, m.name, m.set) || String(m.n) === q; }).slice(0, 240);
-      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
+      return `<div class="bw-pickbar"><input type="search" id="bwPickQ" enterkeyhint="search" placeholder="Nom, extension ou numéro…" value="${enc(c.q)}" aria-label="Chercher dans mes cartes"><span>${plural(sel.size, "carte choisie", "cartes choisies")}</span></div>
         <div class="bw-picks">${shown.map(id => { const m = cardMeta(id); return `<button type="button" class="bw-pick" data-pick="${enc(id)}" aria-pressed="${sel.has(id)}" title="${enc(m.name)} · ${enc(m.set || "")}">${thumbHTML(id, m.img, m.name) || `<span class="bd-ph">${enc(m.name)}</span>`}<i>${ICO.check}</i></button>`; }).join("")}</div>`;
     }
     if (c.kind === "empty") return `<p class="bw-info">Un classeur tout neuf, prêt à accueillir tes cartes.</p>`;
@@ -1690,7 +1759,7 @@
     const b = store.get(id);
     const main = document.getElementById("main"); if (!main) return;
     if (!b) { main.innerHTML = `<div class="error">Ce classeur n'existe plus. <a href="#classeurs">Voir mes classeurs</a></div>`; return; }
-    if (ui.id !== id) { ui.id = id; ui.face = 0; ui.edit = false; ui.sel = new Set(); ui.undo = []; ui.place = false; }
+    if (ui.id !== id) { ui.id = id; ui.face = pageMemo(id); ui.edit = false; ui.sel = new Set(); ui.undo = []; ui.place = false; }
     begin("binder");
     render();
     window.scrollTo({ top: 0 });
@@ -1712,6 +1781,7 @@
     const two = wide();
     const f = B.faces(b);
     ui.face = Math.max(0, Math.min(f - 1, ui.face));
+    retenirPage(b.id, ui.face);
     const spread = B.spreadOf(ui.face, two).filter(x => x < f);
     // Le bac compte dans la valeur et la progression : une carte mise de côté reste dans le classeur
     const stAll = B.slotStates(B.allCards(b), ctx);
@@ -1896,16 +1966,22 @@
       <div class="bd-tray-cards">${cards}</div>
     </div>`;
   }
-  // Fiche d'une carte ; au retour, on signale si la carte (désormais possédée) termine une page
-  function openFiche(id) {
+  // Fiche d'une carte : on passe d'une carte à l'autre du classeur (ordre des pochettes) ou du bac « Mis de côté » ;
+  // au retour, on signale si la carte (désormais possédée) termine une page
+  function openFiche(id, deBac) {
     const b = store.get(ui.id);
     const before = b ? pageDone(b) : null;
-    openCard(id);
+    const suite = b ? [...new Set((deBac ? b.tray || [] : b.slots).filter(Boolean))] : [];
+    openCard(id, suite.includes(id) && suite.length > 1 ? { suite, noms: Object.fromEntries(suite.map(x => [x, cardMeta(x).name])) } : {});
     const d = document.getElementById("dlg");
     d.addEventListener("close", () => {
       if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
-      const nb = store.get(ui.id);
+      const nb = store.get(ui.id), vue = ficheFermee;
+      // Après avoir défilé : le classeur s'ouvre à la page de la dernière carte vue, et le focus y revient
+      const k = !deBac && vue && vue !== id && nb ? nb.slots.indexOf(vue) : -1;
+      if (k >= 0) ui.face = Math.floor(k / B.perFace(nb));
       render(true);
+      if (k >= 0) { const p = document.querySelector(`.bd-pocket[data-slot="${k}"]`); if (p) { p.focus({ preventScroll: true }); p.scrollIntoView({ block: "nearest" }); } }
       if (!nb || !before) return;
       const after = pageDone(nb);
       const done = after.findIndex((x, i) => x && !before[i]);
@@ -1945,7 +2021,7 @@
       const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, s = swipe; swipe = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { turn(dx < 0 ? 1 : -1); return; }
       if (Math.hypot(dx, dy) < 8 && s.p && s.p.dataset.id) openFiche(s.p.dataset.id);
-      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id); }
+      else if (Math.hypot(dx, dy) < 8 && !s.p) { const tc = e.target.closest && e.target.closest(".bd-tcard"); if (tc) openFiche(tc.dataset.id, true); }
     });
   }
   function dragMove(e) {
@@ -2227,7 +2303,7 @@
   async function share(b) {
     // Comme le lien : les cartes rangées dans les pages, sans le bac (avant : 2/3 annoncé, 1/2 à l'arrivée)
     const s = B.stats(b.slots.filter(Boolean), ctx);
-    const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Cardfolio)`;
+    const text = `${b.name} — ${s.owned}/${s.total} cartes${s.priced ? ` · valeur estimée ${eur(s.value)}` : ""} (Pokéclat)`;
     const url = location.href.split("#")[0] + "#voir-" + await packShare(b);
     // Dit ce que le lien révèle : les cartes rangées, et lesquelles tu possèdes (rien d'autre)
     const note = "il montre les cartes du classeur et celles que tu possèdes";
@@ -2402,7 +2478,7 @@
       snapshot(x);
       const p = B.append(x, ids, { newPage: d.querySelector("#adNew").checked });
       const nb = { ...x, slots: p.slots, sheets: p.sheets };
-      ui.face = Math.floor(p.at / B.perFace(x));
+      ui.face = Math.floor(p.at / B.perFace(x)); retenirPage(x.id, ui.face);
       d.close();
       commit(nb, `${plural(ids.filter(Boolean).length, "carte ajoutée", "cartes ajoutées")}${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
     };
@@ -2450,7 +2526,8 @@
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte rangée", "cartes rangées")} dans « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
-        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
+        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
@@ -2488,7 +2565,8 @@
         store.save({ ...b, slots: p.slots, sheets: p.sheets });
         d.close();
         toast(`${plural(ids.length, "carte ajoutée", "cartes ajoutées")} à « ${b.name} »${p.addedSheets ? ` · ${plural(p.addedSheets, "feuille ajoutée", "feuilles ajoutées")}` : ""}`);
-        if (ui.id === b.id) { ui.face = Math.floor(p.at / B.perFace(b)); }
+        // Ouvert sur les cartes ajoutées, même s'il était feuilleté ailleurs (page retenue)
+        { const face = Math.floor(p.at / B.perFace(b)); retenirPage(b.id, face); if (ui.id === b.id) ui.face = face; }
         if (location.hash === "#classeur-" + b.id) render(true); else location.hash = "classeur-" + b.id;
       };
     };
@@ -2588,7 +2666,7 @@
       const x = store.get(b.id); x.invested = p.value != null && p.value > 0 ? p.value : null; store.save(x); financeDialog(x);
     };
     if (focusInvested) inv.focus();
-    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card); });
+    d.querySelectorAll("[data-card]").forEach(x => x.onclick = () => { d.close(); openFiche(x.dataset.card, !b.slots.includes(x.dataset.card)); });   // absente des pochettes : du bac
     d.querySelectorAll("[data-face]").forEach(x => x.onclick = () => { ui.face = +x.dataset.face; d.close(); render(true); });
     d.querySelector("#bfRefresh").onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;
@@ -2631,7 +2709,7 @@
         <h3>Textures</h3>
         <div class="bw-swatches">${[null].concat(B.PATTERNS).map(p => `<button type="button" class="sw tex${p ? " pat-" + p : ""}" data-pat="${p || ""}" aria-pressed="${(x.pattern || null) === p}" aria-label="${p ? "Texture " + p : "Sans texture"}">${p ? "" : "∅"}</button>`).join("")}</div>
         <h3>Image personnelle</h3>
-        <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil uniquement.</small></div>`);
+        <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil et dans tes sauvegardes exportées.</small></div>`);
       const apply = val => {
         const y = store.get(b.id);
         if (scope === "cover") { y.color = val; try { localStorage.removeItem(imgKey(y.id, "cover")); } catch (e) { /* rien */ } }

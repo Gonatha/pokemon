@@ -745,3 +745,103 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : `refreshCardEl` redessine la grille quand une carte doit y revenir et que la grille affiche son message
   vide ; e2e « geste inverse depuis la fiche » ; point ajouté à la liste du relecteur.
 
+### 2026-12-27 — [relecteur] Un retour de focus cherché « dans la page » peut atterrir dans une autre liste
+- Contexte : défilement d'une fiche à l'autre étendu aux échanges et aux classeurs (#145, demande du propriétaire).
+  À la fermeture, le focus était cherché par identifiant dans tout `#main` ; sur la page d'un collectionneur, la
+  même carte est dans deux listes → la page remontait d'un coup en haut, l'utilisateur perdait sa place.
+- Leçon : un retour (focus, défilement) se fait dans la liste D'ORIGINE, retenue à l'ouverture ; le test met la
+  même carte dans deux listes. Et l'événement « close » d'un `<dialog>` est asynchrone : un test de focus ATTEND
+  l'état (le dialogue rend d'abord le focus à l'élément d'ouverture).
+- Aussi : la production est désormais servie par pokeclat.fr (redirection 301 depuis gonatha.github.io) : vérifier
+  la version déployée avec `curl -sL`.
+- Action : `ficheDepuis` ; e2e « même carte dans deux listes » ; point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Un correctif sur trois chemins, un test sur un seul ; un redessin qui perd la place
+- Contexte : #148, la fiche ouverte suit le prix perso et la priorité synchronisés. Le correctif touchait les trois
+  appelants de `collectionReplaced` (autre onglet, synchro cloud, import), mais les e2e ne passaient que par
+  « autre onglet » : en retirant le correctif cloud et import, ils restaient verts. Et le redessin (`openCard`)
+  remettait la fiche en haut et le focus sur BODY — les flèches du clavier, écoutées sur la fiche, devenaient muettes.
+- Leçon : un test par chemin d'entrée, chacun rougissant quand on retire SON correctif (contrôles négatifs un par
+  un). Un redessin déclenché par autre chose que l'utilisateur garde sa place (défilement, focus, avec repli sur un
+  élément focalisable). Et « en saisie » = une valeur TAPÉE, pas un champ seulement touché (relecteur).
+- Action : e2e cloud + import ajoutés ; `openCard(id, { garder })` ; point ajouté aux règles du testeur.
+
+### 2026-12-27 — [relecteur] Une nouvelle porte vers un geste existant révèle un défaut latent
+- Contexte : #150, la recherche de l'accueil hors ligne trouve mes cartes et ouvre leur fiche sur place. Avant, la
+  vignette menait à l'extension ; la fiche s'ouvrait désormais HORS extension et HORS ligne. Décocher puis recocher
+  y effaçait le nom de la carte (`retireCard` retire la fiche, rien ne la réécrivait : carte non chargée) — défaut
+  latent, rendu fréquent par la nouvelle porte. Et la liste affichée mentait après le geste inverse.
+- Leçon : quand un geste existant gagne une porte d'entrée, rejouer par cette porte le geste ET son inverse, dans
+  les conditions de la porte (hors ligne), puis lire les données qui partent à la synchro. Une liste « ce que j'ai »
+  affichée sur place doit suivre la collection (fiche fermée, synchro, autre onglet).
+- Action : `openCard` reprend la fiche connue ; `rafraichirRepliAccueil` ; point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Une réparation à moitié faite, invisible à un test qui ne lit que le nom
+- Contexte : #152, une fiche de carte écrite en anglais pendant une panne du français est marquée `en` puis réécrite
+  au retour du français. Le test d'Explorer ne vérifiait que `name` et `en` : il passait alors que, la liste des
+  séries étant encore celle de la panne (pas de rechargement), la réparation écrivait le nom français de la carte
+  avec le nom ANGLAIS de l'extension et retirait la marque — donc figé pour toujours. Le relecteur l'avait signalé
+  en « à améliorer » ; le testeur l'a prouvé par une sonde.
+- Leçon : une donnée réparée se vérifie champ par champ ; une marque « à réparer » ne se retire que si TOUTES ses
+  sources sont saines (carte ET extension) ; et la réparation se teste dans l'état réel où elle arrive (service
+  revenu sans recharger). Une remarque « à améliorer » sur une donnée synchronisée et permanente mérite d'être
+  traitée avant la fusion.
+- Action : `ficheDe` marque aussi l'extension anglaise, `ficheIncomplete` attend carte et extension françaises ;
+  e2e « sans recharger » ; point ajouté aux règles du testeur.
+
+### 2026-12-27 — [testeur] Retirer le focus change le sens de tout ce qui teste le focus
+- Contexte : #154, la touche « Rechercher » du clavier range le clavier (`blur()`). Sur l'accueil, le champ ne
+  remontait à l'arrivée des cartes que s'il avait encore le focus : touché avant elles, elles naissaient hors de vue
+  (tablette). Le marqueur de remplacement, posé à chaque Entrée, restait armé quand les cartes étaient déjà là et
+  faisait sauter la page au rendu suivant (changement de langue). Deux ROUGE du testeur, mesurés en positions.
+- Leçon : un changement de focus se relit avec toutes les conditions sur `document.activeElement` ; un marqueur
+  ne s'arme que si l'événement attendu est en route, se consomme une fois, et le test couvre aussi « déjà arrivé ».
+  Un attribut ajouté au HTML statique déclenche « Accord design » même sans effet visible : PR laissée au propriétaire.
+- Action : `homeRange` + `homeAttente` ; tests 3 et 4 de recherche-clavier ; deux points à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Un test de non-régression révèle un défaut voisin ; une PR de design en attente se rebase
+- Contexte : #156, chaque classeur se rouvre à sa page. Le test « ajout d'une extension à un classeur feuilleté
+  ailleurs » a montré un défaut PRÉEXISTANT : après un ajout depuis une extension, le classeur s'ouvrait en page 1,
+  loin des cartes ajoutées (la page n'était posée que si ce classeur était déjà affiché). Corrigé avec la page
+  retenue. Le relecteur : un marque-page écrit par `LS.set` pouvait, mémoire pleine, purger les caches hors ligne
+  (`safeSet` fait de la place pour les données de l'utilisateur) → écriture directe, sans purge. Le testeur : un
+  chemin d'ajout (« Les ranger ») sans test → ajouté ; la phrase « chaque correctif rougit » était fausse.
+- Aussi : #154 (design, en attente du propriétaire) entrait en conflit avec #156 (`VERSION` de `sw.js`,
+  `BACKLOG.md`) → rebasée et repoussée aussitôt, `VERSION` plus haute, tests relancés.
+- Leçon : une donnée d'agrément (marque-page, préférence d'affichage) ne s'écrit pas par le chemin des données
+  de l'utilisateur quand celui-ci purge des caches ; une affirmation « chaque correctif rougit » se vérifie chemin
+  par chemin ; une PR en attente d'accord se garde fusionnable (docs/amelioration-continue.md).
+- Action : `retenirPage` en écriture directe ; test « cartes à ranger » ; règle ajoutée à la boucle.
+
+### 2026-12-27 — [relecteur] Un garde-fou recommandé rouvre le défaut voisin par un autre chemin
+- Contexte : #158, les photos de classeur suivent la sauvegarde. Le relecteur fait corriger un toast « Rien de
+  nouveau » mensonger quand des photos échouent, et recommande en plus de sauter les photos quand la collection
+  n'a pas pu s'écrire. Appliqué tel quel, ce saut ne comptait pas les photos sautées : le même « Rien de nouveau »
+  revenait par ce chemin. Le relecteur l'a vu à la relecture de confirmation ; corrigé en comptant chaque photo
+  sautée. Aussi : une photo remplacée par une couleur partait dans un fichier qu'on peut transmettre (export
+  aligné sur la règle de l'import), et un plafond par image contre un fichier fabriqué.
+- Leçon : une recommandation appliquée se relit comme un diff neuf ; chaque « sauter / ignorer » se demande ce
+  que dit alors le message à l'utilisateur. Une donnée qu'on croit remplacée ne doit pas partir dans un export.
+- Action : point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Même leçon, troisième porte : la page d'origine redessinée sous la fiche
+- Contexte : #160, les cartes d'une proposition d'échange s'ouvrent en grand. Cocher ou décocher depuis cette fiche
+  passait par `refreshCardEl` → `renderTrades` : l'historique dépliée se repliait, la page remontait en haut, le focus
+  tombait sur BODY. Même famille que #150 (accueil hors ligne) et #145 (retour de focus) : une nouvelle porte vers un
+  geste existant rend fréquent un redessin global jusque-là rare.
+- Leçon : pour toute nouvelle porte vers la fiche, le testeur rejoue « ouvrir → cocher/décocher → fermer » et mesure
+  la page d'origine (défilement, dépliés, focus) ; un redessin global n'est pas une réponse à un changement d'une carte
+  quand la page n'en dépend pas — mettre à jour sur place ce qui en dépend (ici : le compteur « Mes doubles »).
+- Action : point ajouté aux règles du testeur. Restent au backlog : synchro / prix de référence / scan sur l'onglet
+  Propositions, et « Ce qu'il me manque » / page d'un partenaire passent encore par `renderTrades()`.
+
+### 2026-12-27 — [avocat + relecteur] Une page remplacée par une autre ; un redessin retiré dont dépendait un autre état
+- Contexte : #163. L'avocat a MESURÉ ce que le backlog décrivait comme un simple retour en haut : sur la page d'un
+  partenaire, « Je l'ai » depuis la fiche remplaçait la page par la liste des partenaires (`renderTrades()` redessine
+  l'ONGLET, pas la page affichée). Le correctif (`majEchanges()`) retirait ce redessin partout où la page n'en dépend
+  pas ; le relecteur a reproduit qu'un échange appliqué en arrière-plan ne se rafraîchissait plus — ce chemin passait
+  par le redessin retiré. Le testeur a trouvé une branche sans garde-fou (images de secours tardives) et un compteur
+  périmé.
+- Leçon : une entrée du backlog se vérifie avant d'être classée « mineure » (l'avocat mesure). Retirer un redessin,
+  c'est lister ses appelants et ce que chacun change d'autre que la collection.
+- Action : point ajouté à la liste du relecteur.

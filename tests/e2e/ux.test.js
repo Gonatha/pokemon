@@ -186,14 +186,18 @@ test("recherche de cartes sans connexion : c'est dit, sans faire croire qu'elles
   await page.close();
 });
 
-test("un choix sélectionné est vert, jamais de la couleur de l'action principale", async () => {
+test("un choix sélectionné est bleu (--sel), jamais de la couleur de l'action ni du vert « je l'ai »", async () => {
   const page = await mobile({ hash: "set-sv01", storage: DOUBLE });
   const couleur = sel => page.locator(sel).first().evaluate(e => getComputedStyle(e).color);
-  const vert = await page.evaluate(() => { const i = document.createElement("i"); i.style.color = "var(--ok)"; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
-  assert.equal(await couleur('.seg [aria-pressed="true"]'), vert);
+  const jeton = nom => page.evaluate(n => { const i = document.createElement("i"); i.style.color = `var(${n})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, nom);
+  const choix = await jeton("--sel");
+  assert.notEqual(choix, await jeton("--accent"));
+  assert.notEqual(choix, await jeton("--ok"));
+  assert.equal(await couleur('.seg [aria-pressed="true"]'), choix);
+  assert.equal(await couleur("#kOwned"), await jeton("--ok"), "le vert reste à ce qu'on possède");
   await page.evaluate(() => { location.hash = "calendrier"; });
   await page.locator(".cal-seg").waitFor();
-  assert.equal(await couleur('.cal-seg [aria-pressed="true"]'), vert);
+  assert.equal(await couleur('.cal-seg [aria-pressed="true"]'), choix);
   await page.close();
 });
 

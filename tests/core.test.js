@@ -958,17 +958,17 @@ test("importBackup : une vieille sauvegarde n'écrase rien de local (quantité, 
   assert.deepEqual(coll.items["s1-3"], { q: 2, c: "EX", t: 1 });
   assert.equal(coll.custom["s1-3"], 7);
   assert.equal(coll.ownedMeta["s1-2"].name, "B");
-  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0 });
+  assert.deepEqual(report, { added: 2, kept: 1, prio: 0, excl: 0, details: 0, prix: 0 }, "détails et prix locaux gardés : rien de récupéré");
 });
 test("importBackup : complète une carte possédée sans exemplaires détaillés ; idempotent ; sans mutation", () => {
   const local = Object.freeze({ owned: Object.freeze({ "s1-3": true }), items: Object.freeze({}), custom: Object.freeze({}), ownedMeta: Object.freeze({}) });
   const b = SAUVEGARDE();
   const r1 = C.importBackup(local, b);
   assert.deepEqual(r1.coll.items["s1-3"], { q: 2, c: "EX", t: 1 }, "manque complété");
-  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0 });
+  assert.deepEqual(r1.report, { added: 2, kept: 1, prio: 0, excl: 0, details: 1, prix: 1 }, "la carte déjà là reçoit ses exemplaires et son prix : c'est compté");
   const r2 = C.importBackup(r1.coll, b);
   assert.deepEqual(r2.coll, r1.coll, "importer deux fois ne change rien");
-  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0 });
+  assert.deepEqual(r2.report, { added: 0, kept: 3, prio: 0, excl: 0, details: 0, prix: 0 }, "rien de plus au 2e import");
   assert.deepEqual(b, SAUVEGARDE(), "la sauvegarde n'est pas modifiée");
 });
 test("importBackup : fichiers invalides et entrées dangereuses", () => {
@@ -981,7 +981,7 @@ test("importBackup : fichiers invalides et entrées dangereuses", () => {
   assert.deepEqual(coll.items["s1-1"], { q: 1, c: "", t: 0 }, "exemplaires nettoyés");
   assert.equal(hasOwn(coll.ownedMeta, "s1-1"), false, "fiche invalide ignorée");
   assert.deepEqual(coll.custom, { "s1-4": 2.5 }, "seuls les prix numériques positifs");
-  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0 });
+  assert.deepEqual(report, { added: 1, kept: 0, prio: 0, excl: 0, details: 0, prix: 1 }, "le prix de s1-4 (carte non possédée) est rendu");
   assert.equal({}.q, undefined, "aucune pollution du prototype");
 });
 test("importBackup + stampChanges : seuls les ajouts et compléments sont tamponnés (rien de local ne repart vers le cloud)", () => {
@@ -1017,7 +1017,7 @@ test("importBackup : préférences hostiles filtrées ; aucun tampon de synchro 
   assert.deepEqual(r.coll.wantPrefs, { priority: { "s1-3": true }, excluded: ["s5"] });
   assert.equal({}.polluted, undefined);
   for (const bad of [{ owned: [], wantPrefs: "x" }, { owned: [], wantPrefs: { priority: [], excluded: "s1" } }]) {
-    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0 });
+    assert.deepEqual(C.importBackup({}, bad).report, { added: 0, kept: 0, prio: 0, excl: 0, details: 0, prix: 0 });
   }
   // Rien de nouveau : `#wantPrefs` n'est pas retamponné (sinon il serait propagé et écraserait l'autre appareil)
   const local = { owned: {}, items: {}, custom: {}, ownedMeta: {}, prefs: { wantPrefs: { priority: { "s1-3": true } } } };
@@ -1607,4 +1607,111 @@ test("prixApresPanne : la version anglaise injoignable n'efface pas un prix conn
   assert.equal(C.prixApresPanne(ancien, avec), avec);
   // Rien n'est modifié
   assert.equal(ancien.t, 1000); assert.equal(neuf.t, 99999); assert.equal(neuf.cm, undefined);
+});
+
+test("saisieNumero : un numéro tapé sans « / » (clavier de téléphone) vaut le numéro avec « / »", () => {
+  for(const [q, attendu] of [["025 165", "025/165"], ["025-165", "025/165"], ["025.165", "025/165"], [" 25 165 ", "25/165"],
+    ["TG05 TG30", "TG05/TG30"], ["SWSH050 - SWSH100", "SWSH050/SWSH100"], ["025 – 165", "025/165"], ["025,165", "025/165"],
+    ["tg05 TG30", "tg05/TG30"]]) assert.equal(C.saisieNumero(q), attendu, q);
+  for(const q of ["025/165", "Pikachu", "Porygon 2", "SWSH 050", "25", "Dracaufeu ex", "1 2", "25 7", "025 1650", "Mew 151",
+    "me02 025", "xy1 12", "sv1 25", "TG05 GG30"]) assert.equal(C.saisieNumero(q), q, `inchangé : ${q}`);   // préfixes différents : pas un « n°/total »
+  assert.equal(C.saisieNumero(null), "");
+  // Le résultat est bien lu comme un numéro par parseNums
+  assert.equal(C.parseNums(C.saisieNumero("025 165"))[0].num, C.parseNums("025/165")[0].num);
+  assert.equal(C.parseNums(C.saisieNumero("TG05 TG30")).length, C.parseNums("TG05/TG30").length);
+});
+
+test("importBackup : détails et prix perso RÉCUPÉRÉS sur des cartes déjà là sont comptés (pas « Rien de nouveau »)", () => {
+  // Carte gardée, décochée par erreur puis recochée (exemplaires perdus), prix perso effacé
+  const local = { owned: { "s1-1": true, "s1-2": true, "s1-4": true }, items: { "s1-4": { q: 1, c: "", t: 0 } }, custom: {}, ownedMeta: {} };
+  const backup = { version: 2, owned: ["s1-1", "s1-2", "s1-4"],
+    items: { "s1-1": { q: 3, c: "NM", t: 2 }, "s1-2": { q: 1, c: "", t: 0 }, "s1-4": { q: 4, c: "", t: 0 } },
+    customPrices: { "s1-1": 12, "s9-9": 3 } };
+  const { coll, report } = C.importBackup(local, backup);
+  assert.deepEqual(coll.items["s1-1"], { q: 3, c: "NM", t: 2 });
+  assert.equal(report.added, 0);
+  assert.equal(report.details, 1, "s1-1 : 3 exemplaires dont 2 à l'échange ; s1-2 (1 exemplaire, rien) et s1-4 (entrée locale gardée) ne comptent pas");
+  assert.equal(report.prix, 2, "prix perso rendus, y compris pour une carte non possédée");
+  // État seul, ou états des doubles : comptés aussi
+  const r = C.importBackup({ owned: { a1: true, a2: true }, items: {}, custom: {}, ownedMeta: {} },
+    { owned: ["a1", "a2"], items: { a1: { q: 1, c: "EX", t: 0 }, a2: { q: 2, c: "", t: 0, x: ["GD"] } } });
+  assert.equal(r.report.details, 2);
+});
+
+test("ficheChangee : possession, détails, prix perso et priorité de LA carte ouverte", () => {
+  const base = { owned: { "a-1": true }, items: { "a-1": { q: 2, c: "", t: 0 } }, custom: { "a-1": 3 }, wantPrefs: { priority: { "a-2": true } } };
+  const avec = patch => ({ ...base, ...patch });
+  const rien = { fiche: false, prix: false, prio: false };
+  assert.deepEqual(C.ficheChangee(base, avec({}), "a-1"), rien, "rien de changé");
+  assert.deepEqual(C.ficheChangee(base, avec({ owned: {} }), "a-1"), { ...rien, fiche: true }, "décochée");
+  assert.deepEqual(C.ficheChangee(base, avec({ items: { "a-1": { q: 3, c: "", t: 0 } } }), "a-1"), { ...rien, fiche: true }, "exemplaires");
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: { "a-1": 4 } }), "a-1"), { ...rien, prix: true }, "prix perso changé");
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: {} }), "a-1"), { ...rien, prix: true }, "prix perso effacé");
+  assert.deepEqual(C.ficheChangee(base, avec({ wantPrefs: {} }), "a-2"), { ...rien, prio: true }, "priorité retirée");
+  assert.deepEqual(C.ficheChangee(base, avec({ wantPrefs: { priority: { "a-2": true, "a-1": true } } }), "a-1"), { ...rien, prio: true }, "priorité ajoutée");
+  // Une AUTRE carte a changé : rien pour celle-ci
+  assert.deepEqual(C.ficheChangee(base, avec({ custom: { "a-1": 3, "a-9": 1 }, items: { ...base.items, "a-9": { q: 2, c: "", t: 0 } },
+    wantPrefs: { priority: { "a-2": true, "a-9": true } } }), "a-1"), rien);
+  // Ancien appelant (sans custom ni wantPrefs dans prev) : rien de signalé pour eux, sans planter
+  assert.deepEqual(C.ficheChangee({ owned: base.owned, items: base.items }, avec({ custom: {}, wantPrefs: {} }), "a-2"), rien);
+  // Clé héritée : jamais lue comme une carte
+  assert.deepEqual(C.ficheChangee(base, base, "__proto__"), rien);
+  assert.deepEqual(C.ficheChangee(null, undefined, "a-1"), rien);
+});
+
+test("cartesPossedees : mes cartes cochées avec un nom enregistré, au format d'une recherche (hors ligne)", () => {
+  // Clé piégée « __proto__ » (clé propre, comme dans un JSON synchronisé) : jamais lue comme une carte
+  const owned = JSON.parse('{"sv01-004": true, "sv02-001": true, "sv01-009": true, "sv01-002": false, "__proto__": true}');
+  assert.ok(Object.keys(owned).includes("__proto__"), "la clé piégée existe bien");
+  const ownedMeta = { "sv01-004": meta("Dracaufeu ex", "sv01", "004"), "sv02-001": { name: "Évoli", set: "Évolutions à Paldea", n: "", img: "https://x/y" },
+    "sv01-002": meta("Salamèche", "sv01", "002"), "sv01-009": { name: "  " } };
+  const l = C.cartesPossedees(owned, ownedMeta);
+  assert.deepEqual(l.map(c => c.id).sort(), ["sv01-004", "sv02-001"], "décochée, sans nom ou nom vide : ignorées");
+  assert.deepEqual(l.find(c => c.id === "sv01-004"), { id: "sv01-004", name: "Dracaufeu ex", localId: "004", image: null, setName: "SV01" });
+  assert.deepEqual(l.find(c => c.id === "sv02-001"), { id: "sv02-001", name: "Évoli", localId: "001", image: "https://x/y", setName: "Évolutions à Paldea" }, "n° repris de l'identifiant");
+  // Classées comme une recherche : « evoli » trouve « Évoli »
+  assert.deepEqual(C.rankCardsByName(l, ["evoli"], () => 0, 6).cards.map(c => c.id), ["sv02-001"]);
+  assert.deepEqual(C.cartesPossedees(null, null), []);
+  assert.deepEqual(C.cartesPossedees({ "a-1": true }, null), [], "sans fiches : rien (jamais deviné)");
+});
+
+test("ficheDe / ficheIncomplete : une fiche en anglais faute de français est marquée, puis réécrite au retour du français", () => {
+  const setFr = { id: "sv01", name: "Écarlate et Violet" }, setEn = { id: "sv01", name: "Scarlet & Violet" };
+  const fr = { id: "sv01-004", name: "Dracaufeu ex", localId: "004", image: "https://i/fr" };
+  const en = { id: "sv01-004", name: "Charizard ex", localId: "004", image: "https://i/en", en: true };
+  // Français : fiche comme avant, sans marque
+  assert.deepEqual(C.ficheDe(fr, setFr, "fr"), { name: "Dracaufeu ex", set: "Écarlate et Violet", setId: "sv01", n: "004", img: "https://i/fr" });
+  // Panne du français : anglais, marqué
+  const fEn = C.ficheDe(en, setEn, "fr");
+  assert.deepEqual(fEn, { name: "Charizard ex", set: "Scarlet & Violet", setId: "sv01", n: "004", img: "https://i/en", en: true });
+  // App réglée en anglais : jamais marquée (rien à réparer)
+  assert.equal("en" in C.ficheDe(en, setEn, "en"), false);
+  // Une fiche française déjà connue n'est jamais remplacée par l'anglais (image complétée seulement)
+  const ancienne = { name: "Dracaufeu ex", set: "Écarlate et Violet", setId: "sv01", n: "004", img: null };
+  assert.deepEqual(C.ficheDe(en, setEn, "fr", ancienne), { ...ancienne, img: "https://i/en" });
+  // … mais une ancienne fiche ANGLAISE, si (elle ne protège rien)
+  assert.equal(C.ficheDe(fr, setFr, "fr", fEn).name, "Dracaufeu ex");
+  assert.equal(C.ficheDe(en, setEn, "fr", fEn).en, true);
+  // Réparation : la fiche anglaise est incomplète dès que la carte est connue en français, une seule fois
+  assert.equal(C.ficheIncomplete(fEn, fr, "fr"), true, "le français est revenu : à réécrire");
+  assert.equal(C.ficheIncomplete(fEn, en, "fr"), false, "toujours en anglais (carte absente du français) : pas de réécriture en boucle");
+  assert.equal(C.ficheIncomplete(fEn, fr, "en"), false, "app en anglais : rien à réparer");
+  const reparee = C.ficheDe(fr, setFr, "fr", fEn);
+  assert.equal(C.ficheIncomplete(reparee, fr, "fr"), false, "réparée : plus rien à faire");
+  // Extension en anglais (liste des séries chargée pendant la panne) sur une carte française : marquée aussi, et pas
+  // « réparée » tant que l'extension reste anglaise (sinon nom d'extension anglais figé pour toujours — testeur)
+  const fSet = C.ficheDe(fr, { ...setEn, en: true }, "fr");
+  assert.deepEqual(fSet, { name: "Dracaufeu ex", set: "Scarlet & Violet", setId: "sv01", n: "004", img: "https://i/fr", en: true });
+  assert.equal(C.ficheIncomplete(fSet, fr, "fr", { ...setEn, en: true }), false, "extension toujours anglaise : on attend");
+  assert.equal(C.ficheIncomplete(fSet, fr, "fr", setFr), true, "extension française : réécrite");
+  // Les règles d'avant restent
+  assert.equal(C.ficheIncomplete(null, fr, "fr"), true);
+  assert.equal(C.ficheIncomplete({ name: "x", img: "i" }, fr, "fr"), true, "sans extension");
+  assert.equal(C.ficheIncomplete({ name: "x", setId: "sv01", img: null }, fr, "fr"), true, "sans image alors que la carte en a une");
+  // La réparation ne touche que la fiche de la carte : un seul tampon
+  const prev = { owned: { "sv01-004": true }, items: {}, custom: {}, ownedMeta: { "sv01-004": fEn }, prefs: {} };
+  const next = { ...prev, ownedMeta: { "sv01-004": reparee } };
+  const stamps = {};
+  assert.equal(C.stampChanges(prev, next, stamps, 1000), 1);
+  assert.deepEqual(Object.keys(stamps), ["@sv01-004"]);
 });

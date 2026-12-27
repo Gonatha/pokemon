@@ -311,6 +311,9 @@
     const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
     Cloud.replaceCollection(next);
     if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
+    // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
+    if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
     toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
@@ -695,8 +698,12 @@
     declined: () => ["Refusée", "bad"], cancelled: () => ["Annulée", "bad"], countered: () => ["Remplacée par une contre-proposition", ""],
   };
   const ACT_LABEL = { accept: "✓ Accepter", decline: "Refuser", counter: "Contre-proposer", cancel: "Annuler", done: "Échange fait", apply: "Mettre à jour ma collection" };
+  // Vignettes d'une proposition : touchées (ou Entrée / Espace), elles ouvrent la fiche en grand — avant, rien :
+  // impossible de vérifier une carte avant d'accepter (avocat). `data-name` : le nom même hors ligne.
   function minis(list){
-    return `<div class="mini">${list.map(c => `<figure title="${esc(c.name || c.card_id)}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}">
+    const nom = c => c.name || c.card_id;
+    const label = c => `Voir ${nom(c)} en grand${c.cond ? ", " + (CONDS_SHORT[c.cond] || c.cond) : ""}, ${c.value != null ? fmtEur(c.value) : "sans prix"}`;
+    return `<div class="mini">${list.map(c => `<figure data-open="${esc(c.card_id)}" data-name="${esc(nom(c))}" role="button" tabindex="0" aria-label="${esc(label(c))}" title="${esc(c.name || c.card_id)}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}">
       <span class="pic">${placeholderHTML(c.name || c.card_id, c.num)}${thumbHTML(c.card_id, safeImg(c.img), c.name || c.card_id)}</span>
       ${esc((c.name || c.card_id).slice(0, 18))}<b>${c.value != null ? esc(fmtEur(c.value)) : "—"}</b></figure>`).join("") || `<span class="note">rien</span>`}</div>`;
   }

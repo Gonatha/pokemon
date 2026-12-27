@@ -10,7 +10,7 @@
  *        - "Project API keys" → copie la clé "anon public" dans SUPABASE_ANON_KEY
  *   3. Exécute le script supabase-setup.sql (Supabase → SQL Editor → coller → Run)
  *   4. Settings → Authentication → URL Configuration :
- *        - "Site URL"       = l'adresse de ton site (ex. https://gonatha.github.io/pokemon/)
+ *        - "Site URL"       = l'adresse de ton site (ex. https://pokeclat.fr/)
  *        - "Redirect URLs"  = ajoute cette même adresse
  *
  * La clé "anon public" est PUBLIQUE : elle est faite pour vivre dans le navigateur,

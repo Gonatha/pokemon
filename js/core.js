@@ -419,30 +419,36 @@
     const out = { owned: { ...(L.owned || {}) }, items: { ...(L.items || {}) }, custom: { ...(L.custom || {}) }, ownedMeta: { ...(L.ownedMeta || {}) } };
     const bItems = isObj(backup.items) ? backup.items : {}, bMeta = isObj(backup.details) ? backup.details : {};
     const bCustom = isObj(backup.customPrices) ? backup.customPrices : {};
-    let added = 0, kept = 0;
+    // details / prix : ce que l'import rend à des cartes DÉJÀ là (exemplaires, état, à l'échange ; prix perso) —
+    // avant, seul l'ajout de cartes comptait, et le message disait « Rien de nouveau » (architecte)
+    let added = 0, kept = 0, details = 0, prix = 0;
+    const nouvelles = new Set();
     for (const id of new Set(backup.owned.filter(okId))) {
-      if (out.owned[id]) kept++; else { out.owned[id] = true; added++; }
-      if (!hasOwn(out.items, id) && hasOwn(bItems, id) && isObj(bItems[id])) out.items[id] = normalizeItem(bItems[id]);
+      if (out.owned[id]) kept++; else { out.owned[id] = true; added++; nouvelles.add(id); }
+      if (!hasOwn(out.items, id) && hasOwn(bItems, id) && isObj(bItems[id])) {
+        const it = out.items[id] = normalizeItem(bItems[id]);
+        if (!nouvelles.has(id) && (it.q > 1 || it.t > 0 || it.c || (it.x && it.x.length))) details++;
+      }
       if (!hasOwn(out.ownedMeta, id) && hasOwn(bMeta, id) && isObj(bMeta[id])) out.ownedMeta[id] = { ...bMeta[id] };
     }
     for (const id of Object.keys(bCustom)) {
       const v = bCustom[id];
-      if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) out.custom[id] = v;
+      if (okId(id) && !hasOwn(out.custom, id) && typeof v === "number" && Number.isFinite(v) && v >= 0) { out.custom[id] = v; if (!nouvelles.has(id)) prix++; }
     }
     // Préférences de recherche : l'objet local est gardé tel quel s'il n'y a rien à ajouter
     // (sinon `stampChanges` le retamponnerait et le propagerait pour rien)
     const lw = isObj(L.wantPrefs) ? L.wantPrefs : {}, bw = isObj(backup.wantPrefs) ? backup.wantPrefs : {};
     const lp = isObj(lw.priority) ? lw.priority : {}, bp = isObj(bw.priority) ? bw.priority : {};
-    const nouvelles = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
+    const prioNeuves = Object.keys(bp).filter((id) => okId(id) && bp[id] === true && !(hasOwn(lp, id) && lp[id]));
     const vierge = !Object.keys(lp).length && !(Array.isArray(lw.excluded) && lw.excluded.length);
     const excl = vierge && Array.isArray(bw.excluded) ? [...new Set(bw.excluded.filter(okId))] : [];
     out.wantPrefs = lw;
-    if (nouvelles.length || excl.length) {
+    if (prioNeuves.length || excl.length) {
       out.wantPrefs = { ...lw };
-      if (nouvelles.length) { const p = { ...lp }; nouvelles.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
+      if (prioNeuves.length) { const p = { ...lp }; prioNeuves.forEach((id) => { p[id] = true; }); out.wantPrefs.priority = p; }
       if (excl.length) out.wantPrefs.excluded = excl;
     }
-    return { coll: out, report: { added, kept, prio: nouvelles.length, excl: excl.length } };
+    return { coll: out, report: { added, kept, prio: prioNeuves.length, excl: excl.length, details, prix } };
   }
 
   // Montant en euros tapé par l'utilisateur (prix perso, montant investi), lu de la même façon quelle que soit
@@ -503,6 +509,20 @@
     const it = normalizeItem(item);
     return it.q > 1 || it.c || it.t > 0 || it.x ? it : null;
   };
+  /* Fiche ouverte, collection remplacée (synchro, autre onglet, import) : qu'est-ce qui a changé pour CETTE carte ?
+   * `fiche` : possession ou détails (exemplaires, état, échange) ; `prix` : prix perso ; `prio` : carte prioritaire.
+   * Un `prev` qui ne connaît pas `custom` ou `wantPrefs` (ancien appelant) ne signale rien pour eux. */
+  function ficheChangee(prev, next, id) {
+    const P = isObj(prev) ? prev : {}, N = isObj(next) ? next : {};
+    const de = (o, k) => (isObj(o) && hasOwn(o, k) ? o[k] : undefined);
+    const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    return {
+      fiche: !!de(P.owned, id) !== !!de(N.owned, id) || !same(de(P.items, id), de(N.items, id)),
+      prix: hasOwn(P, "custom") && !same(de(P.custom, id), de(N.custom, id)),
+      prio: hasOwn(P, "wantPrefs") && isPriority(P.wantPrefs, id) !== isPriority(N.wantPrefs, id),
+    };
+  }
+
   function retireCard(coll, id) {
     const c = coll || {};
     const owned = { ...(c.owned || {}) }, items = { ...(c.items || {}) }, ownedMeta = { ...(c.ownedMeta || {}) };
@@ -1061,6 +1081,41 @@
     const lie = x => x.replace(/OE/g, "Œ").replace(/Oe/g, "Œ").replace(/oe/g, "œ");
     return [...new Set([base, droit, courbe, lie(droit), lie(courbe)])].slice(0, 4);
   }
+  /* Fiche enregistrée d'une carte cochée (`ownedMeta`) : nom, extension, n°, image. Une carte affichée en ANGLAIS
+   * dans une app en français (base française en panne, ou carte absente du français) est marquée `en:true` : dès que
+   * la version française sera là, `ficheIncomplete` la fera réécrire (avant : le nom anglais restait pour toujours,
+   * synchronisé et publié dans les échanges). Une fiche française déjà connue (`ancienne`, sans `en`) n'est jamais
+   * remplacée par l'anglais : seuls l'image et l'extension manquantes sont complétées (pas de va-et-vient). */
+  function ficheDe(c, set, lang, ancienne) {
+    const s = isObj(set) ? set : {}, x = isObj(c) ? c : {};
+    // Carte OU extension en anglais (liste des séries chargée pendant la panne : nom d'extension anglais) (testeur)
+    const enAnglais = lang !== "en" && (!!x.en || !!s.en);
+    const a = isObj(ancienne) && typeof ancienne.name === "string" && ancienne.name && !ancienne.en ? ancienne : null;
+    if (enAnglais && a) return { ...a, setId: a.setId || s.id, img: a.img || x.image || null };
+    const f = { name: x.name, set: s.name, setId: s.id, n: x.localId, img: x.image || (isObj(ancienne) && ancienne.img) || null };
+    if (enAnglais) f.en = true;
+    return f;
+  }
+  // Fiche à (ré)écrire : absente, sans extension, sans image alors que la carte en a une, ou restée en anglais
+  // alors que la carte ET son extension sont maintenant connues en français.
+  function ficheIncomplete(m, c, lang, set) {
+    const x = isObj(c) ? c : {};
+    return !isObj(m) || !m.setId || (!m.img && !!x.image) || (!!m.en && lang !== "en" && !x.en && !(isObj(set) && set.en));
+  }
+  // Les cartes possédées, telles que l'appareil les connaît (`ownedMeta`), au format d'une recherche TCGdex : pour
+  // répondre « est-ce que je l'ai ? » sans réseau. Une carte sans nom enregistré est ignorée (jamais devinée).
+  function cartesPossedees(owned, ownedMeta) {
+    const out = [];
+    if (!isObj(owned)) return out;
+    for (const id of Object.keys(owned)) {
+      if (owned[id] !== true) continue;
+      const m = isObj(ownedMeta) && hasOwn(ownedMeta, id) && isObj(ownedMeta[id]) ? ownedMeta[id] : null;
+      if (!m || typeof m.name !== "string" || !m.name.trim()) continue;
+      out.push({ id, name: m.name, localId: m.n != null && m.n !== "" ? String(m.n) : id.slice(id.lastIndexOf("-") + 1),
+        image: typeof m.img === "string" ? m.img : null, setName: typeof m.set === "string" ? m.set : null });
+    }
+    return out;
+  }
   // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
   // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
   function rankCardsByName(cards, texts, setRank, max) {
@@ -1308,6 +1363,18 @@
     return null;
   }
 
+  // Saisie manuelle du scanner : sur téléphone le « / » est sur la 2e page du clavier — « 025 165 », « 025-165 »,
+  // « 025.165 », « TG05 TG30 » valent « 025/165 » (avocat). Seulement la saisie ENTIÈRE de cette forme ; tout le
+  // reste est rendu tel quel (« Pikachu », « Porygon 2 », « SWSH 050 », « 25 »). La lecture par caméra n'y passe
+  // pas : deux nombres séparés d'un espace y sont souvent des PV ou des dégâts.
+  function saisieNumero(q) {
+    const t = String(q ?? "").trim();
+    // Même préfixe de lettres des deux côtés (« TG05 TG30 ») : « me02 025 » (code d'extension + numéro) n'est pas
+    // un numéro imprimé « n°/total » (relecteur)
+    const m = /^([A-Za-z]{0,4})(\d{1,3})\s*[\s.,\-–]\s*([A-Za-z]{0,4})(\d{2,3})$/.exec(t);
+    return m && m[1].toLowerCase() === m[3].toLowerCase() ? `${m[1]}${m[2]}/${m[3]}${m[4]}` : t;
+  }
+
   // Fiche d'une carte : ses voisines dans la suite affichée (grille de l'extension ou de la collection),
   // sans boucler d'un bout à l'autre. Une carte absente de la suite n'a pas de voisine.
   function cardNeighbors(list, id){
@@ -1352,7 +1419,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, restoreSelection, messageFiltre, prixApresPanne,
+    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
