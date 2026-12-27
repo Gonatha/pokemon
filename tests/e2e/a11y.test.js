@@ -387,14 +387,14 @@ test("accessibilité : prix en direct (étiquettes, liste, fiche, choix de l'éd
   const ecrans = [
     ["bouton du scanner", async () => { await page.locator("#scanBtn").click(); await page.waitForFunction(() => document.querySelector("#scanDlg video")?.videoWidth > 0); await page.locator("#scanDirect").waitFor(); }],
     ["prix sur les cartes", async () => { await page.locator("#scanDirect").click(); await page.waitForFunction(() => document.querySelectorAll(".dx-tag").length === 2 && document.querySelectorAll(".ls-list li").length === 2, null, { timeout: 20000 }); }],
-    ["fiche d'une carte", async () => { await page.locator('[data-dx-see="sv01-001"]').click(); await page.locator(".dx-one h3").waitFor(); }],
+    ["fiche d'une carte", async () => { await page.getByRole("button", { name: /^Pikachu :/ }).dispatchEvent("click"); await page.locator(".dx-one h3").waitFor(); }],
     ["choix de l'édition", async () => { await page.locator(".ls-list li", { hasText: "Plusieurs éditions" }).locator("[data-dx-see]").click(); await page.locator(".dx-alts").waitFor(); }],
   ];
   for(const [nomEcran, aller] of ecrans){
     await aller();
     assert.deepEqual(await defauts(page), { sansNom: [], sansAlt: [], horsEcran: [] }, nomEcran);
   }
-  assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, .dx-alts button, .dx-acts .btn, [data-dx-off]")).every(Boolean), "cibles tactiles de 44 px");
+  assert.ok((await cibleOk(page, ".ls-del, .ls-list .btn, [data-dx-all], .dx-alts button, .dx-acts .btn, [data-dx-off]")).every(Boolean), "cibles tactiles de 44 px");
   assert.deepEqual(page.errors, []);
   await page.close();
   await cam.close();

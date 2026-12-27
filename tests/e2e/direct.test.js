@@ -55,7 +55,7 @@ test("deux cartes filmées : un prix sur chacune, la plus chère en vert, rien d
 test("même illustration dans deux extensions : fourchette, puis prix exact une fois l'édition choisie", async () => {
   const page = await ouvrir([{ n: 1, x: 225, y: 240, w: 220 }], { ids: { "sv01-001": 1, "sv02-002": 1 } });
   await page.locator(".dx-tag", { hasText: "dès 5,00 €" }).waitFor({ timeout: 20000 });
-  await page.locator("[data-dx-see]").click();
+  await page.getByRole("button", { name: /^Choisir l'édition/ }).click();
   await page.getByText("Quelle édition ?").waitFor();
   await page.locator('[data-dx-pick="sv02-002"]').click();
   await page.locator(".dx-tag", { hasText: /^12,00\s€$/ }).waitFor();
@@ -75,4 +75,26 @@ test("catalogue injoignable : le message dit quoi faire, et rouvrir réessaie", 
   await page.waitForFunction(() => !document.querySelector("#scanDlg").open);
   assert.deepEqual(page.errors, []);
   await page.close();
+});
+
+test("ajouter à la collection depuis la liste : une carte, puis toutes les nouvelles, sans doubler les possédées", async () => {
+  const vue = [{ n: 1, x: 80, y: 240, w: 115 }, { n: 2, x: 225, y: 240, w: 115 }, { n: 3, x: 370, y: 240, w: 115 }];
+  const page = await ouvrir(vue, { ids: { "sv01-001": 1, "sv02-002": 2, "sv01-002": 3 }, storage: { "pk.owned": { "sv02-002": true } } });
+  await page.locator("[data-dx-all]", { hasText: "Ajouter les 2 nouvelles cartes" }).waitFor({ timeout: 20000 });
+  await page.locator(".ls-list li", { hasText: "Déjà ×1" }).getByRole("button", { name: "Voir Mew" }).waitFor();
+  await page.locator("[data-dx-all]").click();
+  await page.waitForFunction(() => document.querySelectorAll(".dx-seen .ls-ok").length === 2);
+  const o = await ls(page, "pk.owned");
+  assert.ok(o["sv01-001"] && o["sv01-002"]);
+  assert.equal((await ls(page, "pk.items"))?.["sv02-002"]?.q ?? 1, 1, "Mew, déjà possédé, n'est pas doublé");
+  assert.equal(await page.locator("[data-dx-all]").count(), 0, "plus rien à ajouter");
+  assert.deepEqual(page.errors, []);
+  await page.close();
+
+  const p2 = await ouvrir(DEUX);
+  await p2.getByRole("button", { name: "Ajouter Pikachu à ma collection" }).click({ timeout: 20000 });
+  await p2.locator(".ls-list li", { hasText: "Pikachu" }).getByText("✓ Ajoutée").waitFor();
+  const o2 = await ls(p2, "pk.owned");
+  assert.ok(o2["sv01-001"]); assert.equal(o2["sv02-002"], undefined);
+  await p2.close();
 });

@@ -29,6 +29,10 @@ test("résumé : nombre, somme, « dès » s'il reste une fourchette", () => {
   assert.equal(D.summary([{ value: 1.1 }, { value: 2.2 }], eur), "2 cartes · 3,30 €");
   assert.equal(D.summary([{ value: 1, range: true }, { value: 2 }], eur), "2 cartes · dès 3,00 €");
 });
+test("tout ajouter : ni édition à choisir, ni carte déjà possédée, ni déjà ajoutée", () => {
+  const l = [{ id: "a", ids: ["a"] }, { id: "b", ids: ["b", "b2"] }, { id: "c", ids: ["c"] }, { id: "d", ids: ["d"], added: true }];
+  assert.deepEqual(D.toAdd(l, (id) => id === "c").map((x) => x.id), ["a"]);
+});
 test("vidéo vers écran : « cover » centré ; étiquette toujours entière", () => {
   assert.deepEqual(D.cover(1920, 1080, 300, 400), { k: 400 / 1080, x: (300 - 1920 * 400 / 1080) / 2, y: 0 });
   assert.equal(D.keepIn(5, 60, 300), 32); assert.equal(D.keepIn(299, 60, 300), 268); assert.equal(D.keepIn(150, 60, 300), 150);

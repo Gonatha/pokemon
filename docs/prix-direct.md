@@ -22,7 +22,8 @@ payant ni image envoyée ; seuls les prix viennent de TCGdex (Cardmarket).
 - Deux reconnaissances concordantes avant d'afficher un prix (une seule si ≥ 0,85 et total ≥ 1,05).
 - **Même illustration dans plusieurs extensions** (Set de Base / Évolutions…) : l'image ne tranche pas, or les prix
   vont de 0,26 € à 5 €. On affiche « dès 0,26 € » et la fiche demande l'édition. Jamais un prix au hasard.
-- Rien n'entre dans la collection sans un geste.
+- Rien n'entre dans la collection sans un geste : « ＋ Je l'ai » par carte, ou « Ajouter les N nouvelles cartes », qui
+  laisse de côté les éditions à choisir et les cartes déjà possédées (revoir une carte n'en fait pas un double).
 
 ## Mesures (2026-12-27, une seule image, serveur de test)
 

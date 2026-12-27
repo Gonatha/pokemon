@@ -49,7 +49,10 @@
   function keepIn(x, w, max) { return Math.max(w / 2 + 2, Math.min(max - w / 2 - 2, x)); }
   // Liste de la séance, la plus chère d'abord, sans prix à la fin
   function sortSeen(list) { return (list || []).slice().sort((a, b) => (known(b.value) ? b.value : -1) - (known(a.value) ? a.value : -1) || a.t - b.t); }
-  return { priceTag, topKey, summary, cover, keepIn, sortSeen };
+  // « Tout ajouter » : seulement les cartes sûres et nouvelles. Édition à choisir : pas devinée. Déjà possédée :
+  // la revoir en feuilletant son classeur n'est pas en avoir une de plus (l'ajout d'un double reste un geste à part).
+  function toAdd(list, isOwned) { return (list || []).filter((x) => !x.added && x.ids.length === 1 && !isOwned(x.id)); }
+  return { priceTag, topKey, summary, cover, keepIn, sortSeen, toAdd };
 });
 
 /* ================= Partie navigateur ================= */
@@ -228,13 +231,24 @@
   function paintList() {
     const el = $s(".dx-seen"); if (!el || !st.on) return;
     const l = rows();
-    if (!l.length) { el.innerHTML = `<p class="sub">Les cartes reconnues s'ajoutent ici. Touche un prix pour voir la carte. Rien n'entre dans ta collection sans ton accord.</p>`; return; }
+    if (!l.length) { el.innerHTML = `<p class="sub">Les cartes reconnues s'affichent ici. Tu choisis ensuite celles à ajouter à ta collection.</p>`; return; }
     el.innerHTML = `<p class="dx-sum">Vu pendant la séance : <b>${esc(D.summary(l, fmtEur))}</b></p>
+      ${ready().length > 1 ? `<button type="button" class="btn primary" data-dx-all>＋ Ajouter les ${ready().length} nouvelles cartes</button>` : ""}
       <ul class="ls-list">${l.map((x) => { const i = need(x.id); return `<li><img src="${esc(thumb(x.id))}" alt="" onerror="this.style.visibility='hidden'">
-        <div class="ls-txt"><b>${esc(i.name || "…")}</b><span>${x.ids.length > 1 ? "Plusieurs éditions possibles" : `${esc(setLabel(x.id))} · n° ${esc(i.card?.localId || x.id.split("-").pop())}`}</span></div>
+        <div class="ls-txt"><b>${esc(i.name || "…")}</b><span>${x.ids.length > 1 ? "Plusieurs éditions possibles" : `${owned[x.id] && !x.added ? `Déjà ×${qty(x.id)} · ` : ""}${esc(setLabel(x.id))} · n° ${esc(i.card?.localId || x.id.split("-").pop())}`}</span></div>
         <b class="ls-price">${esc(x.text)}</b>
-        ${x.added ? `<span class="ls-ok">✓ Ajoutée</span>` : `<button type="button" class="btn" data-dx-see="${esc(x.id)}" aria-label="Voir ${esc(i.name || "la carte")}">Voir</button>`}
+        ${x.added ? `<span class="ls-ok">✓ Ajoutée</span>` : x.ids.length === 1 && !owned[x.id] && i.card
+          ? `<button type="button" class="btn" data-dx-quick="${esc(x.id)}" aria-label="Ajouter ${esc(i.name)} à ma collection">＋ Je l'ai</button>`
+          : `<button type="button" class="btn" data-dx-see="${esc(x.id)}" aria-label="${x.ids.length > 1 ? "Choisir l'édition de" : "Voir"} ${esc(i.name || "la carte")}">${x.ids.length > 1 ? "Choisir" : "Voir"}</button>`}
         <button type="button" class="ls-del" data-dx-del="${esc(x.id)}" aria-label="Retirer ${esc(i.name || "la carte")} de la liste" title="Pas la bonne carte ? Retirer">×</button></li>`; }).join("")}</ul>`;
+  }
+
+  const ready = () => D.toAdd([...st.seen.values()], (id) => !!owned[id] || !need(id).card);
+  function addSeen(x) {
+    const c = need(x.id).card; if (!c || x.added) return null;
+    markScanned(c); scan.added++; x.added = true; x.picked = true;
+    window.track?.("scan_success", { set: c.setId, live: true });
+    return c;
   }
 
   /* --- Une carte touchée : détail, choix de l'édition, ajout --- */
@@ -306,12 +320,20 @@
     const pk = t.closest("[data-dx-pick]");
     if (pk && st.open) { const x = st.open; x.id = pk.dataset.dxPick; x.ids = [x.id]; x.picked = true; st.trk.pick(x.key, x.id); renderCard(); renderList(); $s(".dx-card button")?.focus(); return; }
     if (t.closest("[data-dx-add]") && st.open) {
-      const x = st.open, c = need(x.id).card; if (!c || x.added) return;
-      markScanned(c); scan.added++; x.added = true; x.picked = true;
-      window.track?.("scan_success", { set: c.setId, live: true });
+      const x = st.open, c = addSeen(x); if (!c) return;
       const n = qty(x.id);
       toast(n > 1 ? `${c.name} : exemplaire ajouté, tu en as ${n} ✓` : `${c.name} ajoutée à ta collection ✓`);
       renderCard(); renderList(); $s("[data-dx-shut]")?.focus(); return;
+    }
+    const quick = t.closest("[data-dx-quick]");
+    if (quick) {
+      const x = by(quick.dataset.dxQuick), c = x && addSeen(x); if (!c) return;
+      toast(`${c.name} ajoutée à ta collection ✓`); renderCard(); renderList(); return;
+    }
+    if (t.closest("[data-dx-all]")) {
+      const n = ready().filter((x) => addSeen(x)).length, reste = [...st.seen.values()].filter((x) => !x.added && x.ids.length > 1).length;
+      toast(`${n} carte${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""} à ta collection ✓${reste ? ` Il reste ${reste} édition${reste > 1 ? "s" : ""} à choisir.` : ""}`, 3500);
+      renderCard(); renderList(); return;
     }
     if (t.closest("[data-dx-shut]")) { st.open = null; renderCard(); return; }
     const del = t.closest("[data-dx-del]");
