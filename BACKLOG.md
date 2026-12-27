@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (10 h). L'avocat : un classeur se rouvrait TOUJOURS en
+  page 1 (depuis « Classeurs » ou après un rechargement) — onze « › » pour revenir en page 12. Désormais la page de
+  chaque classeur est retenue sur l'appareil (`pk.binderFace`, ni synchro ni export ni tampon), bornée au rendu
+  (feuilles retirées ailleurs → dernière page), oubliée à la suppression. Les ajouts (extension, cartes à ranger,
+  « Ajouter une extension ») la fixent sur les cartes ajoutées — défaut préexistant découvert par le test : le
+  classeur ouvert après un ajout depuis une extension retombait en page 1, loin des cartes ajoutées. Le classeur
+  partagé (`#voir-`) n'est pas concerné. L'architecte : photos de classeur dans la sauvegarde → PROCHAINE.
+  Relecteur GO : marque-page écrit directement (jamais de purge des caches hors ligne quand la mémoire est pleine).
+  Testeur VERT, réserve levée : test « cartes à ranger » ajouté. Restent (préexistant, noté) : le scan d'une page
+  rangée dans un classeur existant (`importPage`) et « Déplacer vers un autre classeur » n'ouvrent pas la cible sur
+  les cartes ajoutées. tests/e2e/classeur-page.test.js (rouge sur main ; chaque chemin couvert rougit sans son
+  correctif).
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (6 h). La PROCHAINE de l'architecte, l'avocat d'accord pour
   la faire d'abord (donnée fausse synchronisée et publiée, permanente) : une carte cochée pendant une panne de la
   base française gardait nom et extension ANGLAIS dans `ownedMeta` pour toujours. `CardfolioCore.ficheDe(c, set,
@@ -281,7 +294,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   détails de la sauvegarde (fusion additive : l'entrée locale gagne) ; le bilan dit « Rien de nouveau ».
 - [relecteur] Classeur : avec la même carte dans deux pochettes, la suite de la fiche et la page de retour prennent la
   1re occurrence (ouvrir la 2e en page 3 puis avancer mène aux voisines de la page 1). Mineur.
-- [architecte] Photos de couverture des classeurs absentes de l'export (format plus lourd).
+- [architecte] PROCHAINE. Les photos de classeur (couverture, fond, pages) ne suivent pas la sauvegarde : un
+  changement de téléphone les perd (pas synchronisées). Plan : `exportPhotos` / `photosARecuperer` purs dans
+  js/binder.js (seulement `data:image/(jpeg|png|webp);base64,`, classeurs présents, jamais d'écrasement d'une photo
+  locale, ne pas défaire un choix de couleur ou de fond) ; export `photos`, import par `safeSet` sans `LS.set`
+  (clé locale) ; toast « N photos de classeur récupérées » / « mémoire pleine ». e2e : appareil vierge, classeur
+  déjà là, photo locale gardée, stockage plein.
 - [avocat-utilisateur] PROCHAINE. La touche « Rechercher » du clavier ne fait rien dans les champs de recherche
   (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
   délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
