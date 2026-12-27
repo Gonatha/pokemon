@@ -695,8 +695,12 @@
     declined: () => ["Refusée", "bad"], cancelled: () => ["Annulée", "bad"], countered: () => ["Remplacée par une contre-proposition", ""],
   };
   const ACT_LABEL = { accept: "✓ Accepter", decline: "Refuser", counter: "Contre-proposer", cancel: "Annuler", done: "Échange fait", apply: "Mettre à jour ma collection" };
+  // Vignettes d'une proposition : touchées (ou Entrée / Espace), elles ouvrent la fiche en grand — avant, rien :
+  // impossible de vérifier une carte avant d'accepter (avocat). `data-name` : le nom même hors ligne.
   function minis(list){
-    return `<div class="mini">${list.map(c => `<figure title="${esc(c.name || c.card_id)}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}">
+    const nom = c => c.name || c.card_id;
+    const label = c => `Voir ${nom(c)} en grand${c.cond ? ", " + (CONDS_SHORT[c.cond] || c.cond) : ""}, ${c.value != null ? fmtEur(c.value) : "sans prix"}`;
+    return `<div class="mini">${list.map(c => `<figure data-open="${esc(c.card_id)}" data-name="${esc(nom(c))}" role="button" tabindex="0" aria-label="${esc(label(c))}" title="${esc(c.name || c.card_id)}${c.cond ? " · " + esc(CONDS_SHORT[c.cond] || c.cond) : ""}">
       <span class="pic">${placeholderHTML(c.name || c.card_id, c.num)}${thumbHTML(c.card_id, safeImg(c.img), c.name || c.card_id)}</span>
       ${esc((c.name || c.card_id).slice(0, 18))}<b>${c.value != null ? esc(fmtEur(c.value)) : "—"}</b></figure>`).join("") || `<span class="note">rien</span>`}</div>`;
   }

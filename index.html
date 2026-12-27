@@ -2645,7 +2645,16 @@ function syncCheckAll(){
 
 // Redessine une carte de la grille après un changement
 function refreshCardEl(id){
-  if(view === "trades"){ renderTrades(); return; }
+  if(view === "trades"){
+    // Propositions (carte cochée depuis la fiche d'une vignette) : rien n'y dépend de la possession — pas de redessin,
+    // qui repliait l'historique, ramenait en haut et perdait le focus (testeur) ; seul le compteur « Mes doubles » suit
+    if(window.Trade?.tab === "propositions" && $("#main .trade")){
+      const n = $('#main .tabs a[data-tab="doubles"] .note');
+      if(n) n.textContent = `(${Object.keys(owned).reduce((a, x) => a + tradeN(x), 0)})`;
+      return;
+    }
+    renderTrades(); return;
+  }
   const el = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
   if(!current) return;
   const c = current.cards.find(x => x.id === id); if(!c) return;
@@ -2747,6 +2756,14 @@ $("#main").addEventListener("change", e => {
 });
 $("#main").addEventListener("input", e => {
   if(e.target.id === "q"){ query = e.target.value; appliquerComplement(); renderGrid(); memoriserSet(); }
+});
+// Vignettes d'une proposition d'échange (role="button") : Entrée et Espace ouvrent la fiche, comme un toucher
+// (Espace sans faire défiler la page)
+$("#main").addEventListener("keydown", e => {
+  if((e.key !== "Enter" && e.key !== " ") || e.repeat) return;   // touche maintenue : une seule ouverture
+  const f = e.target.closest?.('.mini [data-open][role="button"]');
+  if(!f || e.target !== f) return;
+  e.preventDefault(); ouvrirDepuis(f);
 });
 $("#main").addEventListener("click", async e => {
   const f = e.target.closest("[data-f]");
@@ -3195,6 +3212,9 @@ const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGde
 // l'extension ou de la collection ; « Cartes à échanger » : toutes ses extensions à la suite ; ailleurs
 // (échanges avec un collectionneur…), la liste touchée seulement.
 function listeDe(el){
+  // Une proposition d'échange : le côté touché seulement (« Tu donnes » ou « Tu reçois »)
+  const mini = el?.closest?.(".mini");
+  if(mini) return { box: mini, sel: "[data-open]" };
   const g = el?.closest?.(".grid");
   if(g && !g.closest(".tradegroup")) return { box: g, sel: "[data-open]" };
   return el?.closest?.(".tradegroup") ? { box: $("#main"), sel: ".tradegroup [data-open]" } : null;
@@ -3208,7 +3228,7 @@ function suiteDe(el){
 function ouvrirDepuis(op){
   const L = listeDe(op), noms = {};
   if(L) L.box.querySelectorAll(L.sel).forEach(b => {
-    const n = b.closest("[data-id]")?.querySelector(".cname")?.textContent;
+    const n = b.dataset.name || b.closest("[data-id]")?.querySelector(".cname")?.textContent;
     if(n && !noms[b.dataset.open]) noms[b.dataset.open] = n;
   });
   openCard(op.dataset.open, { suite: suiteDe(op), depuis: L, noms });
@@ -3239,7 +3259,8 @@ async function openCard(id, opts = {}){
   const m = ownedMeta[id] || (ficheConnue?.id === id ? ficheConnue.m : null) || {};
   ficheConnue = m.name ? { id, m } : null;
   const inSet = current?.cards.find(x => x.id === id);
-  const c = inSet || {id, name:m.name || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
+  // Carte inconnue de l'appareil (proposition d'échange, hors ligne) : le nom de la liste d'où elle vient, pas son identifiant
+  const c = inSet || {id, name:m.name || ficheNoms[id] || id, localId:m.n || id.slice(id.lastIndexOf("-") + 1), image:m.img};
   const setName = inSet?.set ? inSet.set.name : inSet ? (inSet.subSet ? `${current.name} · ${inSet.subInfo.name}` : current.name) : (m.set || briefSet(idSet(id))?.name || idSet(id));
   const LOADER = `<div class="loader"><span class="spin"></span>Chargement de la carte…</div>`;
   // En passant d'une fiche à l'autre, l'ancienne vient de glisser hors de vue : le chargement ne s'affiche
