@@ -329,6 +329,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
   délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
   sur téléphone. e2e : contexte tactile vs souris, chaque champ.
+- [relecteur] Échanges : une synchro qui remplace la collection, un changement de prix de référence ou un scan lancé
+  sur l'onglet Propositions, et un toucher « Je l'ai » depuis la fiche sur « Ce qu'il me manque » ou la page d'un
+  partenaire, passent encore par `renderTrades()` : la page est redessinée (dépliés repliés, retour en haut, focus
+  perdu). Même remède que #160 : mettre à jour sur place ce qui dépend de la possession.
 - [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
   (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
   js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e par chemin (le scan passe
