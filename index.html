@@ -3992,7 +3992,7 @@ function collectionReplaced(prev){
   }
   try{
     updateGlobal(); renderSide(); rafraichirRepliAccueil();
-    // La fiche d'un partenaire ou d'un profil partagé ne dépend pas de la collection : on la laisse
+    // Pages d'échange : majEchanges() choisit (page d'un collectionneur recalculée en place, onglets…)
     if(view === "trades") majEchanges();
     else if(current) renderSet(); else window.BinderUI?.refresh();
   }catch(e){}

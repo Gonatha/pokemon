@@ -99,3 +99,62 @@ test("page d'un partenaire : un double ajouté ailleurs active « Proposer un é
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// La collection change (synchro) alors que le clavier est posé sur la page : le focus reste sur le même élément
+async function pageAuClavier(owned){
+  const items = Object.fromEntries(Object.keys(owned).map(id => [id, { q: 2, c: "", t: 1 }]));
+  const page = await openApp(env.browser, env.url, { fake: serveur(), user: ALICE, hash: "p/" + BOB,
+    storage: { "pk.owned": owned, "pk.items": items } });
+  await page.locator("#propose").waitFor();
+  return page;
+}
+const cocheAilleurs = async (page, id) => {
+  await page.evaluate(id => { owned[id] = true; LS.set("pk.owned", owned); majEchanges(); }, id);
+  await page.waitForFunction(() => document.querySelector("#main .kpi b")?.textContent === "1");
+};
+
+test("page d'un partenaire : le focus posé sur le titre d'un volet ne saute pas sur « Proposer un échange »", { timeout: 60000 }, async () => {
+  const page = await pageAuClavier({ "sv01-003": true });
+  await page.locator("#main summary", { hasText: "Tous ses doubles" }).focus();
+  await cocheAilleurs(page, "sv01-001");
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY");
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /Tous ses doubles/);
+  await page.context().close();
+});
+
+test("page d'un partenaire : une liste qui se vide ne fait pas perdre le focus posé sur une autre", { timeout: 60000 }, async () => {
+  const page = await pageAuClavier({ "sv01-002": true, "sv01-003": true });
+  await page.locator("#main .grid").nth(1).locator('[data-open="sv01-003"]').focus();   // « Tes doubles qu'il cherche »
+  await cocheAilleurs(page, "sv01-001").catch(() => {});
+  await page.waitForFunction(() => document.querySelector("#main .kpi b")?.textContent === "0");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset?.open || document.activeElement.tagName), "sv01-003");
+  await page.context().close();
+});
+
+test("page d'un partenaire : rien ne se redessine sous le compositeur ouvert ; à sa fermeture la page suit et le focus revient sur « Proposer »", { timeout: 60000 }, async () => {
+  const page = await pageAuClavier({ "sv01-003": true });
+  await page.locator("#propose").click();
+  await page.locator("#composer #sendBtn").waitFor();
+  const avant = await page.locator("#propose").elementHandle();
+  await page.evaluate(() => { owned["sv01-001"] = true; LS.set("pk.owned", owned); majEchanges(); });
+  await page.waitForTimeout(400);
+  assert.deepEqual(await kpis(page), ["2", "1"], "pas de redessin sous le compositeur");
+  assert.equal(await avant.evaluate(b => b.isConnected), true, "le bouton qui l'a ouvert est toujours là");
+  await page.keyboard.press("Escape");
+  await page.locator("#composer").waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.querySelector("#main .kpi b")?.textContent === "1", null, { timeout: 5000 }).catch(() => {});
+  assert.deepEqual(await kpis(page), ["1", "1"], "la page suit à la fermeture");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "propose");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("page d'un partenaire : la liste du focus se vide → focus sur « Proposer un échange », pas dans une autre liste", { timeout: 60000 }, async () => {
+  const page = await pageAuClavier({ "sv01-003": true });
+  await listeRecue(page).locator('[data-open="sv01-002"]').focus();
+  await page.evaluate(() => { owned["sv01-001"] = owned["sv01-002"] = true; LS.set("pk.owned", owned); majEchanges(); });
+  await page.waitForFunction(() => document.querySelector("#main .kpi b")?.textContent === "0");
+  assert.equal(await page.evaluate(() => document.activeElement?.id || document.activeElement?.dataset.open || document.activeElement?.tagName), "propose");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
