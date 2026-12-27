@@ -705,6 +705,19 @@
 
   function bindAccount(){
     const run = async (fn, okText) => { say(""); try{ await fn(); if(okText) toast(okText); }catch(e){ sayErr(errText(e)); } };
+    // Réglage refusé par le réseau : la case revient à ce qui est vraiment enregistré. Sinon « Privé » restait
+    // coché alors que les listes étaient toujours visibles.
+    const regler = async patch => {
+      try{ await updateProfile(patch); }
+      catch(e){
+        const p = Cloud.profile || {};
+        dlg.querySelectorAll('input[name="pfVis"]').forEach(x => { x.checked = x.value === p.visibility; });
+        const t = dlg.querySelector("#pfTrades"), s = dlg.querySelector("#pfShare");
+        if(t) t.checked = !!p.accepts_trades;
+        if(s) s.checked = !!p.share_enabled;
+        throw e;
+      }
+    };
     const reprofile = () => { dlg.querySelector("#acProfile").innerHTML = profileHTML(); bindProfile(); };
     // Profil injoignable à l'ouverture : redemandé ; s'il revient, la zone est redessinée (elle ne contient
     // alors aucune saisie)
@@ -719,11 +732,11 @@
         const v = dlg.querySelector("#pfPseudo").value.trim();
         if(!C.validPseudo(v)) throw new Error("profiles_pseudo_check");
         await updateProfile({ pseudo: v }); reprofile(); }, "Pseudo modifié ✓"); };
-      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await updateProfile({ visibility: x.value }); window.track?.("visibility_changed", { to: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
+      dlg.querySelectorAll('input[name="pfVis"]').forEach(x => x.onchange = () => run(async () => { await regler({ visibility: x.value }); window.track?.("visibility_changed", { to: x.value }); reprofile(); }, "Visibilité enregistrée ✓"));
       const tr = dlg.querySelector("#pfTrades");
-      if(tr) tr.onchange = () => run(() => updateProfile({ accepts_trades: tr.checked }), "Enregistré ✓");
+      if(tr) tr.onchange = () => run(() => regler({ accepts_trades: tr.checked }), "Enregistré ✓");
       const sh = dlg.querySelector("#pfShare");
-      if(sh) sh.onchange = () => run(async () => { await updateProfile({ share_enabled: sh.checked }); if(sh.checked) window.track?.("share_enabled"); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
+      if(sh) sh.onchange = () => run(async () => { await regler({ share_enabled: sh.checked }); if(sh.checked) window.track?.("share_enabled"); reprofile(); }, sh.checked ? "Lien de partage activé" : "Lien de partage désactivé");
       const copy = (text, ok) => navigator.clipboard?.writeText(text).then(() => toast(ok), () => toast("Sélectionne le texte puis copie-le"));
       const cp = dlg.querySelector("#pfCopy"); if(cp) cp.onclick = () => copy(Cloud.shareUrl(), "Lien copié");
       const cc = dlg.querySelector("#pfCode"); if(cc) cc.onclick = () => copy(Cloud.profile.friend_code, "Code ami copié");

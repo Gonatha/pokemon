@@ -997,7 +997,7 @@ test("listes d'échange publiées : une extension en panne garde ses recherches 
   await neuf.context().close();
 });
 
-test("fenêtre de compte : une erreur s'efface dès l'essai suivant, réussi ou non", async () => {
+test("fenêtre de compte : une erreur s'efface dès l'essai suivant, et un réglage refusé revient à l'état enregistré", async () => {
   const fake = new FakeServer();
   fake.addUser(ALICE, "alice@example.test");
   fake.setProfile(ALICE, { pseudo: "Sacha" });
@@ -1018,6 +1018,28 @@ test("fenêtre de compte : une erreur s'efface dès l'essai suivant, réussi ou 
   await page.waitForFunction(() => Cloud.profile.pseudo === "Sacha_2");
   assert.equal(await msg.textContent(), "", "l'ancienne erreur ne reste pas à côté de « Pseudo modifié »");
   assert.equal(await page.locator("#acMsg.err").count(), 0);
+  // Mes informations : même règle (formulaires, autre chemin du code)
+  panne = "saveDetails";
+  await page.locator("#acDetails button[type=submit]").click();
+  await page.locator("#acMsg.err:not(:empty)").waitFor();
+  panne = "";
+  await page.fill("#acDetails [name=first_name]", "Alice");
+  await page.locator("#acDetails button[type=submit]").click();
+  await page.waitForFunction(() => Cloud.details.first_name === "Alice");
+  assert.equal(await msg.textContent(), "", "l'ancienne erreur ne reste pas à côté de « Informations enregistrées »");
+  // Réglages : l'envoi échoue, la case ne doit pas affirmer le contraire de ce qui est enregistré
+  const etat = () => page.evaluate(() => [document.querySelector('[name="pfVis"]:checked')?.value, document.querySelector("#pfTrades").checked, document.querySelector("#pfShare").checked]);
+  const avant = await etat();
+  const autre = avant[0] === "private" ? "public" : "private";
+  for(const sel of [`[name="pfVis"][value="${autre}"]`, "#pfTrades", "#pfShare"]){
+    panne = "";
+    await page.locator("#acDetails button[type=submit]").click();
+    await page.locator("#acMsg.err").waitFor({ state: "detached" });
+    panne = "updateProfile";
+    await page.locator(sel).click();
+    await page.locator("#acMsg.err:not(:empty)").waitFor();
+    assert.deepEqual(await etat(), avant, `${sel} : revient à l'état enregistré`);
+  }
   await page.context().close();
   // Mot de passe oublié : l'erreur puis la confirmation, sans changer d'écran
   const page2 = await openApp(env.browser, env.url, { fake });
