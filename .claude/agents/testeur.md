@@ -83,6 +83,9 @@ npm run test:all    # tout
 - **Nouvelle porte vers la fiche d'une carte (une liste de plus où un toucher l'ouvre) ?** Ouvre la fiche par cette
   porte, coche ET décoche, ferme : la page d'origine garde-t-elle son défilement, ses blocs dépliés et le focus ?
   Un redessin global déclenché par la possession la remet à zéro (#160 : propositions, historique replié).
+- **Un test « on arrive au bon endroit » attend l'endroit EXACT** (« Page 3 sur 6 », pas « la carte est quelque
+  part à l'écran ») avec des données ABSENTES avant le geste : sinon il peut passer parce que la carte était déjà là
+  (#171). Et chaque geste qui défait (« Annuler ») se teste aussi : il ne doit pas laisser une place devenue vide.
 
 ## Ce que tu produis
 
