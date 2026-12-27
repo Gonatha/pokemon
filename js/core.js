@@ -1081,8 +1081,27 @@
     const lie = x => x.replace(/OE/g, "Œ").replace(/Oe/g, "Œ").replace(/oe/g, "œ");
     return [...new Set([base, droit, courbe, lie(droit), lie(courbe)])].slice(0, 4);
   }
-  // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
-  // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
+  /* Fiche enregistrée d'une carte cochée (`ownedMeta`) : nom, extension, n°, image. Une carte affichée en ANGLAIS
+   * dans une app en français (base française en panne, ou carte absente du français) est marquée `en:true` : dès que
+   * la version française sera là, `ficheIncomplete` la fera réécrire (avant : le nom anglais restait pour toujours,
+   * synchronisé et publié dans les échanges). Une fiche française déjà connue (`ancienne`, sans `en`) n'est jamais
+   * remplacée par l'anglais : seuls l'image et l'extension manquantes sont complétées (pas de va-et-vient). */
+  function ficheDe(c, set, lang, ancienne) {
+    const s = isObj(set) ? set : {}, x = isObj(c) ? c : {};
+    // Carte OU extension en anglais (liste des séries chargée pendant la panne : nom d'extension anglais) (testeur)
+    const enAnglais = lang !== "en" && (!!x.en || !!s.en);
+    const a = isObj(ancienne) && typeof ancienne.name === "string" && ancienne.name && !ancienne.en ? ancienne : null;
+    if (enAnglais && a) return { ...a, setId: a.setId || s.id, img: a.img || x.image || null };
+    const f = { name: x.name, set: s.name, setId: s.id, n: x.localId, img: x.image || (isObj(ancienne) && ancienne.img) || null };
+    if (enAnglais) f.en = true;
+    return f;
+  }
+  // Fiche à (ré)écrire : absente, sans extension, sans image alors que la carte en a une, ou restée en anglais
+  // alors que la carte ET son extension sont maintenant connues en français.
+  function ficheIncomplete(m, c, lang, set) {
+    const x = isObj(c) ? c : {};
+    return !isObj(m) || !m.setId || (!m.img && !!x.image) || (!!m.en && lang !== "en" && !x.en && !(isObj(set) && set.en));
+  }
   // Les cartes possédées, telles que l'appareil les connaît (`ownedMeta`), au format d'une recherche TCGdex : pour
   // répondre « est-ce que je l'ai ? » sans réseau. Une carte sans nom enregistré est ignorée (jamais devinée).
   function cartesPossedees(owned, ownedMeta) {
@@ -1097,6 +1116,8 @@
     }
     return out;
   }
+  // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
+  // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
   function rankCardsByName(cards, texts, setRank, max) {
     // searchFold : « ’ » = « ' », « œ » = « oe » (avant : « N’s Zoroark » ne classait pas « N's Zoroark »)
     const qs = (texts || []).map(searchFold).filter(Boolean), seen = new Map();
@@ -1398,7 +1419,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
+    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
