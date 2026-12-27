@@ -875,3 +875,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   déplacement laissait la cible sur une page vidée.
 - Leçon : viser la page exacte, avec des données absentes avant le geste ; tester le geste qui défait.
 - Action : point ajouté aux règles du testeur.
+
+### 2026-12-27 — [relecteur + testeur] Un focus rendu par rang de liste ; le focus hors carte oublié
+- Contexte : #173, la page d'un collectionneur (`#p/`) redessinée en place quand la collection change. Le focus
+  était rendu par le rang de la liste parmi les `.grid` : une liste vidée devient un message, les rangs glissent et le
+  focus partait dans une autre liste, ou dans un volet replié (perdu). Un focus sur un titre de volet ou un onglet
+  (sans `id`) sautait sur « Proposer un échange » — Entrée ouvrait alors le compositeur. Un redessin sous le
+  compositeur ouvert retirait le bouton qui l'avait ouvert. Trouvé par le relecteur ET le testeur, séparément.
+- Leçon : une clé stable par liste (`data-liste`), tous les types d'éléments focusables, un repli vers une cible
+  atteignable ; « fenêtre ouverte » veut dire toutes les fenêtres, pas seulement la fiche.
+- Action : point ajouté à la liste du relecteur.
+

@@ -115,6 +115,10 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Un rendu DIFFÉRÉ (écouteur `close`, minuteur, fin de chargement) ?** Il revérifie l'ADRESSE au moment de
   rendre — `view` et l'onglet survivent à un « retour » — et relit l'état à restituer (focus, dépliés, défilement)
   APRÈS l'attente, pas avant ; une fiche ouverte entre-temps reporte le rendu à sa fermeture (#169).
+- **Un focus rendu après redessin ?** Repère chaque liste par une CLÉ stable, jamais par son rang (une liste vidée
+  devient un message et décale les autres) ; essaie le focus HORS carte (titre de volet, onglet, lien sans `id`) et
+  une cible tombée dans un volet replié : le repli doit viser un élément atteignable. Toute fenêtre ouverte (fiche,
+  compositeur…) reporte le redessin, sinon l'élément qui l'a ouverte disparaît (#173).
 - **Un redessin remplacé par « rien » ou par une mise à jour sur place ?** Liste TOUS les appelants du redessin
   retiré et, pour chacun, les données de la page qui changent dans le MÊME geste que la collection (pas seulement ce
   qui dépend de la possession) : #163, un échange appliqué en arrière-plan changeait aussi l'état de l'échange, qui

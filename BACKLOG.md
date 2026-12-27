@@ -29,6 +29,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   volets dépliés et focus rendus (même carte dans la même liste, sinon la voisine au même rang). Le bouton recalcule
   aussi ses listes au toucher. tests/e2e/partenaire-frais.test.js (2 tests, rouges sans l'appel). Écarté pour
   l'instant : focus hors écran en fin de liste de « Ce qu'il me manque », retraits multiples, `ownedMeta` hors ligne.
+  Fusionné : #173. Relecteur NO-GO puis GO, testeur ROUGE puis vert (focus par rang de liste, focus hors carte,
+  redessin sous le compositeur). Limite : le compositeur déjà OUVERT ne suit pas un changement (il est recalculé à
+  la réouverture).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (20 h). La PROCHAINE de l'architecte (plan validé aux
   passes de 14 h et 16 h) : après un « Déplacer vers un autre classeur » ou le scan d'une page rangé dans un classeur
