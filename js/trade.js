@@ -604,12 +604,14 @@
     if(pr) pr.onclick = async () => {
       // Bouton désactivé pendant le calcul (extension à recharger sur un réseau lent : il ne paraît pas mort, et un
       // second toucher ne relance rien — relecteur)
-      const seq = pagePartenaire?.seq;
+      const seq = pagePartenaire?.seq, avaitFocus = document.activeElement === pr;
       pr.disabled = true; pr.setAttribute("aria-busy", "true");
       let w;
       try{ w = await myWants(); }
       finally{ pr.disabled = false; pr.removeAttribute("aria-busy"); }
       if(seq !== pagePartenaire?.seq || perime(seq) || fenetreOuverte()) return;
+      // Désactivé, il a pu perdre le focus : le compositeur doit le lui rendre à sa fermeture (relecteur)
+      if(avaitFocus && pr.isConnected && document.activeElement === document.body) pr.focus({ preventScroll: true });
       const now = comparer(data, w).m;
       openComposer({ partner: prof, iGive: now.iGive, iGet: now.iGet, token: opts.token });
     };

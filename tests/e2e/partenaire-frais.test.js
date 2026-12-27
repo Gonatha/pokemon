@@ -125,7 +125,7 @@ test("page d'un partenaire : le focus posé sur le titre d'un volet ne saute pas
 test("page d'un partenaire : une liste qui se vide ne fait pas perdre le focus posé sur une autre", { timeout: 60000 }, async () => {
   const page = await pageAuClavier({ "sv01-002": true, "sv01-003": true });
   await page.locator("#main .grid").nth(1).locator('[data-open="sv01-003"]').focus();   // « Tes doubles qu'il cherche »
-  await cocheAilleurs(page, "sv01-001").catch(() => {});
+  await page.evaluate(() => { owned["sv01-001"] = true; LS.set("pk.owned", owned); majEchanges(); });
   await page.waitForFunction(() => document.querySelector("#main .kpi b")?.textContent === "0");
   assert.equal(await page.evaluate(() => document.activeElement.dataset?.open || document.activeElement.tagName), "sv01-003");
   await page.context().close();
