@@ -19,6 +19,24 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (4 h). L'avocat : en boutique sans réseau, chercher
+  « Dracaufeu » sur l'accueil disait « Cartes : il faut une connexion pour les chercher » alors que mes cartes sont
+  sur le téléphone. Désormais, hors ligne ou service en panne et rien trouvé : mes cartes possédées qui
+  correspondent (`CardfolioCore.cartesPossedees` + `rankCardsByName`, accents ignorés), titre « Hors ligne : tes
+  cartes qui correspondent N » (ou « Le service ne répond pas : … ») ; le toucher ouvre la fiche sur place (l'extension
+  ne s'ouvrirait peut-être pas hors ligne). Aucune correspondance : message inchangé, jamais « tu ne l'as pas ».
+  L'architecte : sa PROCHAINE (nom anglais gardé dans `ownedMeta` pendant une panne du français) reste PROCHAINE,
+  plan revalidé (ne touche ni multiscan ni live ; un e2e par chemin : grille, « Tout cocher », Explorer, fiche hors
+  extension, scanner). Retenu l'avocat (usage courant, lecture seule, petite PR). Relecteur NO-GO (2, reproduits) :
+  décocher puis recocher hors ligne effaçait le nom (`retireCard` retire la fiche ; carte non chargée → rien ne la
+  réécrivait) → `openCard` reprend la fiche connue à l'ouverture ; et la liste « tes cartes » mentait après le geste
+  inverse ou une synchro → `rafraichirRepliAccueil` (fermeture de la fiche, `collectionReplaced`), focus gardé.
+  Testeur VERT, cas limites aussi corrigés : fiche gardée tant que la même carte reste ouverte (`ficheConnue` :
+  décocher, redessin hors ligne, recocher) ; liste vidée qui revient si la carte est recochée ailleurs ; focus sur le
+  titre du bloc (pas le champ : clavier du téléphone) ; rien réécrit sous la fiche ouverte (sa fermeture recalcule).
+  Détail noté : titre « Le service ne répond pas » aussi quand la panne notée est réseau sans statut (rare).
+  tests/core.test.js + tests/e2e/accueil-hors-ligne.test.js (rouges sur main ; chaque correctif retiré seul rougit).
+
 - [architecte] Passe du 2026-12-27 (2 h), 2e évolution (la PROCHAINE notée juste au-dessous) : la fiche ouverte
   suit désormais le prix perso et la priorité changés par une synchro, un autre onglet ou un import.
   `CardfolioCore.ficheChangee(prev, next, id)` → `{ fiche, prix, prio }` ; `custom`/`wantPrefs` ajoutés aux `prev`

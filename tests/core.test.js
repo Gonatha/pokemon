@@ -1658,3 +1658,19 @@ test("ficheChangee : possession, détails, prix perso et priorité de LA carte o
   assert.deepEqual(C.ficheChangee(base, base, "__proto__"), rien);
   assert.deepEqual(C.ficheChangee(null, undefined, "a-1"), rien);
 });
+
+test("cartesPossedees : mes cartes cochées avec un nom enregistré, au format d'une recherche (hors ligne)", () => {
+  // Clé piégée « __proto__ » (clé propre, comme dans un JSON synchronisé) : jamais lue comme une carte
+  const owned = JSON.parse('{"sv01-004": true, "sv02-001": true, "sv01-009": true, "sv01-002": false, "__proto__": true}');
+  assert.ok(Object.keys(owned).includes("__proto__"), "la clé piégée existe bien");
+  const ownedMeta = { "sv01-004": meta("Dracaufeu ex", "sv01", "004"), "sv02-001": { name: "Évoli", set: "Évolutions à Paldea", n: "", img: "https://x/y" },
+    "sv01-002": meta("Salamèche", "sv01", "002"), "sv01-009": { name: "  " } };
+  const l = C.cartesPossedees(owned, ownedMeta);
+  assert.deepEqual(l.map(c => c.id).sort(), ["sv01-004", "sv02-001"], "décochée, sans nom ou nom vide : ignorées");
+  assert.deepEqual(l.find(c => c.id === "sv01-004"), { id: "sv01-004", name: "Dracaufeu ex", localId: "004", image: null, setName: "SV01" });
+  assert.deepEqual(l.find(c => c.id === "sv02-001"), { id: "sv02-001", name: "Évoli", localId: "001", image: "https://x/y", setName: "Évolutions à Paldea" }, "n° repris de l'identifiant");
+  // Classées comme une recherche : « evoli » trouve « Évoli »
+  assert.deepEqual(C.rankCardsByName(l, ["evoli"], () => 0, 6).cards.map(c => c.id), ["sv02-001"]);
+  assert.deepEqual(C.cartesPossedees(null, null), []);
+  assert.deepEqual(C.cartesPossedees({ "a-1": true }, null), [], "sans fiches : rien (jamais deviné)");
+});
