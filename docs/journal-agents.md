@@ -775,3 +775,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   les conditions de la porte (hors ligne), puis lire les données qui partent à la synchro. Une liste « ce que j'ai »
   affichée sur place doit suivre la collection (fiche fermée, synchro, autre onglet).
 - Action : `openCard` reprend la fiche connue ; `rafraichirRepliAccueil` ; point ajouté à la liste du relecteur.
+
+### 2026-12-27 — [testeur] Une réparation à moitié faite, invisible à un test qui ne lit que le nom
+- Contexte : #152, une fiche de carte écrite en anglais pendant une panne du français est marquée `en` puis réécrite
+  au retour du français. Le test d'Explorer ne vérifiait que `name` et `en` : il passait alors que, la liste des
+  séries étant encore celle de la panne (pas de rechargement), la réparation écrivait le nom français de la carte
+  avec le nom ANGLAIS de l'extension et retirait la marque — donc figé pour toujours. Le relecteur l'avait signalé
+  en « à améliorer » ; le testeur l'a prouvé par une sonde.
+- Leçon : une donnée réparée se vérifie champ par champ ; une marque « à réparer » ne se retire que si TOUTES ses
+  sources sont saines (carte ET extension) ; et la réparation se teste dans l'état réel où elle arrive (service
+  revenu sans recharger). Une remarque « à améliorer » sur une donnée synchronisée et permanente mérite d'être
+  traitée avant la fusion.
+- Action : `ficheDe` marque aussi l'extension anglaise, `ficheIncomplete` attend carte et extension françaises ;
+  e2e « sans recharger » ; point ajouté aux règles du testeur.
