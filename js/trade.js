@@ -13,7 +13,7 @@
 (function initTrade(){
   const C = window.CardfolioCore;
   const Cloud = window.Cloud || { enabled: false, ready: true, on(){} };
-  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow, majManque };
+  const Trade = window.Trade = { tab: "doubles", route, render, tabsHTML, myWants, publishNow, majManque, majPartenaire };
   const TABS = [["doubles", "Mes doubles", "echanges"], ["manque", "Ce qu'il me manque", "echanges/manque"],
                 ["partenaires", "Partenaires", "echanges/partenaires"], ["propositions", "Propositions", "echanges/propositions"]];
   let renderSeq = 0;               // ignore les rendus asynchrones devenus obsolètes
@@ -555,13 +555,25 @@
     showLists(seq, data, { token });
   }
 
+  // Page d'un collectionneur affichée (rendu `seq`, ses listes `data`) : de quoi la recalculer sur place quand la
+  // collection change (carte cochée depuis sa fiche, double ajouté, synchro), sans redemander son profil au serveur
+  let pagePartenaire = null, majPartenaireSeq = 0, majPartenaireEnAttente = false;
   async function showLists(seq, data, opts){
+    main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
+    const wants = await myWants();
+    if(perime(seq)) return;
+    pagePartenaire = { seq, data, opts };
+    dessinerListes(data, opts, wants);
+  }
+  // Ce qu'on peut échanger avec lui, d'après la collection À CET INSTANT (lue après toute attente)
+  const comparer = (data, wants) => {
+    const mine = { offers: C.computeOffers(collection()), wants };
+    return { mine, m: C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] }) };
+  };
+  function dessinerListes(data, opts, wants){
     const prof = data.profile;
     const isMe = me() === prof.user_id;
-    main().innerHTML = (opts.tabs ? tabsHTML() : "") + loader("Comparaison avec ta collection…");
-    const mine = { offers: C.computeOffers(collection()), wants: await myWants() };
-    if(perime(seq)) return;
-    const m = C.matchLists(mine, { offers: data.offers || [], wants: data.wants || [] });
+    const { mine, m } = comparer(data, wants);
     const iGetIds = new Set(m.iGet.map(c => c.card_id)), myOfferIds = new Set(mine.offers.map(o => o.card_id));
     const canPropose = !isMe && Cloud.user && Cloud.profile && prof.accepts_trades;
     let html = (opts.tabs ? tabsHTML() : "") + `<section class="sethead"><div style="min-width:0">
@@ -587,9 +599,59 @@
     main().innerHTML = html;
     const r = main();
     const pr = r.querySelector("#propose");
-    if(pr) pr.onclick = () => openComposer({ partner: prof, iGive: m.iGive, iGet: m.iGet, token: opts.token });
+    // Les listes du compositeur sont recalculées au toucher : une carte cochée depuis sa fiche ne doit plus être
+    // demandée, un double ajouté doit pouvoir être donné (la page peut ne pas encore être redessinée)
+    if(pr) pr.onclick = async () => {
+      const seq = pagePartenaire?.seq, w = await myWants();
+      if(seq !== pagePartenaire?.seq || perime(seq) || document.getElementById("dlg")?.open) return;
+      const now = comparer(data, w).m;
+      openComposer({ partner: prof, iGive: now.iGive, iGet: now.iGet, token: opts.token });
+    };
     const rp = r.querySelector("#report"); if(rp) rp.onclick = () => reportUser(prof);
     const bl = r.querySelector("#block"); if(bl) bl.onclick = () => blockUser(prof);
+  }
+  // État de la page d'un collectionneur à rendre après un redessin en place : position, volets dépliés, focus
+  function etatPartenaire(){
+    const m = main(), a = document.activeElement, grilles = [...m.querySelectorAll(".grid")];
+    const g = m.contains(a) ? grilles.findIndex(x => x.contains(a)) : -1;
+    return { y: window.scrollY, volets: [...m.querySelectorAll("details.panel")].map(d => d.open),
+      focus: !m.contains(a) ? null : g >= 0 ? { carte: a.dataset.open, grille: g, rang: [...grilles[g].querySelectorAll("[data-open]")].indexOf(a) } : { id: a.id || null } };
+  }
+  function rendrePartenaire(avant){
+    const m = main();
+    m.querySelectorAll("details.panel").forEach((d, i) => { if(i in avant.volets) d.open = avant.volets[i]; });
+    window.scrollTo({ top: avant.y });
+    const f = avant.focus;
+    if(!f) return;
+    let cible = null;
+    if(f.carte){
+      // La même carte dans la même liste ; partie (cochée, plus double), sa voisine au même rang ; sinon le bouton
+      const tuiles = [...(m.querySelectorAll(".grid")[f.grille]?.querySelectorAll("[data-open]") || [])];
+      cible = tuiles.find(t => t.dataset.open === f.carte) || tuiles[Math.min(f.rang, tuiles.length - 1)] || null;
+    } else if(f.id) cible = m.querySelector("#" + CSS.escape(f.id));
+    (cible || m.querySelector("#propose:not([disabled])"))?.focus({ preventScroll: true });
+  }
+  // La collection a changé sous la page d'un collectionneur (#p/, #u/) : ses listes, compteurs, « tu l'as » et le
+  // bouton « Proposer un échange » suivent, EN PLACE ; fiche ouverte dessus → à sa fermeture seulement (avocat)
+  function majPartenaire(){
+    const p = pagePartenaire;
+    if(!p || perime(p.seq) || main().querySelector(".loader")) return;
+    const dlg = document.getElementById("dlg");
+    if(dlg && dlg.open){
+      if(majPartenaireEnAttente) return;
+      majPartenaireEnAttente = true;
+      dlg.addEventListener("close", () => { majPartenaireEnAttente = false; majPartenaire(); }, { once: true });
+      return;
+    }
+    const n = ++majPartenaireSeq;
+    myWants().then(w => {
+      // Une mise à jour plus récente, une autre page, ou une fiche ouverte pendant l'attente : on laisse faire
+      if(n !== majPartenaireSeq || p !== pagePartenaire || perime(p.seq)) return;
+      if(document.getElementById("dlg")?.open){ majPartenaire(); return; }
+      const avant = etatPartenaire();   // lu après l'attente
+      dessinerListes(p.data, p.opts, w);
+      rendrePartenaire(avant);
+    }).catch(() => {});
   }
   async function reportUser(prof, tradeId){
     const reason = prompt(`Pourquoi signales-tu ${prof.pseudo || prof.partner_pseudo || "cet utilisateur"} ? (comportement, pseudo inapproprié, arnaque…)`);

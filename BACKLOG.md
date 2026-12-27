@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-27 (22 h). Tous deux ont choisi la page d'un collectionneur
+  (`#p/`, `#u/`) figée depuis son ouverture : en face à face, Pikachu acheté et coché depuis sa fiche restait dans
+  « Ses doubles qui te manquent » et « Proposer un échange » pouvait le présélectionner ; un double ajouté ne pouvait
+  pas être donné (bouton grisé jusqu'à quitter la page). Désaccord : l'architecte ne voulait recalculer que le
+  compositeur (petit, sûr) ; l'avocat : « la page continue de mentir » (compteurs, listes, « tu l'as »). Retenu : les
+  deux. `Trade.majPartenaire()` (appelé par `majEchanges` sur `#p/`/`#u/`) redessine la page EN PLACE avec les
+  listes du partenaire déjà reçues (aucune requête), après la fermeture de la fiche si elle est ouverte ; position,
+  volets dépliés et focus rendus (même carte dans la même liste, sinon la voisine au même rang). Le bouton recalcule
+  aussi ses listes au toucher. tests/e2e/partenaire-frais.test.js (2 tests, rouges sans l'appel). Écarté pour
+  l'instant : focus hors écran en fin de liste de « Ce qu'il me manque », retraits multiples, `ownedMeta` hors ligne.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (20 h). La PROCHAINE de l'architecte (plan validé aux
   passes de 14 h et 16 h) : après un « Déplacer vers un autre classeur » ou le scan d'une page rangé dans un classeur
   existant, ce classeur s'ouvrait à sa page retenue (souvent la 1re), loin des cartes ajoutées. `ouvrirSur(b, at)`
