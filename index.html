@@ -179,7 +179,7 @@ a.cset:hover{text-decoration:underline;color:var(--fg)}
 .ph-num{font:500 12px var(--f-mono)}
 .ph-note{font-size:12px;line-height:1.3}
 .pic:has(img) .noimg,.holo-card:has(img) .noimg{display:none}
-.badge-owned{position:absolute;top:6px;right:6px;background:var(--ok);color:#fff;border-radius:50%;width:24px;height:24px;
+.badge-owned{position:absolute;top:6px;right:6px;background:var(--ok);color:var(--surface);border-radius:50%;width:24px;height:24px;
   display:grid;place-items:center;font-weight:700;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .card:not(.owned) .badge-owned{display:none}
 /* Dans la grille, la case « Je l'ai » cochée suffit : pas de second ✓ sur l'image */
@@ -492,7 +492,7 @@ html:has(#viewer[open]){overflow:hidden}
 .scan-res img{width:100%;border-radius:8px;display:block;background:var(--slot);aspect-ratio:63/88;object-fit:cover}
 .scan-res h3{margin:0;font:800 18px/1.2 var(--f-display)}
 .scan-res .meta{color:var(--muted);font-size:13px;margin:2px 0 10px}
-.scan-res .have{display:inline-block;background:var(--ok);color:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin-bottom:10px}
+.scan-res .have{display:inline-block;background:var(--ok);color:var(--surface);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin-bottom:10px}
 .scan-res .acts{display:flex;flex-direction:column;gap:8px}
 .scan-alts{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .scan-alts button{flex:none;width:72px;border:2px solid var(--line);background:var(--surface-2);border-radius:8px;padding:3px;font-size:10px;line-height:1.2;color:var(--muted)}
@@ -680,7 +680,6 @@ footer.legal a{color:var(--muted)}
 .own input,.pick input[type=checkbox]{width:19px;height:19px}
 .own:has(input:checked){background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:var(--ok)}
 .card.owned .own{background:none;color:inherit}
-.badge-owned,.scan-res .have{color:var(--surface)}
 .close,.stepper button{width:44px;height:44px}
 .close{box-shadow:var(--shadow);font-size:23px}
 .mine-row{padding-block:8px;gap:10px}
@@ -703,6 +702,7 @@ footer.legal a{color:var(--muted)}
 #dlg:has(#acMsg){max-width:min(590px,calc(100vw - 24px))}
 #dlg:has(#acMsg) h2{padding-right:44px}
 #acMsg:not(:empty){border-left:4px solid var(--accent);padding:12px;background:var(--surface-2);color:var(--fg);font-weight:600;overflow-wrap:anywhere}
+#acMsg.err:not(:empty){border-left-color:var(--bad)}
 .syncstate{opacity:1}
 .pill:is(.warn,.bad,.ok){color:var(--fg)}
 .empty{padding:36px 20px;line-height:1.65}

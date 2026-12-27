@@ -1858,7 +1858,18 @@ test("messages sous le bouton touché, sur téléphone : inscription, échange, 
   await toucherEnBas(page, "#authForm button[type=submit]");
   await page.waitForFunction(() => /pas identiques/.test(document.querySelector("#acMsg")?.textContent));
   assert.equal(await aLEcran(page, "#acMsg"), true, "erreur d'inscription visible");
+  // Une erreur a la barre rouge, une confirmation non
+  const barre = () => page.locator("#acMsg").evaluate(e => {
+    const i = document.createElement("i"); i.style.color = "var(--bad)"; document.body.append(i);
+    const rouge = getComputedStyle(i).color; i.remove(); return getComputedStyle(e).borderLeftColor === rouge; });
+  assert.equal(await barre(), true, "erreur : barre rouge");
   assert.equal(await aLEcran(page, "#authForm button[type=submit]"), true, "le bouton reste visible");
+  await page.locator(".authtabs [data-mode=login]").click();
+  await page.locator("[data-mode=forgot]").click();
+  await page.fill("[name=email]", "z@x.test");
+  await page.locator("#authForm button[type=submit]").click();
+  await page.locator("#acMsg", { hasText: "Lien envoyé" }).waitFor();
+  assert.equal(await barre(), false, "confirmation : pas de barre rouge");
   assert.deepEqual(page.errors, []);
   await page.context().close();
 
