@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur vs architecte] Passe du 2026-12-27 (14 h). L'avocat : dans une proposition d'échange, les
+  cartes font 58 px, le nom est coupé, et toucher ne faisait rien — impossible de vérifier une carte avant
+  « ✓ Accepter » / « Refuser ». Désormais chaque vignette (`minis`, js/trade.js) ouvre la fiche en grand (toucher,
+  Entrée, Espace), la suite reste dans le côté touché (« Tu donnes » / « Tu reçois »), le focus revient sur la
+  dernière vue ; nom accessible « Voir Carapuce en grand, Excellent, 4,80 € » ; hors ligne, la fiche porte le nom
+  de la proposition (`ficheNoms`), pas l'identifiant. Aucun changement d'apparence (attributs seulement). L'architecte :
+  scan de page / « Déplacer » n'ouvrant pas la cible sur les cartes (`ouvrirSur`) → PROCHAINE (son test passe par
+  tests/e2e/multiscan.test.js, zone d'une autre session : à coordonner). Relecteur GO ; testeur ROUGE (reproduit) :
+  cocher/décocher depuis la fiche d'une proposition redessinait toute la page (historique replié, retour en haut,
+  focus perdu) → sur l'onglet Propositions, plus de redessin, seul le compteur « Mes doubles » suit. Notés :
+  carte cochée HORS LIGNE depuis une proposition (ou la liste d'un partenaire) → possédée sans `ownedMeta` (jamais
+  le nom du partenaire recopié) ; pas de `cursor:pointer` sur les vignettes (style : accord du propriétaire) ;
+  image de la vignette absente de la fiche hors ligne. tests/e2e/proposition-fiche.test.js (rouge sur main ;
+  chaque correctif retiré seul rougit).
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-27 (12 h). La PROCHAINE de l'architecte, l'avocat d'accord
   (perte définitive, et l'export se présente comme le filet de sécurité) : les photos de classeur (couverture, fond,
   pages) ne suivaient pas la sauvegarde — un changement de téléphone les perdait (jamais synchronisées).
@@ -314,6 +329,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (`#q`, `#homeQ`, `#setSearch`, `#bwPickQ`, `#bwSetQ`) : le clavier reste et cache la grille. Plan : un écouteur
   délégué, Entrée → `blur()`, seulement au doigt (`pointer: coarse`), rien si `isComposing`. Effet réel à confirmer
   sur téléphone. e2e : contexte tactile vs souris, chaque champ.
+- [architecte] PROCHAINE. Après un scan de page (`importPage`) ou « Déplacer vers un autre classeur »
+  (`moveToOther`), le classeur cible ne s'ouvre pas sur les cartes ajoutées. Plan : `ouvrirSur(b, at)` dans
+  js/binder.js (retenirPage + ui.face), appelé aussi par les 3 ajouts existants ; e2e par chemin (le scan passe
+  par tests/e2e/multiscan.test.js : zone de la session du scan, à coordonner).
 - [relecteur] Pour la session du scan de page (js/multiscan.js ~327) : pendant une panne française, si tous les
   mots rendent une liste vide, `offlineError()` jette aussi les candidates par numéro ; et une case sans résultat
   pendant une panne du service peut lire `cands.panne` pour dire la cause au lieu de « Aucune carte trouvée ».
