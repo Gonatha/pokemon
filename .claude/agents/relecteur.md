@@ -109,6 +109,9 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Ta propre recommandation appliquée ?** Relis-la comme un nouveau diff : un garde-fou ajouté (« sauter si… »)
   peut rouvrir par un autre chemin le défaut que tu venais de faire corriger (#158 : photos sautées faute de
   mémoire, non comptées → « Rien de nouveau » mensonger revenu).
+- **Un « appuie encore pour confirmer » (avertissement avant une perte) ?** Rejoue-le sur la DEUXIÈME occurrence
+  (l'objet protégé a changé : le drapeau est-il réarmé ?) et avec un double toucher (le 2e appui ne doit pas
+  valoir confirmation, #73, #167).
 - **Un redessin remplacé par « rien » ou par une mise à jour sur place ?** Liste TOUS les appelants du redessin
   retiré et, pour chacun, les données de la page qui changent dans le MÊME geste que la collection (pas seulement ce
   qui dépend de la possession) : #163, un échange appliqué en arrière-plan changeait aussi l'état de l'échange, qui

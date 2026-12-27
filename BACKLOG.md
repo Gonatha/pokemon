@@ -440,6 +440,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## Fait
 
+- [relecteur] 2026-12-21 : suivi de la PR #66 (remarques non bloquantes du relecteur). Données d'un
+  enregistrement abandonné ignorées (plus de reste en mémoire) ; URL de la vidéo révoquée après 1 min
+  (téléchargement Safari pas coupé) ; moteur de son fermé avec le scanner ; pistes du canevas arrêtées si
+  l'enregistreur ne peut pas être créé ; « Nouvelle vidéo » prévient avant d'écraser une vidéo pas
+  enregistrée. Carte retirée de la liste : on garde l'anti-répétition (sinon une erreur de lecture
+  reviendrait aussitôt) mais le message le dit au lieu de « déjà reconnue ». Tests e2e (rouges sans les
+  correctifs) pour le moteur de son, « Nouvelle vidéo » et la carte retirée ; les données abandonnées, la
+  révocation différée et les pistes du canevas n'en ont pas (difficiles à observer depuis le navigateur de test).
+  PR #167 : relecteur NO-GO puis corrigé — l'avertissement de fermeture, déjà consommé, restait désarmé pour la
+  vidéo SUIVANTE (défaut de #66), et un double toucher sur « Nouvelle vidéo » ou × valait confirmation. Chaque
+  avertissement retient son heure (2e appui < 400 ms ignoré) et la mise au rebut d'une vidéo les réarme.
 - [avocat-utilisateur vs architecte] Passe du 2026-12-25 (18 h), PR #125. La PROCHAINE notée : « Annuler » une proposition
   d'échange envoyée, EN ATTENTE, la détruisait d'un seul toucher (confirmation seulement pour un échange accepté),
   alors qu'ailleurs « Annuler » défait un geste. Désormais « Retirer ta proposition envoyée à X ? Elle ne pourra pas

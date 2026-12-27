@@ -21,6 +21,9 @@ let env;
 test.before(async () => { env = await setup(FAKE_CAMERA); });
 test.after(async () => { await env.close(); });
 
+// Deux gestes voulus, pas un double toucher : un 2e appui à moins de 400 ms d'un avertissement est ignoré
+const geste = page => page.waitForTimeout(450);
+
 async function openLive(page){
   await fakeScanner(page);
   await page.locator("#scanBtn").click();
@@ -69,9 +72,14 @@ test("mode continu : chaque carte est reconnue toute seule, avec son prix et un 
   assert.equal((await ls(page, "pk.owned"))["sv01-001"], true);
   assert.equal((await ls(page, "pk.items"))?.["sv02-002"]?.q ?? 1, 1, "Mew pas touchée");
 
-  // Retirer une erreur de reconnaissance de la liste
+  // Retirer une erreur de lecture : toujours devant la caméra, elle ne revient pas (ni « gling »),
+  // et le message dit comment la scanner à nouveau (au lieu de « déjà reconnue »)
+  const avantRetrait = await page.evaluate(() => window.__notes);
   await page.getByRole("button", { name: "Retirer Mew de la liste" }).click();
   assert.equal(await items.count(), 1);
+  await page.locator("#scanDlg .scan-msg").getByText("Mew retirée de la liste").waitFor({ timeout: 5000 });
+  assert.equal(await items.count(), 1, "pas réajoutée tant qu'elle est devant la caméra");
+  assert.equal(await page.evaluate(() => window.__notes), avantRetrait, "pas de « gling »");
 
   // Son coupé : plus de « gling », bouton à jour, réglage gardé
   await page.locator("[data-live-sound]").click();
@@ -138,15 +146,34 @@ test("mode continu : une vidéo pas encore enregistrée n'est pas perdue au prem
   await page.locator(".live-rec-time").getByText(/^0:01/).waitFor({ timeout: 5000 });
   await page.locator("[data-live-stop]").click();
   await page.locator(".live-ready").waitFor();
+  // « Nouvelle vidéo » : la précédente, pas enregistrée, n'est pas écrasée sans prévenir
+  await page.locator("[data-live-rec]").click();
+  await page.locator("#toast").getByText("précédente n'est pas enregistrée").waitFor();
+  assert.equal(await page.locator(".live-ready").count(), 1, "vidéo précédente toujours proposée");
+  assert.equal(await page.locator(".scan-view.recording").count(), 0, "pas de nouvel enregistrement");
   await page.keyboard.press("Escape");
   await page.locator("#toast").getByText("pas enregistrée").waitFor();
   assert.equal(await page.locator("#scanDlg").evaluate(d => d.open), true, "1er Échap : retenu, avec un message");
+  await geste(page);
+  await page.evaluate(() => {   // le moteur de son est fermé avec le scanner
+    window.__audioClosed = 0;
+    const close = AudioContext.prototype.close;
+    AudioContext.prototype.close = function(){ window.__audioClosed++; return close.call(this); };
+  });
   await page.locator("#scanDlg .close").click();
   await page.waitForFunction(() => !document.querySelector("#scanDlg").open);
+  // L'événement « close » (qui ferme le moteur) arrive à la tâche suivante, après le passage à « fermée » :
+  // on l'attend au lieu de lire le compteur entre les deux (rouge en CI sur 03c8a1f)
+  await page.waitForFunction(() => window.__audioClosed > 0, null, { timeout: 5000 }).catch(() => {});
+  assert.equal(await page.evaluate(() => window.__audioClosed), 1, "moteur de son fermé");
   // Réouverture : séance remise à zéro, caméra relancée
   await page.locator("#scanBtn").click();
   await page.locator("#scanLive").waitFor();
   assert.equal(await page.locator(".live-panel").count(), 0);
+  // Le mode continu repart, avec un nouveau moteur de son
+  await page.locator("#scanLive").click();
+  await page.locator("[data-live-rec]").click();
+  await page.locator(".scan-view.recording").waitFor();
   assert.deepEqual(page.errors, []);
   await page.close();
 });
@@ -162,9 +189,48 @@ test("mode continu : le quitter pendant un enregistrement propose d'abord la vid
   assert.equal(await page.locator(".live-panel").count(), 1, "toujours en mode continu, vidéo proposée");
   assert.equal(await page.locator(".scan-view.recording").count(), 0, "enregistrement arrêté");
   // 2e clic : on abandonne la vidéo et on revient au scanner classique
+  await geste(page);
   await page.locator("[data-live-off]").click();
   await page.locator("#scanQ").waitFor();
   assert.equal(await page.locator(".live-panel").count(), 0);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test("mode continu : un double toucher ne vaut pas confirmation, et chaque vidéo a son propre avertissement", async () => {
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await openLive(page);
+  const filmer = async () => {
+    await page.locator("[data-live-rec]").click();
+    await page.locator(".live-rec-time").getByText(/^0:01/).waitFor({ timeout: 5000 });
+    await page.locator("[data-live-stop]").click();
+    await page.locator(".live-ready").waitFor();
+  };
+  await filmer();
+  // Double toucher sur « Nouvelle vidéo » : avertit, mais n'abandonne pas la vidéo
+  await page.locator("[data-live-rec]").dblclick();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator(".scan-view.recording").count(), 0, "pas de nouvel enregistrement");
+  assert.equal(await page.locator(".live-ready").count(), 1, "vidéo toujours proposée");
+  // Double toucher sur × : retenu
+  await page.locator("#scanDlg .close").dblclick();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator("#scanDlg").evaluate(d => d.open), true, "double toucher sur × : pas de fermeture");
+  // Vidéo 1 abandonnée volontairement (2e appui, plus tard) ; la vidéo 2 a son propre avertissement
+  await geste(page);
+  await page.locator("[data-live-rec]").click();
+  await page.locator(".scan-view.recording").waitFor();
+  await page.locator(".live-rec-time").getByText(/^0:01/).waitFor({ timeout: 5000 });
+  await page.locator("[data-live-stop]").click();
+  await page.locator(".live-ready").waitFor();
+  await page.locator("#scanDlg .close").click();
+  await page.locator("#toast").getByText("pas enregistrée").waitFor();
+  assert.equal(await page.locator("#scanDlg").evaluate(d => d.open), true, "vidéo 2 : retenue au premier clic, avec un message");
+  await geste(page);
+  await page.locator("[data-live-rec]").click();
+  await page.locator("#toast").getByText("précédente n'est pas enregistrée").waitFor();
+  assert.equal(await page.locator(".scan-view.recording").count(), 0, "« Nouvelle vidéo » avertit aussi pour la vidéo 2");
   assert.deepEqual(page.errors, []);
   await page.close();
 });
