@@ -28,6 +28,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (petit, sûr, testable en pur), l'avocat en 2e évolution. `CardfolioCore.imageSure` (une seule règle, reprise par
   trade.js) ; identifiants de carte sûrs (sans restreindre « exu-! ») ; `set_id` filtré ; textes bornés.
   Limite : les données déjà enregistrées ne sont pas nettoyées.
+  Relecteur NO-GO : `cond` (état) était encore recopié brut (aucune borne côté SQL) → code connu sinon rien. Testeur
+  ROUGE (e2e) : une proposition dont un `card_id` vaut « constructor », « __proto__ » ou « toString » faisait PLANTER
+  la page des propositions (préexistant) — `fbImg` lisait `FB.p[id]` dans le prototype → `fbDe` (clés propres).
+  Noté : une image TCGdex contenant « ! » ou « ? » (Zarbi) devient `null` dans la collection (règle d'affichage
+  existante) ; `card_id` « ../../x-1 » donne encore `setId` « ../../x » via `idSet` (sans danger constaté).
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (12 h). D'accord tous deux : l'historique de valeur des
   CLASSEURS (`pk.binderHist`, courbes 7 j / 30 j / 1 an) n'était pas dans la sauvegarde — même cas que #189. Sans

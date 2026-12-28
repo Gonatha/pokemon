@@ -1811,11 +1811,15 @@ test("échange appliqué : seules des valeurs sûres venues de l'autre personne 
       { card_id: "constructor", name: "Piège", img: null },
       { card_id: "__proto__", name: "Piège" },
       { card_id: "exu-!", name: "Zarbi !", set_id: "exu", num: "!", img: "https://assets.tcgdex.net/fr/ex/exu/!" },
-      { card_id: "s-2", name: "Carapuce", set_id: "s", img: "https://assets.tcgdex.net/fr/sv/sv03/025" },
+      { card_id: "s-2", name: "Carapuce", set_id: "s", img: "https://assets.tcgdex.net/fr/sv/sv03/025", cond: "NM" },
+      { card_id: "s-3", name: "Bulbizarre", cond: "\"><img src=x>" },
     ],
     receive: [{ card_id: "constructor", name: "x" }] };
   const { collection: c, summary } = C.applyTrade({ owned: {}, items: {}, ownedMeta: {} }, t, me);
-  assert.equal(summary.added, 3, "les deux identifiants pièges sont ignorés");
+  assert.equal(summary.added, 4, "les deux identifiants pièges sont ignorés");
+  assert.equal(summary.removed, 0, "l'identifiant piège du côté donné ne retire rien");
+  assert.equal(c.items["s-2"].c, "NM", "état connu gardé");
+  assert.equal(c.items["s-3"].c, "", "état inconnu écarté");
   assert.deepEqual(c.ownedMeta["s-1"], { name: "Pikachu", set: "Écarlate", setId: "s", n: "1", img: null }, "image étrangère et extension fabriquée écartées");
   assert.equal(c.ownedMeta["exu-!"].img, null, "image hors du modèle sûr (« ! ») : écartée");
   assert.equal(c.ownedMeta["exu-!"].setId, "exu");

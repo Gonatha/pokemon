@@ -812,7 +812,7 @@
         c.items[id] = keepCopy(c.items[id], card.cond == null ? null : card.cond);
       } else {
         c.owned[id] = true;
-        c.items[id] = { q: 1, c: card.cond || "", t: 0 };
+        c.items[id] = { q: 1, c: validCond(card.cond) ? card.cond : "", t: 0 };   // état : un code connu, sinon rien
         const setId = typeof card.set_id === "string" && SET_SUR.test(card.set_id) ? card.set_id : idSet(id);
         c.ownedMeta[id] = { name: texteSur(card.name, id), set: texteSur(card.set_name, idSet(id)), setId, n: texteSur(card.num, ""), img: imageSure(card.img) };
       }
