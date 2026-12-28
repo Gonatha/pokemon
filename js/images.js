@@ -47,6 +47,7 @@
   function demarrer(){
     if(typeof IntersectionObserver !== "function") return;   // chargement « lazy » du navigateur
     const visibles = new Set(), hd = new Map();              // hd : <img> affichée → Image en cours
+    const plusTard = new Set();                              // version nette qui n'a pas répondu
     const prises = new Set();                                // petites images déjà prises d'avance (ou essayées)
     const proches = new Set(), enVol = new Set();            // cartes bientôt à l'écran : à demander, demandées
     let avance = 0, minuterie = 0, dernier = 0, debut = 0;
@@ -59,7 +60,7 @@
       for(const e of es){
         if(e.isIntersecting) visibles.add(e.target);
         else {
-          visibles.delete(e.target);
+          visibles.delete(e.target); plusTard.delete(e.target);
           // Sortie de l'écran : le réseau va aux cartes qu'on regarde
           const t = hd.get(e.target);
           if(t){ hd.delete(e.target); t.src = ""; }
@@ -105,9 +106,9 @@
           delete img.dataset.hd; img.decoding = "sync"; img.src = url;
         }
       }).catch(() => {
-        // Version nette absente ou réseau coupé : la petite image reste, sans insister. Abandonnée parce que la
-        // carte est sortie de l'écran : elle sera redemandée à son retour.
-        if(hd.get(img) === t && img.dataset.hd === url) delete img.dataset.hd;
+        // Version nette absente ou réseau coupé : la petite image reste, sans insister. Nouvel essai au retour du
+        // réseau ou de la carte à l'écran (comme pour celle abandonnée parce qu'elle en est sortie).
+        if(hd.get(img) === t && img.dataset.hd === url) plusTard.add(img);
       }).finally(() => { if(hd.get(img) === t) hd.delete(img); planifier(); });
     }
 
@@ -116,7 +117,7 @@
       const attendues = manquantes(), candidates = [];
       for(const img of visibles){
         if(!img.isConnected){ visibles.delete(img); continue; }
-        if(img.complete && img.dataset.hd && !hd.has(img) && img.naturalWidth){
+        if(img.complete && img.dataset.hd && !hd.has(img) && !plusTard.has(img) && img.naturalWidth){
           // Le service worker a déjà rendu la version nette, ou la petite suffit pour cette vignette
           if(img.naturalWidth > LARGEUR_PETITE * 1.2 || !besoinHD(img.clientWidth, devicePixelRatio)) delete img.dataset.hd;
           else candidates.push(img);
@@ -156,7 +157,7 @@
       dernier = n;
     }, {passive:true, capture:true});
     document.addEventListener("visibilitychange", planifier);
-    addEventListener("online", planifier);
+    addEventListener("online", () => { plusTard.clear(); planifier(); });
   }
 
   return {besoinHD, placesHD, placesProches, attenteCalme, avanceUtile, ordreAvance, nettes, laisserPasser, demarrer};

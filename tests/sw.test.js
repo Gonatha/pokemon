@@ -19,7 +19,7 @@ function monter() {
     const m = caches.get(nom);
     return {
       async match(k) { const r = m.get(cle(k)); return r ? r.clone() : undefined; },
-      async put(k, res) { m.set(cle(k), res); },
+      async put(k, res) { if (env.plein) throw new Error("QuotaExceededError"); m.set(cle(k), res); },
       async add(k) { m.set(cle(k), new Response("x")); },
       // Comme le vrai : tout ou rien, rejet sur la première réponse qui n'est pas 2xx
       async addAll(reqs) {
@@ -175,14 +175,15 @@ test("sw : la version nette déjà rangée remplace la petite, sans réseau (ext
   assert.equal(await sw.demander(CARTE + "/low.webp"), "NETTE");
 });
 
-test("sw : la petite rangée ne remplace la grande que si le réseau est coupé", async () => {
+test("sw : la petite rangée ne se fait jamais passer pour la grande", async () => {
   const sw = monter();
   sw.reseau = url => new Response(url.endsWith("low.webp") ? "PETITE" : "NETTE");
   assert.equal(await sw.demander(CARTE + "/low.webp"), "PETITE");
   assert.equal(await sw.demander(CARTE + "/high.webp"), "NETTE", "en ligne : la grande est bien téléchargée");
   await sw.demander(CARTE + "9/low.webp");
   sw.reseau = HORS_LIGNE;
-  assert.equal(await sw.demander(CARTE + "9/high.webp"), "PETITE", "hors ligne : mieux que rien");
+  await assert.rejects(sw.demander(CARTE + "9/high.webp"), "hors ligne : échec, la page garde la petite affichée");
+  assert.equal(await sw.demander(CARTE + "9/low.webp"), "PETITE");
   await assert.rejects(sw.demander(CARTE + "8/low.webp"), "aucune taille en cache : échec, comme avant");
 });
 
@@ -200,4 +201,29 @@ test("sw : une image de secours rangée par une version précédente (Pokémon T
   sw.reseau = HORS_LIGNE;
   assert.equal(await sw.demander("https://images.scrydex.com/pokemon/sm35-1/small"), "ANCIENNE");
   assert.equal(await sw.demander("https://images.scrydex.com/pokemon/sm35-1/medium"), "ANCIENNE");
+});
+
+test("sw : mémoire pleine — l'image s'affiche, mais « Garder hors ligne » (cors) échoue au lieu d'annoncer un succès", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("IMAGE"); sw.plein = true;
+  assert.equal(await sw.demander(CARTE + "/low.webp"), "IMAGE");
+  await assert.rejects(sw.demander(CARTE + "/high.webp", "cors"), /Quota/);
+});
+
+test("sw : ouvrir beaucoup d'extensions n'évince pas celles gardées hors ligne", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("IMAGE");
+  const url = (s, n, t) => `https://assets.tcgdex.net/fr/x/${s}/${n}/${t}.webp`;
+  // Gardées sur un téléphone (nettes) et sur un ordinateur (petites, déjà affichées avant)
+  for (let n = 0; n < 100; n++) {
+    await sw.demander(url("tel", n, "high"), "cors");
+    await sw.demander(url("ordi", n, "low")); await sw.demander(url("ordi", n, "low"), "cors");
+  }
+  for (let s = 0; s < 25; s++) for (let n = 0; n < 200; n++) await sw.demander(url("e" + s, n, "low"));
+  await new Promise(r => setTimeout(r, 50));
+  assert.ok(sw.caches.get("images-petites-v1").size <= 4050, "les petites sont plafonnées");
+  sw.reseau = HORS_LIGNE;
+  for (let n = 0; n < 100; n++) for (const s of ["tel", "ordi"]) assert.equal(await sw.demander(url(s, n, "low")), "IMAGE", `${s} ${n}`);
+  await sw.activer();
+  assert.ok(sw.caches.has("images-petites-v1"), "gardées quand l'app change de version");
 });

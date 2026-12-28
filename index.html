@@ -1384,7 +1384,7 @@ function fbImg(id){
     if(Array.isArray(p)) return {s:p[0], l:p[1], w:[245, 734], src:"ptcg"};
     // Même illustration chez Scrydex, bien plus légère pour les vignettes : 50 et 105 Ko au lieu de 190 et 700
     const v = `https://images.scrydex.com/pokemon/${p.replace("/", "-")}`;
-    return {s:`${v}/small`, m:`${v}/medium`, l:`https://images.pokemontcg.io/${p}_hires.png`, w:[245, 734], src:"ptcg"};
+    return {s:`${v}/small`, m:`${v}/medium`, l:`https://images.pokemontcg.io/${p}_hires.png`, repli:`https://images.pokemontcg.io/${p}.png`, w:[245, 734], src:"ptcg"};
   }
   const x = FB?.s?.[id];   // extensions récentes : images hébergées par Scrydex
   if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, m:`https://images.scrydex.com/pokemon/${x}/medium`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
@@ -1549,7 +1549,7 @@ async function priceQueue(ids, force, onEach, stop){
       if(i >= ids.length || (stop && stop())) break;
       const id = ids[i++];
       // Les images à l'écran d'abord. Une fois la carte prise : attendre sans rien à charger retarderait la fin.
-      await CardfolioImages.laisserPasser();
+      do{ while(ficheAttendue) await ficheAttendue; await CardfolioImages.laisserPasser(); }while(ficheAttendue);
       if(stop && stop()) break;
       try{ await fetchPrice(id, force); }catch(e){ fail++; }
       done++; onEach && onEach(id, done);
@@ -2596,7 +2596,9 @@ function imgFail(el){
     return;
   }
   // Image TCGdex déclarée mais introuvable (fichier absent) : on tente l'image de secours
-  const im = !el.dataset.fb && el.dataset.cid ? fbImg(el.dataset.cid) : null;
+  // (Scrydex injoignable : la même image chez Pokémon TCG API, plus lourde)
+  const fb = el.dataset.cid ? fbImg(el.dataset.cid) : null;
+  const im = fb && el.src === fb.s && fb.repli ? {...fb, s:fb.repli, m:null} : el.dataset.fb ? null : fb;
   if(im){
     el.dataset.fb = 1; delete el.dataset.f;
     const big = el.closest(".holo-card");
@@ -2607,6 +2609,8 @@ function imgFail(el){
       el.insertAdjacentHTML("afterend", `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>`);
     return;
   }
+  // Fiche hors ligne : la petite image, déjà vue dans la grille, plutôt que rien
+  if(el.dataset.petite){ el.src = el.dataset.petite; delete el.dataset.petite; return; }
   const b = el.nextElementSibling;
   if(b && b.classList.contains("fb-badge")) b.remove();
   el.remove();
@@ -3409,7 +3413,7 @@ async function openCard(id, opts = {}){
         <div class="holo">
           <div class="holo-card">
             ${placeholderHTML(card.name || c.name, c.localId)}
-            ${im ? `<img src="${esc(im.l)}" style="background:url(${esc(JSON.stringify(im.s))}) center/cover" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}
+            ${im ? `<img src="${esc(im.l)}" style="background:url(${esc(JSON.stringify(im.s))}) center/cover" data-petite="${esc(im.s)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}
             <span class="glare"></span><span class="sheen"></span>
             <button type="button" class="holo-open" data-enlarge aria-label="Voir la carte en plein écran"></button>
           </div>
