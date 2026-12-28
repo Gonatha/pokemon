@@ -28,6 +28,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (rien ne se dégrade). L'avocat s'est opposé à appliquer le candidat tel quel (une 2e perte silencieuse).
   tests/e2e/classeur-image.test.js (3 tests, rouges sur main). Prochain, en une ligne (architecte) : « Le service ne
   répond pas » pour une coupure réseau partielle.
+  Relecteur NO-GO (tests) : la 1re pastille EST la couleur par défaut — « couleur inchangée » passait pour rien ; le
+  test palette ne lisait pas les couleurs → 2e pastille, couleurs vérifiées. Testeur : couleur personnalisée refusée,
+  le sélecteur gardait la valeur refusée (rechoisir la même ne redemandait rien) → il revient à la précédente.
+  Message propre à la palette (« Annuler : la photo reste, seules les couleurs de l'intérieur changent »). Noté,
+  préexistant : une palette ou une couleur de fond/page masque sans question les photos de fond et de page (gardées
+  sur l'appareil, mais plus exportées).
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (2 h). Le choix de l'avocat reporté depuis 0 h, confirmé par
   les deux : une carte cochée HORS LIGNE depuis une proposition ou la page d'un partenaire (ni chargée ni connue)

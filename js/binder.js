@@ -2788,24 +2788,26 @@
       // Photo de couverture (sur l'appareil, non synchronisée) : jamais effacée par une couleur sans accord. Avant, toucher
       // une pastille « pour voir » la détruisait, sans question ni « Annuler » (avocat, architecte)
       const photoCouverture = () => { try { return localStorage.getItem(imgKey(b.id, "cover")) != null; } catch (e) { return false; } };
-      const lacherPhoto = () => {
+      const lacherPhoto = (question = "Remplacer la photo de couverture par cette couleur ? La photo sera retirée de cet appareil.") => {
         if (!photoCouverture()) return true;
-        if (!confirm("Remplacer la photo de couverture par cette couleur ? La photo sera retirée de cet appareil.")) return false;
+        if (!confirm(question)) return false;
         try { localStorage.removeItem(imgKey(b.id, "cover")); } catch (e) { /* rien */ }
         return true;
       };
       const apply = val => {
         const y = store.get(b.id);
-        if (scope === "cover") { if (!lacherPhoto()) return; y.color = val; }
+        if (scope === "cover") { if (!lacherPhoto()) return false; y.color = val; }
         else if (scope === "inside") { y.bg = val; y.pageBg = {}; }
         else { y.pageBg = { ...(y.pageBg || {}), [faceNow]: val }; }
         store.save(y); render(true);
+        return true;
       };
       d.querySelectorAll("[data-scope]").forEach(s => s.onclick = () => { scope = s.dataset.scope; d.querySelectorAll("[data-scope]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
       // Palette : avec une photo de couverture, on demande ; refusé, la photo reste et seules les couleurs changent
-      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto(); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
+      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto("Appliquer aussi cette palette à la couverture ? La photo de couverture sera retirée de cet appareil.\n\nAnnuler : la photo reste, seules les couleurs de l'intérieur changent."); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
       d.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
-      d.querySelector("#bsColor").onchange = e => apply(e.target.value);
+      // Refusée : le sélecteur revient à la couleur d'avant (sinon rechoisir la même ne redemanderait rien — testeur)
+      d.querySelector("#bsColor").onchange = e => { if (apply(e.target.value)) e.target.defaultValue = e.target.value; else e.target.value = e.target.defaultValue; };
       d.querySelectorAll("[data-pat]").forEach(s => s.onclick = () => { const y = store.get(b.id); y.pattern = s.dataset.pat || null; store.save(y); render(true); d.querySelectorAll("[data-pat]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
       d.querySelector("#bsMatchBtn").onclick = async e => {
         e.currentTarget.disabled = true; e.currentTarget.textContent = "Analyse des couleurs…";
