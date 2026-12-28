@@ -92,7 +92,17 @@
       },
       async resetPassword(email){ unwrap(await supa.auth.resetPasswordForEmail(email, { redirectTo: siteUrl })); },
       async updatePassword(password){ unwrap(await supa.auth.updateUser({ password })); },
-      async signOut(){ await supa.auth.signOut(); },
+      // « Se déconnecter » : CET appareil (portée locale — la session est retirée de l'appareil avant la requête,
+      // sans dépendre du réseau). Avant, portée globale par défaut : se déconnecter du téléphone déconnectait
+      // l'ordinateur, et sans réseau la session restait alors que l'écran disait « Déconnecté » (avocat).
+      // `partout` : tous les appareils (après « Effacer mes données en ligne »).
+      // Partout refusé (réseau tombé après l'effacement…) : au moins CET appareil, sinon la session restait alors que
+      // l'écran dit « Déconnecté » (relecteur)
+      async signOut(opts){
+        const partout = !!(opts && opts.partout);
+        const r = await supa.auth.signOut({ scope: partout ? "global" : "local" });
+        if(partout && r && r.error) await supa.auth.signOut({ scope: "local" });
+      },
       async getDetails(){ return unwrap(await supa.from("account_details").select("first_name, last_name, birth_date").eq("user_id", uid()).maybeSingle()); },
       async saveDetails(d){
         return unwrap(await supa.from("account_details").upsert({ user_id: uid(), ...d, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
@@ -760,7 +770,8 @@
           await Cloud.api.deleteMyData();
           // Rien ne repart en se déconnectant (avant : des modifications en attente recréaient la collection)
           dirty = false; stampQueued = false; clearTimeout(pushTimer); clearTimeout(retryTimer);
-          Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut();
+          // Données effacées : tous les appareils sont déconnectés (comme avant), aucun ne les renverra
+          Cloud.profile = null; Cloud.details = null; emit("profile"); await signOut(true);
         } finally { effacement = false; }
       }, "Données en ligne effacées");
     };
@@ -832,10 +843,10 @@
     toast("Déconnecté");
     emit("auth");
   }
-  async function signOut(){
+  async function signOut(partout){
     // Dernier envoi des modifications en attente avant de couper la session
     if(dirty || stampQueued){ try{ await sync(); }catch(e){} }
-    try{ await Cloud.api.signOut(); }catch(e){ console.warn(e); }
+    try{ await Cloud.api.signOut({ partout: partout === true }); }catch(e){ console.warn(e); }
     if(dlg.open) dlg.close();
     signedOut();
   }

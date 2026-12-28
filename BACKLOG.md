@@ -19,6 +19,22 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (10 h). Désaccord : l'architecte proposait la réimpression
+  qui réutilise des fiches sans image (js/print.js) ; l'avocat a trouvé plus grave HORS de la liste, en relisant les
+  gestes de sortie : « Se déconnecter » appelait `supa.auth.signOut()` sans portée, donc GLOBALE — se déconnecter du
+  téléphone déconnectait aussi l'ordinateur (ses ajouts ne partaient plus) — et, sans réseau, la session restait
+  enregistrée alors que l'écran disait « Déconnecté » (appareil prêté : vie privée). Vérifié dans auth-js 2.121.0
+  (chargé par `@supabase/supabase-js@2`) : en portée locale, la session est retirée AVANT la requête. Retenu
+  l'avocat. Portée locale pour « Se déconnecter » ; « Effacer mes données en ligne » garde la portée globale (tous
+  les appareils déconnectés, comme avant : aucun ne renverra les données). tests/cloud-deconnexion.test.js extrait
+  l'adaptateur `supabaseApi` et l'appelle avec un faux client (le faux serveur e2e ne voit pas la portée) — rouge sur
+  main. Pas de VERSION : `/js/` est servi réseau d'abord (et #188, d'une autre session, touche sw.js). Suivant :
+  la réimpression (architecte), puis `pk.binderHist` dans la sauvegarde (après #188, qui touche index.html et core.js).
+  Relecteur GO (repli ajouté : « partout » refusé faute de réseau → au moins cet appareil), testeur VERT (e2e des
+  deux boutons « Se déconnecter » et de l'effacement : tests/e2e/deconnexion.test.js). Noté (relecteur) : plus de
+  « se déconnecter partout » explicite (appareil volé) — à proposer ; vérifier si un changement de mot de passe
+  révoque les autres sessions. La garantie « sans réseau » dépend de la version d'auth-js servie (`@2` non figé).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
   valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de
   téléphone, importer : cartes, classeurs et photos revenaient, pas la courbe (« L'historique commence aujourd'hui »).
