@@ -69,3 +69,78 @@ test("classeur : page marquée « image » sans la photo sur cet appareil (synch
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Une couleur ou une palette ne détruit plus la photo de couverture sans accord (avant : une pastille touchée
+// « pour voir » l'effaçait, sans question ni retour possible)
+const couleur = page => page.evaluate(() => JSON.parse(localStorage.getItem("pk.binders")).a.color);
+function repondre(page, accepter){
+  const vus = [];
+  page.on("dialog", d => { vus.push(d.message()); accepter ? d.accept() : d.dismiss(); });
+  return vus;
+}
+
+test("classeur : une pastille de couleur sur une photo de couverture demande d'abord ; refusé, rien ne change", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  const avant = await couleur(page);
+  // Pas la 1re pastille : c'est la couleur par défaut, « inchangée » passerait pour une mauvaise raison (relecteur)
+  assert.notEqual(await page.locator(".bw-swatches .sw[data-val]").nth(1).getAttribute("data-val"), avant);
+  await page.locator(".bw-swatches .sw[data-val]").nth(1).click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /Remplacer la photo de couverture/);
+  assert.deepEqual(await photos(page), { cover: true, bg: true, p0: true }, "photo gardée");
+  assert.equal(await couleur(page), avant, "couleur inchangée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : pastille acceptée → couleur posée, photo retirée ; sans photo, aucune question", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, true);
+  const sw = page.locator(".bw-swatches .sw[data-val]").nth(1);
+  const val = await sw.getAttribute("data-val");
+  assert.notEqual(val, await couleur(page));
+  await sw.click();
+  assert.equal(vus.length, 1);
+  assert.deepEqual(await photos(page), { cover: false, bg: true, p0: true });
+  assert.equal(await couleur(page), val);
+  await page.locator(".bw-swatches .sw[data-val]").nth(2).click();
+  assert.equal(vus.length, 1, "plus de photo : plus de question");
+  assert.equal(await couleur(page), await page.locator(".bw-swatches .sw[data-val]").nth(2).getAttribute("data-val"));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : palette sur une photo de couverture — refusée, la photo reste ; acceptée, la couverture prend sa couleur", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  const pal = await page.evaluate(() => CardfolioBinder.PALETTES.find(p => p.id === "foret"));
+  await page.locator('[data-pal="foret"]').click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /Appliquer aussi cette palette à la couverture/);
+  assert.equal((await photos(page)).cover, true, "refusé : photo gardée");
+  const lu = () => page.evaluate(() => { const b = JSON.parse(localStorage.getItem("pk.binders")).a; return { color: b.color, bg: b.bg }; });
+  assert.deepEqual(await lu(), { color: pal.cover, bg: pal.bg }, "refusé : les couleurs de la palette s'appliquent quand même");
+  page.removeAllListeners("dialog");
+  repondre(page, true);
+  await page.locator('[data-pal="foret"]').click();
+  assert.equal((await photos(page)).cover, false, "accepté : photo retirée, la palette se voit");
+  assert.deepEqual(await lu(), { color: pal.cover, bg: pal.bg });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Couleur personnalisée refusée : le champ ne doit pas garder la couleur non appliquée (le navigateur n'émet pas
+// « change » si on rechoisit la même valeur : la question ne reviendrait pas et rien ne se passerait)
+test("classeur : couleur personnalisée refusée → le champ revient à sa valeur d'avant", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  const champ = page.locator("#bsColor");
+  const avant = await champ.inputValue();
+  await champ.fill("#00ff00");
+  assert.equal(vus.length, 1);
+  assert.equal((await photos(page)).cover, true);
+  assert.equal(await champ.inputValue(), avant, "le champ garde la couleur refusée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
