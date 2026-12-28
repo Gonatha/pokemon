@@ -1378,17 +1378,20 @@ const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : n
 function imgOf(id, base){
   return fbImg(id) || (base ? {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""} : null);
 }
+// Clés propres seulement : un identifiant « constructor » (proposition d'échange fabriquée) lisait une fonction héritée
+// et faisait planter la page des propositions (testeur)
+const fbDe = (table, id) => table && Object.prototype.hasOwnProperty.call(table, id) && typeof table[id] !== "function" ? table[id] : null;
 function fbImg(id){
-  const p = FB?.p?.[id];
+  const p = fbDe(FB?.p, id);
   if(p){
     if(Array.isArray(p)) return {s:p[0], l:p[1], w:[245, 734], src:"ptcg"};
     // Même illustration chez Scrydex, bien plus légère pour les vignettes : 50 et 105 Ko au lieu de 190 et 700
     const v = `https://images.scrydex.com/pokemon/${p.replace("/", "-")}`;
     return {s:`${v}/small`, m:`${v}/medium`, l:`https://images.pokemontcg.io/${p}_hires.png`, repli:`https://images.pokemontcg.io/${p}.png`, w:[245, 734], src:"ptcg"};
   }
-  const x = FB?.s?.[id];   // extensions récentes : images hébergées par Scrydex
+  const x = fbDe(FB?.s, id);   // extensions récentes : images hébergées par Scrydex
   if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, m:`https://images.scrydex.com/pokemon/${x}/medium`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
-  const t = FB?.t?.[id];
+  const t = fbDe(FB?.t, id);
   if(t){ const b = `https://assets.tcgdex.net/${lang}/${t}`; return {s:`${b}/low.webp`, l:`${b}/high.webp`, w:[245, 600], src:"equiv"}; }
   return null;
 }

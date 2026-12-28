@@ -782,13 +782,23 @@
     if (!applied) return "keep";
     return same(canon(tradeNote(collection, t, me).cards), canon(note.cards)) ? "apply" : "changed";
   }
+  /* Ce qu'un échange reçu écrit dans MA collection vient de l'autre personne (la base ne fait que borner les
+   * longueurs) : seulement des valeurs sûres. Avant, `img` était recopiée telle quelle — une adresse quelconque, chargée
+   * ensuite par les vignettes (pistage), enregistrée et synchronisée — et `card_id: "constructor"` créait
+   * `items.constructor` (architecte). Les identifiants de carte ne sont pas restreints en caractères (Zarbi « exu-! »). */
+  const IMG_SURE = /^https:\/\/assets\.tcgdex\.net\/[\w./-]+$/;
+  function imageSure(u) { return typeof u === "string" && IMG_SURE.test(u) ? u : null; }
+  const idCarteSur = (id) => typeof id === "string" && id.length > 0 && id.length <= 64 && !(id in Object.prototype) && !/[\s"'<>\\]/.test(id);
+  const SET_SUR = /^[A-Za-z0-9][\w.-]{0,63}$/;
+  const texteSur = (v, d) => (typeof v === "string" && v.trim() ? v.slice(0, 120) : d);
   function applyTrade(collection, t, me) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
     const summary = { removed: 0, added: 0, missing: [] };
     for (const card of give) {
-      const id = card.card_id;
-      if (!c.owned[id]) { summary.missing.push(id); continue; }
+      const id = card && card.card_id;
+      if (!idCarteSur(id)) continue;
+      if (!hasOwn(c.owned, id) || !c.owned[id]) { summary.missing.push(id); continue; }
       const before = normalizeItem(c.items[id]);
       const it = removeCopy(before, card.cond == null ? null : card.cond);
       if (!it) { delete c.owned[id]; delete c.items[id]; delete c.ownedMeta[id]; }
@@ -796,13 +806,15 @@
       summary.removed++;
     }
     for (const card of receive) {
-      const id = card.card_id;
-      if (c.owned[id]) {
+      const id = card && card.card_id;
+      if (!idCarteSur(id)) continue;
+      if (hasOwn(c.owned, id) && c.owned[id]) {
         c.items[id] = keepCopy(c.items[id], card.cond == null ? null : card.cond);
       } else {
         c.owned[id] = true;
-        c.items[id] = { q: 1, c: card.cond || "", t: 0 };
-        c.ownedMeta[id] = { name: card.name || id, set: card.set_name || idSet(id), setId: card.set_id || idSet(id), n: card.num || "", img: card.img || null };
+        c.items[id] = { q: 1, c: validCond(card.cond) ? card.cond : "", t: 0 };   // état : un code connu, sinon rien
+        const setId = typeof card.set_id === "string" && SET_SUR.test(card.set_id) ? card.set_id : idSet(id);
+        c.ownedMeta[id] = { name: texteSur(card.name, id), set: texteSur(card.set_name, idSet(id)), setId, n: texteSur(card.num, ""), img: imageSure(card.img) };
       }
       summary.added++;
     }
@@ -1473,7 +1485,7 @@
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, imageSure, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
