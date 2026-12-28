@@ -3367,7 +3367,7 @@ async function openCard(id, opts = {}){
     // Ni chargée ni connue (hors ligne, depuis une proposition ou la page d'un partenaire) : le nom de la liste, à
     // compléter (extension, image) à la prochaine ouverture de l'extension — sinon elle manquait à la recherche
     // hors ligne et « Mes doubles » montrait son identifiant
-    : !inSet ? CardfolioCore.ficheProvisoire(id, ficheNoms[id], SUBSETS[sid]?.name || briefSet(sid)?.name || sid, c.localId) : null;
+    : !inSet ? CardfolioCore.ficheProvisoire(id, ficheNoms[id], SUBSETS[sid]?.name || briefSet(sid)?.name || "", c.localId) : null;
   const p = prices[id] || {};
   await fbReady;
   clearTimeout(lent);

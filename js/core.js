@@ -1094,7 +1094,7 @@
     const s = isObj(set) ? set : {}, x = isObj(c) ? c : {};
     // Carte OU extension en anglais (liste des séries chargée pendant la panne : nom d'extension anglais) (testeur)
     const enAnglais = lang !== "en" && (!!x.en || !!s.en);
-    const a = isObj(ancienne) && typeof ancienne.name === "string" && ancienne.name && !ancienne.en ? ancienne : null;
+    const a = isObj(ancienne) && typeof ancienne.name === "string" && ancienne.name && !ancienne.en && !ancienne.prov ? ancienne : null;
     if (enAnglais && a) return { ...a, setId: a.setId || s.id, img: a.img || x.image || null };
     const f = { name: x.name, set: s.name, setId: s.id, n: x.localId, img: x.image || (isObj(ancienne) && ancienne.img) || null };
     if (enAnglais) f.en = true;
@@ -1106,7 +1106,8 @@
   function ficheProvisoire(id, nom, nomExtension, numero) {
     const name = typeof nom === "string" ? nom.trim() : "";
     if (!name || name === id) return null;
-    const f = { name, n: numero != null && numero !== "" ? String(numero) : String(id).slice(String(id).lastIndexOf("-") + 1), img: null };
+    // `prov` : le nom vient d'une liste (peut-être en anglais) ; la vraie fiche le remplace toujours (relecteur)
+    const f = { name, n: numero != null && numero !== "" ? String(numero) : String(id).slice(String(id).lastIndexOf("-") + 1), img: null, prov: true };
     if (typeof nomExtension === "string" && nomExtension.trim()) f.set = nomExtension.trim();
     return f;
   }
@@ -1114,7 +1115,7 @@
   // alors que la carte ET son extension sont maintenant connues en français.
   function ficheIncomplete(m, c, lang, set) {
     const x = isObj(c) ? c : {};
-    return !isObj(m) || !m.setId || (!m.img && !!x.image) || (!!m.en && lang !== "en" && !x.en && !(isObj(set) && set.en));
+    return !isObj(m) || !m.setId || !!m.prov || (!m.img && !!x.image) || (!!m.en && lang !== "en" && !x.en && !(isObj(set) && set.en));
   }
   // Les cartes possédées, telles que l'appareil les connaît (`ownedMeta`), au format d'une recherche TCGdex : pour
   // répondre « est-ce que je l'ai ? » sans réseau. Une carte sans nom enregistré est ignorée (jamais devinée).

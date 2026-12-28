@@ -84,3 +84,31 @@ test("hors ligne, depuis la page d'un partenaire : la carte cochée garde son no
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Carte SEULE dans un classeur, hors ligne : fiche ouverte sans flèches, cochée avec le nom que le classeur connaît.
+// Nom inconnu du classeur : son libellé de remplacement (« Carte n° 003 ») n'est jamais enregistré comme un nom.
+for(const [libelle, connue] of [["nom connu du classeur", true], ["nom inconnu du classeur", false]]){
+  test(`hors ligne, carte seule dans un classeur (${libelle})`, { timeout: 60000 }, async () => {
+    const page = await openApp(env.browser, env.url, { hash: "classeurs",
+      prepare: ctx => ctx.route(/api\.tcgdex\.net\/v2\/\w+\/(cards|sets)/, r => r.abort()) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => window.BinderUI && window.CardfolioBinder);
+    await page.evaluate(connue => {
+      const b = window.CardfolioBinder.create({ id: "b1", name: "T", cols: 3, rows: 3, sheets: 1 });
+      b.slots[0] = "sv01-003";
+      binders = { b1: b }; LS.set("pk.binders", binders);
+      if(connue) LS.set("pk.set.fr.sv01", { t: Date.now(), d: { id: "sv01", name: "Écarlate et Violet", cards: [{ id: "sv01-003", localId: "003", name: "Carapuce" }] } });
+      location.hash = "classeur-b1";
+    }, connue);
+    await page.locator('.bd-pocket[data-id="sv01-003"]').click();
+    await page.locator("#dlgOwn").waitFor();
+    assert.equal(await page.locator("#dlg .fiche-nav").count(), 0, "carte seule : pas de flèches");
+    await page.locator("#dlgOwn").check();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.owned") || "{}")["sv01-003"]);
+    const f = await fiche(page, "sv01-003");
+    if(connue) assert.equal(f?.name, "Carapuce");
+    else assert.doesNotMatch(f?.name || "", /^Carte n°/, "le libellé de remplacement n'est pas un nom");
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+}
