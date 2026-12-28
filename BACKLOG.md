@@ -26,6 +26,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   attendre un service qui n'est pas en cause. Le titre suit désormais la même règle que `causeRecherche` : statut
   d'erreur → « Le service ne répond pas » ; sans réponse → « Le réseau ne répond pas » (« Hors ligne » si le
   navigateur le sait). tests/e2e/accueil-hors-ligne.test.js (rouge sur main).
+  Fusionné : #183 (testeur VERT avec 4 tests de plus, relecteur GO).
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (4 h). Le candidat « une palette ne retire pas la photo de
   couverture » RETOURNÉ par les deux : l'envers était plus grave — toucher une pastille de couleur (portée
@@ -42,6 +43,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Message propre à la palette (« Annuler : la photo reste, le reste de la palette s'applique »). Noté,
   préexistant : une palette ou une couleur de fond/page masque sans question les photos de fond et de page (gardées
   sur l'appareil, mais plus exportées).
+  Fusionné : #182.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (2 h). Le choix de l'avocat reporté depuis 0 h, confirmé par
   les deux : une carte cochée HORS LIGNE depuis une proposition ou la page d'un partenaire (ni chargée ni connue)
