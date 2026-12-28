@@ -4027,7 +4027,7 @@ $("#importFile").addEventListener("change", async e => {
       cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés"),
       photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées"),
       jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`,
-      classeursHist && `historique de ${pl(classeursHist, "classeur récupéré", "classeurs récupéré")}`].filter(Boolean).join(", ");
+      classeursHist && `historique récupéré pour ${pl(classeursHist, "classeur", "classeurs")}`].filter(Boolean).join(", ");
     const gardes = [cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "",
       photosKo ? `${pl(photosKo, "photo de classeur non récupérée", "photos de classeur non récupérées")} : mémoire de l'appareil pleine` : ""].filter(Boolean).join(" ; ");
     // Des photos n'ont pas pu revenir : jamais « Rien de nouveau : tout était déjà là » (elles n'y étaient pas)

@@ -1797,3 +1797,9 @@ test("historique de valeur importé : point de comparaison seulement du même mo
   assert.equal(C.importHistory(local, { cur: { d: "2026-12-20", mode: "avg30", cards: { "constructor": [1, 1], "x y": [1, 1] } } }, "2026-12-28", "avg30").hist.ref, null);
 });
 
+test("historique de valeur importé : les Zarbi « exu-! » et « exu-? » sont de vraies cartes", () => {
+  const local = { ref: null, cur: { d: "2026-12-28", mode: "avg30", cards: {} }, days: [] };
+  const r = C.importHistory(local, { cur: { d: "2026-12-20", mode: "avg30", cards: { "exu-!": [1, 1], "exu-?": [2, 1] } } }, "2026-12-28", "avg30");
+  assert.deepEqual(Object.keys(r.hist.ref.cards).sort(), ["exu-!", "exu-?"]);
+});
+

@@ -782,3 +782,15 @@ test("historique des classeurs dans la sauvegarde : jours ajoutés sans rien éc
   assert.deepEqual(Object.keys(B.exportHistory({ a: local.a, zz: {} }, binders)), ["a"]);
   assert.deepEqual(B.importHistory(local, "n'importe quoi", "2026-12-28", binders), { hists: local, classeurs: 0, jours: 0 });
 });
+
+test("historique des classeurs importé : les Zarbi « ! » et « ? » (exu-!, exu-?) restent dans le point de comparaison", () => {
+  const snap = { d: "2026-12-26", cards: { "exu-!": [300, 1], "exu-?": [200, 1] } };
+  const r = B.importHistory({}, { a: { days: [{ d: "2026-12-26", v: 5 }], snap } }, "2026-12-28", { a: { id: "a" } });
+  assert.deepEqual(r.hists.a.prev, snap);
+});
+
+test("historique des classeurs importé : une date impossible est écartée", () => {
+  const r = B.importHistory({}, { a: { days: [{ d: "0000-99-99", v: 1 }, { d: "2026-02-30", v: 1 }, { d: "2026-02-28", v: 2 }] } }, "2026-12-28", { a: {} });
+  assert.deepEqual(r.hists.a.days.map(x => x.d), ["2026-02-28"]);
+});
+

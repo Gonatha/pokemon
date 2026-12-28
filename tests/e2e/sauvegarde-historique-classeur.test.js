@@ -35,7 +35,7 @@ test("sauvegarde : l'historique des classeurs est exporté, puis récupéré sur
   await b.waitForFunction(() => ((JSON.parse(localStorage.getItem("pk.binderHist") || "{}").a || {}).days || []).some(x => x.d === "2026-11-01"), null, { timeout: 5000 });
   const recus = await jours(b);
   for(const j of HIST.a.days) assert.ok(recus.includes(j.d), `jour ${j.d} récupéré`);
-  assert.match(await b.locator(".toast").innerText(), /historique de 1 classeur récupéré/);
+  assert.match(await b.locator(".toast").innerText(), /historique récupéré pour 1 classeur/);
   // Le classeur ouvert (son historique relevé du jour) ne réécrit pas l'ancien : les jours importés restent
   await b.evaluate(() => { location.hash = "classeur-a"; });
   await b.locator(".bd-where").waitFor();
@@ -44,7 +44,7 @@ test("sauvegarde : l'historique des classeurs est exporté, puis récupéré sur
   // Réimporter : rien de nouveau
   await b.locator("#importFile").setInputFiles({ name: "sauvegarde2.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fichier)) });
   await b.waitForTimeout(400);
-  assert.doesNotMatch(await b.locator(".toast").innerText(), /historique de/);
+  assert.doesNotMatch(await b.locator(".toast").innerText(), /historique récupéré/);
   assert.deepEqual(b.errors, []);
   await b.context().close();
 });

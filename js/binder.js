@@ -607,10 +607,12 @@
    * fiable, comme `CardfolioCore.importHistory`, #189) : classeurs présents sur l'appareil seulement ; jours de
    * l'appareil jamais écrasés, jours du fichier antérieurs à aujourd'hui ; point de comparaison (`prev`) repris
    * seulement s'il manque ; clés héritées (« constructor », « __proto__ ») écartées. Rend { hists, classeurs, jours }. */
-  const JOUR_H = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE_H = /^[A-Za-z0-9][\w.-]{0,63}$/;
+  const JOUR_H = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE_H = /^[A-Za-z0-9][\w.!?%-]{0,63}$/;
+  // Une vraie date (« 0000-99-99 » passait la forme et donnait « Invalid Date » sur le graphique — relecteur)
+  const jourReel = d => typeof d === "string" && JOUR_H.test(d) && !isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
   const propre = (o, k) => isPlain(o) && Object.prototype.hasOwnProperty.call(o, k) && !(k in Object.prototype);
   function releveHist(s) {
-    if (!isPlain(s) || typeof s.d !== "string" || !JOUR_H.test(s.d) || !isPlain(s.cards)) return null;
+    if (!isPlain(s) || !jourReel(s.d) || !isPlain(s.cards)) return null;
     const cards = {};
     for (const id of Object.keys(s.cards)) {
       const e = s.cards[id];
@@ -638,7 +640,7 @@
       const ldays = Array.isArray(l.days) ? l.days.filter(x => x && typeof x.d === "string") : [];
       const vus = new Set(ldays.map(x => x.d)), neufs = [];
       for (const x of Array.isArray(f.days) ? f.days : []) {
-        if (!isPlain(x) || typeof x.d !== "string" || !JOUR_H.test(x.d) || (today && x.d >= today) || vus.has(x.d)) continue;
+        if (!isPlain(x) || !jourReel(x.d) || (today && x.d >= today) || vus.has(x.d)) continue;
         if (typeof x.v !== "number" || !isFinite(x.v) || x.v < 0 || x.v >= 1e9) continue;
         vus.add(x.d);
         neufs.push({ d: x.d, v: borne(x.v), mk: borne(x.mk), ch: borne(x.ch) });
