@@ -343,9 +343,13 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
 
   /* Ouvre la fenêtre d'impression.
    * env = {dlg, set:{id,name}, cards:[{id,name,localId,image}], total, imgOf, fbImg, lang, toast, track} */
+  // La fenêtre est réutilisée : un rendu lancé dans une ouverture précédente (fermée entre-temps) ne touche plus à la
+  // nouvelle — ni sa note (« Préparation… 4/4 » restait), ni ses boutons (testeur)
+  let ouverture = null;
   function open(env) {
     const dlg = env.dlg, cards = env.cards;
     if (!cards.length) { env.toast?.("Aucune carte manquante : l'extension est complète !"); return; }
+    const ici = ouverture = {};
     const prefs = loadPrefs();
     const mark0 = typeof prefs.mark === "string" ? prefs.mark : P.DEFAULT_MARK;
     const paperOpts = Object.entries(P.PAPERS).map(([k, p]) =>
@@ -373,7 +377,7 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
     const opts = () => ({ mark: P.cleanMark($("#prMark").value), paper: $("#prPaper").value, gray: $("#prGray").checked, cuts: $("#prCuts").checked });
     let token = {};                                   // change à chaque fermeture : stoppe une préparation en cours
     let cache = null;                                 // {key, rendered} : « Imprimer » puis « PDF » ne refait pas les images
-    const busy = on => { $("#prPrint").disabled = $("#prPdf").disabled = on; };
+    const busy = on => { if (ouverture !== ici) return; $("#prPrint").disabled = $("#prPdf").disabled = on; };
 
     const summary = () => {
       const o = opts(), lay = P.layout(cards.length, o);
@@ -395,7 +399,7 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
 
     // Message sous les boutons : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
     // (progression : on ne défile qu'au premier pas, pour ne pas ramener de force qui fait défiler ailleurs)
-    const note = (t, defiler = true) => { const m = $("#prNote"); if (!m) return; m.textContent = t; if (defiler) m.scrollIntoView({ block: "nearest" }); };
+    const note = (t, defiler = true) => { if (ouverture !== ici) return; const m = $("#prNote"); if (!m) return; m.textContent = t; if (defiler) m.scrollIntoView({ block: "nearest" }); };
     async function prepare() {
       const o = opts(), key = JSON.stringify([o.mark, o.gray]);
       // Même rendu déjà prêt : repris tel quel s'il est complet ; s'il lui manque des images (préparé hors ligne), elles
@@ -403,8 +407,10 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
       const meme = cache && cache.key === key;
       if (meme && !cache.rendered.some(x => x.missing)) return { o, rendered: cache.rendered };
       const mine = token = {};
+      // Le message du rendu précédent (« PDF prêt… ») ne reste pas affiché pendant le nouveau (testeur)
+      note("Préparation des cartes…");
       const rendered = await renderAll(cards, env, o,
-        (k, n) => { note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open, meme ? cache.rendered : null);
+        (k, n) => { if (mine === token) note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open, meme ? cache.rendered : null);
       if (!rendered) return null;
       cache = { key, rendered };
       return { o, rendered };

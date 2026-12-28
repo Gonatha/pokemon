@@ -40,11 +40,62 @@ test("imprimer les manquantes : préparé sans images, le réseau revenu, « PDF
   const pdf = fs.readFileSync(await dl2.path()).toString("latin1");
   assert.equal((pdf.match(/\/Filter \/DCTDecode/g) || []).length, 3, "toujours trois cartes");
 
-  // Tout est prêt sauf l'introuvable : « Imprimer » ne redemande que lui
-  const avant = etat.demandes;
+  // Tout est prêt sauf l'introuvable : « Imprimer » ne refait que lui. Compté par les rendus JPEG (toBlob) : les
+  // requêtes ne prouvent rien, les images déjà chargées revenant du cache mémoire sans requête (relecteur)
+  await page.evaluate(() => { window.__rendus = 0; const t = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function(...a){ window.__rendus++; return t.apply(this, a); }; });
   await page.locator("#prPrint").click();
   await page.locator("#prNote", { hasText: "Fenêtre d'impression ouverte" }).waitFor();
-  assert.ok(etat.demandes - avant <= 2, `images redemandées : ${etat.demandes - avant} (seulement Dracaufeu, fr puis en)`);
+  assert.equal(await page.evaluate(() => window.__rendus), 1, "seule la carte sans image est refaite");
   assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Images retenues à la demande (déterministe) : `lache()` les laisse passer.
+async function ouvreImpression(){
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01" });
+  const png = fs.readFileSync(path.join(__dirname, "../../icons/icon-512.png"));
+  const etat = { coupe: true, barrage: null, lache: () => {} };
+  etat.retiens = () => { etat.barrage = new Promise(ok => { etat.lache = ok; }); };
+  await page.context().route("https://assets.tcgdex.net/**", async route => {
+    await etat.barrage;
+    if(etat.coupe) return route.abort();
+    return route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png });
+  });
+  await page.locator('.card[data-id="sv01-001"]').waitFor();
+  await page.locator(".acts summary").click();
+  await page.locator("#printMissing").click();
+  await page.locator("#prPdf").waitFor();
+  return { page, etat };
+}
+
+test("imprimer les manquantes : pendant le nouvel essai (images lentes), la note n'annonce plus « PDF prêt »", async () => {
+  const { page, etat } = await ouvreImpression();
+  await Promise.all([page.waitForEvent("download"), page.locator("#prPdf").click()]);
+  await page.locator("#prNote", { hasText: "4 cartes sans image" }).waitFor();
+  etat.coupe = false;
+  etat.retiens();
+  await page.locator("#prPdf").click();
+  assert.equal(await page.locator("#prPdf").isDisabled(), true);
+  assert.equal(await page.locator("#prPrint").isDisabled(), true);
+  const note = await page.locator("#prNote").textContent();
+  etat.lache();
+  assert.doesNotMatch(note, /PDF prêt/, "l'ancien message reste affiché pendant que les images sont retentées");
+  await page.context().close();
+});
+
+test("imprimer les manquantes : fenêtre fermée pendant le rendu puis rouverte, aucune note de l'ancien rendu", async () => {
+  const { page, etat } = await ouvreImpression();
+  etat.coupe = false;
+  etat.retiens();
+  await page.locator("#prPdf").click();
+  await page.locator("#dlg .close").click();
+  await page.locator(".acts summary").click();
+  if(!await page.locator("#printMissing").isVisible()) await page.locator(".acts summary").click();
+  await page.locator("#printMissing").click();
+  await page.locator("#prPdf").waitFor();
+  etat.lache();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#prNote").textContent(), "");
   await page.context().close();
 });
