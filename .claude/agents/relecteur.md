@@ -115,6 +115,11 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Un rendu DIFFÉRÉ (écouteur `close`, minuteur, fin de chargement) ?** Il revérifie l'ADRESSE au moment de
   rendre — `view` et l'onglet survivent à un « retour » — et relit l'état à restituer (focus, dépliés, défilement)
   APRÈS l'attente, pas avant ; une fiche ouverte entre-temps reporte le rendu à sa fermeture (#169).
+- **Un objet indexé par des clés venues d'un FICHIER (import) ?** Essaie `constructor`, `toString`, `__proto__` :
+  `obj[id] || défaut` rend une fonction héritée. Filtre les clés (forme d'identifiant, hors `Object.prototype`) ET lis
+  par `hasOwn` — une donnée déjà enregistrée ferait sinon planter l'app à CHAQUE démarrage (#189).
+- **Une clé ajoutée à l'écouteur `storage` ?** Si sa relecture redessine ou réécrit, essaie DEUX onglets au repos dans
+  des états différents (mode de prix…) et compte les écritures : ils peuvent se relancer sans fin (#189).
 - **Un libellé d'AFFICHAGE devient une donnée ENREGISTRÉE (nom de fiche, nom d'extension) ?** Remonte à sa source
   et liste ses valeurs de repli (« Carte n° 003 », un identifiant, un code d'extension « sv01 », un nom anglais) :
   chacune serait synchronisée et publiée. Ne passe que les valeurs réelles, et marque une donnée provisoire pour que

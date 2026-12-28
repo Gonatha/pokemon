@@ -36,6 +36,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   puis cette relecture via `reloadFromStorage` faisait se relancer deux onglets sans fin (7 écritures en 4 s) →
   `relireHistorique()` à part, sans redessin ni écriture. Noté : une fenêtre « Évolution » ouverte dans l'autre onglet
   garde son ancien contenu jusqu'à sa réouverture.
+  Fusionné : #189.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (8 h). Désaccord : l'avocat choisissait l'historique de valeur
   (`pk.valueHist`) absent de la sauvegarde (courbe perdue au changement de téléphone) ; l'architecte « Supprimer le
@@ -49,6 +50,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Testeur VERT (tests ajoutés : singulier, JSON, masquées, b1/b10, suppression acceptée, stockage illisible),
   relecteur GO. Notés : les photos masquées par une couleur sont effacées sans être comptées (déjà ni affichées ni
   exportées) ; un classeur supprimé sur un autre appareil laisse ses photos orphelines ici.
+  Fusionné : #187.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (6 h). Tous deux : la suite de #182 — une palette (même en
   portée « Couverture », celle par défaut) ou une couleur « Tout le classeur »/« Page N » MASQUAIT sans question les
