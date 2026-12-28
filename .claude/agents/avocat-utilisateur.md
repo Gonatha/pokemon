@@ -70,3 +70,7 @@ récurrente des collectionneurs, signale-le pour qu'on le consigne dans
 `docs/journal-agents.md` et, si utile, qu'on affine ta fiche
 `.claude/agents/avocat-utilisateur.md`. Toujours au service de l'utilisateur, jamais au
 prix d'un invariant de `CLAUDE.md`.
+
+- **Les gestes de SORTIE comptent autant que les gestes d'entrée** : se déconnecter, effacer, supprimer, changer
+  d'appareil. Rejoue-les avec deux appareils et sans réseau, et lis ce que fait VRAIMENT la bibliothèque (le faux
+  serveur des tests e2e le masque) — « Se déconnecter » déconnectait tous les appareils, et rien sans réseau (#191).
