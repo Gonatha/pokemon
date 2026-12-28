@@ -2767,10 +2767,12 @@
       };
       // Seulement la partie choisie au-dessus (Couverture, Tout le classeur, Page N)
       d.querySelector("#bsNoImg").onclick = () => {
-        const { binder: y, part } = B.removeImage(store.get(b.id), scope, faceNow);
-        let avait = false;
-        try { avait = localStorage.getItem(imgKey(b.id, part)) != null; localStorage.removeItem(imgKey(b.id, part)); } catch (e) { /* rien */ }
-        if (!avait) { toast(scope === "cover" ? "Pas d'image sur la couverture : choisis au-dessus ce qu'il faut retirer." : scope === "inside" ? "Pas d'image de fond : choisis au-dessus ce qu'il faut retirer." : `Pas d'image sur la page ${faceNow + 1} : choisis au-dessus ce qu'il faut retirer.`); return; }
+        const avant = store.get(b.id), { binder: y, part } = B.removeImage(avant, scope, faceNow);
+        // Quelque chose à retirer : la photo sur cet appareil, ou la page (le fond) qui dit encore « image » — une
+        // photo restée sur l'autre appareil : la page revient au fond du classeur, comme avant (relecteur)
+        let avait = y.bg !== avant.bg || JSON.stringify(y.pageBg) !== JSON.stringify(avant.pageBg || {});
+        try { avait = localStorage.getItem(imgKey(b.id, part)) != null || avait; localStorage.removeItem(imgKey(b.id, part)); } catch (e) { /* rien */ }
+        if (!avait) { toast(scope === "cover" ? "Pas d'image sur la couverture : choisis au-dessus ce qu'il faut retirer." : scope === "inside" ? "Pas d'image de fond : choisis au-dessus ce qu'il faut retirer." : `Pas d'image sur la page ${faceNow + 1} : choisis au-dessus ce qu'il faut retirer.`, 4000); return; }
         store.save(y); render(true);
         toast("Image retirée");
       };

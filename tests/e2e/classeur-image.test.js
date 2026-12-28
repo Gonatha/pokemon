@@ -57,3 +57,15 @@ test("classeur : « Retirer l'image » sur la couverture (par défaut) garde le 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("classeur : page marquée « image » sans la photo sur cet appareil (synchronisée) → « Retirer » la rend au fond du classeur", async () => {
+  const page = await ouvrir();
+  await page.evaluate(() => localStorage.removeItem("pk.binderImg.a.p0"));
+  await page.locator('[data-scope="page"]').click();
+  await page.locator("#bsNoImg").click();
+  assert.deepEqual(await etat(page), { bg: "img", p0: null });
+  assert.deepEqual(await photos(page), { cover: true, bg: true, p0: false });
+  assert.equal(await message(page), "Image retirée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

@@ -26,6 +26,11 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   scope, face)` (pur, testé) rend la seule partie visée ; rien à retirer → c'est dit, rien d'autre n'est effacé.
   tests/binder.test.js + tests/e2e/classeur-image.test.js (rouges sur main). Reporté à l'évolution suivante : la
   fiche minimale hors ligne depuis `ficheNoms` (avocat).
+  Testeur VERT, relecteur GO ; ses remarques prises : une page marquée « image » dont la photo est restée sur
+  l'autre appareil revient au fond du classeur (comme avant), message « Pas d'image… » affiché 4 s. Trouvé par les
+  deux, PRÉEXISTANT et de la même famille : déplacer une page déplace `pageBg` et les cartes mais PAS la photo
+  `pk.binderImg.<id>.p<n>` — elle reste au vieux numéro, où un retrait ou une nouvelle photo la détruit. Prochaine
+  évolution. Aussi : une palette ne retire pas la photo de couverture (une couleur, si).
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-27 (22 h). Tous deux ont choisi la page d'un collectionneur
   (`#p/`, `#u/`) figée depuis son ouverture : en face à face, Pikachu acheté et coché depuis sa fiche restait dans
