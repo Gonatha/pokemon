@@ -40,6 +40,9 @@ vanilla, hors-ligne d'abord — voir `CLAUDE.md`).
 - Un changement d'architecture **sans filet de test** est une régression en puissance :
   exige le test correspondant (passe le relais au `testeur`).
 
+- **On te donne une liste de candidats ? Relis aussi la zone qu'ils touchent.** À la passe du 28/12 (0 h), la
+  relecture des classeurs a trouvé une perte de données (« Retirer l'image » qui effaçait tout) plus grave que tous
+  les candidats proposés (#176) ; la perte de données passe avant le confort.
 - **Conflit avec une PR ouverte : regarde les hunks, pas la liste des fichiers.**
   `gh api repos/Gonatha/pokemon/pulls/<n>/files` donne un `patch` par fichier : deux PR qui
   touchent `index.html` à 2 000 lignes d'écart ne se gênent pas. Seule la ligne `VERSION` de

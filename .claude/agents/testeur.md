@@ -86,6 +86,12 @@ npm run test:all    # tout
 - **Un test « on arrive au bon endroit » attend l'endroit EXACT** (« Page 3 sur 6 », pas « la carte est quelque
   part à l'écran ») avec des données ABSENTES avant le geste : sinon il peut passer parce que la carte était déjà là
   (#171). Et chaque geste qui défait (« Annuler ») se teste aussi : il ne doit pas laisser une place devenue vide.
+- **Un état préparé en cours de test passe par l'app, pas par `localStorage` seul** : l'app garde ses données en
+  mémoire (`binders`, `owned`, `items`…) et ne relit pas le stockage. Écris par ses globales + `LS.set` (ou par le
+  geste réel) ; sinon le test vérifie un état que l'app n'a jamais vu (#178).
+- **Une donnée gardée HORS de l'état (photo sur l'appareil, clé à part) suit-elle chaque geste qui déplace ou
+  défait l'état ?** Déplacer, réordonner, « Annuler », importer : si l'état bouge et pas elle, elle est perdue ou
+  affichée au mauvais endroit (#176, #178).
 
 ## Ce que tu produis
 
