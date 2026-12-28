@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (8 h). Désaccord : l'avocat choisissait l'historique de valeur
+  (`pk.valueHist`) absent de la sauvegarde (courbe perdue au changement de téléphone) ; l'architecte « Supprimer le
+  classeur », qui détruisait ses photos (locales, non synchronisées) alors que la question disait seulement « Tes
+  cartes restent dans ta collection ». Retenu d'abord l'architecte : une DESTRUCTION par un geste, avec un accord
+  incomplet, passe avant une perte au changement d'appareil (aucun geste ne détruit l'historique) ; l'historique est
+  la 2e évolution. `B.questionSuppression` (pure, testée) : compte les photos affichées (celles qu'un export garderait,
+  via `exportPhotos`) et le dit (« Ses 3 photos seront effacées de cet appareil. Pour les garder : Annuler, puis
+  exporte d'abord ta sauvegarde. ») ; sans photo, le texte d'avant à l'identique. Limite (architecte) : une photo
+  présente seulement sur un autre appareil n'est pas annoncée (« effacée de cet appareil » serait faux).
+  Testeur VERT (tests ajoutés : singulier, JSON, masquées, b1/b10, suppression acceptée, stockage illisible),
+  relecteur GO. Notés : les photos masquées par une couleur sont effacées sans être comptées (déjà ni affichées ni
+  exportées) ; un classeur supprimé sur un autre appareil laisse ses photos orphelines ici.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (6 h). Tous deux : la suite de #182 — une palette (même en
   portée « Couverture », celle par défaut) ou une couleur « Tout le classeur »/« Page N » MASQUAIT sans question les
   photos de fond et de page (marque « img » remplacée : plus affichées, aucun geste pour les rappeler, sorties des
