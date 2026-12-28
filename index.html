@@ -3957,6 +3957,8 @@ $("#exportBtn").addEventListener("click", () => {
   if(nbPhotos) data.photos = photos;
   // Historique de la valeur (sur l'appareil seulement) : sans lui, la courbe repartait de zéro sur un nouveau téléphone
   if(valueHist.days.length) data.valueHist = valueHist;
+  // Historique de valeur des classeurs (sur l'appareil seulement) : leurs courbes 7 j / 30 j / 1 an aussi
+  try{ const bh = window.CardfolioBinder ? CardfolioBinder.exportHistory(LS.get("pk.binderHist", {}), binders) : {}; if(Object.keys(bh).length) data.binderHist = bh; }catch(e){}
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -4005,6 +4007,15 @@ $("#importFile").addEventListener("change", async e => {
         renderTrend();
       }
     }
+    // Historique des classeurs (ceux présents après l'import) : jamais écrasé, et rien si la collection n'a pas pu
+    // s'écrire (sa place n'est pas prise sur elle)
+    let classeursHist = 0;
+    if(d.binderHist && window.CardfolioBinder && !LS.failed.size){
+      try{
+        const bh = CardfolioBinder.importHistory(LS.get("pk.binderHist", {}), d.binderHist, CardfolioCore.localDay(), binders);
+        if(bh.classeurs && LS.set("pk.binderHist", bh.hists) !== false) classeursHist = bh.classeurs;
+      }catch(e){ console.warn(e); }
+    }
     collectionReplaced(prev);   // mémoires purgées (« Annuler »…) et écran redessiné, page Classeurs comprise
     const { added, kept, prio, excl, details, prix } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
     // Détails (exemplaires, état, à l'échange) et prix perso rendus à des cartes déjà là : dits aussi — avant,
@@ -4015,7 +4026,8 @@ $("#importFile").addEventListener("change", async e => {
       excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées"),
       cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés"),
       photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées"),
-      jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`].filter(Boolean).join(", ");
+      jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`,
+      classeursHist && `historique de ${pl(classeursHist, "classeur récupéré", "classeurs récupéré")}`].filter(Boolean).join(", ");
     const gardes = [cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "",
       photosKo ? `${pl(photosKo, "photo de classeur non récupérée", "photos de classeur non récupérées")} : mémoire de l'appareil pleine` : ""].filter(Boolean).join(" ; ");
     // Des photos n'ont pas pu revenir : jamais « Rien de nouveau : tout était déjà là » (elles n'y étaient pas)

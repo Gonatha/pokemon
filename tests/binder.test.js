@@ -753,3 +753,32 @@ test("supprimer un classeur : une photo (singulier), JSON entre guillemets, phot
   assert.match(B.questionSuppression({ ...b, pageBg: { 0: "img" } }, keys, lire), /\n\nSa photo sera effacée de cet appareil\./);
   assert.match(B.questionSuppression({ id: "b10", name: "N", bg: "img" }, keys, lire), /\n\nSes 2 photos seront effacées/);
 });
+
+test("historique des classeurs dans la sauvegarde : jours ajoutés sans rien écraser, fichier non fiable filtré", () => {
+  const binders = { a: { id: "a" }, b: { id: "b" } };
+  const local = { a: { days: [{ d: "2026-12-27", v: 10, mk: 0, ch: 0 }], snap: { d: "2026-12-28", cards: { "sv01-001": [500, 1] } }, prev: null } };
+  const fichier = {
+    a: { days: [{ d: "2026-12-20", v: 8, mk: 1, ch: 0 }, { d: "2026-12-27", v: 999 }, { d: "2026-12-28", v: 5 }, { d: "pas-une-date", v: 1 }, { d: "2026-12-21", v: -1 }, { d: "2026-12-22", v: "3" }, null],
+      snap: { d: "2026-12-26", cards: { "sv01-001": [450, 1], "constructor": [1, 1], "x": "cassé" } } },
+    b: { days: [{ d: "2026-12-25", v: 3, mk: "x", ch: 2 }] },
+    zz: { days: [{ d: "2026-12-25", v: 3 }] },   // classeur absent de l'appareil
+    constructor: { days: [{ d: "2026-12-25", v: 3 }] },
+  };
+  const r = B.importHistory(local, fichier, "2026-12-28", binders);
+  assert.deepEqual(r.hists.a.days, [{ d: "2026-12-20", v: 8, mk: 1, ch: 0 }, { d: "2026-12-27", v: 10, mk: 0, ch: 0 }], "le jour de l'appareil garde sa valeur ; invalides, aujourd'hui et futurs écartés");
+  assert.deepEqual(r.hists.a.snap, local.a.snap, "aujourd'hui reste celui de l'appareil");
+  assert.deepEqual(r.hists.a.prev, { d: "2026-12-26", cards: { "sv01-001": [450, 1] } }, "point de comparaison repris, nettoyé");
+  assert.deepEqual(r.hists.b.days, [{ d: "2026-12-25", v: 3, mk: 0, ch: 2 }]);
+  assert.equal("zz" in r.hists, false); assert.equal(Object.prototype.hasOwnProperty.call(r.hists, "constructor"), false);
+  assert.deepEqual([r.classeurs, r.jours], [2, 2]);
+  // Réimporter : rien de nouveau
+  assert.equal(B.importHistory(r.hists, fichier, "2026-12-28", binders).classeurs, 0);
+  // Le calcul suivant ne plante pas, même sur un relevé hostile déjà enregistré
+  const hostile = { days: [], snap: { d: "2026-12-27", cards: { "constructor": [1, 1] } } };
+  assert.doesNotThrow(() => B.record(hostile, "2026-12-28", { "sv01-001": [5, 1] }));
+  assert.doesNotThrow(() => B.record({ snap: { d: "2026-12-27" } }, "2026-12-28", { "sv01-001": [5, 1] }));
+  assert.ok(B.evolution(B.record(r.hists.a, "2026-12-28", { "sv01-001": [5, 1] }), "2026-12-28", 7));
+  // Export : les classeurs existants seulement
+  assert.deepEqual(Object.keys(B.exportHistory({ a: local.a, zz: {} }, binders)), ["a"]);
+  assert.deepEqual(B.importHistory(local, "n'importe quoi", "2026-12-28", binders), { hists: local, classeurs: 0, jours: 0 });
+});

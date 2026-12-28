@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (12 h). D'accord tous deux : l'historique de valeur des
+  CLASSEURS (`pk.binderHist`, courbes 7 j / 30 j / 1 an) n'était pas dans la sauvegarde — même cas que #189. Sans
+  toucher index.html ? Non proprement (architecte) : un petit diff export/import, loin des hunks de #194 (autre
+  session). `CardfolioBinder.exportHistory` / `importHistory` (purs, testés) : classeurs présents sur l'appareil
+  seulement, jours de l'appareil jamais écrasés, jours du fichier antérieurs à aujourd'hui, `prev` repris seulement
+  s'il manque, clés héritées écartées ; `record` lit par `hasOwn` (protège aussi l'existant). Leçon #189 appliquée
+  d'emblée : pas d'écouteur `storage` (pas de boucle) — `recordHist` et la fenêtre des statistiques RELISENT
+  `pk.binderHist`, sinon un onglet resté ouvert réécrivait l'ancien. Rien si la collection n'a pas pu s'écrire.
+  « Se déconnecter partout » écarté pour l'instant : un bouton = design (accord du propriétaire) ; à vérifier d'abord
+  si un changement de mot de passe révoque les autres sessions. Limite (architecte) : les relevés des classeurs ne
+  gardent pas le mode de prix (fausse variation « marché » possible au premier relevé, comme un changement de mode).
+  Pas de VERSION : index.html et js/ servis réseau d'abord, et #194 touche sw.js.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (10 h, 2e évolution). Le choix de l'architecte : impression des
   cartes manquantes préparée HORS LIGNE (fiches de remplacement), puis réseau revenu — retoucher « PDF » ou
   « Imprimer » sans fermer la fenêtre ressortait les fiches sans image (le rendu gardé `cache` les contenait) : papier
