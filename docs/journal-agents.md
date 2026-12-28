@@ -1025,3 +1025,15 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   dans une boucle se cumule en un message ; une référence « avant » ne compte que ce qui est déjà APPLIQUÉ.
 - Action : point ajouté à `docs/amelioration-continue.md` (santé de main) et à la liste du relecteur.
 
+### 2026-12-28 — [architecte + relecteur + testeur] Une garde qui saute la reprise fige l'état
+- Contexte : passes de 18 h et 20 h. Déploiement Pages en échec de 17 h à 19 h, même sur relance manuelle (artefact
+  téléversé, métadonnées introuvables une seconde après — panne GitHub) : fusions suspendues, relance réussie à 20 h.
+  #202 (classeurs suivent le prix de référence) : le testeur a vu que la liste redessinée remontait en haut. #203
+  (scanner : reprise après une recherche ratée) : les trois agents ont trouvé, séparément, qu'une garde `!scan.stream`
+  sautait la reprise quand la caméra n'était pas encore prête — la pause restait pour toujours — et qu'une proposition
+  précédente laissait la vidéo réduite.
+- Leçon : une garde qui SAUTE une remise à zéro (au lieu de la différer) fige l'état dès que la ressource arrive plus
+  tard ; lever le drapeau et laisser la ressource lancer le travail. Un redessin « sur place » garde la position.
+  Pendant une panne de déploiement, ne pas empiler les fusions.
+- Action : point ajouté à la liste du relecteur.
+

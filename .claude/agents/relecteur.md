@@ -123,6 +123,8 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Une référence « avant » mémorisée (quantité notée, instantané) ?** Essaie DEUX opérations en attente sur le même
   objet, une baisse faite par l'application elle-même, et une note prise sur une copie en retard ; jamais de
   comparaison entre l'horloge de l'appareil et celle du serveur (#198).
+- **Une garde qui SAUTE une remise à zéro (« pas de flux, on ne fait rien ») ?** Si la ressource arrive plus tard,
+  l'état reste figé (#203 : pause du scanner jamais levée). Lever le drapeau, laisser la ressource lancer le travail.
 - **Un message (toast) émis dans une BOUCLE ou un passage qui traite plusieurs éléments ?** Le suivant efface le
   précédent : un avertissement n'est jamais lu. Cumuler en un message, durée selon la longueur (#200).
 - **Un filtre d'identifiants (regex) sur une donnée importée ?** Passe-le sur les VRAIES données avant de l'accepter
