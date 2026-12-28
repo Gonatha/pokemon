@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (6 h). Tous deux : la suite de #182 — une palette (même en
+  portée « Couverture », celle par défaut) ou une couleur « Tout le classeur »/« Page N » MASQUAIT sans question les
+  photos de fond et de page (marque « img » remplacée : plus affichées, aucun geste pour les rappeler, sorties des
+  sauvegardes → perdues au changement d'appareil). `B.photosMasquees` / `photosMasqueesTexte` (purs, testés) ; une
+  couleur demande d'abord, refus → rien. Désaccords : l'avocat voulait se fier aux photos présentes sur l'appareil,
+  l'architecte à l'ÉTAT (synchronisé : la photo peut être sur l'autre appareil) → l'état. Palette : l'architecte
+  proposait deux questions (couverture, puis dessous), l'avocat une seule avec deux choix clairs → une seule :
+  « Annuler : tes photos restent, seules les couleurs changent » (fond et pages en photo gardent leur place, la
+  couverture prend la palette). Le test #182 de la palette refusée attendait `bg: pal.bg` (le fond photo masqué) :
+  précisé — `bg` reste « img », `pageBg[0]` aussi. Notés (avocat) : réimprimer après une préparation hors ligne
+  réutilise des fiches sans image (js/print.js) ; l'historique de valeur `pk.valueHist` n'est ni exporté ni
+  synchronisé. (Architecte) « Supprimer le classeur » détruit ses photos sans le dire.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (4 h, 2e évolution). La « PROCHAINE » de l'architecte, en une
   ligne : recherche de l'accueil, rien trouvé en ligne mais mes cartes trouvées sur l'appareil — le titre disait
   « Le service ne répond pas » même quand c'était le RÉSEAU (français coupé, anglais qui répond vide). L'avocat la

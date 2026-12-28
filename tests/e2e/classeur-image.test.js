@@ -117,10 +117,13 @@ test("classeur : palette sur une photo de couverture — refusée, la photo rest
   const pal = await page.evaluate(() => CardfolioBinder.PALETTES.find(p => p.id === "foret"));
   await page.locator('[data-pal="foret"]').click();
   assert.equal(vus.length, 1);
-  assert.match(vus[0], /Appliquer aussi cette palette à la couverture/);
+  assert.match(vus[0], /^Appliquer cette palette à tout le classeur \? La photo de couverture sera retirée de cet appareil\. La photo de fond et la photo de la page 1 ne s'afficheront plus/);
+  assert.match(vus[0], /Annuler : tes photos restent, seules les couleurs changent\.$/);
   assert.equal((await photos(page)).cover, true, "refusé : photo gardée");
   const lu = () => page.evaluate(() => { const b = JSON.parse(localStorage.getItem("pk.binders")).a; return { color: b.color, bg: b.bg }; });
-  assert.deepEqual(await lu(), { color: pal.cover, bg: pal.bg }, "refusé : les couleurs de la palette s'appliquent quand même");
+  // Refusé : la couverture prend la couleur de la palette ; le fond et la page 1, en photo, la gardent (#185)
+  assert.deepEqual(await lu(), { color: pal.cover, bg: "img" }, "refusé : la couverture prend la palette, le fond photo reste");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.binders")).a.pageBg[0]), "img");
   page.removeAllListeners("dialog");
   repondre(page, true);
   await page.locator('[data-pal="foret"]').click();
@@ -141,6 +144,59 @@ test("classeur : couleur personnalisée refusée → le champ revient à sa vale
   assert.equal(vus.length, 1);
   assert.equal((await photos(page)).cover, true);
   assert.equal(await champ.inputValue(), avant, "le champ garde la couleur refusée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Une couleur de fond ou de page ne masque plus sans question une photo de fond ou de page (avant : plus affichée,
+// plus exportée, sans retour — la photo restait seulement sur l'appareil)
+const exportees = page => page.evaluate(() => Object.keys(CardfolioBinder.exportPhotos(binders, Object.keys(localStorage), k => localStorage.getItem(k)).a || {}).sort());
+
+test("classeur : couleur « Tout le classeur » sur un fond photo — refusée, rien ne change ; acceptée, la couleur remplace (photos gardées sur l'appareil)", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  await page.locator('[data-scope="inside"]').click();
+  const sw = page.locator(".bw-swatches .sw[data-val]").nth(1), val = await sw.getAttribute("data-val");
+  await sw.click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /^Cette couleur va masquer la photo de fond et la photo de la page 1 : elles ne s'afficheront plus/);
+  assert.deepEqual(await etat(page), { bg: "img", p0: "img" }, "refusé : fond et page photo gardés");
+  assert.deepEqual(await exportees(page), ["bg", "cover", "p0"]);
+  page.removeAllListeners("dialog"); repondre(page, true);
+  await sw.click();
+  assert.deepEqual(await etat(page), { bg: val, p0: null });
+  assert.deepEqual(await photos(page), { cover: true, bg: true, p0: true }, "rien n'est effacé de l'appareil");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : couleur sur la page 1 en photo — refusée (pastille ou couleur personnalisée), la page garde sa photo", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  await page.locator('[data-scope="page"]').click();
+  await page.locator(".bw-swatches .sw[data-val]").nth(1).click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /^Cette couleur va masquer la photo de la page 1 : elle ne s'affichera plus/);
+  assert.deepEqual(await etat(page), { bg: "img", p0: "img" });
+  // Couleur personnalisée refusée : le sélecteur revient aussi
+  const avant = await page.locator("#bsColor").inputValue();
+  await page.locator("#bsColor").fill("#00ff00");
+  assert.equal(await page.locator("#bsColor").inputValue(), avant);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : palette, tout refuser → toutes les photos restent affichées et exportées, la couverture prend la palette", async () => {
+  const page = await ouvrir();
+  await page.evaluate(() => localStorage.removeItem("pk.binderImg.a.cover"));   // ni photo de couverture : la question parle du dessous seul
+  const vus = repondre(page, false);
+  const pal = await page.evaluate(() => CardfolioBinder.PALETTES.find(p => p.id === "foret"));
+  await page.locator('[data-pal="foret"]').click();
+  assert.equal(vus.length, 1, "une seule question");
+  assert.match(vus[0], /^Appliquer cette palette à tout le classeur \? La photo de fond et la photo de la page 1 ne s'afficheront plus/);
+  assert.deepEqual(await etat(page), { bg: "img", p0: "img" });
+  assert.equal(await couleur(page), pal.cover);
+  assert.deepEqual(await exportees(page), ["bg", "p0"]);
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
