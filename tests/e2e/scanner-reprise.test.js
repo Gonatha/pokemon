@@ -45,3 +45,45 @@ test("scanner : tant que rien n'est lu, le message d'échec reste affiché", { t
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("scanner : recherche ratée avant que la caméra soit prête → elle lit quand même à son arrivée", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await page.locator("#scanDlg .close").click();
+  // Caméra lente à venir (autorisation demandée, appareil lent) : la recherche échoue avant elle
+  await page.evaluate(() => {
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async c => { await new Promise(r => { window.__camera = r; }); return gum(c); };
+  });
+  await page.locator("#scanBtn").click();
+  await page.locator("#scanQ").fill("zzz introuvable");
+  await page.locator("#scanQ").press("Enter");
+  await page.locator("#scanDlg .scan-out", { hasText: "Aucune carte trouvée" }).waitFor({ timeout: 15000 });
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; window.__camera(); });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("scanner : photo illisible → message en français, puis la caméra lit la carte présentée", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await page.locator("#scanFile").setInputFiles({ name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from("pas une image") });
+  await page.locator("#scanDlg .scan-out", { hasText: "Cette photo n'a pas pu être lue" }).waitFor({ timeout: 15000 });
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("scanner : proposition refusée par une recherche tapée ratée → vidéo rendue à sa taille, cadre neutre", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  await page.evaluate(() => { window.__ocrText = ""; });
+  await page.locator("#scanQ").fill("zzz introuvable");
+  await page.locator("#scanQ").press("Enter");
+  await page.locator("#scanDlg .scan-out", { hasText: "Aucune carte trouvée" }).waitFor({ timeout: 15000 });
+  assert.equal(await page.evaluate(() => document.querySelector("#scanDlg .scan").classList.contains("has-res")), false);
+  assert.equal(await page.evaluate(() => document.querySelector("#scanDlg .scan-frame").classList.contains("hit")), false);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

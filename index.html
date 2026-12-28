@@ -4715,6 +4715,7 @@ function stopCamera(){
 }
 function openScanner(){
   scan.added = 0; scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
+  scan.demande = (scan.demande || 0) + 1;   // une recherche d'avant la fermeture ne répond pas dans ce scanner
   sdlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
     <div class="scan">
       <div><h2>Scanner une carte</h2>
@@ -4827,15 +4828,18 @@ async function scanTick(){
 // restait en pause sans le dire jusqu'à fermer le scanner (avocat). Pas si une recherche plus récente a démarré, si
 // une carte est proposée, ni pendant « Prix en direct » ou le mode continu.
 function relireApresEchec(n){
-  if(n !== scan.demande || !sdlg.open || !scan.stream || scan.cands.length || scan.live || window.DirectPrices?.on) return;
+  // Caméra pas encore prête (autorisation, démarrage) : la pause est levée quand même, startCamera lancera la lecture
+  // (testeur, architecte : sinon elle restait en pause pour toujours)
+  if(n !== scan.demande || !sdlg.open || scan.cands.length || scan.live || window.DirectPrices?.on) return;
   scan.paused = false; scan.votes = {}; scan.tries = 0;
-  scheduleScan(900);
+  if(scan.stream) scheduleScan(900);
 }
 async function onScanPhoto(e){
   const f = e.target.files[0]; e.target.value = ""; if(!f) return;
   scan.paused = true; clearTimeout(scan.timer);
   const n = scan.demande = (scan.demande || 0) + 1;
-  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche (vidéo rendue à sa taille, cadre neutre)
+  sdlg.querySelector(".scan")?.classList.remove("has-res"); sdlg.querySelector(".scan-frame")?.classList.remove("hit");
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Lecture de la photo…</div>`;
   const url = URL.createObjectURL(f);
@@ -4849,7 +4853,7 @@ async function onScanPhoto(e){
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
   }catch(err){ if(n === scan.demande) out.innerHTML = isNetError(err)
     ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
-    : `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
+    : `<p class="sub">Cette photo n'a pas pu être lue. Choisis une autre image (JPEG ou PNG), ou tape le numéro de la carte ci-dessous.</p>`; }
   finally{ URL.revokeObjectURL(url); relireApresEchec(n); }
 }
 async function onScanManual(e){
@@ -4858,7 +4862,8 @@ async function onScanManual(e){
   window.track?.("scan_manual");
   scan.paused = true; clearTimeout(scan.timer);
   const n = scan.demande = (scan.demande || 0) + 1;
-  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche (vidéo rendue à sa taille, cadre neutre)
+  sdlg.querySelector(".scan")?.classList.remove("has-res"); sdlg.querySelector(".scan-frame")?.classList.remove("hit");
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
   // « 025 165 », « 025-165 »… valent « 025/165 » (le « / » est loin sur un clavier de téléphone) ; `q` reste la

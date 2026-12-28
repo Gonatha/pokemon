@@ -26,6 +26,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   la lecture reprend, le message d'échec reste affiché ; pas si une recherche plus récente a démarré (`scan.demande`),
   si une carte est proposée, ni pendant « Prix en direct » ou le mode continu. tests/e2e/scanner-reprise.test.js
   (rouge sur main).
+  Architecte, relecteur (NO-GO) et testeur (ROUGE) ont convergé : recherche ratée AVANT que la caméra soit prête →
+  pause pour toujours (la garde `!scan.stream` sautait la reprise) ; une proposition précédente laissait la vidéo
+  réduite (`has-res`) et le cadre vert. Corrigés, plus : nouvelle numérotation à l'ouverture du scanner (un résultat
+  d'avant la fermeture ne s'affiche plus dans le suivant) ; photo illisible → message en français (était l'erreur
+  anglaise du navigateur). Noté : un `scanTick` déjà en vol au moment de l'échec peut encore proposer une carte d'une
+  image antérieure (fenêtre étroite).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (18 h). Santé : deux déploiements Pages sur push en échec
   (« No artifacts named github-pages » une seconde après un téléversement réussi — délai du service d'artefacts de
