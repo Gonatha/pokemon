@@ -1748,3 +1748,27 @@ test("synchro : une fiche provisoire (sans extension) ne remplace pas une fiche 
   // Seule une fiche provisoire existe : elle est gardée
   assert.deepEqual(C.mergeCollections(col(provisoire, 2000), { owned: {}, items: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 0 }).ownedMeta["sv01-003"], provisoire);
 });
+
+test("historique de valeur importé : jours manquants ajoutés, rien d'écrasé, fichier non fiable filtré", () => {
+  const snap = (d, cards) => ({ d, mode: "trend", cards });
+  const local = { ref: null, cur: snap("2026-12-28", { "sv01-001": [2, 1] }), days: [{ d: "2026-12-28", v: 2 }] };
+  const fichier = { ref: snap("2026-12-20", { "sv01-001": [1.5, 1] }), cur: snap("2026-12-21", { "sv01-001": [1.8, 1], "x": "cassé", "y": [1, -2] }),
+    days: [{ d: "2026-12-20", v: 1.5 }, { d: "2026-12-21", v: 1.8 }, { d: "2026-12-28", v: 999 }, { d: "pas-une-date", v: 1 }, { d: "2026-12-22", v: -5 },
+      { d: "2026-12-23", v: "3" }, null, { d: "2027-01-05", v: 4 }, { d: "2026-12-21", v: 7 }] };
+  const r = C.importHistory(local, fichier, "2026-12-28");
+  assert.deepEqual(r.hist.days, [{ d: "2026-12-20", v: 1.5 }, { d: "2026-12-21", v: 1.8 }, { d: "2026-12-28", v: 2 }], "le jour de l'appareil garde sa valeur ; entrées invalides et futures écartées");
+  assert.equal(r.jours, 2);
+  assert.deepEqual(r.hist.cur, local.cur, "aujourd'hui reste celui de l'appareil");
+  assert.deepEqual(r.hist.ref, { d: "2026-12-21", mode: "trend", cards: { "sv01-001": [1.8, 1] } }, "point de comparaison : le plus récent du fichier, nettoyé");
+  // L'appareil a déjà un point de comparaison : gardé
+  const avecRef = { ...local, ref: snap("2026-12-27", { "sv01-001": [1.9, 1] }) };
+  assert.deepEqual(C.importHistory(avecRef, fichier, "2026-12-28").hist.ref, avecRef.ref);
+  // Rien d'utilisable : inchangé
+  assert.deepEqual(C.importHistory(local, "n'importe quoi", "2026-12-28"), { hist: C.normalizeHistory(local), jours: 0 });
+  assert.equal(C.importHistory(local, { days: [{ d: "2026-12-28", v: 1 }] }, "2026-12-28").jours, 0);
+  // La valeur se calcule sur l'historique importé (la courbe d'avant revient)
+  assert.equal(C.valueChange(r.hist).since, "2026-12-21");
+  // 365 jours au plus
+  const longs = Array.from({ length: 400 }, (_, i) => ({ d: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), v: 1 }));
+  assert.equal(C.importHistory(C.emptyHistory(), { days: longs }, "2026-12-28").hist.days.length, 365);
+});

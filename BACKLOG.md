@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
+  valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de
+  téléphone, importer : cartes, classeurs et photos revenaient, pas la courbe (« L'historique commence aujourd'hui »).
+  L'architecte : l'ajouter à l'EXPORT seulement (pas de synchro : ce serait un changement de schéma ; « local
+  seulement » reste le choix pour la synchro). `CardfolioCore.importHistory` (pure, testée) : fichier non fiable
+  (dates, montants, cartes filtrés ; jours futurs écartés ; 365 jours au plus) ; jours de l'appareil jamais écrasés ;
+  un point de comparaison (`ref`) repris seulement si l'appareil n'en a pas, et d'un jour passé ; posé AVANT
+  `collectionReplaced` (qui enregistre le jour). L'import le dit (« historique de la valeur récupéré (N jours) »).
+  Limites : les sauvegardes déjà faites ne le contiennent pas ; changer d'appareil par la seule connexion au compte le
+  perd encore ; `pk.binderHist` (historique des classeurs) est dans le même cas — noté.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (8 h). Désaccord : l'avocat choisissait l'historique de valeur
   (`pk.valueHist`) absent de la sauvegarde (courbe perdue au changement de téléphone) ; l'architecte « Supprimer le
   classeur », qui détruisait ses photos (locales, non synchronisées) alors que la question disait seulement « Tes

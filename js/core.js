@@ -1168,6 +1168,42 @@
     const snap = (s) => (s && typeof s === "object" && typeof s.d === "string" && s.cards && typeof s.cards === "object" ? s : null);
     return { ref: snap(h.ref), cur: snap(h.cur), days: Array.isArray(h.days) ? h.days.filter((x) => x && typeof x.d === "string") : [] };
   }
+  /* Historique de valeur venu d'une sauvegarde (fichier : non fiable). Avant, il n'était pas exporté : changer de
+   * téléphone faisait repartir la courbe de zéro. Fusion sans perte : les jours de l'appareil gardent leur valeur, ceux
+   * du fichier qui manquent s'ajoutent ; un point de comparaison (`ref`) n'est repris que si l'appareil n'en a pas, et
+   * seulement d'un jour passé ; `cur` (aujourd'hui) reste celui de l'appareil. Entrées invalides écartées.
+   * Rend { hist, jours } (jours ajoutés). */
+  const JOUR = /^\d{4}-\d{2}-\d{2}$/;
+  function snapPropre(s) {
+    if (!s || typeof s !== "object" || typeof s.d !== "string" || !JOUR.test(s.d) || !s.cards || typeof s.cards !== "object" || Array.isArray(s.cards)) return null;
+    const cards = {};
+    for (const id of Object.keys(s.cards)) {
+      const e = s.cards[id];
+      if (!Array.isArray(e) || id.length > 64) continue;
+      const p = e[0] == null ? null : cents(e[0]) != null ? e[0] : undefined, q = Math.floor(Number(e[1]));
+      if (p === undefined || !(q > 0) || q > 1e6) continue;
+      cards[id] = [p, q];
+    }
+    return { d: s.d, mode: typeof s.mode === "string" ? s.mode.slice(0, 20) : null, cards };
+  }
+  function importHistory(local, fichier, today) {
+    const h = normalizeHistory(local);
+    if (!fichier || typeof fichier !== "object") return { hist: h, jours: 0 };
+    const deja = new Set(h.days.map((x) => x.d));
+    const neufs = (Array.isArray(fichier.days) ? fichier.days : [])
+      .filter((x) => x && typeof x.d === "string" && JOUR.test(x.d) && typeof x.v === "number" && isFinite(x.v) && x.v >= 0 && x.v < 1e9 && !deja.has(x.d) && (!today || x.d <= today))
+      .map((x) => ({ d: x.d, v: Math.round(x.v * 100) / 100 }));
+    const vus = new Set(), uniques = neufs.filter((x) => (vus.has(x.d) ? false : (vus.add(x.d), true)));
+    const days = h.days.concat(uniques).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-HISTORY_DAYS);
+    let ref = h.ref;
+    if (!ref) {
+      const passe = [snapPropre(fichier.cur), snapPropre(fichier.ref)].filter((x) => x && (!today || x.d < today) && (!h.cur || x.d < h.cur.d))
+        .sort((a, b) => (a.d < b.d ? 1 : -1))[0];
+      if (passe) ref = passe;
+    }
+    const gardes = new Set(days.map((x) => x.d));
+    return { hist: { ref, cur: h.cur, days }, jours: uniques.filter((x) => gardes.has(x.d)).length };
+  }
   function snapshotValue(s) {
     if (!s) return 0;
     let c = 0;
@@ -1435,6 +1471,6 @@
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
-    HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
+    HISTORY_DAYS, emptyHistory, normalizeHistory, importHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });
