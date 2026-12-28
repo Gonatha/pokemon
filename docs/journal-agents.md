@@ -989,3 +989,15 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   hostiles. Ici : premier caractère alphanumérique (écarte `__proto__`), puis `[\w.!?%-]`, et `in Object.prototype`.
 - Action : point ajouté à la liste du relecteur.
 
+### 2026-12-28 — [relecteur + testeur] Échanges : un champ oublié, une référence « avant » piégée par un 2e échange
+- Contexte : passe de 14 h, deux défauts d'échange trouvés en relisant le parcours entier. #197 (valeurs reçues
+  filtrées) : le relecteur a vu que l'état `cond` restait recopié brut ; le testeur, qu'un `card_id` « constructor »
+  bloquait la page des propositions (`fbImg` lisait le prototype — préexistant). #198 (carte retirée à la main pas
+  retirée une 2e fois) : la quantité notée à l'accord ne savait pas qu'un AUTRE échange donnant la même carte avait
+  retiré un exemplaire depuis — relecteur et testeur l'ont trouvé séparément ; la note était aussi prise avant la
+  synchro (copie en retard) ; puis la correction par l'heure du serveur ratait sur un appareil en avance → liste des
+  échanges déjà appliqués, sans horloge.
+- Leçon : énumérer chaque champ d'une donnée venue d'ailleurs ; une référence « avant » se teste avec deux opérations
+  en attente et une copie en retard ; ne jamais comparer deux horloges.
+- Action : deux points ajoutés à la liste du relecteur.
+

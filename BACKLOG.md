@@ -36,7 +36,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   n'est jamais purgée.
   Puis (relecteur, GO) : la comparaison heure de l'appareil / heure du serveur ratait sur un appareil en avance → la
   note retient la liste des échanges déjà appliqués à cet instant (`avant`), sans horloge ; l'heure ne sert plus
-  qu'aux anciennes notes. Fusionné : voir la PR.
+  qu'aux anciennes notes. Fusionné : #198.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
   `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs
@@ -52,6 +52,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   la page des propositions (préexistant) — `fbImg` lisait `FB.p[id]` dans le prototype → `fbDe` (clés propres).
   Noté : une image TCGdex contenant « ! » ou « ? » (Zarbi) devient `null` dans la collection (règle d'affichage
   existante) ; `card_id` « ../../x-1 » donne encore `setId` « ../../x » via `idSet` (sans danger constaté).
+  Fusionné : #197.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (12 h). D'accord tous deux : l'historique de valeur des
   CLASSEURS (`pk.binderHist`, courbes 7 j / 30 j / 1 an) n'était pas dans la sauvegarde — même cas que #189. Sans
