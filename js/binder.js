@@ -149,6 +149,15 @@
     return parts.join(" et ");
   }
   const isPlain = o => !!o && typeof o === "object" && !Array.isArray(o);
+  /* Question avant de supprimer un classeur : ses photos (sur l'appareil, non synchronisées) partent avec lui. Avant,
+   * elle disait seulement « Tes cartes restent dans ta collection » et les photos étaient détruites sans le dire.
+   * Ne compte que les photos affichées (celles qu'une sauvegarde exportée garderait) ; `lire(cle)` lit le stockage. */
+  function questionSuppression(b, keys, lire) {
+    const base = `Supprimer le classeur « ${b && b.name} » ? Tes cartes restent dans ta collection.`;
+    const n = b && b.id ? Object.keys(exportPhotos({ [b.id]: b }, keys, lire)[b.id] || {}).length : 0;
+    if (!n) return base;
+    return `${base}\n\n${n > 1 ? `Ses ${n} photos seront effacées` : "Sa photo sera effacée"} de cet appareil. Pour ${n > 1 ? "les" : "la"} garder : Annuler, puis exporte d'abord ta sauvegarde.`;
+  }
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
   // Valeur lue telle quelle (l'app écrit l'image brute ; une valeur JSON entre guillemets est aussi comprise)
   function imgValue(v) {
@@ -879,7 +888,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, pageOrder, movePageBg, movePhotos, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, removeImage, photosMasquees, photosMasqueesTexte, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, questionSuppression, removeImage, photosMasquees, photosMasqueesTexte, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2376,7 +2385,9 @@
       location.hash = "classeur-" + c.id;
     },
     delete(b) {
-      if (!confirm(`Supprimer le classeur « ${b.name} » ? Tes cartes restent dans ta collection.`)) return;
+      let q = `Supprimer le classeur « ${b.name} » ? Tes cartes restent dans ta collection.`;
+      try { q = B.questionSuppression(b, Object.keys(localStorage), stockage.get); } catch (e) { /* texte de base */ }
+      if (!confirm(q)) return;
       store.remove(b.id);
       try { B.imageKeys(Object.keys(localStorage), b.id).forEach(k => localStorage.removeItem(k)); } catch (e) { /* rien */ }
       toast("Classeur supprimé"); location.hash = "classeurs";
