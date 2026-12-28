@@ -87,3 +87,33 @@ test("scanner : proposition refusée par une recherche tapée ratée → vidéo 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Lecture caméra encore en cours quand une recherche tapée démarre puis échoue : son image est d'avant, elle ne
+// doit pas proposer de carte une fois la caméra relancée (avant : la carte retirée du cadre apparaissait quand même)
+test("scanner : une lecture d'avant la recherche ratée ne propose pas de carte", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await page.evaluate(() => {
+    const orig = window.findCards;
+    window.__retarder = true;
+    window.findCards = async (...a) => {
+      if(window.__retarder){ window.__retarder = false; window.__enVol = true; await new Promise(r => { window.__lacher = r; }); }
+      return orig(...a);
+    };
+    window.__ocrText = "Pikachu 001/165";
+  });
+  await page.waitForFunction(() => window.__enVol === true, null, { timeout: 15000 });
+  // La carte quitte le cadre ; on tape une recherche qui ne donne rien
+  await page.evaluate(() => { window.__ocrText = ""; });
+  await page.locator("#scanQ").fill("zzz introuvable");
+  await page.locator("#scanQ").press("Enter");
+  await page.locator("#scanDlg .scan-out", { hasText: "Aucune carte trouvée" }).waitFor({ timeout: 15000 });
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator("#scanDlg .scan-res").count(), 0, "aucune carte proposée");
+  assert.match(await page.locator("#scanDlg .scan-out").innerText(), /Aucune carte trouvée pour « zzz introuvable »/);
+  // La caméra lit toujours : la carte présentée ensuite est bien proposée
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
