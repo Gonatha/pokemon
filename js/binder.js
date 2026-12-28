@@ -244,11 +244,45 @@
   function movePage(b, from, to) {
     const n = perFace(b), f = faces(b);
     if (from === to || from < 0 || to < 0 || from >= f || to >= f) return b.slots.slice();
-    const pages = [];
-    for (let i = 0; i < f; i++) pages.push(b.slots.slice(i * n, (i + 1) * n));
-    const [p] = pages.splice(from, 1);
-    pages.splice(to, 0, p);
-    return [].concat(...pages);
+    return [].concat(...pageOrder(f, from, to).map(i => b.slots.slice(i * n, (i + 1) * n)));
+  }
+  // Ordre des faces après le déplacement de `from` en `to` : la nouvelle face i est l'ancienne `ordre[i]`.
+  // Un seul calcul pour les cartes, les couleurs de page et les photos de page (qui suivent leur page)
+  function pageOrder(f, from, to) {
+    const o = Array.from({ length: Math.max(0, f | 0) }, (_, i) => i);
+    if (from === to || !(from >= 0 && to >= 0 && from < o.length && to < o.length)) return o;
+    const [x] = o.splice(from, 1);
+    o.splice(to, 0, x);
+    return o;
+  }
+  // Couleurs de page après le déplacement : permutées sur les faces existantes ; celles des faces au-delà (après
+  // moins de feuilles, recto seul) gardées telles quelles — avant, elles étaient effacées (architecte)
+  function movePageBg(pageBg, f, from, to) {
+    const src = pageBg && typeof pageBg === "object" ? pageBg : {}, out = {};
+    for (const k of Object.keys(src)) if (!(/^\d+$/.test(k) && +k < f)) out[k] = src[k];
+    pageOrder(f, from, to).forEach((old, i) => { if (src[old] != null) out[i] = src[old]; });
+    return out;
+  }
+  /* Photos de page (sur l'appareil, non synchronisées) : elles suivent leur page. Avant, elles restaient au vieux
+   * numéro — une autre page les affichait, et un retrait ou une nouvelle photo à ce numéro les détruisait.
+   * `st` : { get(k), set(k, v) → vrai si écrit, remove(k) }. Toutes les photos concernées sont lues, leurs clés
+   * libérées, puis réécrites (jamais deux copies : pas de dépassement de quota de notre fait) ; une écriture qui
+   * échoue → tout est remis comme avant et la fonction rend faux (rien ne doit alors être déplacé). */
+  function movePhotos(st, id, f, from, to) {
+    const key = k => `pk.binderImg.${id}.p${k}`;
+    const moves = pageOrder(f, from, to).map((old, i) => [old, i]).filter(([old, i]) => old !== i);
+    if (!moves.length) return true;
+    const vals = new Map(moves.map(([old]) => [old, st.get(key(old))]));
+    moves.forEach(([, i]) => st.remove(key(i)));
+    for (const [old, i] of moves) {
+      const v = vals.get(old);
+      if (v != null && !st.set(key(i), v)) {
+        moves.forEach(([, j]) => st.remove(key(j)));
+        vals.forEach((w, o) => { if (w != null) st.set(key(o), w); });
+        return false;
+      }
+    }
+    return true;
   }
 
   /* ============ Glisser-déposer ============ */
@@ -814,7 +848,7 @@
 
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
-    page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
+    page, spreadOf, movePage, pageOrder, movePageBg, movePhotos, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
     autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, removeImage, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
@@ -1222,6 +1256,12 @@
   }
   // Images personnelles et historique de valeur : sur cet appareil seulement (trop lourds pour la synchro)
   const imgKey = (id, scope) => `pk.binderImg.${id}.${scope}`;
+  // Accès aux photos pour la logique pure (stockage plein : les caches réseau cèdent leur place, safeSet)
+  const stockage = {
+    get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { return C ? C.safeSet(localStorage, k, v) : (localStorage.setItem(k, v), true); } catch (e) { return false; } },
+    remove: k => { try { localStorage.removeItem(k); } catch (e) { /* rien */ } },
+  };
   const localImg = (id, scope) => { try { return localStorage.getItem(imgKey(id, scope)) || null; } catch (e) { return null; } };
   let hists = LS.get("pk.binderHist", {});
 
@@ -2197,6 +2237,9 @@
       const r = B.popUndo(ui.undo, store.get(ui.id));
       if (!r.state) return;
       const renvoi = r.state._renvoi; delete r.state._renvoi;
+      // Un déplacement de page annulé : ses photos refont le chemin inverse (avant la sauvegarde ; refusé → rien)
+      const pages = r.state._pages; delete r.state._pages;
+      if (pages && !B.movePhotos(stockage, ui.id, B.faces(r.state), pages.to, pages.from)) { toast("Stockage plein : annulation impossible", 4000); return; }
       ui.undo = r.stack; ui.sel = new Set();
       store.save(B.normalize(r.state));
       let msg = "Modification annulée";
@@ -2627,12 +2670,11 @@
         if (!p) return;
         if (!p.on) { ui.face = p.from; d.close(); render(true); return; }
         if (p.to == null || p.to === p.from) { paint(); return; }
-        const cur = store.get(b.id);
-        snapshot(cur);
-        const bgs = Array.from({ length: B.faces(cur) }, (_, i) => (cur.pageBg || {})[i] || null);
-        const [moved] = bgs.splice(p.from, 1); bgs.splice(p.to, 0, moved);
-        const pageBg = {}; bgs.forEach((v, i) => { if (v) pageBg[i] = v; });
-        store.save({ ...cur, slots: B.movePage(cur, p.from, p.to), pageBg });
+        const cur = store.get(b.id), f = B.faces(cur);
+        // Les photos de page d'abord : si l'appareil refuse de les réécrire, rien n'est déplacé (ni instantané)
+        if (!B.movePhotos(stockage, b.id, f, p.from, p.to)) { toast("Stockage plein : la page n'a pas été déplacée", 4000); paint(); return; }
+        ui.undo = B.pushUndo(ui.undo, { ...cur, _pages: { from: p.from, to: p.to } }, 60);   // « Annuler » remet aussi les photos
+        store.save({ ...cur, slots: B.movePage(cur, p.from, p.to), pageBg: B.movePageBg(cur.pageBg, f, p.from, p.to) });
         toast(`Page ${p.from + 1} déplacée en position ${p.to + 1}`);
         paint();
       });
