@@ -725,4 +725,7 @@ test("« Annuler » : les marques photo (« img ») suivent le classeur actuel, 
   // Sans photo : les couleurs de page de l'instantané reviennent comme avant
   const r2 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 0: "#333333" } }, 10), { ...avant, pageBg: { 0: "#444444" } });
   assert.deepEqual(r2.state.pageBg, { 0: "#333333" });
+  // Page en photo dans l'instantané, couleur acceptée depuis : la couleur actuelle reste (pas le fond du classeur)
+  const r3 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 1: "img" } }, 10), { ...avant, pageBg: { 1: "#555555" } });
+  assert.deepEqual(r3.state.pageBg, { 1: "#555555" });
 });

@@ -864,7 +864,11 @@
       // Photos de page : posées ou retirées sans instantané, leurs marques « img » suivent le classeur ACTUEL — sinon
       // « Annuler » masquait une photo posée depuis (plus affichée, plus exportée) ou en rappelait une retirée (testeur)
       const pb = {}, cpb = isPlain(courant.pageBg) ? courant.pageBg : {};
-      for (const k of Object.keys(isPlain(state.pageBg) ? state.pageBg : {})) if (state.pageBg[k] !== "img") pb[k] = state.pageBg[k];
+      // Une page en photo dans l'instantané, couverte depuis d'une couleur acceptée : sa couleur actuelle (relecteur)
+      for (const k of Object.keys(isPlain(state.pageBg) ? state.pageBg : {})) {
+        if (state.pageBg[k] !== "img") pb[k] = state.pageBg[k];
+        else if (cpb[k] != null) pb[k] = cpb[k];
+      }
       for (const k of Object.keys(cpb)) if (cpb[k] === "img") pb[k] = "img";
       state.pageBg = pb;
     }
