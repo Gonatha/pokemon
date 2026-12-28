@@ -30,6 +30,8 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Écarté (architecte) : `resize`, `setSheets`, `setDuplex`, `shrinkToFit` ne permutent rien (la photo reste à son
   numéro). Limite notée : sur un AUTRE appareil (cartes et `pageBg` synchronisés, photos locales), les photos restent
   aux anciens numéros après un déplacement fait ailleurs.
+  Fusionné : #178 (testeur VERT avec 4 tests de plus ; relecteur GO, sa remarque prise : « Annuler » inverse les
+  couleurs à partir de l'état actuel, une photo posée depuis reste affichée).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h). L'avocat proposait la carte cochée hors ligne sans
   sa fiche (`ownedMeta`) ; l'architecte a trouvé plus grave en relisant les classeurs : « Retirer l'image » effaçait
@@ -43,6 +45,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   deux, PRÉEXISTANT et de la même famille : déplacer une page déplace `pageBg` et les cartes mais PAS la photo
   `pk.binderImg.<id>.p<n>` — elle reste au vieux numéro, où un retrait ou une nouvelle photo la détruit. Prochaine
   évolution. Aussi : une palette ne retire pas la photo de couverture (une couleur, si).
+  Fusionné : #176.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-27 (22 h). Tous deux ont choisi la page d'un collectionneur
   (`#p/`, `#u/`) figée depuis son ouverture : en face à face, Pikachu acheté et coché depuis sa fiche restait dans

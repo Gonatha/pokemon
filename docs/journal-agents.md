@@ -896,3 +896,17 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : réponses de secours non gardées, prix en panne redemandé, demande muette relancée après 3 s ; tests e2e.
 - Suite (#177, relecteur) : dans une course entre deux demandes, un résultat dégradé (repli, panne avalée) ne doit pas
   battre le bon résultat encore en route.
+
+### 2026-12-28 — [architecte + testeur + relecteur] Une perte de données hors liste, puis sa sœur ; un test qui contourne l'app
+- Contexte : passe de 0 h. L'architecte, en vérifiant les candidats, a trouvé plus grave qu'eux : « Retirer l'image »
+  d'un classeur effaçait couverture, fond et page quelle que soit la portée choisie (#176). En vérifiant ce correctif,
+  le testeur ET le relecteur ont trouvé la même famille ailleurs : une page déplacée laissait sa photo au vieux numéro
+  (#178). Point commun : les photos vivent HORS de l'état du classeur (localStorage, non synchronisées) et des gestes
+  sur l'état (retrait, déplacement, « Annuler ») les oubliaient. Ensuite, « Annuler » restaurait l'instantané des
+  couleurs et masquait une photo posée depuis (relecteur) : on inverse désormais à partir de l'état actuel.
+- Surprise de test : un test qui écrivait `pk.binders` directement dans localStorage passait pour rien — l'app garde
+  `binders` en mémoire et ne le relit pas.
+- Leçon : relire la zone des candidats, pas seulement les classer ; une donnée gardée hors de l'état se vérifie sur
+  CHAQUE geste qui bouge ou défait l'état ; un état préparé en test passe par les globales de l'app.
+- Action : règles ajoutées à l'architecte et au testeur.
+
