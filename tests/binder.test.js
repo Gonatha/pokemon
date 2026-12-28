@@ -742,3 +742,14 @@ test("supprimer un classeur : la question annonce ses photos affichées, jamais 
   // Aucune photo (b10 ne compte pas pour b1) : le texte d'avant, à l'identique
   assert.equal(B.questionSuppression({ id: "b1", name: "Mon classeur" }, ["pk.binderImg.b10.cover"], lire), base);
 });
+
+test("supprimer un classeur : une photo (singulier), JSON entre guillemets, photo masquée non comptée, « b10 » à part", () => {
+  const png = "data:image/png;base64,AAAA";
+  const b = { id: "b1", name: "N", bg: "#ffffff" };
+  const st = { "pk.binderImg.b1.p0": JSON.stringify(png), "pk.binderImg.b1.bg": png, "pk.binderImg.b10.cover": png, "pk.binderImg.b10.bg": png };
+  const lire = k => st[k], keys = Object.keys(st);
+  // Fond et page passés en couleur : rien d'affiché, rien d'annoncé
+  assert.doesNotMatch(B.questionSuppression(b, keys, lire), /photo/);
+  assert.match(B.questionSuppression({ ...b, pageBg: { 0: "img" } }, keys, lire), /\n\nSa photo sera effacée de cet appareil\./);
+  assert.match(B.questionSuppression({ id: "b10", name: "N", bg: "img" }, keys, lire), /\n\nSes 2 photos seront effacées/);
+});

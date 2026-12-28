@@ -235,3 +235,27 @@ test("classeur : « Supprimer le classeur » annonce que ses photos seront effac
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("classeur : « Supprimer le classeur » accepté efface toutes ses photos (masquées comprises), pas celles d'un autre ; stockage illisible : la question reste posée", async () => {
+  for (const illisible of [false, true]) {
+    const page = await ouvrir();
+    await page.keyboard.press("Escape");
+    // « a10 » : préfixe voisin de « a » ; « a.p3 » : photo sans marque « img », donc non affichée
+    await page.evaluate(png => { ["a10.cover", "a10.p0", "a.p3"].forEach(k => localStorage.setItem("pk.binderImg." + k, png)); }, PNG);
+    if (illisible) await page.evaluate(() => {
+      const lire = Storage.prototype.getItem;
+      Storage.prototype.getItem = function(k){ if (String(k).startsWith("pk.binderImg.")) throw new Error("illisible"); return lire.call(this, k); };
+    });
+    const vus = repondre(page, true);
+    await page.locator('[data-act="more"]').click();
+    await page.locator('[data-act="delete"]').click();
+    await page.waitForFunction(() => location.hash === "#classeurs");
+    assert.equal(vus.length, 1);
+    assert.match(vus[0], illisible ? /collection\.$/ : /Ses 3 photos seront effacées/);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("pk.binderImg.")).sort()),
+      ["pk.binderImg.a10.cover", "pk.binderImg.a10.p0"]);
+    assert.equal(await page.evaluate(() => !!JSON.parse(localStorage.getItem("pk.binders")).a), false);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  }
+});

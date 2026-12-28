@@ -28,6 +28,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   via `exportPhotos`) et le dit (« Ses 3 photos seront effacées de cet appareil. Pour les garder : Annuler, puis
   exporte d'abord ta sauvegarde. ») ; sans photo, le texte d'avant à l'identique. Limite (architecte) : une photo
   présente seulement sur un autre appareil n'est pas annoncée (« effacée de cet appareil » serait faux).
+  Testeur VERT (tests ajoutés : singulier, JSON, masquées, b1/b10, suppression acceptée, stockage illisible),
+  relecteur GO. Notés : les photos masquées par une couleur sont effacées sans être comptées (déjà ni affichées ni
+  exportées) ; un classeur supprimé sur un autre appareil laisse ses photos orphelines ici.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (6 h). Tous deux : la suite de #182 — une palette (même en
   portée « Couverture », celle par défaut) ou une couleur « Tout le classeur »/« Page N » MASQUAIT sans question les
