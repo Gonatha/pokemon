@@ -893,4 +893,6 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   panne, et pour une demande restée sans réponse, dont la fiche héritait.
 - Leçon : avant de partager une réponse ou une demande en cours, se demander ce qu'elle vaut si elle est un repli, un
   échec partiel, ou si elle n'arrive jamais. La relecture se fait avant la fusion, pas après.
-- Action : réponses de secours non gardées, prix en panne redemandé, demande muette relancée après 3 s ; cinq tests e2e.
+- Action : réponses de secours non gardées, prix en panne redemandé, demande muette relancée après 3 s ; tests e2e.
+- Suite (#177, relecteur) : dans une course entre deux demandes, un résultat dégradé (repli, panne avalée) ne doit pas
+  battre le bon résultat encore en route.

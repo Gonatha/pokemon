@@ -3297,12 +3297,21 @@ function garderFiche(id, p, prix){
   while(ficheCache.size > 300) ficheCache.delete(ficheCache.keys().next().value);   // ≈ 3 Ko par carte
   return e;
 }
-// Attend une demande déjà en route (lancée par la file des prix) ; sans réponse en 3 s, la fiche lance la sienne et
-// prend la première qui aboutit : une demande perdue ne la bloque pas.
-function sansBloquer(p, relancer){
-  let fini = false;
+// Attend une demande déjà en route (lancée par la file des prix) ; sans réponse en 3 s, la fiche lance la sienne
+// (si elle est toujours voulue) et prend la première bonne réponse : une demande perdue ne la bloque pas.
+// Une réponse de secours (repli anglais, prix en panne) laisse encore 3 s à la demande d'origine.
+function sansBloquer(p, relancer, secours, voulue){
+  const dans3s = () => new Promise(ok => setTimeout(ok, 3000));
+  let fini = false, relancee = false;
   const q = p.finally(() => { fini = true; });
-  return Promise.race([q, new Promise(ok => setTimeout(ok, 3000)).then(() => fini ? q : relancer().catch(() => q))]);
+  const relance = dans3s().then(async () => {
+    if(fini || !voulue()) return q;
+    relancee = true;
+    let r;
+    try{ r = await relancer(); }catch(e){ return q; }
+    return secours(r) ? Promise.race([q.catch(() => r), dans3s().then(() => r)]) : r;
+  });
+  return Promise.race([q.catch(e => { if(relancee) return relance; throw e; }), relance]);
 }
 function chargerFiche(id){
   const k = lang + ":" + id, e = ficheCache.get(k);
@@ -3335,12 +3344,15 @@ async function openCard(id, opts = {}){
   let card = null, charge = null;   // charge : la carte telle que TCGdex l'a rendue (jamais la fiche de secours)
   try{
     const f = chargerFiche(id);
-    const p = sansBloquer(f.p, () => getCard(id));
+    const voulue = () => seq === ficheSeq && dlg.open;
+    // Demande partagée (file des prix, voisine préchargée) : surveillée. Celle de la fiche elle-même : attendue simplement
+    const p = "recue" in f ? sansBloquer(f.p, () => getCard(id), x => x.provisoire, voulue) : f.p;
     passerDevant(p);
     card = charge = await p;
     // Prix déjà traité par la file : ni redemandé, ni redaté (sauf panne, ou si sa demande ne répond pas)
-    const prix = () => priceFromCard(card, id);
-    await (f.prix && f.recue ? sansBloquer(f.prix, prix) : prix());
+    let enPanne = false;
+    const prix = () => priceFromCard(card, id, () => { enPanne = true; });
+    await (f.prix && f.recue ? sansBloquer(f.prix, prix, () => enPanne, voulue) : prix());
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
   if(seq !== ficheSeq){ return; }
