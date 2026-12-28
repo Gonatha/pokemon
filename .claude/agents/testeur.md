@@ -89,6 +89,9 @@ npm run test:all    # tout
 - **« Rien n'a changé » ne prouve rien si la valeur testée ÉTAIT déjà la valeur d'avant.** Choisis une entrée
   différente de l'état de départ (vérifie-le par une assertion : 1re pastille = couleur par défaut, #182) et lis
   chaque effet annoncé, pas seulement celui qu'on protège (palette : la photo ET les couleurs).
+- **« Ne refait que ça » se compte par le TRAVAIL, pas par les requêtes** : une image déjà chargée revient du cache
+  mémoire sans requête visible. Compte l'opération coûteuse elle-même (rendu `toBlob`, écriture…) et vérifie qu'un
+  mutant qui supprime la reprise rougit (#192).
 - **Un état préparé en cours de test passe par l'app, pas par `localStorage` seul** : l'app garde ses données en
   mémoire (`binders`, `owned`, `items`…) et ne relit pas le stockage. Écris par ses globales + `LS.set` (ou par le
   geste réel) ; sinon le test vérifie un état que l'app n'a jamais vu (#178).

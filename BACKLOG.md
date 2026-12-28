@@ -31,6 +31,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (2) : le nouvel essai gardait « PDF prêt… » pendant le rendu ; fermée pendant un rendu puis rouverte, la fenêtre
   affichait la progression de l'ANCIEN rendu (préexistant) et pouvait voir ses boutons réactivés → une ouverture ne
   touche plus qu'à elle-même. Noté : l'aperçu préparé hors ligne reste une fiche jusqu'à la réouverture.
+  Fusionné : #192.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (10 h). Désaccord : l'architecte proposait la réimpression
   qui réutilise des fiches sans image (js/print.js) ; l'avocat a trouvé plus grave HORS de la liste, en relisant les
@@ -47,6 +48,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   deux boutons « Se déconnecter » et de l'effacement : tests/e2e/deconnexion.test.js). Noté (relecteur) : plus de
   « se déconnecter partout » explicite (appareil volé) — à proposer ; vérifier si un changement de mot de passe
   révoque les autres sessions. La garantie « sans réseau » dépend de la version d'auth-js servie (`@2` non figé).
+  Fusionné : #191.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
   valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de

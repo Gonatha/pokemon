@@ -966,3 +966,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Action : `js/images.js` (petite d'abord, nette à l'écran, reste d'avance), `sw.js` rend la meilleure taille rangée,
   Scrydex pour les vignettes de secours (1 043 images vérifiées) ; tests/images.test.js, tests/sw.test.js,
   tests/e2e/images-fluides.test.js.
+
+### 2026-12-28 — [avocat + relecteur + testeur] Un geste de sortie hors liste ; un test qui comptait les requêtes
+- Contexte : passe de 10 h. L'avocat, en relisant les gestes de sortie, a trouvé plus grave que la liste :
+  `supa.auth.signOut()` sans portée = globale — se déconnecter du téléphone déconnectait l'ordinateur, et sans réseau
+  la session restait alors que l'écran disait « Déconnecté » (#191 ; vérifié dans le code d'auth-js, que le faux
+  serveur e2e ne voit pas — test sur l'adaptateur extrait). Puis #192 (réimpression après une préparation hors
+  ligne) : l'assertion « ne redemande que lui » comptait les requêtes ; elle restait verte sans la reprise, les images
+  déjà chargées venant du cache mémoire (relecteur, par un mutant). Le testeur a trouvé qu'un rendu d'une ouverture
+  précédente écrivait dans la fenêtre rouverte (préexistant).
+- Leçon : auditer les gestes de sortie avec deux appareils et sans réseau, en lisant la bibliothèque réelle ; compter
+  le travail, pas les requêtes ; une fenêtre réutilisée appartient à sa dernière ouverture.
+- Action : règles ajoutées au testeur et à l'avocat de l'utilisateur.
+
