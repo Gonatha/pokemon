@@ -35,6 +35,16 @@
   // Ordre de la prise d'avance : la suite de ce qu'on regarde, puis ce qui est au-dessus
   const ordreAvance = (urls, position) => [...urls.slice(position), ...urls.slice(0, position)];
 
+  // Adresses qui valent celle-ci hors ligne : le service worker (tailles() dans sw.js) rend une plus grande déjà rangée.
+  // Les images de secours gardées par les versions précédentes le sont sous l'adresse de Pokémon TCG API.
+  function equivalentes(url){
+    let m = /^(https:\/\/assets\.tcgdex\.net\/.+)\/low\.webp$/.exec(url || "");
+    if(m) return [url, m[1] + "/high.webp"];
+    m = /^(https:\/\/images\.scrydex\.com\/pokemon\/([^/]+)-([^/-]+))\/(small|medium)$/.exec(url || "");
+    if(!m) return url ? [url] : [];
+    return [url, ...(m[4] === "small" ? [m[1] + "/medium"] : []), m[1] + "/large", `https://images.pokemontcg.io/${m[2]}/${m[3]}_hires.png`];
+  }
+
   // Les prix d'une extension (une requête par carte) cèdent le passage aux images à l'écran, une seconde au plus
   // par requête : ils continuent d'arriver même si une image ne répond pas.
   let occupe = () => false;
@@ -160,5 +170,5 @@
     addEventListener("online", () => { plusTard.clear(); planifier(); });
   }
 
-  return {besoinHD, placesHD, placesProches, attenteCalme, avanceUtile, ordreAvance, nettes, laisserPasser, demarrer};
+  return {besoinHD, placesHD, placesProches, attenteCalme, avanceUtile, ordreAvance, equivalentes, nettes, laisserPasser, demarrer};
 });

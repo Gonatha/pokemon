@@ -79,7 +79,7 @@ test("prix : ils cèdent le passage aux images à l'écran", async t => {
   const enAttente = [];
   const { page } = await ouvrir(t, (r, url) => { enAttente.push(() => normal(r, url)); });
   let prix = 0;
-  page.on("request", r => { if(r.url().includes("/cards/sv99-")) prix++; });
+  page.on("request", r => { if(r.url().includes("/fr/cards/sv99-")) prix++; });   // une par carte (le repli anglais en ajoute une)
   await page.locator('.card[data-id="sv99-1"]').waitFor();
   while(enAttente.length < 2) await page.waitForTimeout(10);
   prix = 0;
@@ -128,6 +128,7 @@ test("hors ligne sur téléphone : une extension gardée reste nette, et une ima
   // La fiche aussi se rabat sur la petite (service worker : la grande échoue)
   await page.locator('.card[data-id="sv99-1"] .pic').click();
   await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 245; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE + "1/low.webp");
   await page.locator("#dlg .close").click();
   hdCoupee = false;
   await page.evaluate(() => dispatchEvent(new Event("online")));
@@ -142,4 +143,68 @@ test("hors ligne sur téléphone : une extension gardée reste nette, et une ima
   await page.locator(`.card[data-id="sv99-${N}"]`).scrollIntoViewIfNeeded();
   await page.waitForFunction(id => { const i = document.querySelector(`.card[data-id="${id}"] img`); return i?.complete && i.naturalWidth === 600; }, `sv99-${N}`);
   assert.deepEqual(page.errors, []);
+});
+
+test("fiche hors ligne d'une carte sans image française : la petite image anglaise, déjà vue, s'affiche", async t => {
+  // La grande ne répond dans aucune langue ; seule la petite anglaise existe
+  const { page } = await ouvrir(t, (r, url) => url.includes("/en/") && url.includes("/low") ? normal(r, url) : r.abort());
+  await page.waitForFunction(() => { const i = document.querySelector('.card[data-id="sv99-1"] img'); return i?.complete && i.naturalWidth === 245; });
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());   // réseau coupé : la fiche s'ouvre avec ce qu'on sait
+  await page.locator('.card[data-id="sv99-1"] .pic').click();
+  await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 245; });
+  const fiche = await page.locator("#dlg .holo-card img").evaluate(i => [i.src, i.style.backgroundImage]);
+  assert.equal(fiche[0], BASE.replace("/fr/", "/en/") + "1/low.webp");
+  assert.ok(fiche[1].includes("/en/"), "le fond d'attente suit la langue");
+  assert.deepEqual(page.errors, []);
+});
+
+test("fiche hors ligne d'une carte française : la petite image française déjà vue, pas l'anglaise jamais chargée", async t => {
+  const { page } = await ouvrir(t, (r, url) => url.includes("/fr/") && url.includes("/low") ? normal(r, url) : r.abort());
+  await page.waitForFunction(() => { const i = document.querySelector('.card[data-id="sv99-1"] img'); return i?.complete && i.naturalWidth === 245; });
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.locator('.card[data-id="sv99-1"] .pic').click();
+  await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 245; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE + "1/low.webp");
+});
+
+test("fiche en ligne d'une carte sans image française : la grande anglaise", async t => {
+  const { page } = await ouvrir(t, (r, url) => url.includes("/fr/") ? r.fulfill({ status: 404, body: "" }) : normal(r, url));
+  await nette(page, 1);
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.locator('.card[data-id="sv99-1"] .pic').click();
+  await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 600; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE.replace("/fr/", "/en/") + "1/high.webp");
+});
+
+test("extension de secours gardée par une version précédente : toujours « ✓ Disponible », et rien n'est retéléchargé", async t => {
+  const demandes = [];
+  const { page } = await ouvrir(t, normal, { sw: true, secours: async context => {
+    await context.route("**/data/image-fallbacks.json", r => r.fulfill({ json: { p: Object.fromEntries(cartes.map(c => [c.id, "abc/" + c.localId])) } }));
+    await context.route("https://images.scrydex.com/pokemon/abc-**", r => { demandes.push(r.request().url()); return r.fulfill({ contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: svg(367, 512) }); });
+  } });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const ranger = de => page.evaluate(async ([de, n, corps]) => {
+    await caches.delete("images-petites-v1"); await caches.delete("images-v2");
+    const c = await caches.open("images-v2");
+    for(let i = de; i <= n; i++) await c.put(`https://images.pokemontcg.io/abc/${i}_hires.png`, new Response(corps, { headers: { "content-type": "image/svg+xml" } }));
+  }, [de, N, svg(734, 1024)]);
+  // La page est quittée avant de préparer le cache : ses propres images ne doivent pas s'y ajouter
+  await page.goto(env.url + "?r=0");
+  await ranger(1);
+  demandes.length = 0;
+  await page.goto(env.url + "?r=1#set-sv99");
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const btn = page.locator("#keepOffline");
+  await page.waitForFunction(() => document.querySelector("#keepOffline")?.hidden === false);
+  assert.equal(await btn.textContent(), "✓ Disponible hors ligne");
+  await page.waitForFunction(() => { const i = document.querySelector('.card[data-id="sv99-1"] img'); return i?.complete && i.naturalWidth === 734; });
+  assert.deepEqual(demandes, [], "les images gardées servent");
+});
+
+test("carte affichée avec l'image anglaise : la toucher ouvre sa fiche, sans changer le filtre", async t => {
+  const { page } = await ouvrir(t, (r, url) => url.includes("/fr/") ? r.abort() : normal(r, url));
+  await page.waitForFunction(() => document.querySelector('.card[data-id="sv99-1"] img')?.src.includes("/en/"));
+  await page.locator('.card[data-id="sv99-1"] img').click();
+  await page.locator("#dlg[open] h2", { hasText: "Carte 1" }).waitFor({ timeout: 5000 });
+  assert.equal(await page.locator('[data-f="all"]').getAttribute("aria-pressed"), "true", "avant : le filtre perdait sa sélection");
 });

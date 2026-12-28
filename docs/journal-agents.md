@@ -1001,3 +1001,15 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   en attente et une copie en retard ; ne jamais comparer deux horloges.
 - Action : deux points ajoutés à la liste du relecteur.
 
+### 2026-12-28 — [humain + relecteur] Une carte à l'image anglaise ne s'ouvrait plus
+- Contexte : suites de #188 (fiche hors ligne d'une carte sans image française ; « Garder hors ligne » réapparu sur les
+  extensions de secours déjà gardées). Le test de la première a montré un défaut plus ancien : `imgFail` marquait
+  l'image `data-f` (repli anglais), la marque des boutons de filtre → toucher la carte relançait un filtre au lieu
+  d'ouvrir sa fiche. Aucun test ne touchait une carte APRÈS un repli d'image.
+- De #188 : une écriture en cache passée en tâche de fond peut faire annoncer un succès faux (essayer un `put` qui lève),
+  et un préchargement remplit un cache plafonné (compter ce qu'il évince, surtout les extensions gardées).
+- Leçon : un attribut `data-*` posé par le code sur un élément cliquable ne doit être le sélecteur d'aucun écouteur
+  délégué (`closest("[data-…]")`) ; un état de repli se teste aussi au toucher, pas seulement à l'œil.
+- Relecteur NO-GO sur la première version de #194 : la fiche passait à l'anglais avant d'essayer la petite française, et
+  n'affichait plus rien hors ligne pour une carte ordinaire ; le test ne vérifiait que la largeur. Un repli qui change
+  d'adresse se teste avec SEULEMENT l'ancienne en cache, et en vérifiant l'adresse affichée.
