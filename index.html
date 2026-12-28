@@ -4785,14 +4785,18 @@ async function scanTick(){
   const video = sdlg.querySelector("video");
   if(!video || !video.videoWidth){ scheduleScan(400); return; }
   scan.busy = true;
+  // Une recherche (saisie, photo) démarrée pendant cette lecture la rend caduque, même si elle a échoué et relancé la
+  // caméra entre-temps : l'image lue est d'avant, elle ne doit ni proposer une carte ni écraser le message d'échec
+  const d = scan.demande;
+  const caduque = () => !sdlg.open || scan.paused || d !== scan.demande;
   const frame = sdlg.querySelector(".scan-frame"); frame.classList.add("busy");
   try{
     const r = await readCard(video, video.videoWidth, video.videoHeight, frameBox(video));
-    if(!sdlg.open || scan.paused) return;
+    if(caduque()) return;
     if(r.nums.length){
       scanStatus(`N° lu : ${r.nums.map(n => n.raw).join(", ")} — recherche…`);
       const cands = await findCards(r);
-      if(!sdlg.open || scan.paused) return;
+      if(caduque()) return;
       if(cands.length){
         // Résultat net, ou même carte trouvée sur deux images : on le propose. Sinon on relit une image.
         const top = cands[0], clear = cands.length < 2 || top.score - cands[1].score >= 30;
@@ -4818,8 +4822,9 @@ async function scanTick(){
         : `N° ${r.nums[0].raw} lu, mais aucune carte trouvée. Rapproche ou incline un peu la carte.`);
     } else scanStatus("Je cherche le numéro en bas de la carte… (rapproche-toi, évite les reflets)");
   }catch(e){
-    scanStatus("Lecture impossible pour le moment : vérifie ta connexion internet.");
+    if(!caduque()) scanStatus("Lecture impossible pour le moment : vérifie ta connexion internet.");
   }finally{
+    // Relance gardée même caduque : la relance de relireApresEchec a pu tomber pendant cette lecture (busy) et s'éteindre
     scan.busy = false; frame.classList.remove("busy");
     if(sdlg.open && !scan.paused) scheduleScan(120);
   }

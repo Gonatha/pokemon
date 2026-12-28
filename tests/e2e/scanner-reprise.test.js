@@ -87,3 +87,117 @@ test("scanner : proposition refusée par une recherche tapée ratée → vidéo 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Lecture caméra encore en cours quand une recherche tapée démarre puis échoue : son image est d'avant, elle ne
+// doit pas proposer de carte une fois la caméra relancée (avant : la carte retirée du cadre apparaissait quand même)
+test("scanner : une lecture d'avant la recherche ratée ne propose pas de carte", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await page.evaluate(() => {
+    const orig = window.findCards;
+    window.__retarder = true;
+    window.findCards = async (...a) => {
+      if(window.__retarder){ window.__retarder = false; window.__enVol = true; await new Promise(r => { window.__lacher = r; }); }
+      return orig(...a);
+    };
+    window.__ocrText = "Pikachu 001/165";
+  });
+  await page.waitForFunction(() => window.__enVol === true, null, { timeout: 15000 });
+  // La carte quitte le cadre ; on tape une recherche qui ne donne rien
+  await page.evaluate(() => { window.__ocrText = ""; });
+  await page.locator("#scanQ").fill("zzz introuvable");
+  await page.locator("#scanQ").press("Enter");
+  await page.locator("#scanDlg .scan-out", { hasText: "Aucune carte trouvée" }).waitFor({ timeout: 15000 });
+  // La relance de la recherche ratée (900 ms) tombe pendant la lecture encore en vol : seul finally peut la relancer
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator("#scanDlg .scan-res").count(), 0, "aucune carte proposée");
+  assert.match(await page.locator("#scanDlg .scan-out").innerText(), /Aucune carte trouvée pour « zzz introuvable »/);
+  // La caméra lit toujours : la carte présentée ensuite est bien proposée
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+// Retient la prochaine lecture caméra dans sa recherche (carte Pikachu au cadre), puis retire la carte du cadre.
+// window.__lacher() la laisse finir.
+async function lectureEnVol(page){
+  await page.evaluate(() => {
+    const orig = window.findCards;
+    let retarder = true;
+    window.findCards = async (...a) => {
+      if(retarder){ retarder = false; window.__enVol = true; await new Promise(r => { window.__lacher = r; }); }
+      return orig(...a);
+    };
+    window.__ocrText = "Pikachu 001/165";
+  });
+  await page.waitForFunction(() => window.__enVol === true, null, { timeout: 15000 });
+  await page.evaluate(() => { window.__ocrText = ""; });
+}
+async function puisLaCameraLit(page){
+  await page.evaluate(() => { window.__ocrText = "Pikachu 001/165"; });
+  await page.locator("#scanDlg .scan-res h3", { hasText: "Pikachu" }).waitFor({ timeout: 15000 });
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+test("scanner : une lecture d'avant une photo sans résultat ne propose pas de carte, et la caméra continue", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await lectureEnVol(page);
+  await page.locator("#scanFile").setInputFiles({ name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from("pas une image") });
+  await page.locator("#scanDlg .scan-out", { hasText: "Cette photo n'a pas pu être lue" }).waitFor({ timeout: 15000 });
+  // La relance de la recherche ratée (900 ms) tombe pendant la lecture encore en vol : elle s'éteint
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#scanDlg .scan-res").count(), 0, "aucune carte proposée");
+  assert.match(await page.locator("#scanDlg .scan-out").innerText(), /Cette photo n'a pas pu être lue/);
+  await puisLaCameraLit(page);
+});
+
+test("scanner : recherche réussie pendant une lecture → sa proposition reste, même refusée ensuite", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await lectureEnVol(page);
+  await page.locator("#scanQ").fill("002/165");
+  await page.locator("#scanQ").press("Enter");
+  const titre = page.locator("#scanDlg .scan-res h3");
+  await titre.waitFor({ timeout: 15000 });
+  const propose = await titre.innerText();
+  assert.doesNotMatch(propose, /Pikachu/, "la recherche doit proposer une autre carte que la lecture en vol");
+  // Refusée avant la fin de la lecture : la pause est levée, seule la péremption retient l'ancienne image
+  await page.locator("#scanDlg [data-scan-no]").click();
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#scanDlg .scan-res").count(), 0, "l'ancienne lecture ne propose rien");
+  await puisLaCameraLit(page);
+});
+
+test("scanner : recherche réussie pendant une lecture → la lecture ne remplace pas la proposition", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await lectureEnVol(page);
+  await page.locator("#scanQ").fill("002/165");
+  await page.locator("#scanQ").press("Enter");
+  const titre = page.locator("#scanDlg .scan-res h3");
+  await titre.waitFor({ timeout: 15000 });
+  const propose = await titre.innerText();
+  assert.doesNotMatch(propose, /Pikachu/);
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(1500);
+  assert.equal(await titre.innerText(), propose);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("scanner : fermé puis rouvert pendant une lecture → rien de l'ancienne image, et la caméra lit", { timeout: 60000 }, async () => {
+  const page = await ouvrir();
+  await lectureEnVol(page);
+  await page.locator("#scanDlg .close").click();
+  await page.locator("#scanBtn").click();
+  // La première lecture du scanner rouvert tombe pendant l'ancienne, encore en vol
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__lacher());
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#scanDlg .scan-res").count(), 0, "aucune carte proposée");
+  await puisLaCameraLit(page);
+});

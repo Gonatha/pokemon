@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (22 h), 2e évolution : le « meilleur second choix » des deux
+  agents. Un `scanTick` déjà en vol quand une recherche tapée ou une photo démarre puis échoue reprenait après la
+  relance de la caméra (#203) et proposait la carte d'une image antérieure (carte déjà retirée du cadre). La lecture
+  retient `scan.demande` au départ et s'abandonne si elle a changé (`caduque()` après chaque attente et dans le catch) ;
+  la relance du `finally` est gardée (celle de `relireApresEchec` peut tomber pendant `busy` et s'éteindre — relecteur).
+  5 tests e2e dans tests/e2e/scanner-reprise.test.js (contrôles négatifs : sans la garde 4 rouges, relance
+  conditionnée 3 rouges). Relecteur GO, testeur VERT. Non couvert : photo RÉUSSIE pendant une lecture.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (22 h). Santé : main vert, déploiement vert. Évolution : les
   deux agents ont choisi seuls la même chose — l'historique de valeur d'un classeur ignorait le « Prix de référence » :
   passer de la moyenne 30 j au plus bas inscrivait une baisse « marché » inventée, reprise dans 7 j / 30 j / 1 an
