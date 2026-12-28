@@ -675,3 +675,27 @@ test("« Retirer l'image » ne vise que la portée choisie (couverture, tout le 
   assert.equal(B.removeImage({ ...b, bg: "#ffffff" }, "inside", 0).binder.bg, "#ffffff");
   assert.equal(JSON.stringify(b), fige, "le classeur reçu n'est pas modifié");
 });
+
+test("déplacer une page : cartes, couleurs et photos de page suivent le même ordre", () => {
+  assert.deepEqual(B.pageOrder(4, 0, 2), [1, 2, 0, 3]);
+  assert.deepEqual(B.pageOrder(4, 3, 1), [0, 3, 1, 2]);
+  assert.deepEqual(B.pageOrder(3, 1, 1), [0, 1, 2]);
+  assert.deepEqual(B.pageOrder(3, 0, 5), [0, 1, 2], "hors limites : rien ne bouge");
+  // Couleurs : permutées sur les faces existantes ; au-delà (face masquée), gardées
+  assert.deepEqual(B.movePageBg({ 0: "img", 2: "#111111", 7: "img" }, 4, 0, 2), { 1: "#111111", 2: "img", 7: "img" });
+  assert.deepEqual(B.movePageBg(null, 4, 0, 2), {});
+  // Photos : la photo de la page 1 part en 3, celle de la page 3 en 2 ; la page 4 et les faces au-delà n'y touchent pas
+  const mem = () => { const m = new Map(); return { m, get: k => m.has(k) ? m.get(k) : null, set: (k, v) => (m.set(k, v), true), remove: k => m.delete(k) }; };
+  const st = mem(), k = i => "pk.binderImg.a.p" + i;
+  st.m.set(k(0), "A"); st.m.set(k(2), "C"); st.m.set(k(3), "D"); st.m.set(k(9), "Z"); st.m.set("pk.binderImg.a.cover", "K");
+  assert.equal(B.movePhotos(st, "a", 4, 0, 2), true);
+  assert.deepEqual(Object.fromEntries(st.m), { [k(1)]: "C", [k(2)]: "A", [k(3)]: "D", [k(9)]: "Z", "pk.binderImg.a.cover": "K" });
+  // Le chemin inverse (« Annuler ») remet tout en place
+  assert.equal(B.movePhotos(st, "a", 4, 2, 0), true);
+  assert.deepEqual(Object.fromEntries(st.m), { [k(0)]: "A", [k(2)]: "C", [k(3)]: "D", [k(9)]: "Z", "pk.binderImg.a.cover": "K" });
+  // Écriture refusée (stockage plein) : rien n'est perdu ni déplacé
+  const plein = mem(); plein.m.set(k(0), "A"); plein.m.set(k(1), "B");
+  let n = 0; const set = plein.set; plein.set = (kk, v) => (++n === 2 ? false : set(kk, v));
+  assert.equal(B.movePhotos(plein, "a", 3, 0, 1), false);
+  assert.deepEqual(Object.fromEntries(plein.m), { [k(0)]: "A", [k(1)]: "B" });
+});

@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h, 2e évolution). Défaut préexistant trouvé par le
+  testeur et le relecteur de #176 : déplacer une page (« Voir les pages », mode « Modifier ») déplaçait cartes et
+  `pageBg` mais pas la photo `pk.binderImg.<id>.p<n>` — restée au vieux numéro, affichée par une autre page, détruite
+  par un retrait ou une nouvelle photo à ce numéro. L'avocat l'a préférée à la fiche hors ligne (contenu personnel
+  perdu contre un nom réparé à la prochaine ouverture) et a exigé qu'« Annuler » ramène la photo ; l'architecte : un
+  seul ordre (`pageOrder`) pour cartes, couleurs et photos, couleurs des faces au-delà gardées (avant : effacées),
+  échange testable sous Node avec stockage injecté, photos d'abord et rien d'enregistré si l'appareil refuse.
+  `B.pageOrder`, `B.movePageBg`, `B.movePhotos` ; « Annuler » refait le chemin inverse (`_pages` dans l'instantané).
+  Écarté (architecte) : `resize`, `setSheets`, `setDuplex`, `shrinkToFit` ne permutent rien (la photo reste à son
+  numéro). Limite notée : sur un AUTRE appareil (cartes et `pageBg` synchronisés, photos locales), les photos restent
+  aux anciens numéros après un déplacement fait ailleurs.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h). L'avocat proposait la carte cochée hors ligne sans
   sa fiche (`ownedMeta`) ; l'architecte a trouvé plus grave en relisant les classeurs : « Retirer l'image » effaçait
   couverture, fond ET photo de la page quelle que soit la portée choisie (« Couverture / Tout le classeur / Page N »).
