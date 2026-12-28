@@ -942,6 +942,18 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   aveuglément ; ce qui ne prend pas d'instantané suit l'état actuel.
 - Action : règle ajoutée à l'architecte.
 
+### 2026-12-28 — [relecteur + testeur] Un fichier importé qui bloque le démarrage ; deux onglets qui se relancent
+- Contexte : passe de 8 h. #187 (« Supprimer le classeur » annonce ses photos) sans accroc. #189 (historique de la
+  valeur dans la sauvegarde) : deux NO-GO et un ROUGE. Un identifiant de carte « constructor » dans un fichier trafiqué
+  passait le filtre ; `valueChange` lisait `cards[id] || défaut` → une fonction héritée → l'app plantait à chaque
+  démarrage, l'historique étant déjà enregistré. Puis la correction « un autre onglet relit l'historique » passait par
+  `reloadFromStorage`, qui redessine et RÉÉCRIT : deux onglets dans des modes de prix différents se relançaient sans
+  fin (7 écritures en 4 s, au repos). Aussi : le jour même compté « récupéré » (un test existant l'a vu), de fausses
+  « baisses » avec un point de comparaison d'un autre mode de prix.
+- Leçon : une donnée venue d'un fichier se filtre ET se lit par `hasOwn` (la lecture protège aussi ce qui est déjà
+  enregistré) ; un écouteur `storage` ne réécrit jamais ce qu'il relit — tester deux onglets au repos.
+- Action : deux points ajoutés à la liste du relecteur.
+
 ### 2026-12-28 — [humain + architecte] Des cases vides pendant le chargement d'une extension
 - Contexte : capture du propriétaire (iPhone, réseau faible), une carte sur deux vide. `srcset` + `46vw` faisait
   télécharger la version HD (≈ 80 Ko) de chaque vignette, sans rien montrer avant ; pour les extensions de secours

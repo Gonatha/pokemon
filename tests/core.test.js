@@ -1749,3 +1749,51 @@ test("synchro : une fiche provisoire (sans extension) ne remplace pas une fiche 
   // Seule une fiche provisoire existe : elle est gardée
   assert.deepEqual(C.mergeCollections(col(provisoire, 2000), { owned: {}, items: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 0 }).ownedMeta["sv01-003"], provisoire);
 });
+
+test("historique de valeur importé : jours manquants ajoutés, rien d'écrasé, fichier non fiable filtré", () => {
+  const snap = (d, cards) => ({ d, mode: "trend", cards });
+  const local = { ref: null, cur: snap("2026-12-28", { "sv01-001": [2, 1] }), days: [{ d: "2026-12-28", v: 2 }] };
+  const fichier = { ref: snap("2026-12-20", { "sv01-001": [1.5, 1] }), cur: snap("2026-12-21", { "sv01-001": [1.8, 1], "x": "cassé", "y": [1, -2] }),
+    days: [{ d: "2026-12-20", v: 1.5 }, { d: "2026-12-21", v: 1.8 }, { d: "2026-12-28", v: 999 }, { d: "pas-une-date", v: 1 }, { d: "2026-12-22", v: -5 },
+      { d: "2026-12-23", v: "3" }, null, { d: "2027-01-05", v: 4 }, { d: "2026-12-21", v: 7 }] };
+  const r = C.importHistory(local, fichier, "2026-12-28");
+  assert.deepEqual(r.hist.days, [{ d: "2026-12-20", v: 1.5 }, { d: "2026-12-21", v: 1.8 }, { d: "2026-12-28", v: 2 }], "le jour de l'appareil garde sa valeur ; entrées invalides et futures écartées");
+  assert.equal(r.jours, 2);
+  assert.deepEqual(r.hist.cur, local.cur, "aujourd'hui reste celui de l'appareil");
+  assert.deepEqual(r.hist.ref, { d: "2026-12-21", mode: "trend", cards: { "sv01-001": [1.8, 1] } }, "point de comparaison : le plus récent du fichier, nettoyé");
+  // L'appareil a déjà un point de comparaison : gardé
+  const avecRef = { ...local, ref: snap("2026-12-27", { "sv01-001": [1.9, 1] }) };
+  assert.deepEqual(C.importHistory(avecRef, fichier, "2026-12-28").hist.ref, avecRef.ref);
+  // Rien d'utilisable : inchangé
+  assert.deepEqual(C.importHistory(local, "n'importe quoi", "2026-12-28"), { hist: C.normalizeHistory(local), jours: 0 });
+  assert.equal(C.importHistory(local, { days: [{ d: "2026-12-28", v: 1 }] }, "2026-12-28").jours, 0);
+  // La valeur se calcule sur l'historique importé (la courbe d'avant revient)
+  assert.equal(C.valueChange(r.hist).since, "2026-12-21");
+  // 365 jours au plus
+  const longs = Array.from({ length: 400 }, (_, i) => ({ d: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), v: 1 }));
+  assert.equal(C.importHistory(C.emptyHistory(), { days: longs }, "2026-12-28").hist.days.length, 365);
+});
+
+test("historique de valeur importé : un identifiant hostile (constructor, toString) ne fait pas planter le calcul", () => {
+  const local = { ref: null, cur: { d: "2026-12-28", mode: "avg30", cards: { "sv01-001": [2, 1] } }, days: [] };
+  for (const id of ["constructor", "toString", "hasOwnProperty"]) {
+    const r = C.importHistory(local, { cur: { d: "2026-12-01", mode: "avg30", cards: { [id]: [1, 1] } } }, "2026-12-28");
+    assert.doesNotThrow(() => C.valueChange(r.hist), id);
+    // Au jour suivant aussi (l'historique est enregistré puis relu au démarrage)
+    assert.doesNotThrow(() => C.valueChange(C.recordValue(r.hist, "2026-12-29", { "sv01-001": [2, 1] }, "avg30")), id);
+  }
+});
+
+test("historique de valeur importé : le jour même n'est pas annoncé « récupéré » (l'appareil le réécrit aussitôt)", () => {
+  assert.equal(C.importHistory(C.emptyHistory(), { days: [{ d: "2026-12-28", v: 5 }] }, "2026-12-28").jours, 0);
+});
+
+test("historique de valeur importé : point de comparaison seulement du même mode de prix, jamais vide", () => {
+  const local = { ref: null, cur: { d: "2026-12-28", mode: "avg30", cards: { "sv01-001": [2, 1] } }, days: [] };
+  const f = mode => ({ cur: { d: "2026-12-20", mode, cards: { "sv01-001": [1000, 1] } } });
+  assert.equal(C.importHistory(local, f("low"), "2026-12-28", "avg30").hist.ref, null, "« le plus bas » ne sert pas de comparaison à « moyenne 30 j »");
+  assert.equal(C.importHistory(local, f("avg30"), "2026-12-28", "avg30").hist.ref.d, "2026-12-20");
+  // Toutes les cartes invalides : pas de point de comparaison (sinon fausse hausse « cartes ajoutées »)
+  assert.equal(C.importHistory(local, { cur: { d: "2026-12-20", mode: "avg30", cards: { "constructor": [1, 1], "x y": [1, 1] } } }, "2026-12-28", "avg30").hist.ref, null);
+});
+

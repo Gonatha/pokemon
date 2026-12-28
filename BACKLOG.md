@@ -19,6 +19,25 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
+  valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de
+  téléphone, importer : cartes, classeurs et photos revenaient, pas la courbe (« L'historique commence aujourd'hui »).
+  L'architecte : l'ajouter à l'EXPORT seulement (pas de synchro : ce serait un changement de schéma ; « local
+  seulement » reste le choix pour la synchro). `CardfolioCore.importHistory` (pure, testée) : fichier non fiable
+  (dates, montants, cartes filtrés ; jours futurs écartés ; 365 jours au plus) ; jours de l'appareil jamais écrasés ;
+  un point de comparaison (`ref`) repris seulement si l'appareil n'en a pas, et d'un jour passé ; posé AVANT
+  `collectionReplaced` (qui enregistre le jour). L'import le dit (« historique de la valeur récupéré (N jours) »).
+  Limites : les sauvegardes déjà faites ne le contiennent pas ; changer d'appareil par la seule connexion au compte le
+  perd encore ; `pk.binderHist` (historique des classeurs) est dans le même cas — noté.
+  Relecteur NO-GO ×2, testeur ROUGE (4 défauts) avant GO : un identifiant de carte « constructor » dans un fichier
+  trafiqué faisait PLANTER l'app à chaque démarrage (`valueChange` lisait une fonction héritée) → clés propres, lectures
+  par `hasOwn` ; le jour même du fichier était annoncé « récupéré » (app.test.js rouge) ; un `ref` d'un autre mode de
+  prix donnait de fausses « baisses » → même mode seulement ; un autre onglet réécrivait l'ancien historique → relu ;
+  puis cette relecture via `reloadFromStorage` faisait se relancer deux onglets sans fin (7 écritures en 4 s) →
+  `relireHistorique()` à part, sans redessin ni écriture. Noté : une fenêtre « Évolution » ouverte dans l'autre onglet
+  garde son ancien contenu jusqu'à sa réouverture.
+  Fusionné : #189.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (8 h). Désaccord : l'avocat choisissait l'historique de valeur
   (`pk.valueHist`) absent de la sauvegarde (courbe perdue au changement de téléphone) ; l'architecte « Supprimer le
   classeur », qui détruisait ses photos (locales, non synchronisées) alors que la question disait seulement « Tes
@@ -31,6 +50,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Testeur VERT (tests ajoutés : singulier, JSON, masquées, b1/b10, suppression acceptée, stockage illisible),
   relecteur GO. Notés : les photos masquées par une couleur sont effacées sans être comptées (déjà ni affichées ni
   exportées) ; un classeur supprimé sur un autre appareil laisse ses photos orphelines ici.
+  Fusionné : #187.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (6 h). Tous deux : la suite de #182 — une palette (même en
   portée « Couverture », celle par défaut) ou une couleur « Tout le classeur »/« Page N » MASQUAIT sans question les
