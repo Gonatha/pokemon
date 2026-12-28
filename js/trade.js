@@ -356,7 +356,7 @@
     let change = false;
     for(const t of trades){
       const k = prefixe + t.id;
-      if(t.status === "accepted" && !Object.prototype.hasOwnProperty.call(toutes, k)){ toutes[k] = { ...C.noteAccord(Cloud.collection(), t, me()), at: Date.now() }; change = true; }
+      if(t.status === "accepted" && !Object.prototype.hasOwnProperty.call(toutes, k)){ toutes[k] = { ...C.noteAccord(Cloud.collection(), t, me(), trades), at: Date.now() }; change = true; }
     }
     // Oubliées : celles d'échanges finis ailleurs (annulés…) au bout de 60 jours — jamais celle d'un échange encore
     // accepté (reprise, elle partirait de la quantité déjà baissée — relecteur)

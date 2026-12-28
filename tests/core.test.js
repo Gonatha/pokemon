@@ -1835,7 +1835,7 @@ test("échange appliqué après un « − » fait à la main depuis l'accord : l
     give: [{ card_id: "s-1", name: "Pikachu" }, { card_id: "s-2", name: "Salamèche" }], receive: [] };
   const avant = { owned: { "s-1": true, "s-2": true }, items: { "s-1": { q: 2, c: "", t: 1 }, "s-2": { q: 2, c: "", t: 1 } }, ownedMeta: {} };
   const accord = C.noteAccord(avant, t, "moi");
-  assert.deepEqual(accord, { trade: "t1", q: { "s-1": 2, "s-2": 2 } });
+  assert.deepEqual(accord, { trade: "t1", q: { "s-1": 2, "s-2": 2 }, avant: [] });
   // Pikachu remis et retiré à la main (« − ») avant la confirmation de l'autre ; Salamèche non
   const apres = { ...avant, items: { ...avant.items, "s-1": { q: 1, c: "", t: 1 } } };
   const { collection: c, summary } = C.applyTrade(apres, t, "moi", accord);
@@ -1874,3 +1874,17 @@ test("note d'accord : sans les cartes qu'un autre échange terminé depuis a don
   assert.equal(r.collection.items["s-1"].q, 1);
   assert.deepEqual(r.summary.deja, []);
 });
+
+test("note d'accord sans horloge : seuls les échanges déjà appliqués à l'instant de la note sont ignorés", () => {
+  const vieux = { id: "t0", proposer: "moi", recipient: "lui", status: "completed", proposer_applied: true, updated_at: "2030-01-01T00:00:00Z", give: [{ card_id: "s-1" }] };
+  const t1 = { id: "t1", proposer: "moi", recipient: "lui", status: "completed", proposer_applied: false, updated_at: "2000-01-01T00:00:00Z", give: [{ card_id: "s-1" }] };
+  const t2 = { id: "t2", proposer: "moi", recipient: "lui", status: "accepted", give: [{ card_id: "s-1" }] };
+  const coll = { owned: { "s-1": true }, items: { "s-1": { q: 3, c: "", t: 2 } }, ownedMeta: {} };
+  const note = C.noteAccord(coll, t2, "moi", [vieux, t1, t2]);
+  assert.deepEqual(note.avant, ["t0"], "t0 déjà appliqué par moi ; t1 terminé mais pas encore appliqué ici");
+  // t1 appliqué après la note : la protection saute pour sa carte, quelle que soit l'heure (même « 2000 »)
+  assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t1, t2], "moi").q, {});
+  // Seul t0, déjà compté : la protection reste
+  assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t2], "moi").q, { "s-1": 3 });
+});
+

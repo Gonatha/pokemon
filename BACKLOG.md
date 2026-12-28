@@ -34,6 +34,9 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   une marge) perd la protection. Testeur : la note était prise avant la synchro, sur une copie en retard → elle ne se
   prend plus qu'après une synchro réussie (dans `appliquerEchanges`). Relecteur : une note d'échange encore accepté
   n'est jamais purgée.
+  Puis (relecteur, GO) : la comparaison heure de l'appareil / heure du serveur ratait sur un appareil en avance → la
+  note retient la liste des échanges déjà appliqués à cet instant (`avant`), sans horloge ; l'heure ne sert plus
+  qu'aux anciennes notes. Fusionné : voir la PR.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
   `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs

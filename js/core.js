@@ -795,14 +795,18 @@
    * de l'autre (parfois des jours), on remet la carte et on la retire souvent soi-même (« − ») : avant, l'échange
    * appliqué la retirait une 2e fois — le dernier exemplaire disparaissait (avocat). Avec cette note, `applyTrade` ne
    * retire pas ce qui a déjà baissé depuis l'accord, et le dit (`summary.deja`). */
-  function noteAccord(collection, t, me) {
+  function noteAccord(collection, t, me, trades) {
     const c = normalize(collection), q = {};
+    // Échanges déjà appliqués par moi à cet instant (leur retrait est dans `q`) : sans horloge (relecteur : l'heure de
+    // l'appareil et celle du serveur peuvent différer)
+    const avant = (Array.isArray(trades) ? trades : []).filter(u => u && u.status === "completed"
+      && ((u.proposer === me && u.proposer_applied) || (u.recipient === me && u.recipient_applied))).map(u => u.id);
     for (const card of tradeSides(t, me).give) {
       const id = card && card.card_id;
       if (!idCarteSur(id) || hasOwn(q, id)) continue;
       q[id] = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
     }
-    return { trade: t && t.id, q };
+    return { trade: t && t.id, q, avant };
   }
   /* La note d'accord, sans les cartes qu'un AUTRE échange terminé depuis a données (sur cet appareil ou un autre) :
    * leur baisse n'est pas un retrait à la main — deux échanges acceptés donnant chacun un Pikachu en retiraient un seul
@@ -815,8 +819,10 @@
     for (const id of Object.keys(accord.q)) if (idCarteSur(id)) q[id] = accord.q[id];
     for (const u of Array.isArray(trades) ? trades : []) {
       if (!u || u.id === t.id || u.status !== "completed" || (u.proposer !== me && u.recipient !== me)) continue;
-      const quand = Date.parse(u.updated_at);
-      if (isFinite(quand) && quand < depuis - MARGE_ACCORD) continue;   // terminé AVANT la note : déjà compté dedans
+      // Terminé AVANT la note : déjà compté dans la quantité notée. Liste notée (sans horloge) ; à défaut (ancienne note),
+      // la date du serveur avec une marge
+      if (Array.isArray(accord.avant)) { if (accord.avant.includes(u.id)) continue; }
+      else { const quand = Date.parse(u.updated_at); if (isFinite(quand) && quand < depuis - MARGE_ACCORD) continue; }
       for (const card of tradeSides(u, me).give) if (card && hasOwn(q, card.card_id)) delete q[card.card_id];
     }
     return { ...accord, q };
