@@ -69,6 +69,18 @@ test("service des cartes en panne : mes cartes aussi, titre « Le service ne ré
   await page.context().close();
 });
 
+test("réseau coupé pour le français seulement (l'anglais répond vide) : titre « Le réseau ne répond pas », pas « le service »", async () => {
+  const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, r =>
+    /\/v2\/fr\//.test(r.request().url()) ? r.abort() : r.fulfill({ status: 200, contentType: "application/json", body: "[]" })) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chercher(page, "dracaufeu");
+  await page.locator("#homeCardsT", { hasText: "tes cartes qui correspondent" }).waitFor();
+  assert.match(await page.locator("#homeCardsT").innerText(), /^Le réseau ne répond pas : tes cartes qui correspondent/);
+  await page.locator('#homeCards [data-carte="sv01-004"]').waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("hors ligne, depuis l'accueil : décocher puis recocher garde le nom de la carte, et la liste suit la collection", async () => {
   const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards(\?|\/)/, r => r.abort()) });
   await page.setViewportSize({ width: 390, height: 844 });
