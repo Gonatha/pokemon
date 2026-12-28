@@ -1854,3 +1854,23 @@ test("échange appliqué après un « − » fait à la main depuis l'accord : l
   // Note hostile : sans effet
   assert.doesNotThrow(() => C.applyTrade(apres, t, "moi", { trade: "t1", q: { "constructor": 5, "s-1": "x" } }));
 });
+
+test("note d'accord : sans les cartes qu'un autre échange terminé depuis a données", () => {
+  const t1 = { id: "t1", proposer: "moi", recipient: "lui", status: "completed", updated_at: "2026-12-28T12:00:00Z", give: [{ card_id: "s-1" }] };
+  const t2 = { ...t1, id: "t2" };
+  const accord = { trade: "t2", q: { "s-1": 3, "s-2": 1, "constructor": 1 }, at: Date.parse("2026-12-28T10:00:00Z") };
+  // t1 terminé APRÈS la note de t2 : sa baisse de Pikachu n'est pas un retrait à la main
+  assert.deepEqual(C.accordUtile(accord, t2, [t1, t2], "moi").q, { "s-2": 1 });
+  // t1 terminé bien AVANT la note : déjà compté dans la quantité notée
+  assert.deepEqual(C.accordUtile(accord, t2, [{ ...t1, updated_at: "2026-12-27T10:00:00Z" }, t2], "moi").q, { "s-1": 3, "s-2": 1 });
+  // Échange d'autres personnes, ou annulé : sans effet
+  assert.deepEqual(C.accordUtile(accord, t2, [{ ...t1, proposer: "a", recipient: "b" }, { ...t1, status: "cancelled" }], "moi").q, { "s-1": 3, "s-2": 1 });
+  // Date inconnue : dans le doute, pas de protection
+  assert.deepEqual(C.accordUtile(accord, t2, [{ ...t1, updated_at: undefined }], "moi").q, { "s-2": 1 });
+  assert.equal(C.accordUtile({ ...accord, trade: "t9" }, t2, [], "moi"), null);
+  // Bout à bout : deux échanges acceptés donnant chacun un Pikachu (3 → 1)
+  const coll = { owned: { "s-1": true }, items: { "s-1": { q: 2, c: "", t: 1 } }, ownedMeta: {} };   // t1 déjà appliqué
+  const r = C.applyTrade(coll, t2, "moi", C.accordUtile({ trade: "t2", q: { "s-1": 3 }, at: accord.at }, t2, [t1, t2], "moi"));
+  assert.equal(r.collection.items["s-1"].q, 1);
+  assert.deepEqual(r.summary.deja, []);
+});

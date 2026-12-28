@@ -339,7 +339,6 @@
     trades = await Cloud.api.myTrades();
     tradesLoaded = true;
     updateInbox();
-    try{ noterAccords(); }catch(e){ console.warn(e); }
     await autoApply();
   }
   // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
@@ -359,8 +358,10 @@
       const k = prefixe + t.id;
       if(t.status === "accepted" && !Object.prototype.hasOwnProperty.call(toutes, k)){ toutes[k] = { ...C.noteAccord(Cloud.collection(), t, me()), at: Date.now() }; change = true; }
     }
-    // Oubliées : celles d'échanges finis ailleurs (annulés…) au bout de 60 jours
-    for(const [k, n] of Object.entries(toutes)) if(!(n && Date.now() - (n.at || 0) < 2 * NOTE_MS)){ delete toutes[k]; change = true; }
+    // Oubliées : celles d'échanges finis ailleurs (annulés…) au bout de 60 jours — jamais celle d'un échange encore
+    // accepté (reprise, elle partirait de la quantité déjà baissée — relecteur)
+    const acceptes = new Set(trades.filter(t => t.status === "accepted").map(t => prefixe + t.id));
+    for(const [k, n] of Object.entries(toutes)) if(!acceptes.has(k) && !(n && Date.now() - (n.at || 0) < 2 * NOTE_MS)){ delete toutes[k]; change = true; }
     if(change) LS.set("pk.tradeAccord", toutes);
   }
   const oublierAccord = id => { const toutes = accords(), k = me() + ":" + id; if(Object.prototype.hasOwnProperty.call(toutes, k)){ delete toutes[k]; LS.set("pk.tradeAccord", toutes); } };
@@ -368,7 +369,7 @@
     // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
     // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
     const toutes = accords(), k = me() + ":" + t.id;
-    const accord = Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null;
+    const accord = C.accordUtile(Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null, t, trades, me());
     const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me(), accord);
     oublierAccord(t.id);
     Cloud.replaceCollection(next);
@@ -378,7 +379,7 @@
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
     const deja = summary.deja.length;
     toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
-      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie sa quantité.` : ""), deja ? 9000 : undefined);
+      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité.` : ""), deja ? 9000 : undefined);
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
   // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
@@ -395,7 +396,10 @@
     for(const [k, n] of Object.entries(toutes))
       if(k.startsWith(prefixe) && !(n && Date.now() - (n.at || 0) < NOTE_MS)){ delete toutes[k]; LS.set("pk.tradePending", toutes); }
     const mesNotes = Object.entries(notes()).filter(([k]) => k.startsWith(prefixe));
-    if(!trades.some(t => C.tradeActions(t, me()).includes("apply")) && !mesNotes.length) return true;
+    // Un échange accepté pas encore noté : on passe aussi (la note se prend après une synchro réussie, jamais sur une
+    // copie en retard — testeur)
+    const aNoter = trades.some(t => t.status === "accepted" && !Object.prototype.hasOwnProperty.call(accords(), prefixe + t.id));
+    if(!trades.some(t => C.tradeActions(t, me()).includes("apply")) && !mesNotes.length && !aNoter) return true;
     // D'abord récupérer ce que mes autres appareils ont envoyé : appliqué sur une copie en retard, l'échange
     // écrasait leurs ajouts (5 exemplaires saisis ailleurs → 1 après l'échange). Une synchro déjà en cours a
     // pu lire le cloud avant : on en veut une qui a commencé après. Sinon (hors ligne, erreur), on attend le

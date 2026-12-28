@@ -804,6 +804,23 @@
     }
     return { trade: t && t.id, q };
   }
+  /* La note d'accord, sans les cartes qu'un AUTRE échange terminé depuis a données (sur cet appareil ou un autre) :
+   * leur baisse n'est pas un retrait à la main — deux échanges acceptés donnant chacun un Pikachu en retiraient un seul
+   * (relecteur, testeur). Date du serveur (`updated_at`), avec une marge pour l'horloge : dans le doute, la
+   * protection saute pour cette carte et l'échange retire comme avant. */
+  const MARGE_ACCORD = 10 * 60000;
+  function accordUtile(accord, t, trades, me) {
+    if (!isObj(accord) || !isObj(accord.q) || !t || accord.trade !== t.id) return null;
+    const depuis = Number(accord.at) || 0, q = {};
+    for (const id of Object.keys(accord.q)) if (idCarteSur(id)) q[id] = accord.q[id];
+    for (const u of Array.isArray(trades) ? trades : []) {
+      if (!u || u.id === t.id || u.status !== "completed" || (u.proposer !== me && u.recipient !== me)) continue;
+      const quand = Date.parse(u.updated_at);
+      if (isFinite(quand) && quand < depuis - MARGE_ACCORD) continue;   // terminé AVANT la note : déjà compté dedans
+      for (const card of tradeSides(u, me).give) if (card && hasOwn(q, card.card_id)) delete q[card.card_id];
+    }
+    return { ...accord, q };
+  }
   function applyTrade(collection, t, me, accord) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
@@ -1514,7 +1531,7 @@
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, noteAccord, imageSure, tradeNote, tradeRecovery,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, noteAccord, accordUtile, imageSure, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,

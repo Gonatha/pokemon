@@ -28,6 +28,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   quantité »). Limites : un appareil qui n'a jamais vu l'accord fait comme avant ; un autre exemplaire perdu ou vendu
   entre-temps laisse un exemplaire en trop (annoncé, bien moins grave qu'une carte effacée) ; le cas inverse (carte
   reçue ajoutée à la main puis encore par l'échange : doublon fantôme) n'est pas traité.
+  Relecteur NO-GO et testeur ROUGE, séparément, sur le même cas : deux échanges acceptés donnant chacun un Pikachu —
+  le retrait du 1er passait pour un « retrait à la main » au 2e (il restait 2 au lieu de 1) → `accordUtile` : une
+  carte qu'un autre échange terminé depuis la note a donnée (ici ou sur un autre appareil, d'après `updated_at`, avec
+  une marge) perd la protection. Testeur : la note était prise avant la synchro, sur une copie en retard → elle ne se
+  prend plus qu'après une synchro réussie (dans `appliquerEchanges`). Relecteur : une note d'échange encore accepté
+  n'est jamais purgée.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
   `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs

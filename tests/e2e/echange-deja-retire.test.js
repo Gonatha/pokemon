@@ -60,3 +60,52 @@ test("échange : sans retrait à la main, la carte donnée est retirée comme av
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+const quantite = page => page.evaluate(() => owned["sv01-001"] ? items["sv01-001"].q : 0);
+const nbNotes = (page, n) => page.waitForFunction(n => Object.keys(JSON.parse(localStorage.getItem("pk.tradeAccord") || "{}")).length === n, n, { timeout: 8000 });
+const revenir = page => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+async function confirmer(page, fake, i){
+  Object.assign(fake.trades[i], { proposer_done: true, status: "completed", updated_at: new Date().toISOString() });
+  await revenir(page);
+  await page.waitForFunction(id => /Terminée/.test(document.querySelector(`.trade[data-trade="${id}"]`)?.textContent || ""), fake.trades[i].id, { timeout: 10000 });
+}
+
+// Ce que le premier échange retire n'est pas un « retrait à la main » pour le second
+test("échange : deux échanges acceptés donnent chacun un Pikachu → les deux sont retirés", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  fake.trades.push({ ...fake.trades[0], id: "t2" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "", t: 2 } } } });
+  await page.locator('.trade[data-trade="t2"]').waitFor();
+  await nbNotes(page, 2);
+  await confirmer(page, fake, 0);
+  assert.equal(await quantite(page), 2);
+  await confirmer(page, fake, 1);
+  assert.equal(await quantite(page), 1, "le 2e Pikachu donné est bien retiré");
+  await page.context().close();
+});
+
+// La note ne doit pas partir d'une copie en retard (retrait fait ailleurs AVANT que l'appareil voie l'accord)
+test("échange : accord noté sur une copie en retard → la carte donnée est quand même retirée", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  fake.trades[0].status = "pending";
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "", t: 1 } } } });
+  await page.locator('.trade[data-trade="t1"]').waitFor();
+  await page.evaluate(() => Cloud.sync());
+  // Un autre appareil a retiré un Pikachu (sans rapport avec l'échange) ; la lecture du cloud échoue ici
+  const doc = JSON.parse(JSON.stringify(fake.collections.get(ALICE)));
+  doc.items["sv01-001"].q = 2; doc.stamps["sv01-001"] = doc.updatedAt = Date.now();
+  fake.collections.set(ALICE, doc);
+  const orig = fake.handle.bind(fake);
+  fake.handle = (me, m, a) => { if(m === "loadCollection" || m === "collectionVersion") throw new Error("network down"); return orig(me, m, a); };
+  fake.trades[0].status = "accepted";
+  await revenir(page);
+  await page.waitForTimeout(1500);
+  // Synchro impossible : aucune note prise sur la copie en retard
+  assert.equal(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem("pk.tradeAccord") || "{}"))).length, 0);
+  fake.handle = orig;
+  await confirmer(page, fake, 0);
+  assert.equal(await quantite(page), 1, "3 − 1 retiré ailleurs − 1 donné");
+  await page.context().close();
+});
