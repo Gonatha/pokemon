@@ -979,3 +979,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   le travail, pas les requêtes ; une fenêtre réutilisée appartient à sa dernière ouverture.
 - Action : règles ajoutées au testeur et à l'avocat de l'utilisateur.
 
+### 2026-12-28 — [testeur] Un filtre de sécurité trop étroit : de vraies cartes écartées en silence
+- Contexte : #195, historique des classeurs dans la sauvegarde. Le filtre d'identifiants posé contre les clés
+  hostiles (#189) n'admettait que `[\w.-]` : le testeur a vu que les Zarbi « exu-! » et « exu-? », de vraies cartes
+  (présentes dans `data/image-fallbacks.json`), disparaissaient du point de comparaison importé — leur valeur aurait
+  compté en « cartes ajoutées » au lieu de « marché ». Le même filtre de #189 avait le défaut, passé inaperçu à deux
+  relectures.
+- Leçon : un filtre de sécurité se teste aussi dans l'autre sens — sur les vraies données, pas seulement sur les clés
+  hostiles. Ici : premier caractère alphanumérique (écarte `__proto__`), puis `[\w.!?%-]`, et `in Object.prototype`.
+- Action : point ajouté à la liste du relecteur.
+
