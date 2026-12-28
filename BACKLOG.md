@@ -32,6 +32,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   d'avant la fermeture ne s'affiche plus dans le suivant) ; photo illisible → message en français (était l'erreur
   anglaise du navigateur). Noté : un `scanTick` déjà en vol au moment de l'échec peut encore proposer une carte d'une
   image antérieure (fenêtre étroite).
+  Fusionné : #203.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (18 h). Santé : deux déploiements Pages sur push en échec
   (« No artifacts named github-pages » une seconde après un téléversement réussi — délai du service d'artefacts de
@@ -44,6 +45,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   fait `scrollTo(0)`) → `refresh()` garde la position (vaut aussi pour la synchro). Notés (relecteur) : l'historique
   d'un classeur ignore le mode de prix (un changement de mode apparaît comme une variation « marché ») ;
   `pk.priceMode` changé dans un autre onglet n'est peut-être pas relu.
+  Fusionné : #202.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (16 h). Santé d'abord : le déploiement de main après #194
   (autre session) avait échoué — artefact « github-pages » en double après une relance ; redéployé avec succès par
