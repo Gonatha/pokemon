@@ -98,6 +98,9 @@ npm run test:all    # tout
 - **Une donnée gardée HORS de l'état (photo sur l'appareil, clé à part) suit-elle chaque geste qui déplace ou
   défait l'état ?** Déplacer, réordonner, « Annuler », importer : si l'état bouge et pas elle, elle est perdue ou
   affichée au mauvais endroit (#176, #178).
+- **Un travail asynchrone en vol (lecture caméra, requête) se retient au-delà de TOUS les minuteurs concurrents**
+  avant d'être libéré : sinon le test ne voit pas ce qui se passe quand la relance tombe pendant qu'il est occupé
+  (#206 : libéré avant la relance de 900 ms, une mutation du `finally` restait verte).
 
 ## Ce que tu produis
 
