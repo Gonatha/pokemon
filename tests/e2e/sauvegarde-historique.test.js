@@ -74,3 +74,21 @@ test("sauvegarde : l'historique importé n'est pas effacé par un autre onglet r
   assert.ok(h.days.some(x => x.d === "2026-11-03"), "jour importé toujours là : " + JSON.stringify(h.days));
   await a.context().close();
 });
+
+test("deux onglets au repos dans des modes de prix différents : l'historique ne fait pas de va-et-vient", async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await a.locator('.card[data-id="sv01-001"]').waitFor();
+  const b = await a.context().newPage();
+  await b.goto(env.url + "#set-sv01");
+  await b.locator('.card[data-id="sv01-001"]').waitFor();
+  // L'onglet B passe en « le plus bas » (mémoire seulement : l'autre onglet ne relit pas ce réglage)
+  await b.evaluate(() => { priceMode = "low"; recordHistory(); });
+  await a.waitForTimeout(1500);
+  // Compter les écritures de l'historique, au repos, pendant 4 s
+  for(const p of [a, b]) await p.evaluate(() => { window.__ecritures = 0; addEventListener("storage", e => { if(e.key === "pk.valueHist") window.__ecritures++; }); });
+  await a.waitForTimeout(4000);
+  const n = (await a.evaluate(() => window.__ecritures)) + (await b.evaluate(() => window.__ecritures));
+  assert.ok(n <= 1, `écritures au repos : ${n}`);
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});

@@ -4023,10 +4023,27 @@ $("#importFile").addEventListener("change", async e => {
 let storageReload = 0;
 window.addEventListener("storage", e => {
   if(e.storageArea !== localStorage) return;
-  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps" && e.key !== "pk.valueHist") return;
+  // Historique de la valeur écrit par un autre onglet (un import) : relu SEUL — ni collection redessinée, ni
+  // écriture (sinon deux onglets dans des états différents se relançaient sans fin — relecteur)
+  if(e.key === "pk.valueHist"){ relireHistorique(); return; }
+  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
   clearTimeout(storageReload);
   storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
 });
+// Relit l'historique de la valeur tel que l'appareil l'a (sans rien écrire) : l'enregistrement différé d'ici est
+// annulé, sinon il réécrivait l'ancien et les jours importés ailleurs disparaissaient (testeur)
+function relireHistorique(){
+  clearTimeout(_vh);
+  valueHist = CardfolioCore.normalizeHistory(LS.get("pk.valueHist", null));
+  valueChange = CardfolioCore.valueChange(valueHist);
+  const before = dropped;
+  dropped = CardfolioCore.droppedCards(valueHist);
+  try{
+    renderTrend();
+    for(const id of new Set(Object.keys(before).concat(Object.keys(dropped))))
+      if(!before[id] !== !dropped[id] || before[id]?.to !== dropped[id]?.to) refreshCardPrice(id);
+  }catch(e){}
+}
 function reloadFromStorage(){
   const prev = { owned, items, binders, custom, wantPrefs };
   owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
@@ -4034,10 +4051,7 @@ function reloadFromStorage(){
   LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
   // L'historique de la valeur aussi (un import dans un autre onglet) : sinon l'enregistrement différé d'ici le
   // réécrivait tel qu'il était, et les jours importés disparaissaient (testeur)
-  clearTimeout(_vh);
-  valueHist = CardfolioCore.normalizeHistory(LS.get("pk.valueHist", null));
-  valueChange = CardfolioCore.valueChange(valueHist); dropped = CardfolioCore.droppedCards(valueHist);
-  try{ renderTrend(); }catch(e){}
+  relireHistorique();
   window.Cloud?.reloadLocal?.();
   collectionReplaced(prev);
 }
