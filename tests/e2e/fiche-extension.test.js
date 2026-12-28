@@ -69,3 +69,116 @@ test("fiche : une carte qui ne répond pas ne bloque pas les prix de l'extension
   await attendre(() => demandes.includes("007"));
   await page.context().close();
 });
+
+// sv01 telle quelle ; `repondre(langue, n°, nième demande)` : une réponse, "panne" (503), "jamais", ou rien (réponse normale)
+async function ouvrirAvec(repondre){
+  const demandes = [];
+  const page = await openApp(env.browser, env.url, { hash: "set-sv01", prepare: ctx =>
+    ctx.route(/\/v2\/\w+\/cards\/sv01-\d+$/, r => {
+      const [, l, n] = r.request().url().match(/v2\/(\w+)\/cards\/sv01-(\d+)$/);
+      demandes.push(l + n);
+      const x = repondre(l, n, demandes.filter(d => d === l + n).length);
+      if(x === "jamais") return;
+      if(x?.dans) return setTimeout(() => r.fulfill({ json: x.json }).catch(() => {}), x.dans);
+      if(x === "panne") return r.fulfill({ status: 503, body: "" });
+      return x ? r.fulfill({ json: x }) : r.fallback();
+    }) });
+  await page.waitForSelector('.card[data-id="sv01-001"]');
+  return { page, demandes };
+}
+const carte = l => tcgdex(`https://api.tcgdex.net/v2/${l}/cards/sv01-001`);
+const filePrixFinie = page => page.waitForFunction(() => /Actualiser/.test(document.querySelector("#loadPrices")?.textContent));
+const titre = (page, t) => page.waitForFunction(t => document.querySelector("#dlg .card-sheet h2")?.textContent.includes(t), t, { timeout: 8000 });
+
+test("fiche : l'anglais reçu pendant une panne du français n'est pas resservi une fois le français revenu", async () => {
+  let panne = true;
+  const { page, demandes } = await ouvrirAvec((l, n) =>
+    l === "fr" ? (panne ? "panne" : { ...carte("fr"), name: "Nom français" }) : { ...carte("fr"), name: "English name" });
+  await filePrixFinie(page);
+  assert.ok(demandes.includes("en001"), "la file s'est repliée sur l'anglais");
+  panne = false;
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await titre(page, "Nom français");
+  await page.context().close();
+});
+
+test("fiche : une carte qui n'existe qu'en anglais, déjà reçue, n'est pas redemandée", async () => {
+  const { page, demandes } = await ouvrirAvec(l => l === "en" ? { ...carte("fr"), name: "English name", pricing: undefined } : undefined);
+  await page.context().route(/\/v2\/fr\/cards\/sv01-\d+$/, r => r.fulfill({ status: 404, body: "{}" }));
+  await filePrixFinie(page);
+  await page.evaluate(() => { prices = {}; ficheCache.clear(); return fetchPrice("sv01-001"); });
+  const avant = demandes.length;
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await titre(page, "English name");
+  assert.deepEqual(demandes.slice(avant).filter(d => d.endsWith("001")), [], "carte servie depuis la mémoire, sans second appel anglais");
+  await page.context().close();
+});
+
+test("fiche : un prix manqué pendant une panne de l'anglais est redemandé à l'ouverture", async () => {
+  let panne = true;
+  const { page } = await ouvrirAvec(l =>
+    l === "fr" ? { ...carte("fr"), pricing: undefined } : panne ? "panne" : { ...carte("fr"), pricing: { cardmarket: { avg30: 77.5 } } });
+  await filePrixFinie(page);
+  panne = false;
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await page.waitForFunction(() => document.querySelector("#dlg .price-main")?.textContent.includes("77,50"), null, { timeout: 8000 });
+  await page.context().close();
+});
+
+test("fiche : une demande de la file restée sans réponse ne bloque pas la fiche", async () => {
+  const { page, demandes } = await ouvrirAvec((l, n, fois) => l === "fr" && n === "001" && fois === 1 ? "jamais" : undefined);
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await titre(page, carte("fr").name);
+  assert.equal(demandes.filter(d => d === "fr001").length, 2, "la fiche a lancé sa propre demande");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("fiche : un prix anglais resté sans réponse ne bloque pas la fiche", async () => {
+  const { page } = await ouvrirAvec((l, n, fois) => l === "fr" ? { ...carte("fr"), pricing: undefined }
+    : fois === 1 ? "jamais" : { ...carte("fr"), pricing: { cardmarket: { avg30: 77.5 } } });
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await page.waitForFunction(() => document.querySelector("#dlg .price-main")?.textContent.includes("77,50"), null, { timeout: 8000 });
+  await page.context().close();
+});
+
+test("fiche : une relance repliée sur l'anglais ne passe pas devant le français encore en route", async () => {
+  const { page, demandes } = await ouvrirAvec((l, n, fois) => n !== "001" ? undefined
+    : l === "en" ? { ...carte("fr"), name: "English name" }
+    : fois === 1 ? { dans: 4500, json: { ...carte("fr"), name: "Nom français" } } : "panne");
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await page.waitForSelector("#dlg .card-sheet h2", { timeout: 8000 });
+  assert.ok(demandes.includes("en001"), "la relance s'est bien repliée sur l'anglais");
+  assert.match(await page.textContent("#dlg .card-sheet h2"), /Nom français/);
+  await page.context().close();
+});
+
+test("fiche : la réponse de secours finit par s'afficher si la demande d'origine est perdue", async () => {
+  const { page } = await ouvrirAvec((l, n, fois) => n !== "001" ? undefined
+    : l === "en" ? { ...carte("fr"), name: "English name" } : fois === 1 ? "jamais" : "panne");
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await titre(page, "English name");
+  await page.context().close();
+});
+
+test("fiche : une relance en panne ne passe pas devant le prix anglais encore en route", async () => {
+  const { page } = await ouvrirAvec((l, n, fois) => l === "fr" ? { ...carte("fr"), pricing: undefined }
+    : n === "001" && fois === 1 ? { dans: 4500, json: { ...carte("fr"), pricing: { cardmarket: { avg30: 77.5 } } } } : "panne");
+  await page.click('.card[data-id="sv01-001"] [data-open]');
+  await page.waitForSelector("#dlg .price-main", { timeout: 8000 });
+  assert.match(await page.textContent("#dlg .price-main"), /77,50/);
+  await page.context().close();
+});
+
+test("fiche : ni sa propre demande lente, ni une fiche refermée, ne sont redemandées", async () => {
+  const { page, demandes } = await ouvrirAvec((l, n, fois) => l === "fr" && n === "001" ? { dans: 4000, json: carte("fr") } : undefined);
+  await page.click('.card[data-id="sv01-001"] [data-open]');   // demande de la file, fiche refermée aussitôt
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(3400);
+  assert.equal(demandes.filter(d => d === "fr001").length, 1, "fiche refermée : pas de relance");
+  await page.evaluate(() => { ficheCache.clear(); openCard("sv01-001"); });   // demande de la fiche elle-même
+  await titre(page, carte("fr").name);
+  assert.equal(demandes.filter(d => d === "fr001").length, 2, "demande de la fiche : lente mais unique");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
