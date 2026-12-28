@@ -33,6 +33,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   → le message du 2e effaçait celui du 1er (avertissement jamais lu ; « déjà retirée » de #198 aussi) → un seul
   message par passage. Et deux échanges TERMINÉS ensemble s'annulaient la protection : `accordUtile` ne tient plus
   compte que des autres échanges déjà APPLIQUÉS par moi (ici ou ailleurs) — vaut aussi pour #198.
+  Fusionné : #200.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (14 h, 2e évolution). Le choix de l'avocat : échange accepté,
   je remets la carte et la retire moi-même (« − ») en attendant la confirmation de l'autre (parfois des jours) ; quand

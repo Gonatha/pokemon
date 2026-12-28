@@ -123,6 +123,8 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Une référence « avant » mémorisée (quantité notée, instantané) ?** Essaie DEUX opérations en attente sur le même
   objet, une baisse faite par l'application elle-même, et une note prise sur une copie en retard ; jamais de
   comparaison entre l'horloge de l'appareil et celle du serveur (#198).
+- **Un message (toast) émis dans une BOUCLE ou un passage qui traite plusieurs éléments ?** Le suivant efface le
+  précédent : un avertissement n'est jamais lu. Cumuler en un message, durée selon la longueur (#200).
 - **Un filtre d'identifiants (regex) sur une donnée importée ?** Passe-le sur les VRAIES données avant de l'accepter
   (`data/image-fallbacks.json`, extensions chargées) : les Zarbi « exu-! » et « exu-? » sont de vraies cartes, et un
   filtre trop étroit les faisait disparaître en silence (#195, et #189 avant lui).

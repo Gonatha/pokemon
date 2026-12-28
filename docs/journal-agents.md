@@ -1013,3 +1013,15 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Relecteur NO-GO sur la première version de #194 : la fiche passait à l'anglais avant d'essayer la petite française, et
   n'affichait plus rien hors ligne pour une carte ordinaire ; le test ne vérifiait que la largeur. Un repli qui change
   d'adresse se teste avec SEULEMENT l'ancienne en cache, et en vérifiant l'adresse affichée.
+
+### 2026-12-28 — [boucle + testeur + relecteur] Un déploiement relancé échoue ; un message qui en efface un autre
+- Contexte : passe de 16 h. Le déploiement de main après #194 (autre session) avait échoué : « Multiple artifacts
+  named github-pages » — la RELANCE d'une exécution (tentative 2) téléverse un 2e artefact du même nom. Un NOUVEAU
+  lancement (`workflow_dispatch`) l'a réussi ; aucun code en cause. Puis #200 (carte reçue déjà cochée : signalée,
+  jamais sautée) : le testeur a vu que deux échanges appliqués dans le même passage s'affichaient chacun dans un
+  message, le 2e effaçant le 1er et son avertissement (déjà vrai pour « déjà retirée », #198) ; et que deux échanges
+  TERMINÉS ensemble s'annulaient la protection — « terminé » n'est pas « appliqué ici ».
+- Leçon : un déploiement Pages en échec se relance par un nouveau lancement, pas par « re-run » ; un avertissement
+  dans une boucle se cumule en un message ; une référence « avant » ne compte que ce qui est déjà APPLIQUÉ.
+- Action : point ajouté à `docs/amelioration-continue.md` (santé de main) et à la liste du relecteur.
+
