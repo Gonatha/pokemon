@@ -53,6 +53,9 @@ vanilla, hors-ligne d'abord — voir `CLAUDE.md`).
 - **Écriture en masse venue d'ailleurs (import, restauration, migration) ?** Elle passe par une
   fonction pure de `js/core.js`, testée avec `stampChanges` : toute clé synchronisée écrite est
   tamponnée « maintenant » et part sur tous les appareils (leçon de la PR #58).
+- **Un calcul jumeau ailleurs ?** Deux modules qui tiennent un historique ou un calcul semblable (valeur de la
+  collection dans `core.js`, valeur d'un classeur dans `binder.js`) : cherche dans l'un les protections absentes de
+  l'autre (mode de prix, clés hostiles, même jour) — #205 : le classeur inventait une baisse que core neutralisait.
 
 ## Ce que tu produis
 

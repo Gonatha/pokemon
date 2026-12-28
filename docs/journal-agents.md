@@ -1037,3 +1037,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   Pendant une panne de déploiement, ne pas empiler les fusions.
 - Action : point ajouté à la liste du relecteur.
 
+
+### 2026-12-28 — [architecte + avocat + relecteur + testeur] Une protection d'un module manquait à son jumeau ; un travail en vol
+- Contexte : passe de 22 h. #205 : `CardfolioCore.recordValue` neutralisait déjà un changement de « Prix de référence »,
+  mais l'historique des classeurs (`B.record`), écrit sur le même modèle, ne le faisait pas : passer au prix le plus bas
+  inscrivait une baisse « marché » inventée. Désaccord utile : l'architecte ne corrigeait que « marché » ; l'avocat a vu
+  que le total resterait faux et qu'il ne fallait pas réécrire le relevé de la veille (2e relevé du même jour). #206 :
+  une lecture caméra en vol pendant une recherche ratée proposait, après la relance, une carte d'une image antérieure.
+  Le relecteur a vu que le 1er test libérait la lecture AVANT la relance de 900 ms : il ne protégeait pas la relance
+  gardée dans le `finally` (une mutation `if(!caduque()) scheduleScan()` restait verte).
+- Leçon : quand deux modules tiennent un historique ou un calcul jumeau, chercher dans l'un les protections absentes de
+  l'autre (mode, clés hostiles, mêmes jours). Un travail asynchrone retient au départ le numéro de demande et
+  s'abandonne s'il a changé ; son test le retient en vol au-delà de tous les minuteurs concurrents.
+- Action : points ajoutés aux listes de l'architecte et du testeur.
