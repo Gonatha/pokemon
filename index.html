@@ -2596,14 +2596,16 @@ function thumbHTML(id, base, alt){
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
 function imgFail(el){
+  // Fiche : la petite image de la même langue, déjà vue dans la grille, avant toute autre (hors ligne, c'est la seule)
+  if(el.dataset.petite){ el.src = el.dataset.petite; delete el.dataset.petite; return; }
   if(lang !== "en" && !el.dataset.anglais && el.src.includes(`/${lang}/`)){
     el.dataset.anglais = 1;   // surtout pas data-f : c'est la marque des boutons de filtre, la carte ne s'ouvrait plus
     if(el.dataset.hd) el.dataset.hd = el.dataset.hd.replace(`/${lang}/`, "/en/");
-    if(el.dataset.petite){   // fiche : sa petite image aussi, seule disponible hors ligne
-      el.dataset.petite = el.dataset.petite.replace(`/${lang}/`, "/en/");
-      el.style.backgroundImage = `url(${JSON.stringify(el.dataset.petite)})`;
-    }
-    el.src = el.src.replace(`/${lang}/`, "/en/");
+    const en = el.src.replace(`/${lang}/`, "/en/");
+    if(el.closest(".holo-card")){   // fiche : grande anglaise, puis petite anglaise
+      el.dataset.petite = en; el.style.backgroundImage = `url(${JSON.stringify(en)})`;
+      el.src = en.replace(/\/low\.webp$/, "/high.webp");
+    } else el.src = en;
     return;
   }
   // Image TCGdex déclarée mais introuvable (fichier absent) : on tente l'image de secours
@@ -2620,8 +2622,6 @@ function imgFail(el){
       el.insertAdjacentHTML("afterend", `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>`);
     return;
   }
-  // Fiche hors ligne : la petite image, déjà vue dans la grille, plutôt que rien
-  if(el.dataset.petite){ el.src = el.dataset.petite; delete el.dataset.petite; return; }
   const b = el.nextElementSibling;
   if(b && b.classList.contains("fb-badge")) b.remove();
   el.remove();

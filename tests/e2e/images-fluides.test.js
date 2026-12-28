@@ -128,6 +128,7 @@ test("hors ligne sur téléphone : une extension gardée reste nette, et une ima
   // La fiche aussi se rabat sur la petite (service worker : la grande échoue)
   await page.locator('.card[data-id="sv99-1"] .pic').click();
   await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 245; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE + "1/low.webp");
   await page.locator("#dlg .close").click();
   hdCoupee = false;
   await page.evaluate(() => dispatchEvent(new Event("online")));
@@ -155,6 +156,24 @@ test("fiche hors ligne d'une carte sans image française : la petite image angla
   assert.equal(fiche[0], BASE.replace("/fr/", "/en/") + "1/low.webp");
   assert.ok(fiche[1].includes("/en/"), "le fond d'attente suit la langue");
   assert.deepEqual(page.errors, []);
+});
+
+test("fiche hors ligne d'une carte française : la petite image française déjà vue, pas l'anglaise jamais chargée", async t => {
+  const { page } = await ouvrir(t, (r, url) => url.includes("/fr/") && url.includes("/low") ? normal(r, url) : r.abort());
+  await page.waitForFunction(() => { const i = document.querySelector('.card[data-id="sv99-1"] img'); return i?.complete && i.naturalWidth === 245; });
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.locator('.card[data-id="sv99-1"] .pic').click();
+  await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 245; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE + "1/low.webp");
+});
+
+test("fiche en ligne d'une carte sans image française : la grande anglaise", async t => {
+  const { page } = await ouvrir(t, (r, url) => url.includes("/fr/") ? r.fulfill({ status: 404, body: "" }) : normal(r, url));
+  await nette(page, 1);
+  await page.context().route("https://api.tcgdex.net/**", r => r.abort());
+  await page.locator('.card[data-id="sv99-1"] .pic').click();
+  await page.waitForFunction(() => { const i = document.querySelector("#dlg .holo-card img"); return i?.complete && i.naturalWidth === 600; });
+  assert.equal(await page.locator("#dlg .holo-card img").evaluate(i => i.src), BASE.replace("/fr/", "/en/") + "1/high.webp");
 });
 
 test("extension de secours gardée par une version précédente : toujours « ✓ Disponible », et rien n'est retéléchargé", async t => {

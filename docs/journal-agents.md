@@ -976,3 +976,6 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   et un préchargement remplit un cache plafonné (compter ce qu'il évince, surtout les extensions gardées).
 - Leçon : un attribut `data-*` posé par le code sur un élément cliquable ne doit être le sélecteur d'aucun écouteur
   délégué (`closest("[data-…]")`) ; un état de repli se teste aussi au toucher, pas seulement à l'œil.
+- Relecteur NO-GO sur la première version de #194 : la fiche passait à l'anglais avant d'essayer la petite française, et
+  n'affichait plus rien hors ligne pour une carte ordinaire ; le test ne vérifiait que la largeur. Un repli qui change
+  d'adresse se teste avec SEULEMENT l'ancienne en cache, et en vérifiant l'adresse affichée.
