@@ -829,7 +829,9 @@
     for (const id of Object.keys(accord.q)) if (idCarteSur(id)) q[id] = accord.q[id];
     if (isObj(accord.recu)) for (const id of Object.keys(accord.recu)) if (idCarteSur(id)) recu[id] = accord.recu[id];
     for (const u of Array.isArray(trades) ? trades : []) {
-      if (!u || u.id === t.id || u.status !== "completed" || (u.proposer !== me && u.recipient !== me)) continue;
+      // Seulement un échange déjà APPLIQUÉ par moi (ici ou ailleurs) : terminé mais pas encore appliqué, ses cartes ne
+      // sont pas encore dans ma collection (deux échanges terminés ensemble s'annulaient la protection — testeur)
+      if (!u || u.id === t.id || u.status !== "completed" || !((u.proposer === me && u.proposer_applied) || (u.recipient === me && u.recipient_applied))) continue;
       // Terminé AVANT la note : déjà compté dans la quantité notée. Liste notée (sans horloge) ; à défaut (ancienne note),
       // la date du serveur avec une marge
       if (Array.isArray(accord.avant)) { if (accord.avant.includes(u.id)) continue; }

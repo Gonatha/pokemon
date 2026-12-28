@@ -377,10 +377,14 @@
     // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
     // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
+    // Le message est rendu (pas affiché) : un passage qui applique plusieurs échanges les dit en UN message — sinon le
+    // 2e remplaçait le 1er et son avertissement n'était jamais lu (testeur)
     const deja = summary.deja.length, enPlus = (summary.enPlus || []).length;
-    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
-      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité.` : "")
-      + (enPlus ? ` — ${enPlus > 1 ? `${enPlus} cartes reçues étaient` : "1 carte reçue était"} peut-être déjà ajoutée${enPlus > 1 ? "s" : ""} à la main : vérifie ${enPlus > 1 ? "leur" : "sa"} quantité.` : ""), deja || enPlus ? 9000 : undefined);
+    const noms = ids => { const tous = (t.give || []).concat(t.receive || []);
+      return [...new Set(ids.map(id => (tous.find(c => c && c.card_id === id) || {}).name || id))].join(", "); };
+    return { long: !!(deja || enPlus), texte: `Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
+      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité : ${noms(summary.deja)}.` : "")
+      + (enPlus ? ` — ${enPlus > 1 ? `${enPlus} cartes reçues étaient` : "1 carte reçue était"} peut-être déjà ajoutée${enPlus > 1 ? "s" : ""} à la main : vérifie ${enPlus > 1 ? "leur" : "sa"} quantité : ${noms(summary.enPlus)}.` : "") };
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
   // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
@@ -415,6 +419,8 @@
     catch(e){ return false; }
     try{ noterAccords(); }catch(e){ console.warn(e); }
     const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
+    const messages = [];
+    const dire = () => { if(messages.length) toast(messages.map(m => m.texte).join(" • "), messages.some(m => m.long) || messages.length > 1 ? 9000 : undefined); };
     // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
     for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
       const t = trades.find(x => x.id === n.trade);
@@ -425,8 +431,8 @@
       const verdict = C.tradeRecovery(Cloud.collection(), n, t, me());
       if(verdict === "keep") continue;
       setNote(t.id, null);
-      if(verdict === "apply") appliquerIci(t, true);
-      else if(verdict === "changed") toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.`, 9000);
+      if(verdict === "apply") messages.push(appliquerIci(t, true));
+      else if(verdict === "changed") messages.push({ long: true, texte: `Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.` });
     }
     for(const t of aAppliquer){
       setNote(t.id, { ...C.tradeNote(Cloud.collection(), t, me()), at: Date.now() });
@@ -437,9 +443,10 @@
         if(/not allowed/.test(e && e.message || "")) setNote(t.id, null);
         continue;
       }
-      appliquerIci(t, false);
+      messages.push(appliquerIci(t, false));
       setNote(t.id, null);
     }
+    dire();
     return true;
   }
   setInterval(() => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); }, 120000);

@@ -1856,7 +1856,7 @@ test("échange appliqué après un « − » fait à la main depuis l'accord : l
 });
 
 test("note d'accord : sans les cartes qu'un autre échange terminé depuis a données", () => {
-  const t1 = { id: "t1", proposer: "moi", recipient: "lui", status: "completed", updated_at: "2026-12-28T12:00:00Z", give: [{ card_id: "s-1" }] };
+  const t1 = { id: "t1", proposer: "moi", recipient: "lui", status: "completed", proposer_applied: true, updated_at: "2026-12-28T12:00:00Z", give: [{ card_id: "s-1" }] };
   const t2 = { ...t1, id: "t2" };
   const accord = { trade: "t2", q: { "s-1": 3, "s-2": 1, "constructor": 1 }, at: Date.parse("2026-12-28T10:00:00Z") };
   // t1 terminé APRÈS la note de t2 : sa baisse de Pikachu n'est pas un retrait à la main
@@ -1883,7 +1883,9 @@ test("note d'accord sans horloge : seuls les échanges déjà appliqués à l'in
   const note = C.noteAccord(coll, t2, "moi", [vieux, t1, t2]);
   assert.deepEqual(note.avant, ["t0"], "t0 déjà appliqué par moi ; t1 terminé mais pas encore appliqué ici");
   // t1 appliqué après la note : la protection saute pour sa carte, quelle que soit l'heure (même « 2000 »)
-  assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t1, t2], "moi").q, {});
+  assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, { ...t1, proposer_applied: true }, t2], "moi").q, {});
+  // t1 terminé mais pas encore appliqué ici : son retrait n'est pas dans ma collection, la protection reste
+  assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t1, t2], "moi").q, { "s-1": 3 });
   // Seul t0, déjà compté : la protection reste
   assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t2], "moi").q, { "s-1": 3 });
 });
@@ -1905,7 +1907,7 @@ test("échange appliqué : une carte reçue déjà ajoutée à la main depuis l'
   assert.equal("enPlus" in C.applyTrade(apres, t, "moi").summary, false);
   assert.equal("enPlus" in C.applyTrade(apres, t, "moi", { trade: "t1", q: {}, avant: [] }).summary, false);
   // Un autre échange terminé depuis la note m'a apporté Salamèche : sa hausse n'est pas un ajout à la main
-  const u = { id: "t0", proposer: "elle", recipient: "moi", status: "completed", receive: [], give: [{ card_id: "s-2" }] };
+  const u = { id: "t0", proposer: "elle", recipient: "moi", status: "completed", recipient_applied: true, receive: [], give: [{ card_id: "s-2" }] };
   assert.equal("enPlus" in C.applyTrade(apres, t, "moi", C.accordUtile({ ...note, at: Date.now() }, t, [u, t], "moi")).summary, false);
   // Note hostile : sans effet
   assert.doesNotThrow(() => C.applyTrade(apres, t, "moi", { trade: "t1", q: {}, recu: { constructor: 5, "s-2": "x" } }));
