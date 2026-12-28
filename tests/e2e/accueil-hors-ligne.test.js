@@ -126,3 +126,55 @@ test("hors ligne, depuis l'accueil : décocher puis recocher garde le nom de la 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+const tcg = langue => new RegExp(`/v2/${langue}/`);
+const repli = page => page.locator("#homeCardsT", { hasText: "tes cartes qui correspondent" }).waitFor();
+for(const [enErreur, coupee] of [["fr", "en"], ["en", "fr"]]){
+  test(`${enErreur} en 503 et ${coupee} coupé : le service l'emporte sur le réseau dans le titre`, async () => {
+    const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, r =>
+      tcg(coupee).test(r.request().url()) ? r.abort() : r.fulfill({ status: 503, contentType: "text/plain", body: "indisponible" })) });
+    await chercher(page, "dracaufeu");
+    await repli(page);
+    assert.match(await titre(page), /^Le service ne répond pas : /);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  });
+}
+
+test("navigateur hors ligne avec une seule langue coupée : « Hors ligne » ; réseau revenu, « Rechercher » rend les vraies cartes", async () => {
+  const etat = { coupe: true };
+  const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, r => {
+    if(!etat.coupe) return r.fallback();
+    return tcg("fr").test(r.request().url()) ? r.abort() : r.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  }) });
+  await page.context().setOffline(true);
+  await chercher(page, "dracaufeu");
+  await repli(page);
+  assert.match(await titre(page), /^Hors ligne : /);
+  etat.coupe = false;
+  await page.context().setOffline(false);
+  await chercher(page, "dracaufeu");
+  await page.locator("#homeCardsT", { hasText: /^Cartes/ }).waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("titre « Le réseau ne répond pas » : décocher puis recocher depuis la fiche, le titre et le message suivent", async () => {
+  const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards(\?|\/)/, r =>
+    tcg("fr").test(r.request().url()) ? r.abort() : /cards\?/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: "application/json", body: "[]" }) : r.abort()) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chercher(page, "dracaufeu");
+  await repli(page);
+  await page.locator('#homeCards [data-carte="sv01-004"]').click();
+  await page.locator("#dlg .card-sheet h2", { hasText: "Dracaufeu" }).waitFor();
+  await page.locator("#dlgOwn").uncheck();
+  await page.keyboard.press("Escape");
+  await page.locator("#homeCardsT", { hasText: "Cartes : le réseau ne répond pas" }).waitFor({ timeout: 3000 });
+  assert.equal(await page.locator("#homeCards [data-carte]").count(), 0);
+  // Recochée (geste de l'app) : elle revient sous le même titre
+  await page.evaluate(m => { owned["sv01-004"] = true; ownedMeta["sv01-004"] = m; LS.set("pk.ownedMeta", ownedMeta); LS.set("pk.owned", owned); rafraichirRepliAccueil(); }, MES_CARTES["pk.ownedMeta"]["sv01-004"]);
+  await page.locator('#homeCards [data-carte="sv01-004"]').waitFor();
+  assert.match(await titre(page), /^Le réseau ne répond pas : tes cartes qui correspondent/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
