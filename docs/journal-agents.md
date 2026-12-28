@@ -910,3 +910,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   CHAQUE geste qui bouge ou défait l'état ; un état préparé en test passe par les globales de l'app.
 - Action : règles ajoutées à l'architecte et au testeur.
 
+### 2026-12-28 — [relecteur + testeur] Un libellé d'affichage devenu donnée : ses replis aussi
+- Contexte : #180, une carte cochée hors ligne depuis une proposition, un partenaire ou un classeur enregistre une
+  fiche provisoire avec le nom que montrait la liste. Le relecteur ET le testeur, séparément : le classeur passait
+  `cardMeta(x).name`, dont le repli d'affichage « Carte n° 003 » devenait le NOM enregistré, synchronisé et publié
+  aux partenaires. Le relecteur a ajouté : le repli `|| sid` aurait enregistré « sv01 » comme nom d'extension, et un
+  nom de liste anglais, non marqué, aurait été figé par une extension chargée en anglais pendant une panne.
+- Leçon : quand une valeur faite pour l'écran devient une donnée, chacune de ses valeurs de repli devient une donnée
+  aussi ; ne passer que des valeurs réelles, et marquer le provisoire (`prov`) pour que la vraie donnée le remplace.
+  Côté synchro, une donnée provisoire ne doit jamais écraser une donnée complète venue d'ailleurs (architecte).
+- Action : point ajouté à la liste du relecteur.
+
