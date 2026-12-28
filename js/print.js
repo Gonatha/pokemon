@@ -276,13 +276,16 @@
 
   /* Prépare toutes les cartes : [{blob, data, width, height, missing}] dans l'ordre de cards.
    * onProgress(fait, total). Une carte dont le canvas est illisible repasse en fiche de remplacement. */
-  async function renderAll(cards, env, o, onProgress, alive) {
+  // `prev` : un rendu précédent avec les mêmes options — ses cartes réussies sont reprises, seules celles restées sans
+  // image sont retentées (réseau revenu entre deux « PDF » / « Imprimer »).
+  async function renderAll(cards, env, o, onProgress, alive, prev) {
     const out = new Array(cards.length);
     let next = 0, done = 0;
     const worker = async () => {
       const canvas = document.createElement("canvas");
       while (next < cards.length && alive()) {
         const k = next++, c = cards[k];
+        if (prev && prev[k] && !prev[k].missing) { out[k] = prev[k]; onProgress(++done, cards.length); continue; }
         let img = await cardImage(c, env), blob;
         drawCard(canvas, c, img, env, o);
         try { blob = await toJpeg(canvas); }
@@ -395,10 +398,13 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
     const note = (t, defiler = true) => { const m = $("#prNote"); if (!m) return; m.textContent = t; if (defiler) m.scrollIntoView({ block: "nearest" }); };
     async function prepare() {
       const o = opts(), key = JSON.stringify([o.mark, o.gray]);
-      if (cache && cache.key === key) return { o, rendered: cache.rendered };
+      // Même rendu déjà prêt : repris tel quel s'il est complet ; s'il lui manque des images (préparé hors ligne), elles
+      // sont retentées — avant, la fenêtre ressortait les fiches de remplacement même le réseau revenu (architecte)
+      const meme = cache && cache.key === key;
+      if (meme && !cache.rendered.some(x => x.missing)) return { o, rendered: cache.rendered };
       const mine = token = {};
       const rendered = await renderAll(cards, env, o,
-        (k, n) => { note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open);
+        (k, n) => { note(`Préparation des cartes… ${k}/${n}`, k <= 1); }, () => mine === token && dlg.open, meme ? cache.rendered : null);
       if (!rendered) return null;
       cache = { key, rendered };
       return { o, rendered };

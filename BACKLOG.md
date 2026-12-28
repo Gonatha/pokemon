@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (10 h, 2e évolution). Le choix de l'architecte : impression des
+  cartes manquantes préparée HORS LIGNE (fiches de remplacement), puis réseau revenu — retoucher « PDF » ou
+  « Imprimer » sans fermer la fenêtre ressortait les fiches sans image (le rendu gardé `cache` les contenait) : papier
+  et encre perdus. L'avocat la jugeait faible (fermer/rouvrir répare) mais sûre. `prepare()` ne reprend le rendu que
+  s'il est complet ; sinon `renderAll(…, prev)` garde les cartes réussies et ne retente que celles sans image. Limite
+  (architecte) : une carte vraiment introuvable est retentée à chaque clic. js/print.js seul (servi réseau d'abord :
+  pas de VERSION — #188 touche sw.js). tests/e2e/impression.test.js (rouge sur main).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (10 h). Désaccord : l'architecte proposait la réimpression
   qui réutilise des fiches sans image (js/print.js) ; l'avocat a trouvé plus grave HORS de la liste, en relisant les
   gestes de sortie : « Se déconnecter » appelait `supa.auth.signOut()` sans portée, donc GLOBALE — se déconnecter du
