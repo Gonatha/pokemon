@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h). L'avocat proposait la carte cochée hors ligne sans
+  sa fiche (`ownedMeta`) ; l'architecte a trouvé plus grave en relisant les classeurs : « Retirer l'image » effaçait
+  couverture, fond ET photo de la page quelle que soit la portée choisie (« Couverture / Tout le classeur / Page N »).
+  Perte définitive : les photos ne sont pas synchronisées. Retenu (perte de données d'abord) : `B.removeImage(b,
+  scope, face)` (pur, testé) rend la seule partie visée ; rien à retirer → c'est dit, rien d'autre n'est effacé.
+  tests/binder.test.js + tests/e2e/classeur-image.test.js (rouges sur main). Reporté à l'évolution suivante : la
+  fiche minimale hors ligne depuis `ficheNoms` (avocat).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-27 (22 h). Tous deux ont choisi la page d'un collectionneur
   (`#p/`, `#u/`) figée depuis son ouverture : en face à face, Pikachu acheté et coché depuis sa fiche restait dans
   « Ses doubles qui te manquent » et « Proposer un échange » pouvait le présélectionner ; un double ajouté ne pouvait
