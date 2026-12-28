@@ -1865,7 +1865,9 @@ function renderHomeCards(){
     // jamais « tu ne l'as pas » (une fiche ancienne peut manquer de nom).
     if(!r.total && (horsLigne || enPanne)){
       const m = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), noms, setRank, 6);
-      if(m.total){ r = m; repli = horsLigne ? "Hors ligne" : "Le service ne répond pas"; }
+      // Le titre dit la vraie cause : le service (réponse en erreur) ou le réseau (aucune réponse) — avant, une coupure
+      // réseau d'une seule langue s'annonçait « Le service ne répond pas » (comme `causeRecherche`)
+      if(m.total){ r = m; repli = horsLigne ? "Hors ligne" : Number(enPanne.status) ? "Le service ne répond pas" : navigator.onLine === false ? "Hors ligne" : "Le réseau ne répond pas"; }
     }
     box.dataset.repli = repli ? "1" : "";
     repliAccueil = repli ? { noms, repli, vide } : null;

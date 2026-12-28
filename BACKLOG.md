@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (4 h, 2e évolution). La « PROCHAINE » de l'architecte, en une
+  ligne : recherche de l'accueil, rien trouvé en ligne mais mes cartes trouvées sur l'appareil — le titre disait
+  « Le service ne répond pas » même quand c'était le RÉSEAU (français coupé, anglais qui répond vide). L'avocat la
+  classait faible (« une formulation, sans perte ») ; retenue parce qu'elle est sûre et qu'un faux diagnostic fait
+  attendre un service qui n'est pas en cause. Le titre suit désormais la même règle que `causeRecherche` : statut
+  d'erreur → « Le service ne répond pas » ; sans réponse → « Le réseau ne répond pas » (« Hors ligne » si le
+  navigateur le sait). tests/e2e/accueil-hors-ligne.test.js (rouge sur main).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (4 h). Le candidat « une palette ne retire pas la photo de
   couverture » RETOURNÉ par les deux : l'envers était plus grave — toucher une pastille de couleur (portée
   « Couverture » par défaut) effaçait la photo de couverture sans question ni « Annuler » (non synchronisée : perdue).
