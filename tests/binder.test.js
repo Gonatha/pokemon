@@ -794,3 +794,80 @@ test("historique des classeurs importé : une date impossible est écartée", ()
   assert.deepEqual(r.hists.a.days.map(x => x.d), ["2026-02-28"]);
 });
 
+
+// Changer le « Prix de référence » n'est pas une variation de marché (avant : passer de la moyenne 30 j au plus
+// bas inscrivait une baisse « marché » inventée, reprise dans 7 j / 30 j / 1 an — architecte + avocat)
+test("historique de classeur : un changement de mode de prix n'invente ni marché ni évolution", () => {
+  let h = B.record(null, "2026-12-01", { a: [10, 2] }, undefined, "avg30");
+  assert.equal(h.snap.mode, "avg30");
+  h = B.record(h, "2026-12-02", { a: [4, 2], b: [3, 1] }, undefined, "low");
+  const j = h.days.at(-1);
+  assert.deepEqual([j.v, j.mk, j.ch, j.rf], [11, 0, 3, -12]);   // carte ajoutée le même jour : toujours comptée
+  // 2e relevé le même jour : le saut est retrouvé (le relevé de la veille n'a pas été réécrit)
+  h = B.record(h, "2026-12-02", { a: [4, 2], b: [3, 1] }, undefined, "low");
+  assert.deepEqual([h.days.at(-1).mk, h.days.at(-1).rf], [0, -12]);
+  assert.equal(h.prev.mode, "avg30");
+  assert.equal(h.prev.cards.a[0], 1000);
+  const e = B.evolution(h, "2026-12-02", 7);
+  assert.deepEqual([e.delta, e.market, e.cards], [3, 0, 3]);
+  // Le lendemain, même mode : une vraie baisse est bien du marché
+  h = B.record(h, "2026-12-03", { a: [3, 2], b: [3, 1] }, undefined, "low");
+  assert.deepEqual([h.days.at(-1).mk, h.days.at(-1).rf], [-2, undefined]);
+  assert.deepEqual(B.evolution(h, "2026-12-03", 7), { from: "2026-12-01", full: false, delta: 1, market: -2, cards: 3 });
+});
+
+test("historique de classeur : même mode, ou relevé ancien sans mode → calcul inchangé", () => {
+  const base = B.record(null, "2026-12-01", { a: [10, 2] });
+  assert.equal("mode" in base.snap, false);
+  for (const avant of [base, B.record(null, "2026-12-01", { a: [10, 2] }, undefined, "low")]) {
+    const h = B.record(avant, "2026-12-02", { a: [4, 2] }, undefined, "low");
+    assert.deepEqual([h.days.at(-1).mk, h.days.at(-1).rf], [-12, undefined]);
+    assert.equal(B.evolution(h, "2026-12-02", 7).delta, -12);
+  }
+  // Carte retirée le jour du changement : comptée à son ancien prix connu, sans saut
+  const h = B.record(B.record(null, "2026-12-01", { a: [10, 1], b: [5, 1] }, undefined, "avg30"), "2026-12-02", { a: [4, 1] }, undefined, "low");
+  assert.deepEqual([h.days.at(-1).mk, h.days.at(-1).ch, h.days.at(-1).rf], [0, -5, -6]);
+  assert.equal(B.evolution(h, "2026-12-02", 7).delta, -5);
+});
+
+test("historique de classeur : le mode et le saut survivent à l'export / import", () => {
+  let h = B.record(null, "2026-12-01", { "sv01-001": [10, 2] }, undefined, "avg30");
+  h = B.record(h, "2026-12-02", { "sv01-001": [4, 2] }, undefined, "low");
+  const fichier = JSON.parse(JSON.stringify(B.exportHistory({ a: h }, { a: {} })));
+  fichier.a.snap.mode = "<img onerror=x>";   // mode trafiqué : écarté, le relevé reste
+  const r = B.importHistory({}, fichier, "2026-12-05", { a: {} });
+  assert.equal(r.hists.a.days.at(-1).rf, -12);
+  assert.equal(B.evolution(r.hists.a, "2026-12-05", 7).delta, 0);
+  assert.equal(r.hists.a.prev.d, "2026-12-02");
+  assert.equal("mode" in r.hists.a.prev, false);
+  const r2 = B.importHistory({}, JSON.parse(JSON.stringify({ a: h })), "2026-12-05", { a: {} });
+  assert.equal(r2.hists.a.prev.mode, "low");
+  // Relevé suivant en « low » après import : pas de saut ; en « avg30 » : saut, pas de marché
+  assert.equal(B.record(r2.hists.a, "2026-12-05", { "sv01-001": [4, 2] }, undefined, "low").days.at(-1).rf, undefined);
+  const x = B.record(r2.hists.a, "2026-12-05", { "sv01-001": [9, 2] }, undefined, "avg30").days.at(-1);
+  assert.deepEqual([x.mk, x.rf], [0, 10]);
+});
+
+test("historique de classeur : aller-retour de mode, changements répétés et retrait partiel restent cohérents", () => {
+  const avg = { a: [10, 2], b: [5, 1] }, low = { a: [4, 2], b: [2, 1] };
+  const h1 = B.record(null, "2026-12-01", avg, undefined, "avg30");
+  // Mode changé puis revenu le même jour : aucune trace du saut
+  const retour = B.record(B.record(h1, "2026-12-02", low, undefined, "low"), "2026-12-02", avg, undefined, "avg30");
+  assert.deepEqual(retour.days.at(-1), { d: "2026-12-02", v: 25, mk: 0, ch: 0 });
+  assert.equal(retour.snap.mode, "avg30");
+  // Plusieurs changements sur la période : les sauts se cumulent et l'évolution reste nulle
+  let h = h1;
+  for (const [d, c, m] of [["02", low, "low"], ["03", avg, "avg30"], ["04", low, "low"]]) h = B.record(h, "2026-12-" + d, c, undefined, m);
+  assert.deepEqual(h.days.map(x => x.rf), [undefined, -15, 15, -15]);
+  assert.deepEqual(B.evolution(h, "2026-12-04", 30), { from: "2026-12-01", full: false, delta: 0, market: 0, cards: 0 });
+  // Un exemplaire sur deux retiré le jour du changement : v(veille) + mk + ch + rf = v(jour)
+  const j = B.record(h1, "2026-12-02", { a: [4, 1], b: [2, 1] }, undefined, "low").days.at(-1);
+  assert.deepEqual([j.v, j.mk, j.ch, j.rf], [6, 0, -4, -15]);
+  assert.equal(h1.days.at(-1).v + j.mk + j.ch + j.rf, j.v);
+});
+
+test("historique de classeur importé : un saut « rf » illisible est ignoré", () => {
+  const days = [1, "-12", Infinity, null, 2e9].map((rf, i) => ({ d: "2026-12-0" + (i + 1), v: 1, rf }));
+  const r = B.importHistory({}, { a: { days } }, "2026-12-28", { a: {} });
+  assert.deepEqual(r.hists.a.days.map(x => x.rf), [1, undefined, undefined, undefined, undefined]);
+});

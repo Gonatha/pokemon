@@ -567,8 +567,13 @@
   // hist = { days: [{ d, v, mk, ch }], snap: { d, cards: { id: [cents|null, n] } }, prev: même forme }
   //   v  : valeur du jour (€)   mk : variation due au marché depuis le relevé précédent (€)
   //   ch : variation due aux cartes ajoutées ou retirées (€)
+  //   rf : saut dû au changement de « Prix de référence » ce jour-là (€, absent sinon) — ni marché ni cartes
   // cards : { id: [prix unitaire | null, nombre d'exemplaires possédés rangés] }
-  function record(hist, day, cards, maxDays) {
+  // mode : prix de référence utilisé (« avg30 », « low »…). Si le relevé précédent a été fait avec un autre mode, il
+  //   est recoté aux prix du jour (comme `CardfolioCore.recordValue`) : changer de mode n'invente pas une hausse ou
+  //   une baisse « marché ». Le relevé stocké n'est pas réécrit : un 2e relevé le même jour retrouve le même saut.
+  //   Relevé ancien sans mode : considéré comme du même mode.
+  function record(hist, day, cards, maxDays, mode) {
     const h = hist && typeof hist === "object" ? hist : {};
     let days = Array.isArray(h.days) ? h.days.filter((x) => x && typeof x.d === "string") : [];
     let prev = h.prev || null, snap = h.snap || null;
@@ -586,10 +591,15 @@
       next[id] = [c, n];
       if (c != null) v += c * n;
     }
-    let mk = 0, ch = 0;
+    let mk = 0, ch = 0, rf = 0;
     if (prev) {
+      const autreMode = typeof mode === "string" && typeof prev.mode === "string" && prev.mode !== mode;
       for (const id of new Set(Object.keys(isPlain(prev.cards) ? prev.cards : {}).concat(Object.keys(next)))) {
-        const [c0, q0] = carte(prev, id) || [null, 0];
+        let [c0, q0] = carte(prev, id) || [null, 0];
+        if (autreMode && q0 > 0 && Object.prototype.hasOwnProperty.call(next, id) && next[id][0] != null) {
+          if (c0 != null) rf += (next[id][0] - c0) * q0;
+          c0 = next[id][0];
+        }
         const [c1, q1] = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : [null, 0];
         const common = Math.min(q0, q1);
         if (common && c0 != null && c1 != null) mk += (c1 - c0) * common;
@@ -597,8 +607,10 @@
         if (q0 > q1 && (c0 ?? c1) != null) ch -= (c0 ?? c1) * (q0 - q1);
       }
     }
-    snap = { d: day, cards: next };
-    days = days.filter((x) => x.d !== day).concat({ d: day, v: eur(v), mk: eur(mk), ch: eur(ch) })
+    snap = typeof mode === "string" ? { d: day, mode, cards: next } : { d: day, cards: next };
+    const jour = { d: day, v: eur(v), mk: eur(mk), ch: eur(ch) };
+    if (rf) jour.rf = eur(rf);
+    days = days.filter((x) => x.d !== day).concat(jour)
       .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-(maxDays || 400));
     return { days, snap, prev };
   }
@@ -622,7 +634,8 @@
       if (c === undefined || !(q > 0) || q > 1e6) continue;
       cards[id] = [c, q];
     }
-    return Object.keys(cards).length ? { d: s.d, cards } : null;
+    if (!Object.keys(cards).length) return null;
+    return typeof s.mode === "string" && /^[a-z0-9]{1,20}$/i.test(s.mode) ? { d: s.d, mode: s.mode, cards } : { d: s.d, cards };
   }
   function exportHistory(hists, binders) {
     const out = {};
@@ -643,7 +656,9 @@
         if (!isPlain(x) || !jourReel(x.d) || (today && x.d >= today) || vus.has(x.d)) continue;
         if (typeof x.v !== "number" || !isFinite(x.v) || x.v < 0 || x.v >= 1e9) continue;
         vus.add(x.d);
-        neufs.push({ d: x.d, v: borne(x.v), mk: borne(x.mk), ch: borne(x.ch) });
+        const jour = { d: x.d, v: borne(x.v), mk: borne(x.mk), ch: borne(x.ch) };
+        if (borne(x.rf)) jour.rf = borne(x.rf);
+        neufs.push(jour);
       }
       let prev = isPlain(l.prev) ? l.prev : null;
       if (!prev) {
@@ -669,9 +684,10 @@
     if (!base) base = days[0];
     if (base.d >= today) return null;
     const last = days[days.length - 1];
-    let market = 0, cards = 0;
-    for (const x of days) if (x.d > base.d && x.d <= last.d) { market += x.mk || 0; cards += x.ch || 0; }
-    return { from: base.d, full: base.d <= lim, delta: eur(Math.round((last.v - base.v) * 100)),
+    // Les sauts dus à un changement de « Prix de référence » (rf) ne sont pas une évolution de la collection
+    let market = 0, cards = 0, ref = 0;
+    for (const x of days) if (x.d > base.d && x.d <= last.d) { market += x.mk || 0; cards += x.ch || 0; ref += x.rf || 0; }
+    return { from: base.d, full: base.d <= lim, delta: eur(Math.round((last.v - base.v - ref) * 100)),
       market: eur(Math.round(market * 100)), cards: eur(Math.round(cards * 100)) };
   }
   function shiftDay(day, n) {
@@ -1898,10 +1914,12 @@
     hists = LS.get("pk.binderHist", {});
     if (!Object.keys(cards).length && !hists[b.id]) return;
     const prev = hists[b.id] && hists[b.id].snap;
-    const sig = JSON.stringify(cards);
+    // Le mode de prix entre dans la signature : sinon, à prix égaux, l'ancien mode restait noté (architecte)
+    const mode = typeof priceMode === "string" ? priceMode : undefined;
+    const sig = JSON.stringify([mode, cards]);
     if (prev && prev.d === C.localDay() && recordHist.sig === b.id + sig) return;
     recordHist.sig = b.id + sig;
-    hists = { ...hists, [b.id]: B.record(hists[b.id], C.localDay(), cards) };
+    hists = { ...hists, [b.id]: B.record(hists[b.id], C.localDay(), cards, undefined, mode) };
     LS.set("pk.binderHist", hists);
   }
   // Le classeur est-il encore à l'écran ? `ui.id` reste posé quand on part (Précédent, extension) : seul, il
