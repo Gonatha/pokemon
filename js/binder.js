@@ -2240,6 +2240,9 @@
       // Un déplacement de page annulé : ses photos refont le chemin inverse (avant la sauvegarde ; refusé → rien)
       const pages = r.state._pages; delete r.state._pages;
       if (pages && !B.movePhotos(stockage, ui.id, B.faces(r.state), pages.to, pages.from)) { toast("Stockage plein : annulation impossible", 4000); return; }
+      // … et ses couleurs de page aussi, à partir de l'état ACTUEL : une photo ou une couleur posée depuis le déplacement
+      // (sans instantané) revient avec sa page au lieu d'être masquée par l'ancienne couleur (relecteur)
+      if (pages) r.state.pageBg = B.movePageBg((store.get(ui.id) || {}).pageBg, B.faces(r.state), pages.to, pages.from);
       ui.undo = r.stack; ui.sel = new Set();
       store.save(B.normalize(r.state));
       let msg = "Modification annulée";
