@@ -1888,3 +1888,25 @@ test("note d'accord sans horloge : seuls les échanges déjà appliqués à l'in
   assert.deepEqual(C.accordUtile({ ...note, at: Date.now() }, { ...t2, status: "completed" }, [vieux, t2], "moi").q, { "s-1": 3 });
 });
 
+
+test("échange appliqué : une carte reçue déjà ajoutée à la main depuis l'accord est signalée, jamais sautée", () => {
+  const t = { id: "t1", proposer: "lui", recipient: "moi", status: "completed", receive: [], give: [{ card_id: "s-1", name: "Pikachu" }, { card_id: "s-2", name: "Salamèche" }] };
+  const avant = { owned: { "s-1": true }, items: { "s-1": { q: 1, c: "", t: 0 } }, ownedMeta: {} };
+  const note = C.noteAccord(avant, t, "moi", []);
+  assert.deepEqual(note.recu, { "s-1": 1, "s-2": 0 });
+  // Salamèche reçu en main et coché avant la confirmation de l'autre
+  const apres = { owned: { ...avant.owned, "s-2": true }, items: { ...avant.items, "s-2": { q: 1, c: "", t: 0 } }, ownedMeta: {} };
+  const { collection: c, summary } = C.applyTrade(apres, t, "moi", C.accordUtile({ ...note, at: Date.now() }, t, [t], "moi"));
+  assert.equal(c.items["s-2"].q, 2, "l'ajout est fait quand même (la hausse pouvait venir d'un booster)");
+  assert.equal(c.items["s-1"].q, 2);
+  assert.deepEqual(summary.enPlus, ["s-2"], "Salamèche signalé, Pikachu non");
+  assert.equal(summary.added, 2);
+  // Sans note, ou ancienne note sans « recu » : rien de signalé (et le résumé ne change pas de forme)
+  assert.equal("enPlus" in C.applyTrade(apres, t, "moi").summary, false);
+  assert.equal("enPlus" in C.applyTrade(apres, t, "moi", { trade: "t1", q: {}, avant: [] }).summary, false);
+  // Un autre échange terminé depuis la note m'a apporté Salamèche : sa hausse n'est pas un ajout à la main
+  const u = { id: "t0", proposer: "elle", recipient: "moi", status: "completed", receive: [], give: [{ card_id: "s-2" }] };
+  assert.equal("enPlus" in C.applyTrade(apres, t, "moi", C.accordUtile({ ...note, at: Date.now() }, t, [u, t], "moi")).summary, false);
+  // Note hostile : sans effet
+  assert.doesNotThrow(() => C.applyTrade(apres, t, "moi", { trade: "t1", q: {}, recu: { constructor: 5, "s-2": "x" } }));
+});

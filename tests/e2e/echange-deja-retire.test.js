@@ -109,3 +109,18 @@ test("échange : accord noté sur une copie en retard → la carte donnée est q
   assert.equal(await quantite(page), 1, "3 − 1 retiré ailleurs − 1 donné");
   await page.context().close();
 });
+
+test("échange : carte reçue cochée à la main avant la confirmation → ajoutée quand même, et signalée", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 } } } });
+  await page.locator('.trade[data-trade="t1"]').waitFor();
+  await nbNotes(page, 1);
+  // Bob a remis Carapuce : Alice le coche sans attendre
+  await page.evaluate(() => { owned["sv01-003"] = true; items["sv01-003"] = { q: 1, c: "", t: 0 }; LS.set("pk.owned", owned); LS.set("pk.items", items); });
+  await confirmer(page, fake, 0);
+  assert.equal(await page.evaluate(() => items["sv01-003"].q), 2, "ajouté quand même : rien n'est sauté");
+  assert.match(await page.locator(".toast").innerText(), /1 carte reçue était peut-être déjà ajoutée à la main : vérifie sa quantité/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

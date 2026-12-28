@@ -377,9 +377,10 @@
     // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
     // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
-    const deja = summary.deja.length;
+    const deja = summary.deja.length, enPlus = (summary.enPlus || []).length;
     toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
-      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité.` : ""), deja ? 9000 : undefined);
+      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité.` : "")
+      + (enPlus ? ` — ${enPlus > 1 ? `${enPlus} cartes reçues étaient` : "1 carte reçue était"} peut-être déjà ajoutée${enPlus > 1 ? "s" : ""} à la main : vérifie ${enPlus > 1 ? "leur" : "sa"} quantité.` : ""), deja || enPlus ? 9000 : undefined);
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
   // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
