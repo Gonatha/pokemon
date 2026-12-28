@@ -72,7 +72,9 @@ test("« Ce qu'il me manque » : une carte cochée dans un autre onglet quitte l
   await page.context().close();
 });
 
-test("« Ce qu'il me manque » : cocher puis « retour » — la page d'arrivée n'est pas recouverte par la liste", { timeout: 60000 }, async () => {
+// Précédent ferme d'abord la fiche, puis quitte la page (PK-03). Second cas : la page quittée d'un coup, fiche ouverte
+// (appui long sur Précédent, historique du navigateur).
+for(const dUnCoup of [false, true]) test(`« Ce qu'il me manque » : cocher puis « retour »${dUnCoup ? " d'un coup, fiche ouverte" : ""} — la page d'arrivée n'est pas recouverte par la liste`, { timeout: 60000 }, async () => {
   // Départ : une page qui ne change pas l'onglet des échanges (ici, un classeur disparu)
   const page = await openApp(env.browser, env.url, { hash: "classeur-x", storage: COLLECTION });
   await page.setViewportSize({ width: 390, height: 500 });
@@ -83,7 +85,13 @@ test("« Ce qu'il me manque » : cocher puis « retour » — la page d'arrivée
   await page.locator("#dlg .card-sheet h2", { hasText: "Carapuce" }).waitFor();
   await page.locator("#dlgOwn").check();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("pk.owned") || "{}")["sv01-003"] === true);
-  await page.goBack();
+  if(dUnCoup) await page.evaluate(() => history.go(-2));
+  else{
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector("#dlg[open]"));
+    assert.equal(await page.evaluate(() => location.hash), "#echanges/manque", "la fiche seule se ferme");
+    await page.goBack();   // aussitôt : le redessin de la liste peut être en cours
+  }
   await page.waitForFunction(() => location.hash === "#classeur-x");
   await page.locator("#main .error", { hasText: "n'existe plus" }).waitFor();
   await page.waitForTimeout(800);

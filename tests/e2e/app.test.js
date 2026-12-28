@@ -762,6 +762,9 @@ test("« Effacer mes données en ligne » : un autre appareil encore connecté n
   const tab = await openApp(env.browser, env.url, { fake, user: ALICE, storage });
   for(const p of [tel, tab]) await p.waitForFunction(() => window.Cloud && Cloud.ready && Cloud.lastSyncFrom > 0);
   assert.ok(fake.collections.get(ALICE), "collection en ligne");
+  // Écouté dès maintenant : son envoi automatique (1 s) peut découvrir l'effacement avant checkRemote()
+  let message = null;
+  tab.on("dialog", d => { message = d.message(); d.accept(); });
   // La tablette a une modification en attente
   await tab.evaluate(() => { owned["sv01-003"] = true; LS.set("pk.owned", owned); });
   // Effacement depuis le téléphone, par l'interface
@@ -772,8 +775,6 @@ test("« Effacer mes données en ligne » : un autre appareil encore connecté n
   await tel.waitForTimeout(500);
   assert.equal(fake.collections.get(ALICE), undefined, "le téléphone n'a rien renvoyé en se déconnectant");
   // La tablette vérifie le cloud : avant, elle renvoyait toute la collection
-  let message = null;
-  tab.on("dialog", d => { message = d.message(); d.accept(); });
   await tab.evaluate(() => Cloud.checkRemote());
   assert.ok(await attendre(async () => !!message), "message affiché");
   assert.match(message, /effacées [\s\S]*reconnecte-toi/);
@@ -2240,7 +2241,7 @@ test("recherche par numéro imprimé : « 001/004 », « 1/4 », « #004 », « 
   await page.context().close();
 });
 
-test("bouton Précédent : la fiche se ferme ; une fenêtre de travail et une fiche ouverte juste après une navigation restent", async () => {
+test("bouton Précédent : la fiche se ferme sans quitter la page ; une fenêtre de travail et une fiche ouverte juste après une navigation restent", async () => {
   const page = await openApp(env.browser, env.url);
   await page.setViewportSize({ width: 390, height: 844 });
   const ouvertes = () => page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map(d => d.id));
@@ -2249,7 +2250,10 @@ test("bouton Précédent : la fiche se ferme ; une fenêtre de travail et une fi
   await page.locator("#dlg[open]").waitFor();
   await page.goBack();
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-  assert.equal(await page.evaluate(() => location.hash), "", "retour à l'accueil, sans fiche par-dessus");
+  assert.equal(await page.evaluate(() => location.hash), "#set-sv01", "la fiche seule se ferme : la grille reste");
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === "");
+  assert.deepEqual(await ouvertes(), [], "second Précédent : l'accueil, sans fiche par-dessus");
   // Une fenêtre de travail (proposition d'échange, ici le scanner) n'est pas fermée : rien de perdu sans prévenir
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); });
   await page.evaluate(() => { location.hash = "set-sv01"; });
@@ -2286,7 +2290,7 @@ test("bouton Précédent : la fenêtre de connexion obligatoire (profil à compl
   await page.context().close();
 });
 
-test("prix inconnus : « coût des manquantes » ne dit pas 0 € ; une somme partielle le dit", async () => {
+test("prix inconnus : le budget ne dit pas 0 € mais « Indisponible » ; une somme partielle est un sous-total, à compléter", async () => {
   const ouvrir = async bloque => {
     const page = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } }, prepare: async ctx => {
       await ctx.route(/api\.tcgdex\.net\/v2\/\w+\/cards\/sv01-\d+$/, route => bloque(route.request().url()) ? route.abort() : route.fallback());
@@ -2294,18 +2298,20 @@ test("prix inconnus : « coût des manquantes » ne dit pas 0 € ; une somme pa
     await page.locator('.card[data-id="sv01-001"]').waitFor();
     return page;
   };
-  // Aucun prix : « — », pas « 0,00 € »
+  // Aucun prix : « Indisponible », pas « 0,00 € »
   const a = await ouvrir(() => true);
-  await new Promise(r => setTimeout(r, 1500));
-  assert.equal(await a.locator("#kMiss").innerText(), "—");
+  await a.locator("#kMiss", { hasText: "Indisponible" }).waitFor();
+  assert.equal(await a.locator("#retryPrices").innerText(), "Réessayer pour les 3 cartes");
   assert.equal(await a.locator("#kVal").innerText(), "—");
   assert.equal(await a.locator("#kMissTxt").innerText(), "coût des manquantes");
   assert.deepEqual(a.errors, []);
   await a.context().close();
   // Seul Carapuce (4,80 €) a un prix parmi les 3 manquantes : la somme est partielle, le libellé le dit
   const b = await ouvrir(url => !/sv01-003$/.test(url) && !/sv01-001$/.test(url));
+  await b.locator("#retryPrices").waitFor();
   await b.waitForFunction(() => /4,80/.test(document.querySelector("#kMiss")?.textContent || ""), null, { timeout: 10000 });
-  assert.equal(await b.locator("#kMissTxt").innerText(), "manquantes · 2 sans prix");
+  assert.equal(await b.locator("#kMissTxt").innerText(), "sous-total connu · 1/3");
+  assert.match(await b.locator("#kNote").innerText(), /2 prix n'ont pas pu être chargés\. Le sous-total ne couvre pas/);
   assert.match(await b.locator("#kVal").innerText(), /5,00/);
   assert.deepEqual(b.errors, []);
   await b.context().close();

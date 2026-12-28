@@ -52,6 +52,7 @@ test("accueil : la recherche trouve aussi les cartes, et ouvre leur fiche dans l
 
 test("accueil : Précédent après une carte trouvée rend la recherche et la position, sans clavier", async () => {
   const page = await mobile({});
+  await page.setViewportSize({ width: 390, height: 560 });   // les résultats sont juste sous le champ : écran court pour défiler
   await page.waitForFunction(() => pokeNamesList.length > 0);
   await page.locator("#homeQ").fill("dracaufeu");
   const cartes = page.locator("#homeCards [data-carte]");

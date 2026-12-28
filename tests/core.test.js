@@ -1326,20 +1326,45 @@ test("wantsToPublish : une extension pas (ou mal) chargée garde ses recherches 
   assert.deepEqual(C.wantsToPublish(calcule, ["a"], "x", coll, {}), calcule, "précédentes illisibles : ignorées");
 });
 
-test("priceKpis : une somme de prix inconnus n'est jamais annoncée comme 0 € ; une somme partielle le dit", () => {
-  // 1 possédée, 3 manquantes, aucun prix
-  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }),
-    { own: null, miss: null, missLabel: "coût des manquantes" });
-  // 1 manquante sur 3 avec un prix
-  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 2, ownedPriced: 1, missingPriced: 1 }),
-    { own: 5, miss: 2, missLabel: "manquantes · 2 sans prix" });
-  // Tout connu
-  assert.deepEqual(C.priceKpis({ n: 1, total: 4, vOwned: 5, vMissing: 36.8, ownedPriced: 1, missingPriced: 3 }),
-    { own: 5, miss: 36.8, missLabel: "coût des manquantes" });
-  // Extension complète : rien ne manque, 0 € est vrai ; aucune possédée : 0 € de valeur est vrai
-  assert.equal(C.priceKpis({ n: 4, total: 4, vOwned: 0, vMissing: 0, ownedPriced: 0, missingPriced: 0 }).miss, 0);
-  assert.equal(C.priceKpis({ n: 0, total: 4, vOwned: 0, vMissing: 3, ownedPriced: 0, missingPriced: 4 }).own, 0);
-  assert.deepEqual(C.priceKpis(null), { own: 0, miss: 0, missLabel: "coût des manquantes" });
+test("priceKpis : une somme de prix inconnus n'est jamais annoncée comme 0 €", () => {
+  assert.equal(C.priceKpis({ n: 1, vOwned: 0, ownedPriced: 0 }).own, null, "possédée sans prix : pas 0 €");
+  assert.equal(C.priceKpis({ n: 1, vOwned: 5, ownedPriced: 1 }).own, 5);
+  assert.equal(C.priceKpis({ n: 4, vOwned: 0, ownedPriced: 1 }).own, 0, "prix perso à 0 € : connu");
+  assert.equal(C.priceKpis({ n: 0, vOwned: 0, ownedPriced: 0 }).own, 0);
+  assert.equal(C.priceKpis(null).own, 0);
+});
+
+test("budgetManquantes : calcul en cours, sous-total, indisponible et budget complet ne se confondent pas", () => {
+  const st = { n: 0, total: 207, vMissing: 37.31, missingPriced: 110, missingAnswered: 110 };
+  const calc = C.budgetManquantes(st, { enCours: true });
+  assert.equal(calc.etat, "calcul");
+  assert.equal(calc.montant, null, "aucun montant provisoire à la place du total");
+  assert.match(calc.detail, /110\/207/);
+  const part = C.budgetManquantes(st, { tente: true });
+  assert.deepEqual([part.etat, part.montant, part.detail, part.erreurs], ["partiel", 37.31, "sous-total connu · 110/207", 97]);
+  // Réponse reçue mais carte sans cote : le sous-total reste partiel, rien à redemander
+  const sansCote = C.budgetManquantes({ ...st, missingAnswered: 207 }, { tente: true });
+  assert.deepEqual([sansCote.etat, sansCote.erreurs], ["partiel", 0]);
+  // Toutes les réponses sont là : plus de « calcul en cours », même si le chargement continue pour les cartes possédées
+  assert.equal(C.budgetManquantes({ ...st, missingAnswered: 207 }, { enCours: true }).etat, "partiel");
+  const rien = { n: 0, total: 4, vMissing: 0, missingPriced: 0, missingAnswered: 0 };
+  assert.deepEqual([C.budgetManquantes(rien, { tente: true }).titre, C.budgetManquantes(rien, { tente: true }).erreurs], ["Indisponible", 4]);
+  assert.equal(C.budgetManquantes(rien, {}).etat, "non-charge", "rien demandé : pas « indisponible »");
+  assert.deepEqual([C.budgetManquantes({ n: 0, total: 207, vMissing: 1726, missingPriced: 207, missingAnswered: 207 }, { tente: true }).etat,
+    C.budgetManquantes({ n: 0, total: 207, vMissing: 1726, missingPriced: 207, missingAnswered: 207 }).montant], ["complet", 1726]);
+  assert.equal(C.budgetManquantes({ n: 4, total: 4 }, { enCours: true }).montant, 0, "aucune manquante : 0 €");
+  assert.equal(C.budgetManquantes(null).montant, 0);
+});
+
+test("scanner : deux cartes de même numéro demandent un choix ; à égalité, le numéro imprimé tel quel passe devant", () => {
+  const raichu = { id: "ecard1-25", localId: "25", score: 85 }, pika = { id: "sv03.5-025", localId: "025", score: 85 }, autre = { id: "x-25", localId: "25", score: 40 };
+  const l = C.trierCandidates([autre, raichu, pika], [{ num: "025", total: 165 }]);
+  assert.deepEqual(l.map(c => c.id), ["sv03.5-025", "ecard1-25", "x-25"]);
+  assert.equal(C.choixRequis(l), true);
+  assert.equal(C.choixRequis([pika, autre]), false, "une seule exacte, le reste partiel : pas de choix imposé");
+  assert.equal(C.choixRequis([pika]), false);
+  assert.equal(C.choixRequis([]), false);
+  assert.equal(C.trierCandidates([{ ...raichu, score: 90 }, pika], [{ num: "025" }])[0].id, "ecard1-25", "le score l'emporte");
 });
 
 test("wellFormed : demi-emoji et caractère nul réparés partout (clés comprises) ; rien ne change sinon", () => {
