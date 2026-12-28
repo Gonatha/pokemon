@@ -19,6 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
+  `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs
+  envoyées par l'autre — `img` quelconque (chargée ensuite par les vignettes : pistage d'IP, enregistrée et
+  synchronisée ; `safeImg` ne protégeait que l'affichage), `set_id` « ../../x », et `card_id: "constructor"` créait
+  `items.constructor`. L'avocat : une carte donnée déjà retirée à la main (« − » en attendant la confirmation de
+  l'autre) est retirée une 2e fois à l'application — le dernier exemplaire disparaît. Retenu d'abord l'architecte
+  (petit, sûr, testable en pur), l'avocat en 2e évolution. `CardfolioCore.imageSure` (une seule règle, reprise par
+  trade.js) ; identifiants de carte sûrs (sans restreindre « exu-! ») ; `set_id` filtré ; textes bornés.
+  Limite : les données déjà enregistrées ne sont pas nettoyées.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (12 h). D'accord tous deux : l'historique de valeur des
   CLASSEURS (`pk.binderHist`, courbes 7 j / 30 j / 1 an) n'était pas dans la sauvegarde — même cas que #189. Sans
   toucher index.html ? Non proprement (architecte) : un petit diff export/import, loin des hunks de #194 (autre

@@ -65,7 +65,7 @@
 
   /* ================= Cartes ================= */
   // N'accepte que les images de TCGdex (les listes des autres utilisateurs ne doivent pas charger n'importe quoi)
-  const safeImg = u => (typeof u === "string" && /^https:\/\/assets\.tcgdex\.net\/[\w./-]+$/.test(u) ? u : null);
+  const safeImg = C.imageSure;   // une seule règle : affichage, publication et échange appliqué (js/core.js)
   function cardTile(c, opts = {}){
     const name = c.name || c.card_id;
     const extra = opts.flag ? `<span class="flag">${esc(opts.flag)}</span>` : "";
