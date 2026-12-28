@@ -4823,9 +4823,19 @@ async function scanTick(){
     if(sdlg.open && !scan.paused) scheduleScan(120);
   }
 }
+// Recherche (saisie, photo) ratée : la caméra reprend sa lecture, le message d'échec reste affiché. Avant, la lecture
+// restait en pause sans le dire jusqu'à fermer le scanner (avocat). Pas si une recherche plus récente a démarré, si
+// une carte est proposée, ni pendant « Prix en direct » ou le mode continu.
+function relireApresEchec(n){
+  if(n !== scan.demande || !sdlg.open || !scan.stream || scan.cands.length || scan.live || window.DirectPrices?.on) return;
+  scan.paused = false; scan.votes = {}; scan.tries = 0;
+  scheduleScan(900);
+}
 async function onScanPhoto(e){
   const f = e.target.files[0]; e.target.value = ""; if(!f) return;
   scan.paused = true; clearTimeout(scan.timer);
+  const n = scan.demande = (scan.demande || 0) + 1;
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Lecture de la photo…</div>`;
   const url = URL.createObjectURL(f);
@@ -4833,19 +4843,22 @@ async function onScanPhoto(e){
     const img = new Image(); img.src = url; await img.decode();
     const r = await readPhoto(img);
     const cands = await findCards(r);
+    if(n !== scan.demande) return;   // une autre recherche a démarré : son résultat seul compte
     if(cands.length) showCands(cands, r.nums[0]?.raw);
     else if(cands.panne) out.innerHTML = `<p class="sub">Photo lue, mais impossible de retrouver la carte : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
-  }catch(err){ out.innerHTML = isNetError(err)
+  }catch(err){ if(n === scan.demande) out.innerHTML = isNetError(err)
     ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
     : `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
-  finally{ URL.revokeObjectURL(url); }
+  finally{ URL.revokeObjectURL(url); relireApresEchec(n); }
 }
 async function onScanManual(e){
   e.preventDefault();
   const q = sdlg.querySelector("#scanQ").value.trim(); if(!q) return;
   window.track?.("scan_manual");
   scan.paused = true; clearTimeout(scan.timer);
+  const n = scan.demande = (scan.demande || 0) + 1;
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
   // « 025 165 », « 025-165 »… valent « 025/165 » (le « / » est loin sur un clavier de téléphone) ; `q` reste la
@@ -4856,14 +4869,16 @@ async function onScanManual(e){
   const nameText = qn.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
   try{
     const cands = await findCards({nums, nameText});
+    if(n !== scan.demande) return;   // une autre recherche a démarré : son résultat seul compte
     if(cands.length){ showCands(cands, nums[0]?.raw); scan.tape = q; }   // proposition issue de la saisie
     else if(cands.panne) out.innerHTML = `<p class="sub">Recherche impossible : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
   }catch(err){
-    out.innerHTML = isNetError(err)
+    if(n === scan.demande) out.innerHTML = isNetError(err)
       ? `<p class="sub">Pas de connexion : impossible de chercher cette carte pour l'instant. Réessaie quand tu as du réseau (les extensions déjà ouvertes restent consultables).</p>`
       : `<p class="sub">Recherche impossible pour le moment (${esc(err.message || err)}). Réessaie dans un instant.</p>`;
   }
+  relireApresEchec(n);
 }
 function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
 function showCands(cands, readNum){
