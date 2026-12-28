@@ -3363,7 +3363,11 @@ async function openCard(id, opts = {}){
   // Carte non chargée (hors ligne) : la fiche déjà connue à l'ouverture — sinon décocher puis recocher effaçait son
   // nom (`retireCard` retire la fiche, et rien ne la réécrivait) (relecteur)
   const fiche = !inSet && charge?.name ? CardfolioCore.ficheDe({ name: charge.name, localId: charge.localId || c.localId, image: charge.image || ownedMeta[id]?.img, en: charge.en },
-    { id: sid, name: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid }, lang, m.name ? m : null) : !inSet && m.name ? { ...m } : null;
+    { id: sid, name: SUBSETS[sid]?.name || charge.set?.name || briefSet(sid)?.name || sid }, lang, m.name ? m : null) : !inSet && m.name ? { ...m }
+    // Ni chargée ni connue (hors ligne, depuis une proposition ou la page d'un partenaire) : le nom de la liste, à
+    // compléter (extension, image) à la prochaine ouverture de l'extension — sinon elle manquait à la recherche
+    // hors ligne et « Mes doubles » montrait son identifiant
+    : !inSet ? CardfolioCore.ficheProvisoire(id, ficheNoms[id], SUBSETS[sid]?.name || briefSet(sid)?.name || sid, c.localId) : null;
   const p = prices[id] || {};
   await fbReady;
   clearTimeout(lent);

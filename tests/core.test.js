@@ -1715,3 +1715,32 @@ test("ficheDe / ficheIncomplete : une fiche en anglais faute de français est ma
   assert.equal(C.stampChanges(prev, next, stamps, 1000), 1);
   assert.deepEqual(Object.keys(stamps), ["@sv01-004"]);
 });
+
+test("fiche provisoire : carte cochée hors ligne, avec le nom de la liste d'où elle vient", () => {
+  assert.equal(C.ficheProvisoire("sv01-003", "", "Écarlate"), null);
+  assert.equal(C.ficheProvisoire("sv01-003", "sv01-003", "Écarlate"), null, "jamais l'identifiant pris pour un nom");
+  assert.equal(C.ficheProvisoire("sv01-003", undefined), null);
+  const f = C.ficheProvisoire("sv01-003", " Carapuce ", "Écarlate et Violet");
+  assert.deepEqual(f, { name: "Carapuce", n: "003", img: null, set: "Écarlate et Violet" });
+  assert.deepEqual(C.ficheProvisoire("sv01-003", "Carapuce", "", 7), { name: "Carapuce", n: "7", img: null });
+  // Retrouvée par la recherche hors ligne
+  assert.deepEqual(C.cartesPossedees({ "sv01-003": true }, { "sv01-003": f }).map(x => [x.name, x.localId, x.setName]), [["Carapuce", "003", "Écarlate et Violet"]]);
+  // À compléter à l'ouverture de l'extension (même pour une carte sans image)
+  assert.equal(C.ficheIncomplete(f, { image: null }, "fr"), true);
+  const complete = C.ficheDe({ name: "Carapuce", localId: "003", image: "https://x/003" }, { id: "sv01", name: "Écarlate et Violet" }, "fr", f);
+  assert.deepEqual(complete, { name: "Carapuce", set: "Écarlate et Violet", setId: "sv01", n: "003", img: "https://x/003" });
+  assert.equal(C.ficheIncomplete(complete, { image: "https://x/003" }, "fr"), false);
+});
+
+test("synchro : une fiche provisoire (sans extension) ne remplace pas une fiche complète, même plus récente", () => {
+  const provisoire = { name: "Carapuce", n: "003", img: null, set: "Écarlate et Violet" };
+  const complete = { name: "Carapuce", set: "Écarlate et Violet", setId: "sv01", n: "003", img: "https://x/003" };
+  const col = (m, t) => ({ owned: { "sv01-003": true }, items: {}, ownedMeta: { "sv01-003": m }, prefs: {}, stamps: { "sv01-003": t, "@sv01-003": t }, updatedAt: t });
+  for(const [a, b] of [[col(provisoire, 2000), col(complete, 1000)], [col(complete, 1000), col(provisoire, 2000)]])
+    assert.deepEqual(C.mergeCollections(a, b).ownedMeta["sv01-003"], complete);
+  // Deux fiches complètes : la plus récente gagne, comme avant
+  const autre = { ...complete, img: "https://y/003" };
+  assert.deepEqual(C.mergeCollections(col(autre, 2000), col(complete, 1000)).ownedMeta["sv01-003"], autre);
+  // Seule une fiche provisoire existe : elle est gardée
+  assert.deepEqual(C.mergeCollections(col(provisoire, 2000), { owned: {}, items: {}, ownedMeta: {}, prefs: {}, stamps: {}, updatedAt: 0 }).ownedMeta["sv01-003"], provisoire);
+});

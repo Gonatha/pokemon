@@ -151,7 +151,11 @@
         // (anciennes données), celles du gagnant de la carte. L'autre version sert de secours si elle manque.
         const mk = META + id, mlt = stampOf(L, mk), mrt = stampOf(R, mk);
         const mwin = own(L.stamps, mk) || own(R.stamps, mk) ? (mrt > mlt ? R : L) : win;
-        const meta = mwin.ownedMeta[id] || (mwin === L ? R : L).ownedMeta[id];
+        const autre = (mwin === L ? R : L).ownedMeta[id];
+        let meta = mwin.ownedMeta[id] || autre;
+        // Une fiche provisoire (sans extension, cochée hors ligne) ne remplace jamais une fiche complète venue d'un
+        // autre appareil, même plus récente : on perdrait extension et image (architecte)
+        if (isObj(meta) && !meta.setId && isObj(autre) && autre.setId) meta = autre;
         if (meta) out.ownedMeta[id] = meta;
       }
       const t = Math.max(lt, rt);
@@ -1096,6 +1100,16 @@
     if (enAnglais) f.en = true;
     return f;
   }
+  // Fiche PROVISOIRE d'une carte cochée hors ligne, ni chargée ni connue de l'appareil (ouverte depuis une proposition,
+  // la page d'un partenaire) : le nom que montrait la liste d'où elle vient. Sans `setId` ni image : `ficheIncomplete`
+  // la fait réécrire à la prochaine ouverture de son extension. Jamais l'identifiant pris pour un nom (avocat).
+  function ficheProvisoire(id, nom, nomExtension, numero) {
+    const name = typeof nom === "string" ? nom.trim() : "";
+    if (!name || name === id) return null;
+    const f = { name, n: numero != null && numero !== "" ? String(numero) : String(id).slice(String(id).lastIndexOf("-") + 1), img: null };
+    if (typeof nomExtension === "string" && nomExtension.trim()) f.set = nomExtension.trim();
+    return f;
+  }
   // Fiche à (ré)écrire : absente, sans extension, sans image alors que la carte en a une, ou restée en anglais
   // alors que la carte ET son extension sont maintenant connues en français.
   function ficheIncomplete(m, c, lang, set) {
@@ -1419,7 +1433,7 @@
     TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
-    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
+    cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
     HISTORY_DAYS, emptyHistory, normalizeHistory, recordValue, valueChange, droppedCards, localDay,
   };
 });

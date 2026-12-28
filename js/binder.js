@@ -2030,7 +2030,8 @@
     const b = store.get(ui.id);
     const before = b ? pageDone(b) : null;
     const suite = b ? [...new Set((deBac ? b.tray || [] : b.slots).filter(Boolean))] : [];
-    openCard(id, suite.includes(id) && suite.length > 1 ? { suite, noms: Object.fromEntries(suite.map(x => [x, cardMeta(x).name])) } : {});
+    // Même seule dans le classeur, la carte garde le nom que le classeur connaît (fiche provisoire hors ligne)
+    openCard(id, suite.includes(id) ? { suite, noms: Object.fromEntries(suite.map(x => [x, cardMeta(x).name])) } : {});
     const d = document.getElementById("dlg");
     d.addEventListener("close", () => {
       if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
