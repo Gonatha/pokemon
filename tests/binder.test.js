@@ -713,3 +713,16 @@ test("photos qu'une couleur masquerait : fond et pages (tout le classeur), une p
   assert.equal(B.photosMasqueesTexte({ fond: true, pages: [] }), "la photo de fond");
   assert.equal(B.photosMasqueesTexte({ fond: false, pages: [] }), "");
 });
+
+test("« Annuler » : les marques photo (« img ») suivent le classeur actuel, les couleurs de page reviennent", () => {
+  const avant = { id: "a", name: "A", color: "#111111", bg: "#222222", pageBg: { 0: "#333333", 1: "img" }, slots: ["x"] };
+  const pile = B.pushUndo([], avant, 10);
+  // Depuis l'instantané : photo posée sur la page 0, photo de la page 1 retirée (gestes sans instantané)
+  const courant = { ...avant, slots: ["y"], pageBg: { 0: "img" } };
+  const r = B.popUndo(pile, courant);
+  assert.deepEqual(r.state.slots, ["x"], "la disposition revient");
+  assert.deepEqual(r.state.pageBg, { 0: "img" }, "photo posée gardée, photo retirée non rappelée");
+  // Sans photo : les couleurs de page de l'instantané reviennent comme avant
+  const r2 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 0: "#333333" } }, 10), { ...avant, pageBg: { 0: "#444444" } });
+  assert.deepEqual(r2.state.pageBg, { 0: "#333333" });
+});

@@ -861,6 +861,12 @@
       const vide = !Object.keys(courant.pageBg || {}).length;
       if (vide && (state.color !== courant.color || state.bg !== courant.bg)) state.pageBg = {};
       for (const k of REGLAGES) state[k] = courant[k] === undefined ? null : courant[k];
+      // Photos de page : posées ou retirées sans instantané, leurs marques « img » suivent le classeur ACTUEL — sinon
+      // « Annuler » masquait une photo posée depuis (plus affichée, plus exportée) ou en rappelait une retirée (testeur)
+      const pb = {}, cpb = isPlain(courant.pageBg) ? courant.pageBg : {};
+      for (const k of Object.keys(isPlain(state.pageBg) ? state.pageBg : {})) if (state.pageBg[k] !== "img") pb[k] = state.pageBg[k];
+      for (const k of Object.keys(cpb)) if (cpb[k] === "img") pb[k] = "img";
+      state.pageBg = pb;
     }
     return { stack: s, state };
   }
@@ -2819,7 +2825,7 @@
         const m = B.photosMasquees(y, sc, faceNow), t = B.photosMasqueesTexte(m);
         if (!t) return true;
         const plus = (m.fond ? 1 : 0) + m.pages.length > 1;
-        return confirm(`Cette couleur va masquer ${t} : ${plus ? "elles ne s'afficheront plus et ne seront plus" : "elle ne s'affichera plus et ne sera plus"} dans tes sauvegardes (${plus ? "elles restent" : "elle reste"} sur cet appareil). Continuer ?`);
+        return confirm(`Cette couleur va masquer ${t} : ${plus ? "elles ne s'afficheront plus et ne seront plus" : "elle ne s'affichera plus et ne sera plus"} dans tes sauvegardes. Continuer ?`);
       };
       const apply = val => {
         const y = store.get(b.id);
@@ -2835,7 +2841,7 @@
       d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => {
         const p = B.PALETTES.find(z => z.id === s.dataset.pal), y = store.get(b.id);
         const couv = photoCouverture(), dessous = B.photosMasqueesTexte(B.photosMasquees(y, "inside"));
-        const ok = !(couv || dessous) || confirm(`Appliquer cette palette à tout le classeur ? ${[couv ? "La photo de couverture sera retirée de cet appareil." : "", dessous ? `${dessous[0].toUpperCase() + dessous.slice(1)} ne ${/^les | et /.test(dessous) ? "s'afficheront plus et ne seront plus" : "s'affichera plus et ne sera plus"} dans tes sauvegardes.` : ""].filter(Boolean).join(" ")}\n\nAnnuler : tes photos restent, seules les couleurs changent.`);
+        const ok = !(couv || dessous) || confirm(`Appliquer cette palette à tout le classeur ? ${[couv ? "La photo de couverture sera retirée de cet appareil." : "", dessous ? `${dessous[0].toUpperCase() + dessous.slice(1)} ne ${/^les | et /.test(dessous) ? "s'afficheront plus et ne seront plus" : "s'affichera plus et ne sera plus"} dans tes sauvegardes.` : ""].filter(Boolean).join(" ")}\n\nAnnuler : ${couv && !dessous ? "ta photo reste" : "tes photos restent"}, seules les couleurs changent.`);
         if (ok && couv) { try { localStorage.removeItem(imgKey(b.id, "cover")); } catch (e) { /* rien */ } }
         y.color = p.cover;
         if (ok) { y.bg = p.bg; y.pageBg = {}; }

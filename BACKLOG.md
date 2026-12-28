@@ -31,6 +31,12 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   précisé — `bg` reste « img », `pageBg[0]` aussi. Notés (avocat) : réimprimer après une préparation hors ligne
   réutilise des fiches sans image (js/print.js) ; l'historique de valeur `pk.valueHist` n'est ni exporté ni
   synchronisé. (Architecte) « Supprimer le classeur » détruit ses photos sans le dire.
+  Relecteur GO. Testeur VERT sur le changement, et un défaut voisin PRÉEXISTANT montré par un test : « Annuler »
+  (`popUndo`) remettait le `pageBg` de l'instantané → une photo de page posée depuis (sans instantané) était masquée
+  sans question. Corrigé ici : les marques « img » suivent le classeur actuel, les couleurs de page reviennent comme
+  avant (test pur + e2e, rouges sans le correctif). Textes : « ta photo reste » (couverture seule) ; plus de « elle
+  reste sur cet appareil » (faux pour une photo synchronisée sans copie locale). Notés : une photo sur une page hors
+  capacité (après moins de feuilles) est encore annoncée (« page 8 » d'un classeur de 2 pages).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (4 h, 2e évolution). La « PROCHAINE » de l'architecte, en une
   ligne : recherche de l'accueil, rien trouvé en ligne mais mes cartes trouvées sur l'appareil — le titre disait

@@ -200,3 +200,24 @@ test("classeur : palette, tout refuser → toutes les photos restent affichées 
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// « Annuler » ne masque pas non plus : une photo de page posée APRÈS le geste annulé (la pose n'a pas d'instantané)
+// doit rester affichée et exportée (testeur : popUndo restaure les `pageBg` de l'instantané, sans la marque « img »)
+test("classeur : « Annuler » après la pose d'une photo de page ne la masque pas", async () => {
+  const b = { ...classeur(), bg: null, pageBg: {} };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-a", storage: { "pk.binders": { a: b } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bd-where").waitFor();
+  await page.locator('[data-act="edit"]').click();
+  await page.locator('[data-act="reorg"]').click();
+  await page.locator('[data-act="style"]').first().click();
+  await page.locator('[data-scope="page"]').click();
+  await page.locator("#bsFile").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: Buffer.from(PNG.split(",")[1], "base64") });
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("pk.binders")).a.pageBg || {})[0] === "img");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-act="undo"]').click();
+  assert.deepEqual(await etat(page), { bg: null, p0: "img" });
+  assert.deepEqual(await exportees(page), ["p0"]);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
