@@ -1484,7 +1484,8 @@ const priceOpen = new Set();   // blocs de prix dépliés dans la fiche carte (l
 const MODE_LABEL = {avg30:"Moyenne 30 jours Cardmarket", trend:"Tendance Cardmarket", low:"Prix le plus bas Cardmarket"};
 const PV = 2; // version du cache de prix
 function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.now() - c.t < DAY; }
-async function priceFromCard(card, id){
+// surPanne : appelée si le prix n'a pas pu être vérifié en anglais (panne, réseau), donc à redemander
+async function priceFromCard(card, id, surPanne){
   let p = compactPricing(card.pricing) || {}, enEnPanne = false;
   // Les vieilles cartes n'ont parfois un prix que dans la version anglaise de la base
   // (fiche déjà anglaise, `en` : c'est elle, inutile de la redemander)
@@ -1500,6 +1501,7 @@ async function priceFromCard(card, id){
   // Version anglaise injoignable (panne, réseau) : un prix connu n'est ni effacé ni remplacé par un « pas de prix »
   // déclaré frais pour 24 h — avant, la valeur de la collection baissait sans raison (architecte)
   if(enEnPanne && !neuf.cm){
+    surPanne?.();
     const garde = CardfolioCore.prixApresPanne(prices[id], neuf);
     if(!garde) return neuf;   // rien d'utile à écrire : un nouvel essai aura lieu
     prices[id] = garde; savePricesSoon();
@@ -1512,14 +1514,16 @@ async function priceFromCard(card, id){
 // Fiche d'une carte dans la langue choisie, sinon en anglais (cartes absentes de la base française)
 async function getCard(id){
   try{ return await getJSON(`/${lang}/cards/${encodeURIComponent(id)}`); }
-  // Repli sur l'anglais : la carte est marquée `en` (sa fiche enregistrée sera réécrite au retour du français)
-  catch(e){ if(lang === "en") throw e; return { ...(await getJSON(`/en/cards/${encodeURIComponent(id)}`)), en: true }; }
+  // Repli sur l'anglais : la carte est marquée `en` (sa fiche enregistrée sera réécrite au retour du français),
+  // et `provisoire` si le français est en panne (un 404, lui, veut dire que la carte n'existe pas en français)
+  catch(e){ if(lang === "en") throw e; return { ...(await getJSON(`/en/cards/${encodeURIComponent(id)}`)), en: true, provisoire: CardfolioCore.estInjoignable(e) }; }
 }
 async function fetchPrice(id, force){
   if(!force && priceFresh(id)) return prices[id];
   // La carte reçue pour son prix sert aussi à sa fiche : l'ouvrir ensuite n'attend plus le réseau
-  const p = getCard(id), prix = p.then(card => priceFromCard(card, id));
-  garderFiche(id, p, prix);
+  let e = null;
+  const p = getCard(id), prix = p.then(card => priceFromCard(card, id, () => { e.prix = null; }));   // prix en panne : la fiche le redemandera
+  e = garderFiche(id, p, prix);
   return prix;
 }
 // File d'attente : charge les prix de plusieurs cartes, 6 à la fois
@@ -3252,7 +3256,7 @@ function showArtwork(dlg, rarity){
 let ficheSuite = null, ficheDepart = null, ficheSeq = 0, ficheDepuis = null, ficheNoms = {};
 // Voisines préchargées et cartes lues pour leur prix : servies une seule fois, dans la même langue et fraîches (2 min) ; sinon on recharge
 // comme avant (relecteur : un cache permanent aurait resservi la fiche d'une autre langue et retamponné un vieux prix)
-const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, prix: promesse de son prix s'il est déjà traité, t }
+const ficheCache = new Map();   // langue:id → { p: promesse de la carte TCGdex, prix: promesse de son prix s'il est déjà traité, t, recue }
 // La suite d'une fiche : les cartes de la liste d'où elle est ouverte, dans l'ordre affiché. Grille de
 // l'extension ou de la collection ; « Cartes à échanger » : toutes ses extensions à la suite ; ailleurs
 // (échanges avec un collectionneur…), la liste touchée seulement.
@@ -3284,11 +3288,21 @@ function prechargerFiche(id){
   garderFiche(id, getCard(id));
 }
 function garderFiche(id, p, prix){
-  const k = lang + ":" + id;
-  p.catch(() => { if(ficheCache.get(k)?.p === p) ficheCache.delete(k); });
+  const k = lang + ":" + id, e = { p, prix, t: Date.now(), recue: false };
+  const oublier = () => { if(ficheCache.get(k) === e) ficheCache.delete(k); };
+  // Une réponse de secours (anglais pendant une panne du français) ne se garde pas : la fiche redemandera le français
+  p.then(card => { e.recue = true; if(card.provisoire) oublier(); }, oublier);
   ficheCache.delete(k);   // remise en fin de file : la plus ancienne part la première
-  ficheCache.set(k, { p, prix, t: Date.now() });
+  ficheCache.set(k, e);
   while(ficheCache.size > 300) ficheCache.delete(ficheCache.keys().next().value);   // ≈ 3 Ko par carte
+  return e;
+}
+// Attend une demande déjà en route (lancée par la file des prix) ; sans réponse en 3 s, la fiche lance la sienne et
+// prend la première qui aboutit : une demande perdue ne la bloque pas.
+function sansBloquer(p, relancer){
+  let fini = false;
+  const q = p.finally(() => { fini = true; });
+  return Promise.race([q, new Promise(ok => setTimeout(ok, 3000)).then(() => fini ? q : relancer().catch(() => q))]);
 }
 function chargerFiche(id){
   const k = lang + ":" + id, e = ficheCache.get(k);
@@ -3321,9 +3335,12 @@ async function openCard(id, opts = {}){
   let card = null, charge = null;   // charge : la carte telle que TCGdex l'a rendue (jamais la fiche de secours)
   try{
     const f = chargerFiche(id);
-    passerDevant(f.p);
-    card = charge = await f.p;
-    await (f.prix || priceFromCard(card, id));   // prix déjà traité par la file : ni redemandé, ni redaté
+    const p = sansBloquer(f.p, () => getCard(id));
+    passerDevant(p);
+    card = charge = await p;
+    // Prix déjà traité par la file : ni redemandé, ni redaté (sauf panne, ou si sa demande ne répond pas)
+    const prix = () => priceFromCard(card, id);
+    await (f.prix && f.recue ? sansBloquer(f.prix, prix) : prix());
     refreshCardPrice(id); refreshKpis(); updateGlobal();
   }catch(e){ card = {...c}; }
   if(seq !== ficheSeq){ return; }

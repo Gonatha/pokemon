@@ -886,3 +886,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   atteignable ; « fenêtre ouverte » veut dire toutes les fenêtres, pas seulement la fiche.
 - Action : point ajouté à la liste du relecteur.
 
+
+### 2026-12-28 — [relecteur] Un cache rempli en arrière-plan garde aussi les réponses dégradées
+- Contexte : #175, la carte lue pour son prix sert à sa fiche. Le relecteur a reproduit après la fusion qu'une carte
+  reçue en anglais pendant une panne du français était resservie au retour du français ; de même pour un prix en
+  panne, et pour une demande restée sans réponse, dont la fiche héritait.
+- Leçon : avant de partager une réponse ou une demande en cours, se demander ce qu'elle vaut si elle est un repli, un
+  échec partiel, ou si elle n'arrive jamais. La relecture se fait avant la fusion, pas après.
+- Action : réponses de secours non gardées, prix en panne redemandé, demande muette relancée après 3 s ; cinq tests e2e.
