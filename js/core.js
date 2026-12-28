@@ -1174,7 +1174,7 @@
    * seulement d'un jour passé et du même mode de prix ; `cur` (aujourd'hui) reste celui de l'appareil, et le jour même
    * du fichier n'est pas repris (l'appareil le réécrit aussitôt). Entrées invalides écartées.
    * Rend { hist, jours } (jours ajoutés). */
-  const JOUR = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE = /^[A-Za-z0-9][\w.-]{0,63}$/;
+  const JOUR = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE = /^[A-Za-z0-9][\w.!?%-]{0,63}$/;
   function snapPropre(s) {
     if (!s || typeof s !== "object" || typeof s.d !== "string" || !JOUR.test(s.d) || !s.cards || typeof s.cards !== "object" || Array.isArray(s.cards)) return null;
     const cards = {};

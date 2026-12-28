@@ -573,7 +573,9 @@
     let days = Array.isArray(h.days) ? h.days.filter((x) => x && typeof x.d === "string") : [];
     let prev = h.prev || null, snap = h.snap || null;
     if (snap && snap.d !== day) { if (snap.d < day) prev = snap; snap = null; }
-    const known = (id) => { for (const s of [snap, prev]) { const e = s && s.cards[id]; if (e && e[0] != null) return e[0]; } return null; };
+    // Clés propres seulement (historique venu d'un fichier : « constructor » rendait une fonction héritée)
+    const carte = (s, id) => (s && isPlain(s.cards) && Object.prototype.hasOwnProperty.call(s.cards, id) && Array.isArray(s.cards[id]) ? s.cards[id] : null);
+    const known = (id) => { for (const s of [snap, prev]) { const e = carte(s, id); if (e && e[0] != null) return e[0]; } return null; };
     const next = {};
     let v = 0;
     for (const id of Object.keys(cards || {})) {
@@ -586,9 +588,9 @@
     }
     let mk = 0, ch = 0;
     if (prev) {
-      for (const id of new Set(Object.keys(prev.cards).concat(Object.keys(next)))) {
-        const [c0, q0] = prev.cards[id] || [null, 0];
-        const [c1, q1] = next[id] || [null, 0];
+      for (const id of new Set(Object.keys(isPlain(prev.cards) ? prev.cards : {}).concat(Object.keys(next)))) {
+        const [c0, q0] = carte(prev, id) || [null, 0];
+        const [c1, q1] = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : [null, 0];
         const common = Math.min(q0, q1);
         if (common && c0 != null && c1 != null) mk += (c1 - c0) * common;
         if (q1 > q0 && c1 != null) ch += c1 * (q1 - q0);
@@ -599,6 +601,63 @@
     days = days.filter((x) => x.d !== day).concat({ d: day, v: eur(v), mk: eur(mk), ch: eur(ch) })
       .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-(maxDays || 400));
     return { days, snap, prev };
+  }
+  /* Historique de valeur des classeurs dans la sauvegarde exportée (avant : absent — changer de téléphone faisait
+   * repartir les courbes 7 j / 30 j / 1 an de zéro). Export : les classeurs existants seulement. Import (fichier non
+   * fiable, comme `CardfolioCore.importHistory`, #189) : classeurs présents sur l'appareil seulement ; jours de
+   * l'appareil jamais écrasés, jours du fichier antérieurs à aujourd'hui ; point de comparaison (`prev`) repris
+   * seulement s'il manque ; clés héritées (« constructor », « __proto__ ») écartées. Rend { hists, classeurs, jours }. */
+  const JOUR_H = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE_H = /^[A-Za-z0-9][\w.!?%-]{0,63}$/;
+  // Une vraie date (« 0000-99-99 » passait la forme et donnait « Invalid Date » sur le graphique — relecteur)
+  const jourReel = d => typeof d === "string" && JOUR_H.test(d) && !isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
+  const propre = (o, k) => isPlain(o) && Object.prototype.hasOwnProperty.call(o, k) && !(k in Object.prototype);
+  function releveHist(s) {
+    if (!isPlain(s) || !jourReel(s.d) || !isPlain(s.cards)) return null;
+    const cards = {};
+    for (const id of Object.keys(s.cards)) {
+      const e = s.cards[id];
+      if (!ID_CARTE_H.test(id) || id in Object.prototype || !Array.isArray(e)) continue;
+      const c = e[0] == null ? null : typeof e[0] === "number" && isFinite(e[0]) && e[0] >= 0 && e[0] < 1e11 ? Math.round(e[0]) : undefined;
+      const q = Math.floor(Number(e[1]));
+      if (c === undefined || !(q > 0) || q > 1e6) continue;
+      cards[id] = [c, q];
+    }
+    return Object.keys(cards).length ? { d: s.d, cards } : null;
+  }
+  function exportHistory(hists, binders) {
+    const out = {};
+    for (const id of Object.keys(isPlain(hists) ? hists : {})) if (propre(binders, id) && isPlain(hists[id])) out[id] = hists[id];
+    return out;
+  }
+  function importHistory(local, fichier, today, binders) {
+    const hists = { ...(isPlain(local) ? local : {}) };
+    let classeurs = 0, jours = 0;
+    if (!isPlain(fichier)) return { hists, classeurs, jours };
+    const borne = v => (typeof v === "number" && isFinite(v) && Math.abs(v) < 1e9 ? Math.round(v * 100) / 100 : 0);
+    for (const id of Object.keys(fichier)) {
+      if (!propre(binders, id) || !isPlain(fichier[id])) continue;
+      const f = fichier[id], l = propre(hists, id) && isPlain(hists[id]) ? hists[id] : {};
+      const ldays = Array.isArray(l.days) ? l.days.filter(x => x && typeof x.d === "string") : [];
+      const vus = new Set(ldays.map(x => x.d)), neufs = [];
+      for (const x of Array.isArray(f.days) ? f.days : []) {
+        if (!isPlain(x) || !jourReel(x.d) || (today && x.d >= today) || vus.has(x.d)) continue;
+        if (typeof x.v !== "number" || !isFinite(x.v) || x.v < 0 || x.v >= 1e9) continue;
+        vus.add(x.d);
+        neufs.push({ d: x.d, v: borne(x.v), mk: borne(x.mk), ch: borne(x.ch) });
+      }
+      let prev = isPlain(l.prev) ? l.prev : null;
+      if (!prev) {
+        prev = [releveHist(f.snap), releveHist(f.prev)].filter(x => x && (!today || x.d < today) && (!isPlain(l.snap) || typeof l.snap.d !== "string" || x.d < l.snap.d))
+          .sort((a, b) => (a.d < b.d ? 1 : -1))[0] || null;
+      }
+      if (!neufs.length && prev === (isPlain(l.prev) ? l.prev : null)) continue;
+      const days = ldays.concat(neufs).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-400);
+      const gardes = new Set(days.map(x => x.d));
+      hists[id] = { ...l, days, prev, snap: isPlain(l.snap) ? l.snap : null };
+      classeurs++;
+      jours += neufs.filter(x => gardes.has(x.d)).length;
+    }
+    return { hists, classeurs, jours };
   }
   // Évolution sur `n` jours : { delta, market, cards, from } ou null si l'historique ne remonte pas assez
   function evolution(hist, today, n) {
@@ -887,7 +946,7 @@
   return { MAX_COLS, MAX_ROWS, MAX_SHEETS, MAX_TRAY, PRESETS, PALETTES, SWATCHES, GRADIENTS, PATTERNS,
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, pageOrder, movePageBg, movePhotos, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
-    slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
+    slotStates, stats, valuation, performance, record, exportHistory, importHistory, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
     autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, questionSuppression, removeImage, photosMasquees, photosMasqueesTexte, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
@@ -1835,6 +1894,8 @@
     const st = B.slotStates(B.allCards(b), ctx);
     const cards = {};
     for (const s of st) if (s && s.own) { const e = cards[s.id] || (cards[s.id] = [ctx.price(s.id), 0]); e[1]++; }
+    // Relu à chaque fois : un import (ici ou dans un autre onglet) a pu l'enrichir — l'ancien ne doit pas le réécrire
+    hists = LS.get("pk.binderHist", {});
     if (!Object.keys(cards).length && !hists[b.id]) return;
     const prev = hists[b.id] && hists[b.id].snap;
     const sig = JSON.stringify(cards);
@@ -2737,7 +2798,8 @@
   /* ---------- Statistiques financières ---------- */
   function financeDialog(b, focusInvested) {
     const v = B.valuation(b, ctx);
-    const h = hists[b.id];
+    hists = LS.get("pk.binderHist", {});   // relu : un import a pu l'enrichir
+    const h = Object.prototype.hasOwnProperty.call(hists, b.id) ? hists[b.id] : null;
     const today = C.localDay();
     const perf = B.performance(v.value, b.invested);
     const evo = [[7, "7 jours"], [30, "30 jours"], [365, "1 an"]].map(([n, l]) => {
