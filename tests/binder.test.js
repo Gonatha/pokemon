@@ -729,3 +729,16 @@ test("« Annuler » : les marques photo (« img ») suivent le classeur actuel, 
   const r3 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 1: "img" } }, 10), { ...avant, pageBg: { 1: "#555555" } });
   assert.deepEqual(r3.state.pageBg, { 1: "#555555" });
 });
+
+test("supprimer un classeur : la question annonce ses photos affichées, jamais celles d'un autre classeur", () => {
+  const png = c => "data:image/png;base64," + c.repeat(4);
+  const st = { "pk.binderImg.b1.cover": png("A"), "pk.binderImg.b1.bg": png("B"), "pk.binderImg.b1.p0": png("C"), "pk.binderImg.b10.cover": png("D") };
+  const lire = k => st[k], keys = Object.keys(st);
+  const base = "Supprimer le classeur « Mon classeur » ? Tes cartes restent dans ta collection.";
+  const b = { id: "b1", name: "Mon classeur", bg: "img", pageBg: { 0: "img" } };
+  assert.equal(B.questionSuppression(b, keys, lire), base + "\n\nSes 3 photos seront effacées de cet appareil. Pour les garder : Annuler, puis exporte d'abord ta sauvegarde.");
+  // Fond et page passés en couleur : seule la couverture s'affiche encore
+  assert.equal(B.questionSuppression({ ...b, bg: "#ffffff", pageBg: {} }, keys, lire), base + "\n\nSa photo sera effacée de cet appareil. Pour la garder : Annuler, puis exporte d'abord ta sauvegarde.");
+  // Aucune photo (b10 ne compte pas pour b1) : le texte d'avant, à l'identique
+  assert.equal(B.questionSuppression({ id: "b1", name: "Mon classeur" }, ["pk.binderImg.b10.cover"], lire), base);
+});

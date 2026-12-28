@@ -221,3 +221,17 @@ test("classeur : « Annuler » après la pose d'une photo de page ne la masque p
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+test("classeur : « Supprimer le classeur » annonce que ses photos seront effacées ; refusé, rien ne part", async () => {
+  const page = await ouvrir();
+  await page.keyboard.press("Escape");
+  const vus = repondre(page, false);
+  await page.locator('[data-act="more"]').click();
+  await page.locator('[data-act="delete"]').click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /^Supprimer le classeur « Classeur A » \? Tes cartes restent dans ta collection\.\n\nSes 3 photos seront effacées de cet appareil\./);
+  assert.deepEqual(await photos(page), { cover: true, bg: true, p0: true });
+  assert.equal(await page.evaluate(() => !!JSON.parse(localStorage.getItem("pk.binders")).a), true);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
