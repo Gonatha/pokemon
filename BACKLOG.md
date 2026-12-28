@@ -37,6 +37,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   avant (test pur + e2e, rouges sans le correctif). Textes : « ta photo reste » (couverture seule) ; plus de « elle
   reste sur cet appareil » (faux pour une photo synchronisée sans copie locale). Notés : une photo sur une page hors
   capacité (après moins de feuilles) est encore annoncée (« page 8 » d'un classeur de 2 pages).
+  Fusionné : #185 (dernière remarque du relecteur prise : photo de l'instantané couverte depuis d'une couleur).
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (4 h, 2e évolution). La « PROCHAINE » de l'architecte, en une
   ligne : recherche de l'accueil, rien trouvé en ligne mais mes cartes trouvées sur l'appareil — le titre disait

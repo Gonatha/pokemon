@@ -931,3 +931,14 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   de l'appliquer ; un test « rien n'a changé » choisit une entrée différente de l'état de départ et lit chaque effet.
 - Action : règle ajoutée au testeur.
 
+### 2026-12-28 — [testeur + relecteur] « Annuler » restaurait des marques qui pointent hors de l'instantané
+- Contexte : #185, une couleur ne masque plus sans question les photos de fond et de page. Le testeur a montré par un
+  test un défaut voisin, déjà sur main : poser une photo de page (geste sans instantané), puis « Annuler » un geste
+  antérieur → `popUndo` remettait le `pageBg` de l'instantané et la marque « img » disparaissait : photo masquée,
+  sortie de l'export, sans question. Corrigé : les marques suivent le classeur actuel. Le relecteur a ensuite trouvé
+  le cas inverse (photo dans l'instantané, couleur acceptée depuis → la couleur actuelle doit rester). Même famille
+  que #178 (couleurs inversées à partir de l'état actuel).
+- Leçon : un champ restauré par « Annuler » qui DÉSIGNE une donnée gardée ailleurs (photo locale) ne se restaure pas
+  aveuglément ; ce qui ne prend pas d'instantané suit l'état actuel.
+- Action : règle ajoutée à l'architecte.
+
