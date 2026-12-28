@@ -11,17 +11,18 @@
 */
 "use strict";
 
-const VERSION = "v1.22.12";
+const VERSION = "v1.23.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
 const IMAGES = "images-v2";
+const PETITES = "images-petites-v1";   // nom fixe aussi
 const API    = `api-${VERSION}`;   // versionné : borne l'âge de ce que sert « cache d'abord » (prix)
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
 // Empreintes des cartes (« Prix en direct », 1,6 Mo) : pas dans la coquille, prises au premier usage. Le nom suit
 // le contenu du fichier (8 premiers caractères de son SHA-256, écrits par scripts/prix-direct/build.py).
 const PRINTS = "prints-c8395a52";
-const KEEP = new Set([SHELL, FONTS, IMAGES, API, OCR, PRINTS]);
+const KEEP = new Set([SHELL, FONTS, IMAGES, PETITES, API, OCR, PRINTS]);
 
 // Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
 const SHELL_ASSETS = [
@@ -38,6 +39,7 @@ const SHELL_ASSETS = [
   "./data/pokemon-names.json",
   "./config.js",
   "./js/core.js",
+  "./js/images.js",
   "./js/cloud.js",
   "./js/trade.js",
   "./js/track.js",
@@ -52,6 +54,7 @@ const SHELL_ASSETS = [
 ];
 
 const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage
+const MAX_PETITES = 4000; // ≈ 80 Mo de petites images
 const TRIM_EVERY = 50;   // on ne compte les entrées d'un cache qu'une écriture sur 50 (lister ses clés coûte)
 const MAX_API = 400;
 
@@ -99,20 +102,51 @@ function trimSometimes(cacheName, max) {
 // Images des cartes : la page les demande en « no-cors » (balise <img>), ce qui donne une réponse
 // opaque, illisible et donc jamais mise en cache. Les serveurs d'images autorisent le CORS : on
 // redemande l'image en CORS pour obtenir une vraie réponse, rangée sous son URL.
-async function imageFirst(request) {
-  const cache = await caches.open(IMAGES);
-  const url = request.url;
-  const hit = await cache.match(url);
+//
+// Une carte existe en plusieurs tailles. La petite est demandée d'abord (js/images.js) : si une plus grande est déjà
+// rangée, on la rend tout de suite, plus nette et sans réseau — c'est aussi ce qui garde lisibles les extensions
+// « gardées hors ligne », dont seule la version nette est en cache. Jamais l'inverse : le navigateur garderait la petite
+// sous l'adresse de la grande, et la carte resterait floue au retour du réseau.
+function tailles(url) {   // toutes les adresses de la même image, de la plus grande à la plus petite
+  let m = /^(https:\/\/assets\.tcgdex\.net\/.+)\/(?:low|high)\.webp$/.exec(url);
+  if (m) return [m[1] + "/high.webp", m[1] + "/low.webp"];
+  // Images de secours : les mêmes chez Scrydex et Pokémon TCG API (rangées par les versions précédentes)
+  m = /^https:\/\/images\.scrydex\.com\/pokemon\/([^/]+)-([^/-]+)\/(?:small|medium|large)$/.exec(url)
+    || /^https:\/\/images\.pokemontcg\.io\/([^/]+)\/([^/]+?)(?:_hires)?\.png$/.exec(url);
+  if (!m) return [url];
+  const p = `https://images.pokemontcg.io/${m[1]}/${m[2]}`, x = `https://images.scrydex.com/pokemon/${m[1]}-${m[2]}`;
+  return [p + "_hires.png", x + "/large", x + "/medium", x + "/small", p + ".png"];
+}
+// Petites images affichées par la page : rangées à part. Prises d'avance pour toute une extension, elles pousseraient
+// sinon hors du cache (plafonné) les images que le collectionneur a choisi de garder hors ligne.
+const estPetite = (url) => /\/low\.webp$|\/small$|^https:\/\/images\.pokemontcg\.io\/(?!.*_hires).*\.png$/.test(url);
+async function imageFirst(request, event) {
+  const url = request.url, toutes = tailles(url);
+  // « cors » : scanner, impression, « Garder hors ligne » — la taille demandée est celle qu'il faut
+  const affichage = request.mode === "no-cors";
+  const cache = await caches.open(IMAGES), petites = await caches.open(PETITES);
+  const premiere = async (urls) => {
+    for (const u of urls) { const r = (await cache.match(u)) || (estPetite(u) && await petites.match(u)); if (r) return r; }
+    return null;
+  };
+  const hit = affichage ? await premiere(estPetite(url) ? toutes : toutes.slice(0, toutes.indexOf(url) + 1)) : await cache.match(url);
   if (hit) return hit;
-  let res;
-  try {
-    res = await fetch(new Request(url, { mode: "cors", credentials: "omit" }));
-  } catch {
-    return fetch(request);          // CORS refusé ou réseau coupé : comportement d'origine
+  let res = affichage || !estPetite(url) ? null : await petites.match(url);
+  if (!res) {
+    try {
+      res = await fetch(new Request(url, { mode: "cors", credentials: "omit" }));
+    } catch {
+      return fetch(request);          // CORS refusé ou réseau coupé : comportement d'origine
+    }
   }
   if (res && res.ok) {
-    await cache.put(url, res.clone());
-    trimSometimes(IMAGES, MAX_IMAGES);
+    const petite = affichage && estPetite(url);
+    const ecrit = (petite ? petites : cache).put(url, res.clone())
+      .then(() => petite ? trimSometimes(PETITES, MAX_PETITES) : trimSometimes(IMAGES, MAX_IMAGES));
+    // Affichage : sans attendre l'écriture. Sinon on l'attend, et son échec (mémoire pleine) remonte :
+    // « Garder hors ligne » ne doit pas annoncer une image qui n'est pas rangée.
+    if (affichage) event.waitUntil(ecrit.catch(() => {}));
+    else await ecrit;
   }
   return res;
 }
@@ -181,7 +215,7 @@ self.addEventListener("fetch", (event) => {
 
   // Images des cartes / logos (immuables) — TCGdex et images de secours Pokémon TCG API
   if (host === "assets.tcgdex.net" || host === "images.pokemontcg.io" || host === "images.scrydex.com") {
-    event.respondWith(imageFirst(req));
+    event.respondWith(imageFirst(req, event));
     return;
   }
 

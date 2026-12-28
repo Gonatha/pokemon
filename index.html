@@ -18,6 +18,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://api.tcgdex.net" crossorigin>
+<link rel="preconnect" href="https://assets.tcgdex.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
 /* Layout : un classeur — séries/extensions à gauche, pochettes de cartes à droite */
@@ -1209,6 +1211,7 @@ dialog::backdrop{background:#101714b5}
 
 <script src="config.js"></script>
 <script src="js/core.js"></script>
+<script src="js/images.js"></script>
 <script>
 "use strict";
 /* ================= Menu « Plus » : réglages et sauvegarde ================= */
@@ -1369,7 +1372,7 @@ function briefSet(id){ for(const s of seriesData) for(const st of s.sets) if(st.
 let FB = null;
 const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : null)
   .then(d => (FB = d)).catch(() => null);
-// Renvoie {s: petite image, l: grande image, w: largeurs, src: origine} ou null.
+// Renvoie {s: petite image, m: version nette d'une vignette (absente : la grande), l: grande image, w: largeurs, src: origine} ou null.
 // Le fichier de secours ne liste que des cartes dont l'image TCGdex est absente OU introuvable (fichier
 // manquant, ex. Mew « RGB ») : il passe donc avant l'image TCGdex déclarée. imgFail() reste en filet.
 function imgOf(id, base){
@@ -1378,11 +1381,13 @@ function imgOf(id, base){
 function fbImg(id){
   const p = FB?.p?.[id];
   if(p){
-    const [s, l] = Array.isArray(p) ? p : [`https://images.pokemontcg.io/${p}.png`, `https://images.pokemontcg.io/${p}_hires.png`];
-    return {s, l, w:[245, 734], src:"ptcg"};
+    if(Array.isArray(p)) return {s:p[0], l:p[1], w:[245, 734], src:"ptcg"};
+    // Même illustration chez Scrydex, bien plus légère pour les vignettes : 50 et 105 Ko au lieu de 190 et 700
+    const v = `https://images.scrydex.com/pokemon/${p.replace("/", "-")}`;
+    return {s:`${v}/small`, m:`${v}/medium`, l:`https://images.pokemontcg.io/${p}_hires.png`, repli:`https://images.pokemontcg.io/${p}.png`, w:[245, 734], src:"ptcg"};
   }
   const x = FB?.s?.[id];   // extensions récentes : images hébergées par Scrydex
-  if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
+  if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, m:`https://images.scrydex.com/pokemon/${x}/medium`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
   const t = FB?.t?.[id];
   if(t){ const b = `https://assets.tcgdex.net/${lang}/${t}`; return {s:`${b}/low.webp`, l:`${b}/high.webp`, w:[245, 600], src:"equiv"}; }
   return null;
@@ -1543,6 +1548,9 @@ async function priceQueue(ids, force, onEach, stop){
       while(ficheAttendue) await ficheAttendue;
       if(i >= ids.length || (stop && stop())) break;
       const id = ids[i++];
+      // Les images à l'écran d'abord. Une fois la carte prise : attendre sans rien à charger retarderait la fin.
+      do{ while(ficheAttendue) await ficheAttendue; await CardfolioImages.laisserPasser(); }while(ficheAttendue);
+      if(stop && stop()) break;
       try{ await fetchPrice(id, force); }catch(e){ fail++; }
       done++; onEach && onEach(id, done);
     }
@@ -2464,7 +2472,7 @@ function renderSet(){
 // Les images passent par le service worker (sw.js), qui les range dans ce cache au nom fixe.
 const IMG_CACHE = "images-v2";
 const canKeepOffline = () => "caches" in window && !!navigator.serviceWorker?.controller;
-// Les vignettes que la grille affichera sur cet écran (même choix que srcset)
+// Les vignettes que la grille affichera sur cet écran (une fois nettes, voir js/images.js)
 function setThumbUrls(set){
   const slot = innerWidth <= 860 ? innerWidth * .46 : 200;
   const urls = set.cards.map(c => CardfolioCore.pickThumb(imgOf(c.id, c.image), slot, devicePixelRatio, saveData()));
@@ -2566,38 +2574,43 @@ function tagsHTML(id){
   if(t) tags.push(`<span class="tag trade" title="${t} à échanger">⇄ ${t}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";
 }
-// Image de vignette : petite version sur écran standard, version HD sur écran haute densité (téléphone, Retina),
-// toujours la petite en mode « économie de données ».
+// Image de vignette : la petite version d'abord, puis la version HD sur écran haute densité (téléphone, Retina) une
+// fois la carte à l'écran (js/images.js) ; toujours la petite en mode « économie de données ».
 // Sans image TCGdex, on utilise l'image de secours (si elle existe) avec un petit badge explicatif.
 const saveData = () => !!navigator.connection?.saveData;
 function thumbHTML(id, base, alt){
   const im = imgOf(id, base);
   if(!im) return "";
-  const s = esc(im.s), l = esc(im.l), note = FB_NOTE[im.src];
-  const srcset = saveData() ? "" : ` srcset="${s} ${im.w[0]}w, ${l} ${im.w[1]}w" sizes="(max-width:860px) 46vw, 200px"`;
-  return `<img src="${s}"${srcset} alt="${esc(alt)}" loading="lazy" decoding="async" data-cid="${esc(id)}" onerror="imgFail(this)">`
+  const net = im.m || im.l, s = esc(im.s), l = esc(net), note = FB_NOTE[im.src];
+  // Version nette déjà reçue : directement, sinon une carte cochée repasserait un instant par la petite
+  const suivi = saveData() ? "" : CardfolioImages.nettes.has(net) ? " data-vig" : ` data-vig data-hd="${l}"`;
+  return `<img src="${suivi === " data-vig" ? l : s}"${suivi} alt="${esc(alt)}" loading="lazy" decoding="async" data-cid="${esc(id)}" onerror="imgFail(this)">`
     + (note ? `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>` : "");
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
 function imgFail(el){
   if(lang !== "en" && !el.dataset.f && el.src.includes(`/${lang}/`)){
     el.dataset.f = 1;
-    if(el.srcset) el.srcset = el.srcset.split(`/${lang}/`).join("/en/");
+    if(el.dataset.hd) el.dataset.hd = el.dataset.hd.replace(`/${lang}/`, "/en/");
     el.src = el.src.replace(`/${lang}/`, "/en/");
     return;
   }
   // Image TCGdex déclarée mais introuvable (fichier absent) : on tente l'image de secours
-  const im = !el.dataset.fb && el.dataset.cid ? fbImg(el.dataset.cid) : null;
+  // (Scrydex injoignable : la même image chez Pokémon TCG API, plus lourde)
+  const fb = el.dataset.cid ? fbImg(el.dataset.cid) : null;
+  const im = fb && el.src === fb.s && fb.repli ? {...fb, s:fb.repli, m:null} : el.dataset.fb ? null : fb;
   if(im){
     el.dataset.fb = 1; delete el.dataset.f;
     const big = el.closest(".holo-card");
-    if(big){ el.removeAttribute("srcset"); el.src = im.l; }
-    else { if(!saveData()) el.srcset = `${im.s} ${im.w[0]}w, ${im.l} ${im.w[1]}w`; el.src = im.s; }
+    if(big) el.src = im.l;
+    else { if(!saveData()) el.dataset.hd = im.m || im.l; el.src = im.s; }
     const note = FB_NOTE[im.src], next = el.nextElementSibling;
     if(note && !big && !(next && next.classList.contains("fb-badge")))
       el.insertAdjacentHTML("afterend", `<span class="fb-badge" title="${esc(note[1])}">${esc(note[0])}</span>`);
     return;
   }
+  // Fiche hors ligne : la petite image, déjà vue dans la grille, plutôt que rien
+  if(el.dataset.petite){ el.src = el.dataset.petite; delete el.dataset.petite; return; }
   const b = el.nextElementSibling;
   if(b && b.classList.contains("fb-badge")) b.remove();
   el.remove();
@@ -3400,7 +3413,7 @@ async function openCard(id, opts = {}){
         <div class="holo">
           <div class="holo-card">
             ${placeholderHTML(card.name || c.name, c.localId)}
-            ${im ? `<img src="${esc(im.l)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}
+            ${im ? `<img src="${esc(im.l)}" style="background:url(${esc(JSON.stringify(im.s))}) center/cover" data-petite="${esc(im.s)}" alt="${esc(card.name || c.name)}" data-cid="${esc(id)}" onerror="imgFail(this)">` : ""}
             <span class="glare"></span><span class="sheen"></span>
             <button type="button" class="holo-open" data-enlarge aria-label="Voir la carte en plein écran"></button>
           </div>
@@ -4141,6 +4154,7 @@ if(FINE && !REDUCED){
   main.addEventListener("pointerleave", () => { tiltReset(hovered); hovered = null; });
 }
 
+CardfolioImages.demarrer();
 updateGlobal();
 loadSeries();
 // Valeur de la collection réajustée toute seule : à l'ouverture de l'app, à la connexion,
