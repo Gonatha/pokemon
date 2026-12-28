@@ -699,3 +699,33 @@ test("déplacer une page : cartes, couleurs et photos de page suivent le même o
   assert.equal(B.movePhotos(plein, "a", 3, 0, 1), false);
   assert.deepEqual(Object.fromEntries(plein.m), { [k(0)]: "A", [k(1)]: "B" });
 });
+
+test("photos qu'une couleur masquerait : fond et pages (tout le classeur), une page, jamais la couverture", () => {
+  const b = { bg: "img", pageBg: { 0: "img", 2: "#123456", 3: "img" } };
+  assert.deepEqual(B.photosMasquees(b, "inside"), { fond: true, pages: [0, 3] });
+  assert.deepEqual(B.photosMasquees(b, "page", 3), { fond: false, pages: [3] });
+  assert.deepEqual(B.photosMasquees(b, "page", 2), { fond: false, pages: [] });
+  assert.deepEqual(B.photosMasquees(b, "cover"), { fond: false, pages: [] });
+  assert.deepEqual(B.photosMasquees({ bg: "#fff" }, "inside"), { fond: false, pages: [] });
+  assert.deepEqual(B.photosMasquees(null, "inside"), { fond: false, pages: [] });
+  assert.equal(B.photosMasqueesTexte(B.photosMasquees(b, "inside")), "la photo de fond et les photos de 2 pages");
+  assert.equal(B.photosMasqueesTexte({ fond: false, pages: [4] }), "la photo de la page 5");
+  assert.equal(B.photosMasqueesTexte({ fond: true, pages: [] }), "la photo de fond");
+  assert.equal(B.photosMasqueesTexte({ fond: false, pages: [] }), "");
+});
+
+test("« Annuler » : les marques photo (« img ») suivent le classeur actuel, les couleurs de page reviennent", () => {
+  const avant = { id: "a", name: "A", color: "#111111", bg: "#222222", pageBg: { 0: "#333333", 1: "img" }, slots: ["x"] };
+  const pile = B.pushUndo([], avant, 10);
+  // Depuis l'instantané : photo posée sur la page 0, photo de la page 1 retirée (gestes sans instantané)
+  const courant = { ...avant, slots: ["y"], pageBg: { 0: "img" } };
+  const r = B.popUndo(pile, courant);
+  assert.deepEqual(r.state.slots, ["x"], "la disposition revient");
+  assert.deepEqual(r.state.pageBg, { 0: "img" }, "photo posée gardée, photo retirée non rappelée");
+  // Sans photo : les couleurs de page de l'instantané reviennent comme avant
+  const r2 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 0: "#333333" } }, 10), { ...avant, pageBg: { 0: "#444444" } });
+  assert.deepEqual(r2.state.pageBg, { 0: "#333333" });
+  // Page en photo dans l'instantané, couleur acceptée depuis : la couleur actuelle reste (pas le fond du classeur)
+  const r3 = B.popUndo(B.pushUndo([], { ...avant, pageBg: { 1: "img" } }, 10), { ...avant, pageBg: { 1: "#555555" } });
+  assert.deepEqual(r3.state.pageBg, { 1: "#555555" });
+});

@@ -130,6 +130,25 @@
     if (out.pageBg[f] === "img") delete out.pageBg[f];
     return { binder: out, part: "p" + f };
   }
+  /* Photos de fond et de page qu'une couleur MASQUERAIT (la marque « img » remplacée) : elles restent sur l'appareil
+   * mais ne s'affichent plus, aucun geste ne les rappelle, et elles sortent des sauvegardes (`photoUtile`). D'après
+   * l'état du classeur (synchronisé : la photo peut être sur l'autre appareil). Portée « inside » (tout le classeur,
+   * ou une palette) : le fond et toutes les pages ; « page » : la page `face`. */
+  function photosMasquees(b, scope, face) {
+    const pb = b && isPlain(b.pageBg) ? b.pageBg : {};
+    if (scope === "page") return { fond: false, pages: pb[face] === "img" ? [face] : [] };
+    if (scope !== "inside") return { fond: false, pages: [] };
+    return { fond: !!b && b.bg === "img", pages: Object.keys(pb).filter(k => pb[k] === "img" && /^\d+$/.test(k)).map(Number).sort((x, y) => x - y) };
+  }
+  // Ces photos, dites en français (vide : rien n'est masqué)
+  function photosMasqueesTexte(m) {
+    const n = m && m.pages ? m.pages.length : 0, parts = [];
+    if (m && m.fond) parts.push("la photo de fond");
+    if (n === 1) parts.push(`la photo de la page ${m.pages[0] + 1}`);
+    else if (n > 1) parts.push(`les photos de ${n} pages`);
+    return parts.join(" et ");
+  }
+  const isPlain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
   // Valeur lue telle quelle (l'app écrit l'image brute ; une valeur JSON entre guillemets est aussi comprise)
   function imgValue(v) {
@@ -842,6 +861,16 @@
       const vide = !Object.keys(courant.pageBg || {}).length;
       if (vide && (state.color !== courant.color || state.bg !== courant.bg)) state.pageBg = {};
       for (const k of REGLAGES) state[k] = courant[k] === undefined ? null : courant[k];
+      // Photos de page : posées ou retirées sans instantané, leurs marques « img » suivent le classeur ACTUEL — sinon
+      // « Annuler » masquait une photo posée depuis (plus affichée, plus exportée) ou en rappelait une retirée (testeur)
+      const pb = {}, cpb = isPlain(courant.pageBg) ? courant.pageBg : {};
+      // Une page en photo dans l'instantané, couverte depuis d'une couleur acceptée : sa couleur actuelle (relecteur)
+      for (const k of Object.keys(isPlain(state.pageBg) ? state.pageBg : {})) {
+        if (state.pageBg[k] !== "img") pb[k] = state.pageBg[k];
+        else if (cpb[k] != null) pb[k] = cpb[k];
+      }
+      for (const k of Object.keys(cpb)) if (cpb[k] === "img") pb[k] = "img";
+      state.pageBg = pb;
     }
     return { stack: s, state };
   }
@@ -850,7 +879,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, pageOrder, movePageBg, movePhotos, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, removeImage, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, removeImage, photosMasquees, photosMasqueesTexte, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2794,17 +2823,39 @@
         try { localStorage.removeItem(imgKey(b.id, "cover")); } catch (e) { /* rien */ }
         return true;
       };
+      // Photos de fond ou de page qu'une couleur masquerait : on demande (elles ne s'afficheraient plus et sortiraient
+      // des sauvegardes ; la photo reste sur l'appareil). Avant : masquées sans question (avocat, architecte)
+      const garderPhotosDessous = (y, sc) => {
+        const m = B.photosMasquees(y, sc, faceNow), t = B.photosMasqueesTexte(m);
+        if (!t) return true;
+        const plus = (m.fond ? 1 : 0) + m.pages.length > 1;
+        return confirm(`Cette couleur va masquer ${t} : ${plus ? "elles ne s'afficheront plus et ne seront plus" : "elle ne s'affichera plus et ne sera plus"} dans tes sauvegardes. Continuer ?`);
+      };
       const apply = val => {
         const y = store.get(b.id);
         if (scope === "cover") { if (!lacherPhoto()) return false; y.color = val; }
-        else if (scope === "inside") { y.bg = val; y.pageBg = {}; }
-        else { y.pageBg = { ...(y.pageBg || {}), [faceNow]: val }; }
+        else if (scope === "inside") { if (!garderPhotosDessous(y, "inside")) return false; y.bg = val; y.pageBg = {}; }
+        else { if (!garderPhotosDessous(y, "page")) return false; y.pageBg = { ...(y.pageBg || {}), [faceNow]: val }; }
         store.save(y); render(true);
         return true;
       };
       d.querySelectorAll("[data-scope]").forEach(s => s.onclick = () => { scope = s.dataset.scope; d.querySelectorAll("[data-scope]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
-      // Palette : avec une photo de couverture, on demande ; refusé, la photo reste et seules les couleurs changent
-      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto("Appliquer aussi cette palette à la couverture ? La photo de couverture sera retirée de cet appareil.\n\nAnnuler : la photo reste, le reste de la palette s'applique."); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
+      // Palette : une seule question s'il y a des photos (couverture, fond, pages) ; « Annuler » : toutes les photos
+      // restent, seules les couleurs changent (avocat : une question, deux choix clairs)
+      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => {
+        const p = B.PALETTES.find(z => z.id === s.dataset.pal), y = store.get(b.id);
+        const couv = photoCouverture(), dessous = B.photosMasqueesTexte(B.photosMasquees(y, "inside"));
+        const ok = !(couv || dessous) || confirm(`Appliquer cette palette à tout le classeur ? ${[couv ? "La photo de couverture sera retirée de cet appareil." : "", dessous ? `${dessous[0].toUpperCase() + dessous.slice(1)} ne ${/^les | et /.test(dessous) ? "s'afficheront plus et ne seront plus" : "s'affichera plus et ne sera plus"} dans tes sauvegardes.` : ""].filter(Boolean).join(" ")}\n\nAnnuler : ${couv && !dessous ? "ta photo reste" : "tes photos restent"}, seules les couleurs changent.`);
+        if (ok && couv) { try { localStorage.removeItem(imgKey(b.id, "cover")); } catch (e) { /* rien */ } }
+        y.color = p.cover;
+        if (ok) { y.bg = p.bg; y.pageBg = {}; }
+        else {   // les photos de fond et de page gardent leur place ; le reste prend les couleurs de la palette
+          if (y.bg !== "img") y.bg = p.bg;
+          const pb = {}; for (const k of Object.keys(y.pageBg || {})) if (y.pageBg[k] === "img") pb[k] = "img";
+          y.pageBg = pb;
+        }
+        store.save(y); render(true);
+      });
       d.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
       // Refusée : le sélecteur revient à la couleur d'avant (sinon rechoisir la même ne redemanderait rien — testeur)
       d.querySelector("#bsColor").onchange = e => { if (apply(e.target.value)) e.target.defaultValue = e.target.value; else e.target.value = e.target.defaultValue; };
