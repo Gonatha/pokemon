@@ -119,6 +119,17 @@
   // Photo encore utilisée par le classeur : fond et page seulement s'il dit « img » (une photo remplacée par une
   // couleur reste sur l'appareil mais ne part pas dans un fichier qu'on peut transmettre — relecteur)
   const photoUtile = (b, part) => part === "cover" || (part === "bg" ? b.bg === "img" : !!b.pageBg && b.pageBg[part.slice(1)] === "img");
+  /* « Retirer l'image » suit la portée choisie dans la fenêtre (avant : couverture, fond ET page à la fois — une photo
+   * de page retirée effaçait aussi la couverture, sans retour possible, les photos n'étant pas synchronisées).
+   * Rend la partie à effacer de l'appareil et le classeur mis à jour, sans toucher à celui reçu. */
+  function removeImage(b, scope, face) {
+    const out = { ...b, pageBg: { ...(b.pageBg || {}) } };
+    if (scope === "cover") return { binder: out, part: "cover" };
+    if (scope === "inside") { if (out.bg === "img") out.bg = null; return { binder: out, part: "bg" }; }
+    const f = Number.isInteger(face) && face >= 0 ? face : 0;
+    if (out.pageBg[f] === "img") delete out.pageBg[f];
+    return { binder: out, part: "p" + f };
+  }
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
   // Valeur lue telle quelle (l'app écrit l'image brute ; une valeur JSON entre guillemets est aussi comprise)
   function imgValue(v) {
@@ -805,7 +816,7 @@
     dims, perFace, faces, capacity, sheetsFor, facesFor, formatLine, setContent, arrange, create, normalize, fit,
     page, spreadOf, movePage, swap, moveMany, append, undoAppend, isEmpty, shrinkToFit, resize, setSheets, setDuplex,
     slotStates, stats, valuation, performance, record, evolution, shiftDay, hints, fitMessage, elsewhere, fmtEur,
-    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
+    autoName, dominantColors, inkOn, pushUndo, popUndo, newId, imageKeys, removeImage, exportPhotos, photosARecuperer, cutText, safeColor, fromPrefs, importBinders, shareData, fromShare, receiveShared, sharedStates, toB64u, fromB64u, toTray, fromTray, emptyTray, allCards, shelving, shelved };
 });
 
 
@@ -2754,10 +2765,16 @@
         if (scope === "inside") y.bg = "img"; else if (scope === "page") y.pageBg = { ...(y.pageBg || {}), [faceNow]: "img" };
         store.save(y); render(true);
       };
+      // Seulement la partie choisie au-dessus (Couverture, Tout le classeur, Page N)
       d.querySelector("#bsNoImg").onclick = () => {
-        ["cover", "bg", "p" + faceNow].forEach(k => { try { localStorage.removeItem(imgKey(b.id, k)); } catch (e) { /* rien */ } });
-        const y = store.get(b.id); if (y.bg === "img") y.bg = null; if (y.pageBg && y.pageBg[faceNow] === "img") delete y.pageBg[faceNow];
+        const avant = store.get(b.id), { binder: y, part } = B.removeImage(avant, scope, faceNow);
+        // Quelque chose à retirer : la photo sur cet appareil, ou la page (le fond) qui dit encore « image » — une
+        // photo restée sur l'autre appareil : la page revient au fond du classeur, comme avant (relecteur)
+        let avait = y.bg !== avant.bg || JSON.stringify(y.pageBg) !== JSON.stringify(avant.pageBg || {});
+        try { avait = localStorage.getItem(imgKey(b.id, part)) != null || avait; localStorage.removeItem(imgKey(b.id, part)); } catch (e) { /* rien */ }
+        if (!avait) { toast(scope === "cover" ? "Pas d'image sur la couverture : choisis au-dessus ce qu'il faut retirer." : scope === "inside" ? "Pas d'image de fond : choisis au-dessus ce qu'il faut retirer." : `Pas d'image sur la page ${faceNow + 1} : choisis au-dessus ce qu'il faut retirer.`, 4000); return; }
         store.save(y); render(true);
+        toast("Image retirée");
       };
     };
     paint();

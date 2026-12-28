@@ -651,3 +651,27 @@ test("photos de classeur : récupérées sans jamais écraser une photo locale n
   assert.deepEqual(B.photosARecuperer([], fichier, fichier, rien), []);
   assert.deepEqual(B.photosARecuperer(photos, undefined, fichier, rien).map(p => p.part), ["bg", "p1"], "sans classeur dans le fichier : couverture non reprise");
 });
+
+test("« Retirer l'image » ne vise que la portée choisie (couverture, tout le classeur, une page)", () => {
+  const b = { ...B.create({ id: "a", cols: 3, rows: 3, sheets: 2, name: "A", content: [], source: { kind: "pick" } }), bg: "img", pageBg: { 0: "img", 1: "#123456" } };
+  const fige = JSON.stringify(b);
+  const cov = B.removeImage(b, "cover", 0);
+  assert.equal(cov.part, "cover");
+  assert.equal(cov.binder.bg, "img", "le fond en photo reste");
+  assert.deepEqual(cov.binder.pageBg, { 0: "img", 1: "#123456" });
+  const ins = B.removeImage(b, "inside", 0);
+  assert.equal(ins.part, "bg");
+  assert.equal(ins.binder.bg, null);
+  assert.deepEqual(ins.binder.pageBg, { 0: "img", 1: "#123456" }, "les photos de page restent");
+  const p0 = B.removeImage(b, "page", 0);
+  assert.equal(p0.part, "p0");
+  assert.equal(p0.binder.bg, "img");
+  assert.deepEqual(p0.binder.pageBg, { 1: "#123456" });
+  // Page en couleur : la couleur reste, seule la partie p1 est visée
+  const p1 = B.removeImage(b, "page", 1);
+  assert.equal(p1.part, "p1");
+  assert.deepEqual(p1.binder.pageBg, { 0: "img", 1: "#123456" });
+  // Fond en couleur : inchangé
+  assert.equal(B.removeImage({ ...b, bg: "#ffffff" }, "inside", 0).binder.bg, "#ffffff");
+  assert.equal(JSON.stringify(b), fige, "le classeur reçu n'est pas modifié");
+});
