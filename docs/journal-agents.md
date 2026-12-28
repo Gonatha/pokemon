@@ -942,3 +942,15 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   aveuglément ; ce qui ne prend pas d'instantané suit l'état actuel.
 - Action : règle ajoutée à l'architecte.
 
+### 2026-12-28 — [humain + architecte] Des cases vides pendant le chargement d'une extension
+- Contexte : capture du propriétaire (iPhone, réseau faible), une carte sur deux vide. `srcset` + `46vw` faisait
+  télécharger la version HD (≈ 80 Ko) de chaque vignette, sans rien montrer avant ; pour les extensions de secours
+  (sm3.5, swsh4.5sv…), un PNG de 600 à 800 Ko. Et les prix (une requête par carte, 6 à la fois) prenaient le débit.
+- Mesuré (réseau simulé, téléphone 3x, premier écran visible) : 3 Mb/s 5,8 → 2,0 s ; 1,2 Mb/s 13,9 → 3,9 s ;
+  extension de secours à 5 Mb/s 24 → 2,5 s. À 1,2 Mb/s, après un défilement rapide : visible 13,6 → 2,9 s, mais net
+  en 19 s au lieu de 13,6 (les petites images déjà demandées passent d'abord).
+- Leçon : le test « ça se charge » ne dit rien du temps ; mesurer avec un débit PARTAGÉ (images et prix ensemble),
+  sur un écran 3x. Une file qui cède le passage ne doit attendre qu'avec un travail en main (sinon elle finit en retard).
+- Action : `js/images.js` (petite d'abord, nette à l'écran, reste d'avance), `sw.js` rend la meilleure taille rangée,
+  Scrydex pour les vignettes de secours (1 043 images vérifiées) ; tests/images.test.js, tests/sw.test.js,
+  tests/e2e/images-fluides.test.js.

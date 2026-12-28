@@ -663,6 +663,7 @@ test("pickThumb choisit la vignette comme srcset, la petite en économie de donn
   assert.equal(C.pickThumb(im, 122, 2), "petite", "limite exacte : 244 px tiennent dans 245");
   assert.equal(C.pickThumb(im, 200, 3, true), "petite", "économie de données");
   assert.equal(C.pickThumb({ s: "seule", w: [245, 600] }, 500, 2), "seule", "pas de grande image");
+  assert.equal(C.pickThumb({ ...im, m: "moyenne" }, 200, 2), "moyenne", "la taille moyenne suffit à une vignette");
   assert.equal(C.pickThumb(null, 200, 1), null);
   assert.equal(C.pickThumb(im, 200, undefined), "petite", "densité inconnue = 1");
 });

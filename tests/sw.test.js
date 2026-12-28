@@ -49,8 +49,10 @@ function monter() {
   // Une requête de la page : navigation (ouverture de l'app) ou script
   env.demander = async (url, mode = "no-cors") => {
     let p = null;
-    ecouteurs.fetch({ request: { url: new URL(url, SCOPE).href, method: "GET", mode }, respondWith: x => { p = x; } });
+    const fond = [];
+    ecouteurs.fetch({ request: { url: new URL(url, SCOPE).href, method: "GET", mode }, respondWith: x => { p = x; }, waitUntil: x => { fond.push(x); } });
     const res = await p;
+    await Promise.all(fond);
     return res.type === "error" ? "ERREUR RÉSEAU" : await res.text();
   };
   // Installation / activation d'une version : rend vrai si l'installation a réussi
@@ -159,4 +161,43 @@ test("sw : charger les prix d'une extension ne relit pas tout le cache de l'API 
   await new Promise(r => setTimeout(r, 20));
   assert.ok(listes <= 13, `${nom} listé ${listes} fois pour 600 cartes`);
   assert.ok(m.size <= 450, `plafond (400, à 50 près) : ${m.size}`);
+});
+
+/* ---------------- Images des cartes ---------------- */
+const HORS_LIGNE = () => { throw new TypeError("Failed to fetch"); };
+const CARTE = "https://assets.tcgdex.net/fr/hgss/hgss2/58";
+
+test("sw : la version nette déjà rangée remplace la petite, sans réseau (extensions « gardées hors ligne »)", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("NETTE");
+  await sw.demander(CARTE + "/high.webp");
+  sw.reseau = HORS_LIGNE;
+  assert.equal(await sw.demander(CARTE + "/low.webp"), "NETTE");
+});
+
+test("sw : la petite rangée ne remplace la grande que si le réseau est coupé", async () => {
+  const sw = monter();
+  sw.reseau = url => new Response(url.endsWith("low.webp") ? "PETITE" : "NETTE");
+  assert.equal(await sw.demander(CARTE + "/low.webp"), "PETITE");
+  assert.equal(await sw.demander(CARTE + "/high.webp"), "NETTE", "en ligne : la grande est bien téléchargée");
+  await sw.demander(CARTE + "9/low.webp");
+  sw.reseau = HORS_LIGNE;
+  assert.equal(await sw.demander(CARTE + "9/high.webp"), "PETITE", "hors ligne : mieux que rien");
+  await assert.rejects(sw.demander(CARTE + "8/low.webp"), "aucune taille en cache : échec, comme avant");
+});
+
+test("sw : le scanner et l'impression (cors) reçoivent la taille demandée", async () => {
+  const sw = monter();
+  sw.reseau = url => new Response(url.endsWith("low.webp") ? "PETITE" : "NETTE");
+  await sw.demander(CARTE + "/high.webp");
+  assert.equal(await sw.demander(CARTE + "/low.webp", "cors"), "PETITE");
+});
+
+test("sw : une image de secours rangée par une version précédente (Pokémon TCG API) sert encore", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("ANCIENNE");
+  await sw.demander("https://images.pokemontcg.io/sm35/1_hires.png");
+  sw.reseau = HORS_LIGNE;
+  assert.equal(await sw.demander("https://images.scrydex.com/pokemon/sm35-1/small"), "ANCIENNE");
+  assert.equal(await sw.demander("https://images.scrydex.com/pokemon/sm35-1/medium"), "ANCIENNE");
 });

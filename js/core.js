@@ -844,7 +844,7 @@
   function pickThumb(im, slot, dpr, saveData) {
     if (!im) return null;
     if (saveData || !im.l) return im.s;
-    return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.l;
+    return (slot || 0) * (dpr || 1) <= im.w[0] ? im.s : im.m || im.l;
   }
 
   /* ============ Exploration : un Pokémon ou un illustrateur, toutes extensions confondues ============ */

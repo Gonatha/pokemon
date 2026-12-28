@@ -11,7 +11,7 @@
 */
 "use strict";
 
-const VERSION = "v1.22.10";
+const VERSION = "v1.23.0";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
@@ -38,6 +38,7 @@ const SHELL_ASSETS = [
   "./data/pokemon-names.json",
   "./config.js",
   "./js/core.js",
+  "./js/images.js",
   "./js/cloud.js",
   "./js/trade.js",
   "./js/track.js",
@@ -99,20 +100,37 @@ function trimSometimes(cacheName, max) {
 // Images des cartes : la page les demande en « no-cors » (balise <img>), ce qui donne une réponse
 // opaque, illisible et donc jamais mise en cache. Les serveurs d'images autorisent le CORS : on
 // redemande l'image en CORS pour obtenir une vraie réponse, rangée sous son URL.
-async function imageFirst(request) {
+//
+// Une carte existe en plusieurs tailles. La petite est demandée d'abord (js/images.js) : si une plus grande est déjà
+// rangée, on la rend tout de suite, plus nette et sans réseau — c'est aussi ce qui garde lisibles les extensions
+// « gardées hors ligne », dont seule la version nette est en cache. Réseau coupé : n'importe quelle taille plutôt que rien.
+function tailles(url) {   // toutes les adresses de la même image, de la plus grande à la plus petite
+  let m = /^(https:\/\/assets\.tcgdex\.net\/.+)\/(?:low|high)\.webp$/.exec(url);
+  if (m) return [m[1] + "/high.webp", m[1] + "/low.webp"];
+  // Images de secours : les mêmes chez Scrydex et Pokémon TCG API (rangées par les versions précédentes)
+  m = /^https:\/\/images\.scrydex\.com\/pokemon\/([^/]+)-([^/-]+)\/(?:small|medium|large)$/.exec(url)
+    || /^https:\/\/images\.pokemontcg\.io\/([^/]+)\/([^/]+?)(?:_hires)?\.png$/.exec(url);
+  if (!m) return [url];
+  const p = `https://images.pokemontcg.io/${m[1]}/${m[2]}`, x = `https://images.scrydex.com/pokemon/${m[1]}-${m[2]}`;
+  return [p + "_hires.png", x + "/large", x + "/medium", x + "/small", p + ".png"];
+}
+async function imageFirst(request, event) {
   const cache = await caches.open(IMAGES);
-  const url = request.url;
-  const hit = await cache.match(url);
+  const url = request.url, toutes = tailles(url);
+  const premiere = async (urls) => { for (const u of urls) { const r = await cache.match(u); if (r) return r; } return null; };
+  // En « cors » (scanner, impression, « Garder hors ligne »), la taille demandée est celle qu'il faut
+  const hit = await premiere(request.mode === "no-cors" ? toutes.slice(0, toutes.indexOf(url) + 1) : [url]);
   if (hit) return hit;
   let res;
   try {
     res = await fetch(new Request(url, { mode: "cors", credentials: "omit" }));
   } catch {
-    return fetch(request);          // CORS refusé ou réseau coupé : comportement d'origine
+    // CORS refusé ou réseau coupé : une autre taille si on l'a, sinon comportement d'origine
+    return (await premiere(toutes)) || fetch(request);
   }
   if (res && res.ok) {
-    await cache.put(url, res.clone());
-    trimSometimes(IMAGES, MAX_IMAGES);
+    // Rangée en tâche de fond : l'image s'affiche sans attendre l'écriture
+    event.waitUntil(cache.put(url, res.clone()).then(() => trimSometimes(IMAGES, MAX_IMAGES)).catch(() => {}));
   }
   return res;
 }
@@ -181,7 +199,7 @@ self.addEventListener("fetch", (event) => {
 
   // Images des cartes / logos (immuables) — TCGdex et images de secours Pokémon TCG API
   if (host === "assets.tcgdex.net" || host === "images.pokemontcg.io" || host === "images.scrydex.com") {
-    event.respondWith(imageFirst(req));
+    event.respondWith(imageFirst(req, event));
     return;
   }
 

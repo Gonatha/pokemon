@@ -34,6 +34,7 @@ Application **non officielle**, non affiliée à Nintendo / The Pokémon Company
 |--------------------------|------|
 | `index.html`             | Toute l'UI et l'orchestration (gros fichier, ~127 Ko) |
 | `js/core.js`             | **Logique pure** : fusion de collections, prix, offres d'échange, profils. Testée à fond. |
+| `js/images.js`           | Chargement fluide des vignettes : petite image d'abord, version nette pour les cartes à l'écran, reste de l'extension pris d'avance (règles pures testées + observateurs) |
 | `js/cloud.js`            | Client Supabase : auth, sauvegarde, synchro, amis, échanges |
 | `js/trade.js`            | Logique et UI des échanges entre collectionneurs |
 | `js/admin.js`            | Mode admin : KPIs, tableau de bord anonyme |
