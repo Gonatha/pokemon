@@ -3942,6 +3942,8 @@ $("#exportBtn").addEventListener("click", () => {
   try{ photos = window.CardfolioBinder ? CardfolioBinder.exportPhotos(binders, Object.keys(localStorage), k => localStorage.getItem(k)) : {}; }catch(e){ photos = {}; }
   const nbPhotos = Object.values(photos).reduce((n, p) => n + Object.keys(p).length, 0);
   if(nbPhotos) data.photos = photos;
+  // Historique de la valeur (sur l'appareil seulement) : sans lui, la courbe repartait de zéro sur un nouveau téléphone
+  if(valueHist.days.length) data.valueHist = valueHist;
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -3979,6 +3981,17 @@ $("#importFile").addEventListener("change", async e => {
         if(ok) photosOk++; else photosKo++;
       }
     }
+    // Historique de la valeur : les jours absents de l'appareil, et un point de comparaison s'il n'en a pas — AVANT
+    // collectionReplaced, qui enregistre le jour (CardfolioCore.importHistory : fichier non fiable, rien d'écrasé)
+    let jours = 0;
+    if(d.valueHist){
+      const h = CardfolioCore.importHistory(valueHist, d.valueHist, CardfolioCore.localDay(), priceMode);
+      if(h.jours || h.hist.ref !== valueHist.ref){
+        jours = h.jours; valueHist = h.hist; LS.set("pk.valueHist", valueHist);
+        valueChange = CardfolioCore.valueChange(valueHist); dropped = CardfolioCore.droppedCards(valueHist);
+        renderTrend();
+      }
+    }
     collectionReplaced(prev);   // mémoires purgées (« Annuler »…) et écran redessiné, page Classeurs comprise
     const { added, kept, prio, excl, details, prix } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
     // Détails (exemplaires, état, à l'échange) et prix perso rendus à des cartes déjà là : dits aussi — avant,
@@ -3988,7 +4001,8 @@ $("#importFile").addEventListener("change", async e => {
       prio && pl(prio, "carte prioritaire récupérée", "cartes prioritaires récupérées"),
       excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées"),
       cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés"),
-      photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées")].filter(Boolean).join(", ");
+      photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées"),
+      jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`].filter(Boolean).join(", ");
     const gardes = [cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "",
       photosKo ? `${pl(photosKo, "photo de classeur non récupérée", "photos de classeur non récupérées")} : mémoire de l'appareil pleine` : ""].filter(Boolean).join(" ; ");
     // Des photos n'ont pas pu revenir : jamais « Rien de nouveau : tout était déjà là » (elles n'y étaient pas)
@@ -4009,15 +4023,35 @@ $("#importFile").addEventListener("change", async e => {
 let storageReload = 0;
 window.addEventListener("storage", e => {
   if(e.storageArea !== localStorage) return;
+  // Historique de la valeur écrit par un autre onglet (un import) : relu SEUL — ni collection redessinée, ni
+  // écriture (sinon deux onglets dans des états différents se relançaient sans fin — relecteur)
+  if(e.key === "pk.valueHist"){ relireHistorique(); return; }
   if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
   clearTimeout(storageReload);
   storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
 });
+// Relit l'historique de la valeur tel que l'appareil l'a (sans rien écrire) : l'enregistrement différé d'ici est
+// annulé, sinon il réécrivait l'ancien et les jours importés ailleurs disparaissaient (testeur)
+function relireHistorique(){
+  clearTimeout(_vh);
+  valueHist = CardfolioCore.normalizeHistory(LS.get("pk.valueHist", null));
+  valueChange = CardfolioCore.valueChange(valueHist);
+  const before = dropped;
+  dropped = CardfolioCore.droppedCards(valueHist);
+  try{
+    renderTrend();
+    for(const id of new Set(Object.keys(before).concat(Object.keys(dropped))))
+      if(!before[id] !== !dropped[id] || before[id]?.to !== dropped[id]?.to) refreshCardPrice(id);
+  }catch(e){}
+}
 function reloadFromStorage(){
   const prev = { owned, items, binders, custom, wantPrefs };
   owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
   ownedMeta = LS.get("pk.ownedMeta", {}); wantPrefs = LS.get("pk.wantPrefs", {}); binders = LS.get("pk.binders", {});
   LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
+  // L'historique de la valeur aussi (un import dans un autre onglet) : sinon l'enregistrement différé d'ici le
+  // réécrivait tel qu'il était, et les jours importés disparaissaient (testeur)
+  relireHistorique();
   window.Cloud?.reloadLocal?.();
   collectionReplaced(prev);
 }
