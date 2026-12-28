@@ -365,15 +365,21 @@
     if(change) LS.set("pk.tradeAccord", toutes);
   }
   const oublierAccord = id => { const toutes = accords(), k = me() + ":" + id; if(Object.prototype.hasOwnProperty.call(toutes, k)){ delete toutes[k]; LS.set("pk.tradeAccord", toutes); } };
+  // Échanges appliqués ici pendant cette séance : reportés sur la liste lue par accordUtile, même si un chargement
+  // concurrent l'a remplacée par une réponse antérieure à l'application (relecteur)
+  const appliquesIci = new Set();
+  const avecAppliques = liste => liste.map(u => appliquesIci.has(u.id) && u.status === "completed"
+    ? (u.proposer === me() ? { ...u, proposer_applied: true } : { ...u, recipient_applied: true }) : u);
   const appliquerIci = (t, recup) => {
     // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
     // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
     const toutes = accords(), k = me() + ":" + t.id;
-    const accord = C.accordUtile(Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null, t, trades, me());
+    const accord = C.accordUtile(Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null, t, avecAppliques(trades), me());
     const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me(), accord);
     oublierAccord(t.id);
     Cloud.replaceCollection(next);
     if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    appliquesIci.add(t.id);
     // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
     // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
@@ -420,7 +426,9 @@
     try{ noterAccords(); }catch(e){ console.warn(e); }
     const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
     const messages = [];
-    const dire = () => { if(messages.length) toast(messages.map(m => m.texte).join(" • "), messages.some(m => m.long) || messages.length > 1 ? 9000 : undefined); };
+    // Durée selon la longueur : deux échanges avec avertissements font plusieurs centaines de caractères (relecteur)
+    const dire = () => { if(!messages.length) return; const texte = messages.map(m => m.texte).join(" • ");
+      toast(texte, messages.some(m => m.long) || messages.length > 1 ? Math.min(20000, Math.max(9000, texte.length * 50)) : undefined); };
     // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
     for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
       const t = trades.find(x => x.id === n.trade);

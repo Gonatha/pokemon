@@ -187,6 +187,9 @@ test("échange : deux échanges appliqués d'un coup → le message du second n'
   for(const t of fake.trades) Object.assign(t, { proposer_done: true, status: "completed", updated_at: new Date().toISOString() });
   await revenir(page);
   await page.waitForFunction(() => items["sv01-003"]?.q === 3, null, { timeout: 10000 });
-  assert.match(await texteToast(page), /peut-être déjà ajoutée à la main/);
+  const m = await texteToast(page);
+  assert.match(m, /peut-être déjà ajoutée à la main/);
+  assert.equal((m.match(/terminé/g) || []).length, 2, "les deux échanges dans le même message");
+  assert.equal(await quantite(page), 1, "deux Pikachu donnés par deux échanges : 3 → 1 (#198)");
   await page.context().close();
 });
