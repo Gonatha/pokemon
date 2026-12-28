@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (2 h). Le choix de l'avocat reporté depuis 0 h, confirmé par
+  les deux : une carte cochée HORS LIGNE depuis une proposition ou la page d'un partenaire (ni chargée ni connue)
+  n'avait pas de fiche → absente de la recherche hors ligne, identifiant dans « Mes doubles ». `ficheProvisoire`
+  (js/core.js, testée) : le nom de la liste, le numéro, l'extension connue ; jamais l'identifiant pris pour un nom.
+  Désaccord : l'avocat voulait l'extension (`setId`) ; l'architecte non — sans `setId`, `ficheIncomplete` la fait
+  réécrire à l'ouverture de l'extension (image comprise), avec `setId` et sans image elle restait à vie. Retenu :
+  sans `setId`. Risque créé par le correctif (architecte) : une fiche provisoire plus récente écrasait à la synchro
+  une fiche complète d'un autre appareil → `mergeCollections` garde la fiche complète. Aussi : une carte seule dans un
+  classeur garde le nom que le classeur connaît. tests/core.test.js + tests/e2e/fiche-provisoire.test.js (rouge sur
+  main).
+  Relecteur NO-GO puis GO, testeur ROUGE puis vert (même défaut, trouvé séparément) : le classeur passait son libellé
+  de repli « Carte n° 003 » comme nom, et la fiche provisoire l'enregistrait → `nomConnu` (seulement fiche ou
+  extension apprise). Aussi : extension inconnue → pas de nom (plus « sv01 ») ; marque `prov` pour que la vraie fiche
+  la remplace toujours, même anglaise pendant une panne.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h, 2e évolution). Défaut préexistant trouvé par le
   testeur et le relecteur de #176 : déplacer une page (« Voir les pages », mode « Modifier ») déplaçait cartes et
   `pageBg` mais pas la photo `pk.binderImg.<id>.p<n>` — restée au vieux numéro, affichée par une autre page, détruite

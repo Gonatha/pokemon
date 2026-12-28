@@ -1279,6 +1279,13 @@
     }
     return learnedSets.has(sid);
   }
+  // Nom RÉEL d'une carte (fiche enregistrée ou extension apprise) — jamais le repli « Carte n° … » de l'affichage :
+  // il deviendrait le nom enregistré d'une carte cochée hors ligne (relecteur, testeur)
+  function nomConnu(id) {
+    if (!meta.has(id)) learnFromCache(idSet(id));
+    const n = (meta.get(id) || ownedMeta[id] || {}).name;
+    return typeof n === "string" && n.trim() ? n : null;
+  }
   function cardMeta(id) {
     const m = ownedMeta[id];
     if (m && m.img) return { name: m.name, img: m.img, n: m.n, set: m.set };
@@ -2030,7 +2037,8 @@
     const b = store.get(ui.id);
     const before = b ? pageDone(b) : null;
     const suite = b ? [...new Set((deBac ? b.tray || [] : b.slots).filter(Boolean))] : [];
-    openCard(id, suite.includes(id) && suite.length > 1 ? { suite, noms: Object.fromEntries(suite.map(x => [x, cardMeta(x).name])) } : {});
+    // Même seule dans le classeur, la carte garde le nom que le classeur connaît (fiche provisoire hors ligne)
+    openCard(id, suite.includes(id) ? { suite, noms: Object.fromEntries(suite.map(x => [x, nomConnu(x)]).filter(([, n]) => n)) } : {});
     const d = document.getElementById("dlg");
     d.addEventListener("close", () => {
       if (ui.id !== (b && b.id) || !location.hash.startsWith("#classeur-")) return;
