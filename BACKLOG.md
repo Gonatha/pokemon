@@ -29,6 +29,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   une fiche complète d'un autre appareil → `mergeCollections` garde la fiche complète. Aussi : une carte seule dans un
   classeur garde le nom que le classeur connaît. tests/core.test.js + tests/e2e/fiche-provisoire.test.js (rouge sur
   main).
+  Relecteur NO-GO puis GO, testeur ROUGE puis vert (même défaut, trouvé séparément) : le classeur passait son libellé
+  de repli « Carte n° 003 » comme nom, et la fiche provisoire l'enregistrait → `nomConnu` (seulement fiche ou
+  extension apprise). Aussi : extension inconnue → pas de nom (plus « sv01 ») ; marque `prov` pour que la vraie fiche
+  la remplace toujours, même anglaise pendant une panne.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h, 2e évolution). Défaut préexistant trouvé par le
   testeur et le relecteur de #176 : déplacer une page (« Voir les pages », mode « Modifier ») déplaçait cartes et
