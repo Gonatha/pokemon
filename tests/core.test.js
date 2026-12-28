@@ -1772,3 +1772,27 @@ test("historique de valeur importé : jours manquants ajoutés, rien d'écrasé,
   const longs = Array.from({ length: 400 }, (_, i) => ({ d: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), v: 1 }));
   assert.equal(C.importHistory(C.emptyHistory(), { days: longs }, "2026-12-28").hist.days.length, 365);
 });
+
+test("historique de valeur importé : un identifiant hostile (constructor, toString) ne fait pas planter le calcul", () => {
+  const local = { ref: null, cur: { d: "2026-12-28", mode: "avg30", cards: { "sv01-001": [2, 1] } }, days: [] };
+  for (const id of ["constructor", "toString", "hasOwnProperty"]) {
+    const r = C.importHistory(local, { cur: { d: "2026-12-01", mode: "avg30", cards: { [id]: [1, 1] } } }, "2026-12-28");
+    assert.doesNotThrow(() => C.valueChange(r.hist), id);
+    // Au jour suivant aussi (l'historique est enregistré puis relu au démarrage)
+    assert.doesNotThrow(() => C.valueChange(C.recordValue(r.hist, "2026-12-29", { "sv01-001": [2, 1] }, "avg30")), id);
+  }
+});
+
+test("historique de valeur importé : le jour même n'est pas annoncé « récupéré » (l'appareil le réécrit aussitôt)", () => {
+  assert.equal(C.importHistory(C.emptyHistory(), { days: [{ d: "2026-12-28", v: 5 }] }, "2026-12-28").jours, 0);
+});
+
+test("historique de valeur importé : point de comparaison seulement du même mode de prix, jamais vide", () => {
+  const local = { ref: null, cur: { d: "2026-12-28", mode: "avg30", cards: { "sv01-001": [2, 1] } }, days: [] };
+  const f = mode => ({ cur: { d: "2026-12-20", mode, cards: { "sv01-001": [1000, 1] } } });
+  assert.equal(C.importHistory(local, f("low"), "2026-12-28", "avg30").hist.ref, null, "« le plus bas » ne sert pas de comparaison à « moyenne 30 j »");
+  assert.equal(C.importHistory(local, f("avg30"), "2026-12-28", "avg30").hist.ref.d, "2026-12-20");
+  // Toutes les cartes invalides : pas de point de comparaison (sinon fausse hausse « cartes ajoutées »)
+  assert.equal(C.importHistory(local, { cur: { d: "2026-12-20", mode: "avg30", cards: { "constructor": [1, 1], "x y": [1, 1] } } }, "2026-12-28", "avg30").hist.ref, null);
+});
+

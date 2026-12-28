@@ -3985,7 +3985,7 @@ $("#importFile").addEventListener("change", async e => {
     // collectionReplaced, qui enregistre le jour (CardfolioCore.importHistory : fichier non fiable, rien d'écrasé)
     let jours = 0;
     if(d.valueHist){
-      const h = CardfolioCore.importHistory(valueHist, d.valueHist, CardfolioCore.localDay());
+      const h = CardfolioCore.importHistory(valueHist, d.valueHist, CardfolioCore.localDay(), priceMode);
       if(h.jours || h.hist.ref !== valueHist.ref){
         jours = h.jours; valueHist = h.hist; LS.set("pk.valueHist", valueHist);
         valueChange = CardfolioCore.valueChange(valueHist); dropped = CardfolioCore.droppedCards(valueHist);
@@ -4023,7 +4023,7 @@ $("#importFile").addEventListener("change", async e => {
 let storageReload = 0;
 window.addEventListener("storage", e => {
   if(e.storageArea !== localStorage) return;
-  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
+  if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps" && e.key !== "pk.valueHist") return;
   clearTimeout(storageReload);
   storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
 });
@@ -4032,6 +4032,12 @@ function reloadFromStorage(){
   owned = LS.get("pk.owned", {}); items = LS.get("pk.items", {}); custom = LS.get("pk.custom", {});
   ownedMeta = LS.get("pk.ownedMeta", {}); wantPrefs = LS.get("pk.wantPrefs", {}); binders = LS.get("pk.binders", {});
   LS.failed.clear();         // mémoire = appareil : plus rien d'ancien à protéger
+  // L'historique de la valeur aussi (un import dans un autre onglet) : sinon l'enregistrement différé d'ici le
+  // réécrivait tel qu'il était, et les jours importés disparaissaient (testeur)
+  clearTimeout(_vh);
+  valueHist = CardfolioCore.normalizeHistory(LS.get("pk.valueHist", null));
+  valueChange = CardfolioCore.valueChange(valueHist); dropped = CardfolioCore.droppedCards(valueHist);
+  try{ renderTrend(); }catch(e){}
   window.Cloud?.reloadLocal?.();
   collectionReplaced(prev);
 }

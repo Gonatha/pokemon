@@ -1171,33 +1171,38 @@
   /* Historique de valeur venu d'une sauvegarde (fichier : non fiable). Avant, il n'était pas exporté : changer de
    * téléphone faisait repartir la courbe de zéro. Fusion sans perte : les jours de l'appareil gardent leur valeur, ceux
    * du fichier qui manquent s'ajoutent ; un point de comparaison (`ref`) n'est repris que si l'appareil n'en a pas, et
-   * seulement d'un jour passé ; `cur` (aujourd'hui) reste celui de l'appareil. Entrées invalides écartées.
+   * seulement d'un jour passé et du même mode de prix ; `cur` (aujourd'hui) reste celui de l'appareil, et le jour même
+   * du fichier n'est pas repris (l'appareil le réécrit aussitôt). Entrées invalides écartées.
    * Rend { hist, jours } (jours ajoutés). */
-  const JOUR = /^\d{4}-\d{2}-\d{2}$/;
+  const JOUR = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE = /^[A-Za-z0-9][\w.-]{0,63}$/;
   function snapPropre(s) {
     if (!s || typeof s !== "object" || typeof s.d !== "string" || !JOUR.test(s.d) || !s.cards || typeof s.cards !== "object" || Array.isArray(s.cards)) return null;
     const cards = {};
     for (const id of Object.keys(s.cards)) {
       const e = s.cards[id];
-      if (!Array.isArray(e) || id.length > 64) continue;
+      // Un identifiant de carte, jamais une clé d'objet (« constructor », « __proto__ »…) — relecteur, testeur
+      if (!Array.isArray(e) || !ID_CARTE.test(id) || id in Object.prototype) continue;
       const p = e[0] == null ? null : cents(e[0]) != null ? e[0] : undefined, q = Math.floor(Number(e[1]));
       if (p === undefined || !(q > 0) || q > 1e6) continue;
       cards[id] = [p, q];
     }
-    return { d: s.d, mode: typeof s.mode === "string" ? s.mode.slice(0, 20) : null, cards };
+    // Aucune carte valable : pas un point de comparaison (sinon fausse hausse « cartes ajoutées »)
+    return Object.keys(cards).length ? { d: s.d, mode: typeof s.mode === "string" ? s.mode.slice(0, 20) : null, cards } : null;
   }
-  function importHistory(local, fichier, today) {
+  function importHistory(local, fichier, today, mode) {
     const h = normalizeHistory(local);
     if (!fichier || typeof fichier !== "object") return { hist: h, jours: 0 };
     const deja = new Set(h.days.map((x) => x.d));
     const neufs = (Array.isArray(fichier.days) ? fichier.days : [])
-      .filter((x) => x && typeof x.d === "string" && JOUR.test(x.d) && typeof x.v === "number" && isFinite(x.v) && x.v >= 0 && x.v < 1e9 && !deja.has(x.d) && (!today || x.d <= today))
+      .filter((x) => x && typeof x.d === "string" && JOUR.test(x.d) && typeof x.v === "number" && isFinite(x.v) && x.v >= 0 && x.v < 1e9 && !deja.has(x.d) && (!today || x.d < today))
       .map((x) => ({ d: x.d, v: Math.round(x.v * 100) / 100 }));
     const vus = new Set(), uniques = neufs.filter((x) => (vus.has(x.d) ? false : (vus.add(x.d), true)));
     const days = h.days.concat(uniques).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).slice(-HISTORY_DAYS);
     let ref = h.ref;
     if (!ref) {
-      const passe = [snapPropre(fichier.cur), snapPropre(fichier.ref)].filter((x) => x && (!today || x.d < today) && (!h.cur || x.d < h.cur.d))
+      // Même mode de prix que l'appareil seulement : sinon ses prix (« le plus bas » contre « moyenne 30 j ») passeraient
+      // pour des hausses ou des baisses (testeur)
+      const passe = [snapPropre(fichier.cur), snapPropre(fichier.ref)].filter((x) => x && (!today || x.d < today) && (!h.cur || x.d < h.cur.d) && (!mode || x.mode === mode))
         .sort((a, b) => (a.d < b.d ? 1 : -1))[0];
       if (passe) ref = passe;
     }
@@ -1207,7 +1212,7 @@
   function snapshotValue(s) {
     if (!s) return 0;
     let c = 0;
-    for (const id of Object.keys(s.cards)) { const [p, q] = s.cards[id]; const pc = cents(p); if (pc != null) c += pc * (q || 0); }
+    for (const id of Object.keys(s.cards)) { const e = s.cards[id]; if (!Array.isArray(e)) continue; const [p, q] = e; const pc = cents(p); if (pc != null) c += pc * (q || 0); }
     return c / 100;
   }
   // Enregistre l'état du jour `day`. cards : { id: [prix | null, quantité] } des cartes possédées.
@@ -1219,7 +1224,7 @@
     let ref = h.ref, cur = h.cur;
     if (cur && cur.d !== day) { if (cur.d < day) ref = cur; cur = null; }
     const known = (id) => {
-      for (const s of [cur, ref]) { const e = s && s.cards[id]; if (e && cents(e[0]) != null) return e[0]; }
+      for (const s of [cur, ref]) { const e = s && hasOwn(s.cards, id) && s.cards[id]; if (Array.isArray(e) && cents(e[0]) != null) return e[0]; }
       return null;
     };
     const next = {};
@@ -1253,8 +1258,9 @@
     const sums = { added: 0, removed: 0, up: 0, down: 0, priced: 0 };
     const ids = new Set(Object.keys(h.ref.cards).concat(Object.keys(h.cur.cards)));
     for (const id of ids) {
-      const [p0, q0] = h.ref.cards[id] || [null, 0];
-      const [p1, q1] = h.cur.cards[id] || [null, 0];
+      // Clés propres seulement : un identifiant « constructor » (fichier trafiqué) rendait une fonction (relecteur)
+      const [p0, q0] = (hasOwn(h.ref.cards, id) && Array.isArray(h.ref.cards[id]) && h.ref.cards[id]) || [null, 0];
+      const [p1, q1] = (hasOwn(h.cur.cards, id) && Array.isArray(h.cur.cards[id]) && h.cur.cards[id]) || [null, 0];
       const c0 = cents(p0), c1 = cents(p1), common = Math.min(q0, q1);
       if (q1 > q0) { const v = (c1 || 0) * (q1 - q0); sums.added += v; out.added.cards.push({ id, q: q1 - q0, price: c1 != null ? c1 / 100 : null, value: v / 100 }); }
       if (q0 > q1) { const v = (c0 ?? c1 ?? 0) * (q0 - q1); sums.removed -= v; out.removed.cards.push({ id, q: q0 - q1, price: (c0 ?? c1) != null ? (c0 ?? c1) / 100 : null, value: -v / 100 }); }
