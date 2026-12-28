@@ -69,3 +69,54 @@ test("classeur : page marquée « image » sans la photo sur cet appareil (synch
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Une couleur ou une palette ne détruit plus la photo de couverture sans accord (avant : une pastille touchée
+// « pour voir » l'effaçait, sans question ni retour possible)
+const couleur = page => page.evaluate(() => JSON.parse(localStorage.getItem("pk.binders")).a.color);
+function repondre(page, accepter){
+  const vus = [];
+  page.on("dialog", d => { vus.push(d.message()); accepter ? d.accept() : d.dismiss(); });
+  return vus;
+}
+
+test("classeur : une pastille de couleur sur une photo de couverture demande d'abord ; refusé, rien ne change", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  const avant = await couleur(page);
+  await page.locator(".bw-swatches .sw[data-val]").first().click();
+  assert.equal(vus.length, 1);
+  assert.match(vus[0], /Remplacer la photo de couverture/);
+  assert.deepEqual(await photos(page), { cover: true, bg: true, p0: true }, "photo gardée");
+  assert.equal(await couleur(page), avant, "couleur inchangée");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : pastille acceptée → couleur posée, photo retirée ; sans photo, aucune question", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, true);
+  const sw = page.locator(".bw-swatches .sw[data-val]").first();
+  const val = await sw.getAttribute("data-val");
+  await sw.click();
+  assert.equal(vus.length, 1);
+  assert.deepEqual(await photos(page), { cover: false, bg: true, p0: true });
+  assert.equal(await couleur(page), val);
+  await page.locator(".bw-swatches .sw[data-val]").nth(1).click();
+  assert.equal(vus.length, 1, "plus de photo : plus de question");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur : palette sur une photo de couverture — refusée, la photo reste ; acceptée, la couverture prend sa couleur", async () => {
+  const page = await ouvrir();
+  const vus = repondre(page, false);
+  await page.locator('[data-pal="foret"]').click();
+  assert.equal(vus.length, 1);
+  assert.equal((await photos(page)).cover, true, "refusé : photo gardée");
+  page.removeAllListeners("dialog");
+  repondre(page, true);
+  await page.locator('[data-pal="foret"]').click();
+  assert.equal((await photos(page)).cover, false, "accepté : photo retirée, la palette se voit");
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

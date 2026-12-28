@@ -2785,15 +2785,25 @@
         <div class="bw-swatches">${[null].concat(B.PATTERNS).map(p => `<button type="button" class="sw tex${p ? " pat-" + p : ""}" data-pat="${p || ""}" aria-pressed="${(x.pattern || null) === p}" aria-label="${p ? "Texture " + p : "Sans texture"}">${p ? "" : "∅"}</button>`).join("")}</div>
         <h3>Image personnelle</h3>
         <div class="bs-img"><label class="btn">Choisir une image<input type="file" id="bsFile" accept="image/*" hidden></label><button type="button" class="linkbtn" id="bsNoImg">Retirer l'image</button><small>Gardée sur cet appareil et dans tes sauvegardes exportées.</small></div>`);
+      // Photo de couverture (sur l'appareil, non synchronisée) : jamais effacée par une couleur sans accord. Avant, toucher
+      // une pastille « pour voir » la détruisait, sans question ni « Annuler » (avocat, architecte)
+      const photoCouverture = () => { try { return localStorage.getItem(imgKey(b.id, "cover")) != null; } catch (e) { return false; } };
+      const lacherPhoto = () => {
+        if (!photoCouverture()) return true;
+        if (!confirm("Remplacer la photo de couverture par cette couleur ? La photo sera retirée de cet appareil.")) return false;
+        try { localStorage.removeItem(imgKey(b.id, "cover")); } catch (e) { /* rien */ }
+        return true;
+      };
       const apply = val => {
         const y = store.get(b.id);
-        if (scope === "cover") { y.color = val; try { localStorage.removeItem(imgKey(y.id, "cover")); } catch (e) { /* rien */ } }
+        if (scope === "cover") { if (!lacherPhoto()) return; y.color = val; }
         else if (scope === "inside") { y.bg = val; y.pageBg = {}; }
         else { y.pageBg = { ...(y.pageBg || {}), [faceNow]: val }; }
         store.save(y); render(true);
       };
       d.querySelectorAll("[data-scope]").forEach(s => s.onclick = () => { scope = s.dataset.scope; d.querySelectorAll("[data-scope]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
-      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
+      // Palette : avec une photo de couverture, on demande ; refusé, la photo reste et seules les couleurs changent
+      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto(); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
       d.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
       d.querySelector("#bsColor").onchange = e => apply(e.target.value);
       d.querySelectorAll("[data-pat]").forEach(s => s.onclick = () => { const y = store.get(b.id); y.pattern = s.dataset.pat || null; store.save(y); render(true); d.querySelectorAll("[data-pat]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
