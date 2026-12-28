@@ -30,6 +30,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   l'adaptateur `supabaseApi` et l'appelle avec un faux client (le faux serveur e2e ne voit pas la portée) — rouge sur
   main. Pas de VERSION : `/js/` est servi réseau d'abord (et #188, d'une autre session, touche sw.js). Suivant :
   la réimpression (architecte), puis `pk.binderHist` dans la sauvegarde (après #188, qui touche index.html et core.js).
+  Relecteur GO (repli ajouté : « partout » refusé faute de réseau → au moins cet appareil), testeur VERT (e2e des
+  deux boutons « Se déconnecter » et de l'effacement : tests/e2e/deconnexion.test.js). Noté (relecteur) : plus de
+  « se déconnecter partout » explicite (appareil volé) — à proposer ; vérifier si un changement de mot de passe
+  révoque les autres sessions. La garantie « sans réseau » dépend de la version d'auth-js servie (`@2` non figé).
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
   valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de

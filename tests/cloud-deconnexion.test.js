@@ -19,9 +19,9 @@ function extraire(nom){
 }
 const supabaseApi = new Function("Cloud", "siteUrl", "C", extraire("supabaseApi") + "\nreturn supabaseApi;")({ user: { id: "u1" } }, "https://exemple.test/", {});
 
-function fauxClient(){
+function fauxClient(erreurGlobale){
   const appels = [];
-  return { appels, client: { auth: { signOut: async (o) => { appels.push(o); return { error: null }; } } } };
+  return { appels, client: { auth: { signOut: async (o) => { appels.push(o); return { error: erreurGlobale && o.scope === "global" ? { message: "Failed to fetch" } : null }; } } } };
 }
 
 test("« Se déconnecter » : portée locale (cet appareil seulement)", async () => {
@@ -36,10 +36,15 @@ test("après « Effacer mes données en ligne » : tous les appareils", async ()
   const f = fauxClient();
   await supabaseApi(f.client).signOut({ partout: true });
   assert.deepEqual(f.appels, [{ scope: "global" }]);
+  // Tous les appareils refusé (réseau tombé) : au moins celui-ci
+  const g = fauxClient(true);
+  await supabaseApi(g.client).signOut({ partout: true });
+  assert.deepEqual(g.appels, [{ scope: "global" }, { scope: "local" }]);
 });
 
 test("l'effacement des données en ligne demande la déconnexion de tous les appareils ; les autres sorties, non", () => {
-  // Le geste « Effacer » appelle signOut(true) ; « Se déconnecter » (deux boutons) et l'effacement venu d'ailleurs, non
+  // Le geste « Effacer » appelle signOut(true) ; l'effacement venu d'ailleurs, non (les deux boutons « Se déconnecter » :
+  // tests/e2e/deconnexion.test.js)
   assert.match(src, /await Cloud\.api\.deleteMyData\(\);[\s\S]{0,400}await signOut\(true\);/);
   assert.equal((src.match(/signOut\(true\)/g) || []).length, 1);
   assert.match(extraire("signOut"), /Cloud\.api\.signOut\(\{ partout: partout === true \}\)/);

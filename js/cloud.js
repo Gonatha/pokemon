@@ -96,7 +96,13 @@
       // sans dépendre du réseau). Avant, portée globale par défaut : se déconnecter du téléphone déconnectait
       // l'ordinateur, et sans réseau la session restait alors que l'écran disait « Déconnecté » (avocat).
       // `partout` : tous les appareils (après « Effacer mes données en ligne »).
-      async signOut(opts){ await supa.auth.signOut({ scope: opts && opts.partout ? "global" : "local" }); },
+      // Partout refusé (réseau tombé après l'effacement…) : au moins CET appareil, sinon la session restait alors que
+      // l'écran dit « Déconnecté » (relecteur)
+      async signOut(opts){
+        const partout = !!(opts && opts.partout);
+        const r = await supa.auth.signOut({ scope: partout ? "global" : "local" });
+        if(partout && r && r.error) await supa.auth.signOut({ scope: "local" });
+      },
       async getDetails(){ return unwrap(await supa.from("account_details").select("first_name, last_name, birth_date").eq("user_id", uid()).maybeSingle()); },
       async saveDetails(d){
         return unwrap(await supa.from("account_details").upsert({ user_id: uid(), ...d, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
