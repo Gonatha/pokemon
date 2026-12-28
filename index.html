@@ -4853,7 +4853,9 @@ async function onScanPhoto(e){
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
   }catch(err){ if(n === scan.demande) out.innerHTML = isNetError(err)
     ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
-    : `<p class="sub">Cette photo n'a pas pu être lue. Choisis une autre image (JPEG ou PNG), ou tape le numéro de la carte ci-dessous.</p>`; }
+    // Image indécodable seulement ; le reste (moteur de lecture absent hors ligne…) n'est pas la faute de la photo (relecteur)
+    : err && err.name === "EncodingError" ? `<p class="sub">Cette photo n'a pas pu être lue. Choisis une autre image (JPEG ou PNG), ou tape le numéro de la carte ci-dessous.</p>`
+    : `<p class="sub">Lecture impossible pour le moment : vérifie ta connexion et réessaie, ou tape le numéro de la carte ci-dessous.</p>`; }
   finally{ URL.revokeObjectURL(url); relireApresEchec(n); }
 }
 async function onScanManual(e){
