@@ -102,3 +102,8 @@ garde-fous. Chaque passe laisse une **trace écrite** (`BACKLOG.md`), même sans
   une session neuve qui exécute exactement cette boucle et **pousse sur `main`** une fois
   au vert. Elle tourne sans vous ; vous gardez la main pour la mettre en pause, changer
   son rythme ou l'arrêter à tout moment.
+
+- **Déploiement GitHub Pages en échec, tests verts ?** Lire l'erreur avant de toucher au code : « Multiple artifacts
+  named github-pages » vient d'une RELANCE d'exécution (2e artefact) — un nouveau lancement du workflow
+  (`workflow_dispatch`) suffit ; ne jamais « réparer » le code pour une panne d'infrastructure (passe du 28/12, 16 h).
+
