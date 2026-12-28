@@ -118,6 +118,14 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Un objet indexé par des clés venues d'un FICHIER (import) ?** Essaie `constructor`, `toString`, `__proto__` :
   `obj[id] || défaut` rend une fonction héritée. Filtre les clés (forme d'identifiant, hors `Object.prototype`) ET lis
   par `hasOwn` — une donnée déjà enregistrée ferait sinon planter l'app à CHAQUE démarrage (#189).
+- **Un filtrage de valeurs venues d'AILLEURS (échange, fichier) ?** Énumère TOUS les champs écrits, un par un
+  (`cond` était resté brut dans #197), et toutes les lectures par clé de ces valeurs ailleurs dans l'app (`fbImg`).
+- **Une référence « avant » mémorisée (quantité notée, instantané) ?** Essaie DEUX opérations en attente sur le même
+  objet, une baisse faite par l'application elle-même, et une note prise sur une copie en retard ; jamais de
+  comparaison entre l'horloge de l'appareil et celle du serveur (#198).
+- **Un filtre d'identifiants (regex) sur une donnée importée ?** Passe-le sur les VRAIES données avant de l'accepter
+  (`data/image-fallbacks.json`, extensions chargées) : les Zarbi « exu-! » et « exu-? » sont de vraies cartes, et un
+  filtre trop étroit les faisait disparaître en silence (#195, et #189 avant lui).
 - **Une clé ajoutée à l'écouteur `storage` ?** Si sa relecture redessine ou réécrit, essaie DEUX onglets au repos dans
   des états différents (mode de prix…) et compte les écritures : ils peuvent se relancer sans fin (#189).
 - **Un libellé d'AFFICHAGE devient une donnée ENREGISTRÉE (nom de fiche, nom d'extension) ?** Remonte à sa source

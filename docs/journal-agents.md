@@ -967,6 +967,40 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   Scrydex pour les vignettes de secours (1 043 images vérifiées) ; tests/images.test.js, tests/sw.test.js,
   tests/e2e/images-fluides.test.js.
 
+### 2026-12-28 — [avocat + relecteur + testeur] Un geste de sortie hors liste ; un test qui comptait les requêtes
+- Contexte : passe de 10 h. L'avocat, en relisant les gestes de sortie, a trouvé plus grave que la liste :
+  `supa.auth.signOut()` sans portée = globale — se déconnecter du téléphone déconnectait l'ordinateur, et sans réseau
+  la session restait alors que l'écran disait « Déconnecté » (#191 ; vérifié dans le code d'auth-js, que le faux
+  serveur e2e ne voit pas — test sur l'adaptateur extrait). Puis #192 (réimpression après une préparation hors
+  ligne) : l'assertion « ne redemande que lui » comptait les requêtes ; elle restait verte sans la reprise, les images
+  déjà chargées venant du cache mémoire (relecteur, par un mutant). Le testeur a trouvé qu'un rendu d'une ouverture
+  précédente écrivait dans la fenêtre rouverte (préexistant).
+- Leçon : auditer les gestes de sortie avec deux appareils et sans réseau, en lisant la bibliothèque réelle ; compter
+  le travail, pas les requêtes ; une fenêtre réutilisée appartient à sa dernière ouverture.
+- Action : règles ajoutées au testeur et à l'avocat de l'utilisateur.
+
+### 2026-12-28 — [testeur] Un filtre de sécurité trop étroit : de vraies cartes écartées en silence
+- Contexte : #195, historique des classeurs dans la sauvegarde. Le filtre d'identifiants posé contre les clés
+  hostiles (#189) n'admettait que `[\w.-]` : le testeur a vu que les Zarbi « exu-! » et « exu-? », de vraies cartes
+  (présentes dans `data/image-fallbacks.json`), disparaissaient du point de comparaison importé — leur valeur aurait
+  compté en « cartes ajoutées » au lieu de « marché ». Le même filtre de #189 avait le défaut, passé inaperçu à deux
+  relectures.
+- Leçon : un filtre de sécurité se teste aussi dans l'autre sens — sur les vraies données, pas seulement sur les clés
+  hostiles. Ici : premier caractère alphanumérique (écarte `__proto__`), puis `[\w.!?%-]`, et `in Object.prototype`.
+- Action : point ajouté à la liste du relecteur.
+
+### 2026-12-28 — [relecteur + testeur] Échanges : un champ oublié, une référence « avant » piégée par un 2e échange
+- Contexte : passe de 14 h, deux défauts d'échange trouvés en relisant le parcours entier. #197 (valeurs reçues
+  filtrées) : le relecteur a vu que l'état `cond` restait recopié brut ; le testeur, qu'un `card_id` « constructor »
+  bloquait la page des propositions (`fbImg` lisait le prototype — préexistant). #198 (carte retirée à la main pas
+  retirée une 2e fois) : la quantité notée à l'accord ne savait pas qu'un AUTRE échange donnant la même carte avait
+  retiré un exemplaire depuis — relecteur et testeur l'ont trouvé séparément ; la note était aussi prise avant la
+  synchro (copie en retard) ; puis la correction par l'heure du serveur ratait sur un appareil en avance → liste des
+  échanges déjà appliqués, sans horloge.
+- Leçon : énumérer chaque champ d'une donnée venue d'ailleurs ; une référence « avant » se teste avec deux opérations
+  en attente et une copie en retard ; ne jamais comparer deux horloges.
+- Action : deux points ajoutés à la liste du relecteur.
+
 ### 2026-12-28 — [humain + relecteur] Une carte à l'image anglaise ne s'ouvrait plus
 - Contexte : suites de #188 (fiche hors ligne d'une carte sans image française ; « Garder hors ligne » réapparu sur les
   extensions de secours déjà gardées). Le test de la première a montré un défaut plus ancien : `imgFail` marquait

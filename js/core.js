@@ -782,13 +782,75 @@
     if (!applied) return "keep";
     return same(canon(tradeNote(collection, t, me).cards), canon(note.cards)) ? "apply" : "changed";
   }
-  function applyTrade(collection, t, me) {
+  /* Ce qu'un échange reçu écrit dans MA collection vient de l'autre personne (la base ne fait que borner les
+   * longueurs) : seulement des valeurs sûres. Avant, `img` était recopiée telle quelle — une adresse quelconque, chargée
+   * ensuite par les vignettes (pistage), enregistrée et synchronisée — et `card_id: "constructor"` créait
+   * `items.constructor` (architecte). Les identifiants de carte ne sont pas restreints en caractères (Zarbi « exu-! »). */
+  const IMG_SURE = /^https:\/\/assets\.tcgdex\.net\/[\w./-]+$/;
+  function imageSure(u) { return typeof u === "string" && IMG_SURE.test(u) ? u : null; }
+  const idCarteSur = (id) => typeof id === "string" && id.length > 0 && id.length <= 64 && !(id in Object.prototype) && !/[\s"'<>\\]/.test(id);
+  const SET_SUR = /^[A-Za-z0-9][\w.-]{0,63}$/;
+  const texteSur = (v, d) => (typeof v === "string" && v.trim() ? v.slice(0, 120) : d);
+  /* Quantités des cartes à DONNER au moment où l'appareil voit l'échange accepté. Entre l'accord et la confirmation
+   * de l'autre (parfois des jours), on remet la carte et on la retire souvent soi-même (« − ») : avant, l'échange
+   * appliqué la retirait une 2e fois — le dernier exemplaire disparaissait (avocat). Avec cette note, `applyTrade` ne
+   * retire pas ce qui a déjà baissé depuis l'accord, et le dit (`summary.deja`). */
+  function noteAccord(collection, t, me, trades) {
+    const c = normalize(collection), q = {};
+    // Échanges déjà appliqués par moi à cet instant (leur retrait est dans `q`) : sans horloge (relecteur : l'heure de
+    // l'appareil et celle du serveur peuvent différer)
+    const avant = (Array.isArray(trades) ? trades : []).filter(u => u && u.status === "completed"
+      && ((u.proposer === me && u.proposer_applied) || (u.recipient === me && u.recipient_applied))).map(u => u.id);
+    for (const card of tradeSides(t, me).give) {
+      const id = card && card.card_id;
+      if (!idCarteSur(id) || hasOwn(q, id)) continue;
+      q[id] = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+    }
+    return { trade: t && t.id, q, avant };
+  }
+  /* La note d'accord, sans les cartes qu'un AUTRE échange terminé depuis a données (sur cet appareil ou un autre) :
+   * leur baisse n'est pas un retrait à la main — deux échanges acceptés donnant chacun un Pikachu en retiraient un seul
+   * (relecteur, testeur). Date du serveur (`updated_at`), avec une marge pour l'horloge : dans le doute, la
+   * protection saute pour cette carte et l'échange retire comme avant. */
+  const MARGE_ACCORD = 10 * 60000;
+  function accordUtile(accord, t, trades, me) {
+    if (!isObj(accord) || !isObj(accord.q) || !t || accord.trade !== t.id) return null;
+    const depuis = Number(accord.at) || 0, q = {};
+    for (const id of Object.keys(accord.q)) if (idCarteSur(id)) q[id] = accord.q[id];
+    for (const u of Array.isArray(trades) ? trades : []) {
+      if (!u || u.id === t.id || u.status !== "completed" || (u.proposer !== me && u.recipient !== me)) continue;
+      // Terminé AVANT la note : déjà compté dans la quantité notée. Liste notée (sans horloge) ; à défaut (ancienne note),
+      // la date du serveur avec une marge
+      if (Array.isArray(accord.avant)) { if (accord.avant.includes(u.id)) continue; }
+      else { const quand = Date.parse(u.updated_at); if (isFinite(quand) && quand < depuis - MARGE_ACCORD) continue; }
+      for (const card of tradeSides(u, me).give) if (card && hasOwn(q, card.card_id)) delete q[card.card_id];
+    }
+    return { ...accord, q };
+  }
+  function applyTrade(collection, t, me, accord) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
-    const summary = { removed: 0, added: 0, missing: [] };
+    const summary = { removed: 0, added: 0, missing: [], deja: [] };
+    // Exemplaires déjà partis depuis l'accord (retirés à la main) : autant de retraits de l'échange sautés
+    const deja = {};
+    if (isObj(accord) && t && accord.trade === t.id && isObj(accord.q)) {
+      for (const id of Object.keys(accord.q)) {
+        if (!idCarteSur(id)) continue;
+        const avant = Math.max(0, Math.floor(Number(accord.q[id]) || 0));
+        const maintenant = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+        if (avant > maintenant) deja[id] = avant - maintenant;
+      }
+    }
     for (const card of give) {
-      const id = card.card_id;
-      if (!c.owned[id]) { summary.missing.push(id); continue; }
+      const id = card && card.card_id;
+      if (!idCarteSur(id)) continue;
+      if (deja[id] > 0) {
+        deja[id]--; summary.deja.push(id);
+        // L'exemplaire « à échanger » est parti : la marque ne reste pas sur celui qu'on garde (« − » ne l'ôtait pas)
+        if (hasOwn(c.owned, id) && c.owned[id]) { const it = normalizeItem(c.items[id]); c.items[id] = normalizeItem({ ...it, t: Math.max(0, Math.min(it.q, it.t - 1)) }); }
+        continue;
+      }
+      if (!hasOwn(c.owned, id) || !c.owned[id]) { summary.missing.push(id); continue; }
       const before = normalizeItem(c.items[id]);
       const it = removeCopy(before, card.cond == null ? null : card.cond);
       if (!it) { delete c.owned[id]; delete c.items[id]; delete c.ownedMeta[id]; }
@@ -796,13 +858,15 @@
       summary.removed++;
     }
     for (const card of receive) {
-      const id = card.card_id;
-      if (c.owned[id]) {
+      const id = card && card.card_id;
+      if (!idCarteSur(id)) continue;
+      if (hasOwn(c.owned, id) && c.owned[id]) {
         c.items[id] = keepCopy(c.items[id], card.cond == null ? null : card.cond);
       } else {
         c.owned[id] = true;
-        c.items[id] = { q: 1, c: card.cond || "", t: 0 };
-        c.ownedMeta[id] = { name: card.name || id, set: card.set_name || idSet(id), setId: card.set_id || idSet(id), n: card.num || "", img: card.img || null };
+        c.items[id] = { q: 1, c: validCond(card.cond) ? card.cond : "", t: 0 };   // état : un code connu, sinon rien
+        const setId = typeof card.set_id === "string" && SET_SUR.test(card.set_id) ? card.set_id : idSet(id);
+        c.ownedMeta[id] = { name: texteSur(card.name, id), set: texteSur(card.set_name, idSet(id)), setId, n: texteSur(card.num, ""), img: imageSure(card.img) };
       }
       summary.added++;
     }
@@ -1174,7 +1238,7 @@
    * seulement d'un jour passé et du même mode de prix ; `cur` (aujourd'hui) reste celui de l'appareil, et le jour même
    * du fichier n'est pas repris (l'appareil le réécrit aussitôt). Entrées invalides écartées.
    * Rend { hist, jours } (jours ajoutés). */
-  const JOUR = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE = /^[A-Za-z0-9][\w.-]{0,63}$/;
+  const JOUR = /^\d{4}-\d{2}-\d{2}$/, ID_CARTE = /^[A-Za-z0-9][\w.!?%-]{0,63}$/;
   function snapPropre(s) {
     if (!s || typeof s !== "object" || typeof s.d !== "string" || !JOUR.test(s.d) || !s.cards || typeof s.cards !== "object" || Array.isArray(s.cards)) return null;
     const cards = {};
@@ -1473,7 +1537,7 @@
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, tradeNote, tradeRecovery,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, noteAccord, accordUtile, imageSure, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,

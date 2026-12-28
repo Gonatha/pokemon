@@ -19,6 +19,60 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (14 h, 2e évolution). Le choix de l'avocat : échange accepté,
+  je remets la carte et la retire moi-même (« − ») en attendant la confirmation de l'autre (parfois des jours) ; quand
+  il confirme, `applyTrade` la retirait une 2e fois — mon dernier exemplaire disparaissait, sous « 1 retirée ✓ », et
+  la perte se synchronisait. `CardfolioCore.noteAccord` (pure, testée) : quantités des cartes à donner, notées par
+  l'appareil dès qu'il voit l'échange « accepté » (« pk.tradeAccord ») ; `applyTrade(…, accord)` ne retire pas ce qui
+  a déjà baissé depuis (et ôte la marque « à échanger » de l'exemplaire gardé), et le message le dit (« Vérifie sa
+  quantité »). Limites : un appareil qui n'a jamais vu l'accord fait comme avant ; un autre exemplaire perdu ou vendu
+  entre-temps laisse un exemplaire en trop (annoncé, bien moins grave qu'une carte effacée) ; le cas inverse (carte
+  reçue ajoutée à la main puis encore par l'échange : doublon fantôme) n'est pas traité.
+  Relecteur NO-GO et testeur ROUGE, séparément, sur le même cas : deux échanges acceptés donnant chacun un Pikachu —
+  le retrait du 1er passait pour un « retrait à la main » au 2e (il restait 2 au lieu de 1) → `accordUtile` : une
+  carte qu'un autre échange terminé depuis la note a donnée (ici ou sur un autre appareil, d'après `updated_at`, avec
+  une marge) perd la protection. Testeur : la note était prise avant la synchro, sur une copie en retard → elle ne se
+  prend plus qu'après une synchro réussie (dans `appliquerEchanges`). Relecteur : une note d'échange encore accepté
+  n'est jamais purgée.
+  Puis (relecteur, GO) : la comparaison heure de l'appareil / heure du serveur ratait sur un appareil en avance → la
+  note retient la liste des échanges déjà appliqués à cet instant (`avant`), sans horloge ; l'heure ne sert plus
+  qu'aux anciennes notes. Fusionné : #198.
+
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
+  `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs
+  envoyées par l'autre — `img` quelconque (chargée ensuite par les vignettes : pistage d'IP, enregistrée et
+  synchronisée ; `safeImg` ne protégeait que l'affichage), `set_id` « ../../x », et `card_id: "constructor"` créait
+  `items.constructor`. L'avocat : une carte donnée déjà retirée à la main (« − » en attendant la confirmation de
+  l'autre) est retirée une 2e fois à l'application — le dernier exemplaire disparaît. Retenu d'abord l'architecte
+  (petit, sûr, testable en pur), l'avocat en 2e évolution. `CardfolioCore.imageSure` (une seule règle, reprise par
+  trade.js) ; identifiants de carte sûrs (sans restreindre « exu-! ») ; `set_id` filtré ; textes bornés.
+  Limite : les données déjà enregistrées ne sont pas nettoyées.
+  Relecteur NO-GO : `cond` (état) était encore recopié brut (aucune borne côté SQL) → code connu sinon rien. Testeur
+  ROUGE (e2e) : une proposition dont un `card_id` vaut « constructor », « __proto__ » ou « toString » faisait PLANTER
+  la page des propositions (préexistant) — `fbImg` lisait `FB.p[id]` dans le prototype → `fbDe` (clés propres).
+  Noté : une image TCGdex contenant « ! » ou « ? » (Zarbi) devient `null` dans la collection (règle d'affichage
+  existante) ; `card_id` « ../../x-1 » donne encore `setId` « ../../x » via `idSet` (sans danger constaté).
+  Fusionné : #197.
+
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (12 h). D'accord tous deux : l'historique de valeur des
+  CLASSEURS (`pk.binderHist`, courbes 7 j / 30 j / 1 an) n'était pas dans la sauvegarde — même cas que #189. Sans
+  toucher index.html ? Non proprement (architecte) : un petit diff export/import, loin des hunks de #194 (autre
+  session). `CardfolioBinder.exportHistory` / `importHistory` (purs, testés) : classeurs présents sur l'appareil
+  seulement, jours de l'appareil jamais écrasés, jours du fichier antérieurs à aujourd'hui, `prev` repris seulement
+  s'il manque, clés héritées écartées ; `record` lit par `hasOwn` (protège aussi l'existant). Leçon #189 appliquée
+  d'emblée : pas d'écouteur `storage` (pas de boucle) — `recordHist` et la fenêtre des statistiques RELISENT
+  `pk.binderHist`, sinon un onglet resté ouvert réécrivait l'ancien. Rien si la collection n'a pas pu s'écrire.
+  « Se déconnecter partout » écarté pour l'instant : un bouton = design (accord du propriétaire) ; à vérifier d'abord
+  si un changement de mot de passe révoque les autres sessions. Limite (architecte) : les relevés des classeurs ne
+  gardent pas le mode de prix (fausse variation « marché » possible au premier relevé, comme un changement de mode).
+  Pas de VERSION : index.html et js/ servis réseau d'abord, et #194 touche sw.js.
+  Relecteur GO, testeur ROUGE : le filtre d'identifiants rejetait les Zarbi « exu-! » et « exu-? » (vraies cartes)
+  — et celui de #189 aussi → admis (`!`, `?`, `%`). Aussi : dates impossibles (« 0000-99-99 ») écartées ; message
+  « historique récupéré pour N classeurs ». Notés : classeur ouvert avant l'import dans la même séance → la ligne du
+  jour garde `mk:0` jusqu'au rechargement ; l'import de #189 (core.js) accepte encore une date impossible ; jours de deux appareils aux collections différentes entremêlés → le détail
+  « marché / cartes » ne s'additionne pas ; l'historique non récupéré (mémoire pleine) n'est pas dit.
+  Fusionné : #195.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (10 h, 2e évolution). Le choix de l'architecte : impression des
   cartes manquantes préparée HORS LIGNE (fiches de remplacement), puis réseau revenu — retoucher « PDF » ou
   « Imprimer » sans fermer la fenêtre ressortait les fiches sans image (le rendu gardé `cache` les contenait) : papier
@@ -31,6 +85,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   (2) : le nouvel essai gardait « PDF prêt… » pendant le rendu ; fermée pendant un rendu puis rouverte, la fenêtre
   affichait la progression de l'ANCIEN rendu (préexistant) et pouvait voir ses boutons réactivés → une ouverture ne
   touche plus qu'à elle-même. Noté : l'aperçu préparé hors ligne reste une fiche jusqu'à la réouverture.
+  Fusionné : #192.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (10 h). Désaccord : l'architecte proposait la réimpression
   qui réutilise des fiches sans image (js/print.js) ; l'avocat a trouvé plus grave HORS de la liste, en relisant les
@@ -47,6 +102,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   deux boutons « Se déconnecter » et de l'effacement : tests/e2e/deconnexion.test.js). Noté (relecteur) : plus de
   « se déconnecter partout » explicite (appareil volé) — à proposer ; vérifier si un changement de mot de passe
   révoque les autres sessions. La garantie « sans réseau » dépend de la version d'auth-js servie (`@2` non figé).
+  Fusionné : #191.
 
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (8 h, 2e évolution). Le choix de l'avocat : l'historique de la
   valeur (`pk.valueHist`, courbe « Évolution ») n'était pas dans la sauvegarde exportée — exporter, changer de

@@ -1378,17 +1378,20 @@ const fbReady = fetch("data/image-fallbacks.json").then(r => r.ok ? r.json() : n
 function imgOf(id, base){
   return fbImg(id) || (base ? {s:`${base}/low.webp`, l:`${base}/high.webp`, w:[245, 600], src:""} : null);
 }
+// Clés propres seulement : un identifiant « constructor » (proposition d'échange fabriquée) lisait une fonction héritée
+// et faisait planter la page des propositions (testeur)
+const fbDe = (table, id) => table && Object.prototype.hasOwnProperty.call(table, id) && typeof table[id] !== "function" ? table[id] : null;
 function fbImg(id){
-  const p = FB?.p?.[id];
+  const p = fbDe(FB?.p, id);
   if(p){
     if(Array.isArray(p)) return {s:p[0], l:p[1], w:[245, 734], src:"ptcg"};
     // Même illustration chez Scrydex, bien plus légère pour les vignettes : 50 et 105 Ko au lieu de 190 et 700
     const v = `https://images.scrydex.com/pokemon/${p.replace("/", "-")}`;
     return {s:`${v}/small`, m:`${v}/medium`, l:`https://images.pokemontcg.io/${p}_hires.png`, repli:`https://images.pokemontcg.io/${p}.png`, w:[245, 734], src:"ptcg"};
   }
-  const x = FB?.s?.[id];   // extensions récentes : images hébergées par Scrydex
+  const x = fbDe(FB?.s, id);   // extensions récentes : images hébergées par Scrydex
   if(x) return {s:`https://images.scrydex.com/pokemon/${x}/small`, m:`https://images.scrydex.com/pokemon/${x}/medium`, l:`https://images.scrydex.com/pokemon/${x}/large`, w:[245, 734], src:"ptcg"};
-  const t = FB?.t?.[id];
+  const t = fbDe(FB?.t, id);
   if(t){ const b = `https://assets.tcgdex.net/${lang}/${t}`; return {s:`${b}/low.webp`, l:`${b}/high.webp`, w:[245, 600], src:"equiv"}; }
   return null;
 }
@@ -3968,6 +3971,8 @@ $("#exportBtn").addEventListener("click", () => {
   if(nbPhotos) data.photos = photos;
   // Historique de la valeur (sur l'appareil seulement) : sans lui, la courbe repartait de zéro sur un nouveau téléphone
   if(valueHist.days.length) data.valueHist = valueHist;
+  // Historique de valeur des classeurs (sur l'appareil seulement) : leurs courbes 7 j / 30 j / 1 an aussi
+  try{ const bh = window.CardfolioBinder ? CardfolioBinder.exportHistory(LS.get("pk.binderHist", {}), binders) : {}; if(Object.keys(bh).length) data.binderHist = bh; }catch(e){}
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -4016,6 +4021,15 @@ $("#importFile").addEventListener("change", async e => {
         renderTrend();
       }
     }
+    // Historique des classeurs (ceux présents après l'import) : jamais écrasé, et rien si la collection n'a pas pu
+    // s'écrire (sa place n'est pas prise sur elle)
+    let classeursHist = 0;
+    if(d.binderHist && window.CardfolioBinder && !LS.failed.size){
+      try{
+        const bh = CardfolioBinder.importHistory(LS.get("pk.binderHist", {}), d.binderHist, CardfolioCore.localDay(), binders);
+        if(bh.classeurs && LS.set("pk.binderHist", bh.hists) !== false) classeursHist = bh.classeurs;
+      }catch(e){ console.warn(e); }
+    }
     collectionReplaced(prev);   // mémoires purgées (« Annuler »…) et écran redessiné, page Classeurs comprise
     const { added, kept, prio, excl, details, prix } = report, pl = (n, s, p) => `${n} ${n > 1 ? p : s}`;
     // Détails (exemplaires, état, à l'échange) et prix perso rendus à des cartes déjà là : dits aussi — avant,
@@ -4026,7 +4040,8 @@ $("#importFile").addEventListener("change", async e => {
       excl && pl(excl, "extension masquée récupérée", "extensions masquées récupérées"),
       cl.added && pl(cl.added, "classeur récupéré", "classeurs récupérés"),
       photosOk && pl(photosOk, "photo de classeur récupérée", "photos de classeur récupérées"),
-      jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`].filter(Boolean).join(", ");
+      jours && `historique de la valeur récupéré (${pl(jours, "jour", "jours")})`,
+      classeursHist && `historique récupéré pour ${pl(classeursHist, "classeur", "classeurs")}`].filter(Boolean).join(", ");
     const gardes = [cl.kept ? pl(cl.kept, "classeur déjà présent, gardé tel quel", "classeurs déjà présents, gardés tels quels") : "",
       photosKo ? `${pl(photosKo, "photo de classeur non récupérée", "photos de classeur non récupérées")} : mémoire de l'appareil pleine` : ""].filter(Boolean).join(" ; ");
     // Des photos n'ont pas pu revenir : jamais « Rien de nouveau : tout était déjà là » (elles n'y étaient pas)
