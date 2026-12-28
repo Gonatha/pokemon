@@ -395,7 +395,8 @@ html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;pr
     $("#prMark").addEventListener("input", changed);
     ["#prPaper", "#prGray", "#prCuts"].forEach(s => $(s).addEventListener("change", changed));
     $(".close").onclick = () => dlg.close();
-    dlg.addEventListener("close", () => { token = {}; }, { once: true });
+    // Fermée : plus rien de cette ouverture ne touche la fenêtre (elle peut accueillir une fiche — relecteur)
+    dlg.addEventListener("close", () => { token = {}; if (ouverture === ici) ouverture = null; }, { once: true });
 
     // Message sous les boutons : amené à l'écran (sur téléphone il tombait sous le bas de la fenêtre)
     // (progression : on ne défile qu'au premier pas, pour ne pas ramener de force qui fait défiler ailleurs)
