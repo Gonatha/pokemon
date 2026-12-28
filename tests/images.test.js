@@ -39,3 +39,13 @@ test("prise d'avance : la suite d'abord, et seulement les petites images légèr
 test("laisserPasser : rend la main tout de suite quand rien n'est attendu", async () => {
   const t = Date.now(); await I.laisserPasser(); assert.ok(Date.now() - t < 80);
 });
+
+test("equivalentes : une taille au moins aussi grande déjà rangée suffit, jamais une plus petite", () => {
+  const t = "https://assets.tcgdex.net/fr/sv/sv01/001", x = "https://images.scrydex.com/pokemon/sm35-1", p = "https://images.pokemontcg.io/sm35/1_hires.png";
+  assert.deepEqual(I.equivalentes(t + "/low.webp"), [t + "/low.webp", t + "/high.webp"]);
+  assert.deepEqual(I.equivalentes(t + "/high.webp"), [t + "/high.webp"]);
+  assert.deepEqual(I.equivalentes(x + "/medium"), [x + "/medium", x + "/large", p]);
+  assert.deepEqual(I.equivalentes(x + "/small"), [x + "/small", x + "/medium", x + "/large", p]);
+  assert.deepEqual(I.equivalentes("https://exemple.fr/a.png"), ["https://exemple.fr/a.png"]);
+  assert.deepEqual(I.equivalentes(null), []);
+});

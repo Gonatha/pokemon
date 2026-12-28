@@ -2478,13 +2478,18 @@ function setThumbUrls(set){
   const urls = set.cards.map(c => CardfolioCore.pickThumb(imgOf(c.id, c.image), slot, devicePixelRatio, saveData()));
   return [...new Set(urls.filter(Boolean))];
 }
+// Déjà rangée, sous cette adresse ou une autre qui la vaut (extension gardée par une version précédente)
+async function dejaGardee(cache, url){
+  for(const u of CardfolioImages.equivalentes(url)) if(await cache.match(u)) return true;
+  return false;
+}
 async function offlineButton(set){
   const btn = $("#keepOffline");
   if(!btn || !canKeepOffline()) return;
   const urls = setThumbUrls(set);
   if(!urls.length) return;
   let have = 0;
-  try{ const c = await caches.open(IMG_CACHE); for(const u of urls) if(await c.match(u)) have++; }catch(e){ return; }
+  try{ const c = await caches.open(IMG_CACHE); for(const u of urls) if(await dejaGardee(c, u)) have++; }catch(e){ return; }
   if(current !== set || !btn.isConnected) return;
   btn.hidden = false;
   if(have >= urls.length){ btn.textContent = "✓ Disponible hors ligne"; btn.disabled = true; }
@@ -2494,7 +2499,9 @@ async function keepOffline(btn){
   btn.disabled = true;
   let done = 0, fail = 0, next = 0;
   // Image absente dans la langue choisie : la grille bascule sur l'anglais (imgFail), on fait de même
+  const cache = await caches.open(IMG_CACHE).catch(() => null);
   const get = async u => {
+    if(cache && await dejaGardee(cache, u).catch(() => false)) return true;   // rien à retélécharger
     let r = await fetch(u, {mode:"cors", credentials:"omit"}).catch(() => null);
     if(!r?.ok && lang !== "en" && u.includes(`/${lang}/`)) r = await fetch(u.replace(`/${lang}/`, "/en/"), {mode:"cors", credentials:"omit"}).catch(() => null);
     return !!r?.ok;
@@ -2589,9 +2596,13 @@ function thumbHTML(id, base, alt){
 }
 // Image introuvable : on essaie la version anglaise, sinon on laisse place à la carte de remplacement
 function imgFail(el){
-  if(lang !== "en" && !el.dataset.f && el.src.includes(`/${lang}/`)){
-    el.dataset.f = 1;
+  if(lang !== "en" && !el.dataset.anglais && el.src.includes(`/${lang}/`)){
+    el.dataset.anglais = 1;   // surtout pas data-f : c'est la marque des boutons de filtre, la carte ne s'ouvrait plus
     if(el.dataset.hd) el.dataset.hd = el.dataset.hd.replace(`/${lang}/`, "/en/");
+    if(el.dataset.petite){   // fiche : sa petite image aussi, seule disponible hors ligne
+      el.dataset.petite = el.dataset.petite.replace(`/${lang}/`, "/en/");
+      el.style.backgroundImage = `url(${JSON.stringify(el.dataset.petite)})`;
+    }
     el.src = el.src.replace(`/${lang}/`, "/en/");
     return;
   }
@@ -2600,7 +2611,7 @@ function imgFail(el){
   const fb = el.dataset.cid ? fbImg(el.dataset.cid) : null;
   const im = fb && el.src === fb.s && fb.repli ? {...fb, s:fb.repli, m:null} : el.dataset.fb ? null : fb;
   if(im){
-    el.dataset.fb = 1; delete el.dataset.f;
+    el.dataset.fb = 1; delete el.dataset.anglais;
     const big = el.closest(".holo-card");
     if(big) el.src = im.l;
     else { if(!saveData()) el.dataset.hd = im.m || im.l; el.src = im.s; }
