@@ -921,3 +921,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   Côté synchro, une donnée provisoire ne doit jamais écraser une donnée complète venue d'ailleurs (architecte).
 - Action : point ajouté à la liste du relecteur.
 
+### 2026-12-28 — [avocat + architecte + relecteur] Un candidat retourné ; un « inchangé » qui ne prouvait rien
+- Contexte : passe de 4 h. Le backlog notait « une palette ne retire pas la photo de couverture » ; en relisant la
+  zone, l'avocat ET l'architecte ont retourné le candidat : l'envers était la vraie perte (une pastille touchée « pour
+  voir » effaçait la photo sans question). Appliquer le candidat tel qu'il était écrit aurait ajouté une 2e perte
+  silencieuse (#182). Puis le relecteur : le test « refusé → couleur inchangée » touchait la 1re pastille, qui EST la
+  couleur par défaut — il passait même si le code faisait l'inverse ; le test palette ne lisait pas les couleurs.
+- Leçon : un intitulé du backlog est une hypothèse, pas une spécification — vérifier dans quel sens est la perte avant
+  de l'appliquer ; un test « rien n'a changé » choisit une entrée différente de l'état de départ et lit chaque effet.
+- Action : règle ajoutée au testeur.
+

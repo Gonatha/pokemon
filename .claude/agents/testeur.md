@@ -86,6 +86,9 @@ npm run test:all    # tout
 - **Un test « on arrive au bon endroit » attend l'endroit EXACT** (« Page 3 sur 6 », pas « la carte est quelque
   part à l'écran ») avec des données ABSENTES avant le geste : sinon il peut passer parce que la carte était déjà là
   (#171). Et chaque geste qui défait (« Annuler ») se teste aussi : il ne doit pas laisser une place devenue vide.
+- **« Rien n'a changé » ne prouve rien si la valeur testée ÉTAIT déjà la valeur d'avant.** Choisis une entrée
+  différente de l'état de départ (vérifie-le par une assertion : 1re pastille = couleur par défaut, #182) et lis
+  chaque effet annoncé, pas seulement celui qu'on protège (palette : la photo ET les couleurs).
 - **Un état préparé en cours de test passe par l'app, pas par `localStorage` seul** : l'app garde ses données en
   mémoire (`binders`, `owned`, `items`…) et ne relit pas le stockage. Écris par ses globales + `LS.set` (ou par le
   geste réel) ; sinon le test vérifie un état que l'app n'a jamais vu (#178).
