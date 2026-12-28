@@ -29,3 +29,19 @@ for(const [hash, sel] of [["classeur-b1", '.bd-page[data-face="0"] .bd-foot'], [
     await page.context().close();
   });
 }
+
+// Le menu « Plus » reste à portée même liste défilée : changer de prix ne doit pas renvoyer en haut de la liste
+test("prix de référence changé, liste des classeurs défilée : la page ne remonte pas", async () => {
+  const binders = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["b" + i, { ...classeur, id: "b" + i, name: "Classeur " + i }]));
+  const page = await openApp(env.browser, env.url, { hash: "classeurs", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": binders } });
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.locator(".bl-item").nth(11).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const repere = () => page.evaluate(() => Math.round(document.querySelectorAll(".bl-item")[6].getBoundingClientRect().top));
+  const avant = await repere();
+  await changerMode(page, "low");
+  await page.waitForTimeout(500);
+  assert.ok(Math.abs(await repere() - avant) <= 2, `la liste a sauté : ${avant} → ${await repere()} px`);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

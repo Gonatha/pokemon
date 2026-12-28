@@ -3055,7 +3055,8 @@
     }
   }
   function refresh() {
-    if (location.hash === "#classeurs") renderList();
+    // Liste redessinée sur place (prix changé, synchro…) : on reste où l'on était (renderList remonte en haut — testeur)
+    if (location.hash === "#classeurs") { const y = window.scrollY; renderList(); window.scrollTo({ top: y }); }
     else if (location.hash.startsWith("#classeur-") && !drag) render(true);
   }
 

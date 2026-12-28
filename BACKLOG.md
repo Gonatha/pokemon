@@ -26,6 +26,10 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   reproduit que changer le « Prix de référence » laissait les classeurs (liste et classeur ouvert) aux anciens prix
   sous « Prix utilisé : le plus bas » → `BinderUI.refresh()` comme `collectionReplaced` (une ligne). L'avocat : dans
   le scanner simple, une recherche ou une photo ratée arrête la lecture caméra sans le dire → 2e évolution.
+  Relecteur GO ; testeur ROUGE : la liste des classeurs défilée remontait en haut au changement de prix (`renderList`
+  fait `scrollTo(0)`) → `refresh()` garde la position (vaut aussi pour la synchro). Notés (relecteur) : l'historique
+  d'un classeur ignore le mode de prix (un changement de mode apparaît comme une variation « marché ») ;
+  `pk.priceMode` changé dans un autre onglet n'est peut-être pas relu.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (16 h). Santé d'abord : le déploiement de main après #194
   (autre session) avait échoué — artefact « github-pages » en double après une relance ; redéployé avec succès par
