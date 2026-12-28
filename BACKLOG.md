@@ -29,6 +29,13 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   `collectionReplaced` (qui enregistre le jour). L'import le dit (« historique de la valeur récupéré (N jours) »).
   Limites : les sauvegardes déjà faites ne le contiennent pas ; changer d'appareil par la seule connexion au compte le
   perd encore ; `pk.binderHist` (historique des classeurs) est dans le même cas — noté.
+  Relecteur NO-GO ×2, testeur ROUGE (4 défauts) avant GO : un identifiant de carte « constructor » dans un fichier
+  trafiqué faisait PLANTER l'app à chaque démarrage (`valueChange` lisait une fonction héritée) → clés propres, lectures
+  par `hasOwn` ; le jour même du fichier était annoncé « récupéré » (app.test.js rouge) ; un `ref` d'un autre mode de
+  prix donnait de fausses « baisses » → même mode seulement ; un autre onglet réécrivait l'ancien historique → relu ;
+  puis cette relecture via `reloadFromStorage` faisait se relancer deux onglets sans fin (7 écritures en 4 s) →
+  `relireHistorique()` à part, sans redessin ni écriture. Noté : une fenêtre « Évolution » ouverte dans l'autre onglet
+  garde son ancien contenu jusqu'à sa réouverture.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (8 h). Désaccord : l'avocat choisissait l'historique de valeur
   (`pk.valueHist`) absent de la sauvegarde (courbe perdue au changement de téléphone) ; l'architecte « Supprimer le
