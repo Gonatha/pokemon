@@ -791,13 +791,42 @@
   const idCarteSur = (id) => typeof id === "string" && id.length > 0 && id.length <= 64 && !(id in Object.prototype) && !/[\s"'<>\\]/.test(id);
   const SET_SUR = /^[A-Za-z0-9][\w.-]{0,63}$/;
   const texteSur = (v, d) => (typeof v === "string" && v.trim() ? v.slice(0, 120) : d);
-  function applyTrade(collection, t, me) {
+  /* Quantités des cartes à DONNER au moment où l'appareil voit l'échange accepté. Entre l'accord et la confirmation
+   * de l'autre (parfois des jours), on remet la carte et on la retire souvent soi-même (« − ») : avant, l'échange
+   * appliqué la retirait une 2e fois — le dernier exemplaire disparaissait (avocat). Avec cette note, `applyTrade` ne
+   * retire pas ce qui a déjà baissé depuis l'accord, et le dit (`summary.deja`). */
+  function noteAccord(collection, t, me) {
+    const c = normalize(collection), q = {};
+    for (const card of tradeSides(t, me).give) {
+      const id = card && card.card_id;
+      if (!idCarteSur(id) || hasOwn(q, id)) continue;
+      q[id] = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+    }
+    return { trade: t && t.id, q };
+  }
+  function applyTrade(collection, t, me, accord) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
     const { give, receive } = tradeSides(t, me);
-    const summary = { removed: 0, added: 0, missing: [] };
+    const summary = { removed: 0, added: 0, missing: [], deja: [] };
+    // Exemplaires déjà partis depuis l'accord (retirés à la main) : autant de retraits de l'échange sautés
+    const deja = {};
+    if (isObj(accord) && t && accord.trade === t.id && isObj(accord.q)) {
+      for (const id of Object.keys(accord.q)) {
+        if (!idCarteSur(id)) continue;
+        const avant = Math.max(0, Math.floor(Number(accord.q[id]) || 0));
+        const maintenant = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+        if (avant > maintenant) deja[id] = avant - maintenant;
+      }
+    }
     for (const card of give) {
       const id = card && card.card_id;
       if (!idCarteSur(id)) continue;
+      if (deja[id] > 0) {
+        deja[id]--; summary.deja.push(id);
+        // L'exemplaire « à échanger » est parti : la marque ne reste pas sur celui qu'on garde (« − » ne l'ôtait pas)
+        if (hasOwn(c.owned, id) && c.owned[id]) { const it = normalizeItem(c.items[id]); c.items[id] = normalizeItem({ ...it, t: Math.max(0, Math.min(it.q, it.t - 1)) }); }
+        continue;
+      }
       if (!hasOwn(c.owned, id) || !c.owned[id]) { summary.missing.push(id); continue; }
       const before = normalizeItem(c.items[id]);
       const it = removeCopy(before, card.cond == null ? null : card.cond);
@@ -1485,7 +1514,7 @@
     computeOffers, startedSets, computeWants, wantsToPublish, priceKpis, matchLists, isPriority, togglePriority, importBackup, priceTotal, safeSet, parseEuros, isCacheKey, retireCard, restoreCard, undoCheckAll,
     COND_FACTOR, conditionFactor, cardValue, marketPrice,
     DEFAULT_TOLERANCE, MIN_GAP, allowedGap, tradeBalance, proposeTrade,
-    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, imageSure, tradeNote, tradeRecovery,
+    TRADE_STATUSES, tradeActions, tradeSides, applyTrade, noteAccord, imageSure, tradeNote, tradeRecovery,
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,

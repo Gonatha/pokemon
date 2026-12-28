@@ -19,6 +19,16 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (14 h, 2e évolution). Le choix de l'avocat : échange accepté,
+  je remets la carte et la retire moi-même (« − ») en attendant la confirmation de l'autre (parfois des jours) ; quand
+  il confirme, `applyTrade` la retirait une 2e fois — mon dernier exemplaire disparaissait, sous « 1 retirée ✓ », et
+  la perte se synchronisait. `CardfolioCore.noteAccord` (pure, testée) : quantités des cartes à donner, notées par
+  l'appareil dès qu'il voit l'échange « accepté » (« pk.tradeAccord ») ; `applyTrade(…, accord)` ne retire pas ce qui
+  a déjà baissé depuis (et ôte la marque « à échanger » de l'exemplaire gardé), et le message le dit (« Vérifie sa
+  quantité »). Limites : un appareil qui n'a jamais vu l'accord fait comme avant ; un autre exemplaire perdu ou vendu
+  entre-temps laisse un exemplaire en trop (annoncé, bien moins grave qu'une carte effacée) ; le cas inverse (carte
+  reçue ajoutée à la main puis encore par l'échange : doublon fantôme) n'est pas traité.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (14 h). Chacun a relu le parcours d'échange (js/trade.js,
   `applyTrade`) et trouvé un défaut différent. L'architecte : un échange reçu recopiait dans MA collection les valeurs
   envoyées par l'autre — `img` quelconque (chargée ensuite par les vignettes : pistage d'IP, enregistrée et

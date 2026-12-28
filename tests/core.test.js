@@ -429,7 +429,7 @@ test("applyTrade : retire les cartes données, ajoute les cartes reçues", () =>
   assert.equal(c.owned["s-9"], true);
   assert.deepEqual(c.items["s-9"], { q: 1, c: "EX", t: 0 });
   assert.equal(c.ownedMeta["s-9"].name, "Mew");
-  assert.deepEqual(summary, { removed: 2, added: 2, missing: ["s-404"] });
+  assert.deepEqual(summary, { removed: 2, added: 2, missing: ["s-404"], deja: [] });
   assert.equal(mine.owned["s-2"], true, "la collection d'origine n'est pas modifiée");
 });
 
@@ -1828,4 +1828,29 @@ test("échange appliqué : seules des valeurs sûres venues de l'autre personne 
   assert.equal(Object.prototype.hasOwnProperty.call(c.items, "constructor"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(c.owned, "constructor"), false);
   assert.equal(C.imageSure("javascript:alert(1)"), null);
+});
+
+test("échange appliqué après un « − » fait à la main depuis l'accord : la carte n'est pas retirée une 2e fois", () => {
+  const t = { id: "t1", proposer: "moi", recipient: "lui", status: "completed",
+    give: [{ card_id: "s-1", name: "Pikachu" }, { card_id: "s-2", name: "Salamèche" }], receive: [] };
+  const avant = { owned: { "s-1": true, "s-2": true }, items: { "s-1": { q: 2, c: "", t: 1 }, "s-2": { q: 2, c: "", t: 1 } }, ownedMeta: {} };
+  const accord = C.noteAccord(avant, t, "moi");
+  assert.deepEqual(accord, { trade: "t1", q: { "s-1": 2, "s-2": 2 } });
+  // Pikachu remis et retiré à la main (« − ») avant la confirmation de l'autre ; Salamèche non
+  const apres = { ...avant, items: { ...avant.items, "s-1": { q: 1, c: "", t: 1 } } };
+  const { collection: c, summary } = C.applyTrade(apres, t, "moi", accord);
+  assert.ok(c.owned["s-1"], "le dernier Pikachu reste");
+  assert.equal(c.items["s-1"].q, 1);
+  assert.equal(c.items["s-1"].t, 0, "il n'est plus marqué « à échanger »");
+  assert.equal(c.items["s-2"].q, 1, "Salamèche est bien retiré par l'échange");
+  assert.deepEqual(summary, { removed: 1, added: 0, missing: [], deja: ["s-1"] });
+  // Sans note (appareil qui n'a pas vu l'accord) : comme avant
+  assert.equal(C.applyTrade(apres, t, "moi").collection.owned["s-1"], undefined);
+  // Note d'un autre échange : ignorée
+  assert.equal(C.applyTrade(apres, t, "moi", { ...accord, trade: "t2" }).collection.owned["s-1"], undefined);
+  // Carte décochée à la main : pas « introuvable », déjà retirée
+  const sans = { ...apres, owned: { "s-2": true }, items: { "s-2": apres.items["s-2"] } };
+  assert.deepEqual(C.applyTrade(sans, t, "moi", accord).summary, { removed: 1, added: 0, missing: [], deja: ["s-1"] });
+  // Note hostile : sans effet
+  assert.doesNotThrow(() => C.applyTrade(apres, t, "moi", { trade: "t1", q: { "constructor": 5, "s-1": "x" } }));
 });

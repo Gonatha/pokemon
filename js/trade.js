@@ -339,6 +339,7 @@
     trades = await Cloud.api.myTrades();
     tradesLoaded = true;
     updateInbox();
+    try{ noterAccords(); }catch(e){ console.warn(e); }
     await autoApply();
   }
   // Échange terminé (les deux ont confirmé) → ma collection est mise à jour, une seule fois même sur plusieurs appareils
@@ -348,16 +349,36 @@
   const NOTE_MS = 30 * 86400000;
   const notes = () => { const n = LS.get("pk.tradePending", {}); return n && typeof n === "object" && !Array.isArray(n) ? n : {}; };
   const setNote = (id, note) => { const n = notes(); if(note) n[me() + ":" + id] = note; else delete n[me() + ":" + id]; LS.set("pk.tradePending", n); };
+  // Quantités des cartes à donner, notées quand l'échange est vu « accepté » (« pk.tradeAccord », clé compte:échange) :
+  // une carte retirée à la main en attendant la confirmation de l'autre n'est pas retirée une 2e fois (C.noteAccord)
+  const accords = () => { const n = LS.get("pk.tradeAccord", {}); return n && typeof n === "object" && !Array.isArray(n) ? n : {}; };
+  function noterAccords(){
+    const toutes = accords(), prefixe = me() + ":";
+    let change = false;
+    for(const t of trades){
+      const k = prefixe + t.id;
+      if(t.status === "accepted" && !Object.prototype.hasOwnProperty.call(toutes, k)){ toutes[k] = { ...C.noteAccord(Cloud.collection(), t, me()), at: Date.now() }; change = true; }
+    }
+    // Oubliées : celles d'échanges finis ailleurs (annulés…) au bout de 60 jours
+    for(const [k, n] of Object.entries(toutes)) if(!(n && Date.now() - (n.at || 0) < 2 * NOTE_MS)){ delete toutes[k]; change = true; }
+    if(change) LS.set("pk.tradeAccord", toutes);
+  }
+  const oublierAccord = id => { const toutes = accords(), k = me() + ":" + id; if(Object.prototype.hasOwnProperty.call(toutes, k)){ delete toutes[k]; LS.set("pk.tradeAccord", toutes); } };
   const appliquerIci = (t, recup) => {
     // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
     // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
-    const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me());
+    const toutes = accords(), k = me() + ":" + t.id;
+    const accord = Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null;
+    const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me(), accord);
+    oublierAccord(t.id);
     Cloud.replaceCollection(next);
     if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
     // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
     // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
-    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`);
+    const deja = summary.deja.length;
+    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
+      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie sa quantité.` : ""), deja ? 9000 : undefined);
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
   // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
@@ -387,6 +408,7 @@
     // collection. Sur une liste périmée, on notait un état déjà échangé et on appliquait une 2e fois (relecteur).
     try{ trades = await Cloud.api.myTrades(); updateInbox(); }
     catch(e){ return false; }
+    try{ noterAccords(); }catch(e){ console.warn(e); }
     const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
     // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
     for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
