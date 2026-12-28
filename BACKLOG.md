@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (16 h). Santé d'abord : le déploiement de main après #194
+  (autre session) avait échoué — artefact « github-pages » en double après une relance ; redéployé avec succès par
+  un nouveau lancement (infra, pas de code). La CI « Bout en bout » de main a mis ~40 min (vert). Évolution : le
+  miroir de #198 — une carte REÇUE, cochée ou scannée à la main avant la confirmation de l'autre, était ajoutée une
+  2e fois (faux double : valeur gonflée, « Mes doubles »). Désaccord : l'avocat voulait sauter l'ajout quand la
+  quantité a monté depuis l'accord ; l'architecte : JAMAIS sauter (une hausse peut venir d'un booster ou d'un achat —
+  sauter effacerait une vraie carte, sans retour ; un exemplaire en trop se corrige par « − ») → seulement le
+  signaler. Retenu l'architecte. `noteAccord` note aussi `recu` ; `accordUtile` retire les cartes qu'un autre échange
+  m'a apportées depuis (leçon #198) ; `applyTrade` ajoute comme avant et met l'id dans `summary.enPlus` ; message
+  « vérifie sa quantité ». Écarté : date impossible à l'import #189 (fichier trafiqué seulement).
+  Relecteur GO (cartes nommées dans le message, fait). Testeur ROUGE : deux échanges appliqués dans le même passage
+  → le message du 2e effaçait celui du 1er (avertissement jamais lu ; « déjà retirée » de #198 aussi) → un seul
+  message par passage. Et deux échanges TERMINÉS ensemble s'annulaient la protection : `accordUtile` ne tient plus
+  compte que des autres échanges déjà APPLIQUÉS par moi (ici ou ailleurs) — vaut aussi pour #198.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (14 h, 2e évolution). Le choix de l'avocat : échange accepté,
   je remets la carte et la retire moi-même (« − ») en attendant la confirmation de l'autre (parfois des jours) ; quand
   il confirme, `applyTrade` la retirait une 2e fois — mon dernier exemplaire disparaissait, sous « 1 retirée ✓ », et

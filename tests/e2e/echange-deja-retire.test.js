@@ -109,3 +109,87 @@ test("échange : accord noté sur une copie en retard → la carte donnée est q
   assert.equal(await quantite(page), 1, "3 − 1 retiré ailleurs − 1 donné");
   await page.context().close();
 });
+
+test("échange : carte reçue cochée à la main avant la confirmation → ajoutée quand même, et signalée", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 } } } });
+  await page.locator('.trade[data-trade="t1"]').waitFor();
+  await nbNotes(page, 1);
+  // Bob a remis Carapuce : Alice le coche sans attendre
+  await page.evaluate(() => { owned["sv01-003"] = true; items["sv01-003"] = { q: 1, c: "", t: 0 }; LS.set("pk.owned", owned); LS.set("pk.items", items); });
+  await confirmer(page, fake, 0);
+  assert.equal(await page.evaluate(() => items["sv01-003"].q), 2, "ajouté quand même : rien n'est sauté");
+  assert.match(await page.locator(".toast").innerText(), /1 carte reçue était peut-être déjà ajoutée à la main : vérifie sa quantité/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+const cocher = (page, id, q = 1) => page.evaluate(([id, q]) => { owned[id] = true; items[id] = { q, c: "", t: 0 }; LS.set("pk.owned", owned); LS.set("pk.items", items); }, [id, q]);
+const texteToast = page => page.locator(".toast").innerText();
+
+// Je suis le PROPOSANT, je reçois 2 Carapuce (1 déjà coché) et mon Pikachu est déjà retiré : les deux messages, entiers
+test("échange (proposant) : 2 exemplaires reçus dont 1 coché + carte déjà retirée → les deux avertissements, à l'écran en 390 px", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  Object.assign(fake.trades[0], { proposer: ALICE, recipient: BOB, proposer_done: true, recipient_done: false,
+    give: [{ card_id: "sv01-001", name: "Pikachu" }], receive: [{ card_id: "sv01-003", name: "Carapuce" }, { card_id: "sv01-003", name: "Carapuce" }] });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.trade[data-trade="t1"]').waitFor();
+  await nbNotes(page, 1);
+  await cocher(page, "sv01-001", 1);
+  await cocher(page, "sv01-003", 1);
+  Object.assign(fake.trades[0], { recipient_done: true, status: "completed", updated_at: new Date().toISOString() });
+  await revenir(page);
+  await page.locator(".toast").filter({ hasText: "terminé" }).waitFor({ timeout: 10000 });
+  const m = await texteToast(page);
+  assert.match(m, /1 carte déjà retirée à la main/);
+  assert.match(m, /1 carte reçue était peut-être déjà ajoutée à la main/);
+  assert.equal(await page.evaluate(() => items["sv01-003"].q), 3);
+  assert.equal(await quantite(page), 1);
+  const r = await page.evaluate(() => { const b = document.querySelector(".toast").getBoundingClientRect(); return { x: b.left, y: b.top, d: b.right, b: b.bottom, w: innerWidth, h: innerHeight }; });
+  assert.ok(r.x >= 0 && r.y >= 0 && r.d <= r.w && r.b <= r.h, "message entier à l'écran : " + JSON.stringify(r));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("échange : connexion coupée à l'application → à la reprise, la carte reçue déjà cochée est signalée", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 2, c: "", t: 1 } } } });
+  await page.locator('.trade[data-trade="t1"]').waitFor();
+  await nbNotes(page, 1);
+  await cocher(page, "sv01-003");
+  const orig = fake.handle.bind(fake);
+  let coupe = true;
+  fake.handle = (me, m, a) => { const r = orig(me, m, a); if(coupe && m === "respondTrade" && a[1] === "applied"){ coupe = false; throw new Error("network down"); } return r; };
+  Object.assign(fake.trades[0], { proposer_done: true, status: "completed", updated_at: new Date().toISOString() });
+  await revenir(page);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => items["sv01-003"].q), 1, "pas encore appliqué");
+  await revenir(page);
+  await page.locator(".toast").filter({ hasText: "la connexion avait coupé" }).waitFor({ timeout: 10000 });
+  assert.match(await texteToast(page), /1 carte reçue était peut-être déjà ajoutée à la main/);
+  assert.equal(await page.evaluate(() => items["sv01-003"].q), 2);
+  await page.context().close();
+});
+
+// Deux échanges m'apportent Carapuce, confirmés pendant mon absence : l'avertissement du 1er doit rester lisible
+test("échange : deux échanges appliqués d'un coup → le message du second n'efface pas l'avertissement du premier", { timeout: 60000 }, async () => {
+  const fake = serveur();
+  fake.trades.push({ ...fake.trades[0], id: "t2" });
+  const page = await openApp(env.browser, env.url, { fake, user: ALICE, hash: "echanges/propositions",
+    storage: { "pk.owned": { "sv01-001": true }, "pk.items": { "sv01-001": { q: 3, c: "", t: 2 } } } });
+  await page.locator('.trade[data-trade="t2"]').waitFor();
+  await nbNotes(page, 2);
+  await cocher(page, "sv01-003");
+  for(const t of fake.trades) Object.assign(t, { proposer_done: true, status: "completed", updated_at: new Date().toISOString() });
+  await revenir(page);
+  await page.waitForFunction(() => items["sv01-003"]?.q === 3, null, { timeout: 10000 });
+  const m = await texteToast(page);
+  assert.match(m, /peut-être déjà ajoutée à la main/);
+  assert.equal((m.match(/terminé/g) || []).length, 2, "les deux échanges dans le même message");
+  assert.equal(await quantite(page), 1, "deux Pikachu donnés par deux échanges : 3 → 1 (#198)");
+  await page.context().close();
+});

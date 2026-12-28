@@ -806,7 +806,17 @@
       if (!idCarteSur(id) || hasOwn(q, id)) continue;
       q[id] = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
     }
-    return { trade: t && t.id, q, avant };
+    // Cartes à RECEVOIR : ajoutées à la main avant la confirmation (carte en main, cochée ou scannée), l'échange les
+    // ajouterait une 2e fois. Seulement signalé (architecte : une hausse peut venir d'un booster — jamais d'ajout sauté)
+    const recu = {};
+    for (const card of tradeSides(t, me).receive) {
+      const id = card && card.card_id;
+      if (!idCarteSur(id) || hasOwn(recu, id)) continue;
+      recu[id] = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+    }
+    const note = { trade: t && t.id, q, avant };
+    if (Object.keys(recu).length) note.recu = recu;
+    return note;
   }
   /* La note d'accord, sans les cartes qu'un AUTRE échange terminé depuis a données (sur cet appareil ou un autre) :
    * leur baisse n'est pas un retrait à la main — deux échanges acceptés donnant chacun un Pikachu en retiraient un seul
@@ -815,17 +825,24 @@
   const MARGE_ACCORD = 10 * 60000;
   function accordUtile(accord, t, trades, me) {
     if (!isObj(accord) || !isObj(accord.q) || !t || accord.trade !== t.id) return null;
-    const depuis = Number(accord.at) || 0, q = {};
+    const depuis = Number(accord.at) || 0, q = {}, recu = {};
     for (const id of Object.keys(accord.q)) if (idCarteSur(id)) q[id] = accord.q[id];
+    if (isObj(accord.recu)) for (const id of Object.keys(accord.recu)) if (idCarteSur(id)) recu[id] = accord.recu[id];
     for (const u of Array.isArray(trades) ? trades : []) {
-      if (!u || u.id === t.id || u.status !== "completed" || (u.proposer !== me && u.recipient !== me)) continue;
+      // Seulement un échange déjà APPLIQUÉ par moi (ici ou ailleurs) : terminé mais pas encore appliqué, ses cartes ne
+      // sont pas encore dans ma collection (deux échanges terminés ensemble s'annulaient la protection — testeur)
+      if (!u || u.id === t.id || u.status !== "completed" || !((u.proposer === me && u.proposer_applied) || (u.recipient === me && u.recipient_applied))) continue;
       // Terminé AVANT la note : déjà compté dans la quantité notée. Liste notée (sans horloge) ; à défaut (ancienne note),
       // la date du serveur avec une marge
       if (Array.isArray(accord.avant)) { if (accord.avant.includes(u.id)) continue; }
       else { const quand = Date.parse(u.updated_at); if (isFinite(quand) && quand < depuis - MARGE_ACCORD) continue; }
       for (const card of tradeSides(u, me).give) if (card && hasOwn(q, card.card_id)) delete q[card.card_id];
+      // Une carte qu'un autre échange m'a apportée depuis : sa hausse n'est pas un ajout à la main
+      for (const card of tradeSides(u, me).receive) if (card && hasOwn(recu, card.card_id)) delete recu[card.card_id];
     }
-    return { ...accord, q };
+    const out = { ...accord, q };
+    if (isObj(accord.recu)) out.recu = recu;
+    return out;
   }
   function applyTrade(collection, t, me, accord) {
     const c = normalize(JSON.parse(JSON.stringify(normalize(collection))));
@@ -841,6 +858,17 @@
         if (avant > maintenant) deja[id] = avant - maintenant;
       }
     }
+    // Exemplaires apparus depuis l'accord sur une carte à recevoir : peut-être ajoutée à la main — signalé, jamais sauté
+    const hausse = {};
+    if (isObj(accord) && t && accord.trade === t.id && isObj(accord.recu)) {
+      for (const id of Object.keys(accord.recu)) {
+        if (!idCarteSur(id)) continue;
+        const avant = Math.max(0, Math.floor(Number(accord.recu[id]) || 0));
+        const maintenant = hasOwn(c.owned, id) && c.owned[id] ? normalizeItem(c.items[id]).q : 0;
+        if (maintenant > avant) hausse[id] = maintenant - avant;
+      }
+    }
+    const enPlus = [];
     for (const card of give) {
       const id = card && card.card_id;
       if (!idCarteSur(id)) continue;
@@ -869,7 +897,9 @@
         c.ownedMeta[id] = { name: texteSur(card.name, id), set: texteSur(card.set_name, idSet(id)), setId, n: texteSur(card.num, ""), img: imageSure(card.img) };
       }
       summary.added++;
+      if (hausse[id] > 0) { hausse[id]--; enPlus.push(id); }
     }
+    if (enPlus.length) summary.enPlus = enPlus;
     return { collection: c, summary };
   }
 

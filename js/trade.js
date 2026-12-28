@@ -365,21 +365,32 @@
     if(change) LS.set("pk.tradeAccord", toutes);
   }
   const oublierAccord = id => { const toutes = accords(), k = me() + ":" + id; if(Object.prototype.hasOwnProperty.call(toutes, k)){ delete toutes[k]; LS.set("pk.tradeAccord", toutes); } };
+  // Échanges appliqués ici pendant cette séance : reportés sur la liste lue par accordUtile, même si un chargement
+  // concurrent l'a remplacée par une réponse antérieure à l'application (relecteur)
+  const appliquesIci = new Set();
+  const avecAppliques = liste => liste.map(u => appliquesIci.has(u.id) && u.status === "completed"
+    ? (u.proposer === me() ? { ...u, proposer_applied: true } : { ...u, recipient_applied: true }) : u);
   const appliquerIci = (t, recup) => {
     // La collection ENTIÈRE (classeurs compris) : la version réduite de ce module n'a pas les classeurs,
     // et remplacer la collection par elle les supprimait tous, sur tous les appareils.
     const toutes = accords(), k = me() + ":" + t.id;
-    const accord = C.accordUtile(Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null, t, trades, me());
+    const accord = C.accordUtile(Object.prototype.hasOwnProperty.call(toutes, k) ? toutes[k] : null, t, avecAppliques(trades), me());
     const { collection: next, summary } = C.applyTrade(Cloud.collection(), t, me(), accord);
     oublierAccord(t.id);
     Cloud.replaceCollection(next);
     if(t.proposer === me()) t.proposer_applied = true; else t.recipient_applied = true;
+    appliquesIci.add(t.id);
     // L'état de l'échange change avec la collection : la liste affichée suit (« Terminée », plus d'« Annuler »).
     // Avant, le redessin venait de collectionReplaced, qui ne redessine plus les Propositions (relecteur)
     if(view === "trades" && Trade.tab === "propositions" && !/^#(u|p)\//.test(location.hash)) renderProposals();
-    const deja = summary.deja.length;
-    toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
-      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité.` : ""), deja ? 9000 : undefined);
+    // Le message est rendu (pas affiché) : un passage qui applique plusieurs échanges les dit en UN message — sinon le
+    // 2e remplaçait le 1er et son avertissement n'était jamais lu (testeur)
+    const deja = summary.deja.length, enPlus = (summary.enPlus || []).length;
+    const noms = ids => { const tous = (t.give || []).concat(t.receive || []);
+      return [...new Set(ids.map(id => (tous.find(c => c && c.card_id === id) || {}).name || id))].join(", "); };
+    return { long: !!(deja || enPlus), texte: `Échange avec ${t.partner_pseudo || "ton partenaire"} terminé${recup ? " (la connexion avait coupé)" : ""} : ${summary.added} carte(s) ajoutée(s), ${summary.removed} retirée(s) ✓`
+      + (deja ? ` — ${deja > 1 ? `${deja} cartes déjà retirées` : "1 carte déjà retirée"} à la main depuis l'accord : pas retirée${deja > 1 ? "s" : ""} une 2e fois. Vérifie ${deja > 1 ? "leur" : "sa"} quantité : ${noms(summary.deja)}.` : "")
+      + (enPlus ? ` — ${enPlus > 1 ? `${enPlus} cartes reçues étaient` : "1 carte reçue était"} peut-être déjà ajoutée${enPlus > 1 ? "s" : ""} à la main : vérifie ${enPlus > 1 ? "leur" : "sa"} quantité : ${noms(summary.enPlus)}.` : "") };
   };
   // Un seul passage à la fois : au démarrage, deux chargements des échanges le lançaient en parallèle sur la
   // même liste ; le 2e recevait « not allowed » et effaçait la note du 1er dont la réponse s'était perdue.
@@ -414,6 +425,10 @@
     catch(e){ return false; }
     try{ noterAccords(); }catch(e){ console.warn(e); }
     const aAppliquer = trades.filter(t => C.tradeActions(t, me()).includes("apply"));
+    const messages = [];
+    // Durée selon la longueur : deux échanges avec avertissements font plusieurs centaines de caractères (relecteur)
+    const dire = () => { if(!messages.length) return; const texte = messages.map(m => m.texte).join(" • ");
+      toast(texte, messages.some(m => m.long) || messages.length > 1 ? Math.min(20000, Math.max(9000, texte.length * 50)) : undefined); };
     // Réponse perdue à un passage précédent : le serveur dit maintenant « appliqué » pour moi
     for(const [, n] of Object.entries(notes()).filter(([k]) => k.startsWith(prefixe))){
       const t = trades.find(x => x.id === n.trade);
@@ -424,8 +439,8 @@
       const verdict = C.tradeRecovery(Cloud.collection(), n, t, me());
       if(verdict === "keep") continue;
       setNote(t.id, null);
-      if(verdict === "apply") appliquerIci(t, true);
-      else if(verdict === "changed") toast(`Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.`, 9000);
+      if(verdict === "apply") messages.push(appliquerIci(t, true));
+      else if(verdict === "changed") messages.push({ long: true, texte: `Échange avec ${t.partner_pseudo || "ton partenaire"} : la connexion avait coupé et ces cartes ont changé depuis. Vérifie qu'il est bien dans ta collection.` });
     }
     for(const t of aAppliquer){
       setNote(t.id, { ...C.tradeNote(Cloud.collection(), t, me()), at: Date.now() });
@@ -436,9 +451,10 @@
         if(/not allowed/.test(e && e.message || "")) setNote(t.id, null);
         continue;
       }
-      appliquerIci(t, false);
+      messages.push(appliquerIci(t, false));
       setNote(t.id, null);
     }
+    dire();
     return true;
   }
   setInterval(() => { if(Cloud.user && document.visibilityState === "visible") loadTrades().catch(() => {}); }, 120000);
