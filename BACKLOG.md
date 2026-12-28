@@ -19,6 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (22 h). Santé : main vert, déploiement vert. Évolution : les
+  deux agents ont choisi seuls la même chose — l'historique de valeur d'un classeur ignorait le « Prix de référence » :
+  passer de la moyenne 30 j au plus bas inscrivait une baisse « marché » inventée, reprise dans 7 j / 30 j / 1 an
+  (reproduit). Désaccord : l'architecte ne corrigeait que « marché » (le total gardait le saut : « −12 € » avec
+  « marché 0 · cartes 0 ») ; l'avocat : le total aussi, et ne pas réécrire le relevé de la veille (sinon un 2e relevé le
+  même jour perd la correction). Retenu l'avocat. `B.record(..., mode)` note le mode ; relevé précédent d'un autre mode
+  recoté à la volée, saut gardé à part (`rf`) et retiré du total de `evolution` ; mode et `rf` gardés à l'import ;
+  mode dans la signature de `recordHist`. Tests unitaires + e2e (rouges sur main). Relecteur GO, testeur VERT.
+  Limites notées : la courbe garde une marche et sa légende dit « le reste suit le marché » (retouche visible → accord
+  propriétaire) ; relevés anciens sans mode : 1er changement encore compté en marché ; carte sans prix au moment du
+  changement : `known()` reprend l'ancien mode (comme `recordValue`) ; jours importés d'un appareil réglé autrement
+  raccordés sans `rf`. Écartés cette passe : (a) tick du scanner en vol — meilleur second choix ; (c) mode changé dans
+  un autre onglet ; (d) date impossible (fichier trafiqué) ; (e) composeur ouvert ; (f) focus hors écran.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-28 (20 h). Santé : déploiement Pages relancé (vert ; la panne
   d'artefacts de GitHub de 17-19 h est passée) — #202 en ligne. Évolution : le choix de l'avocat à 18 h. Dans le
   scanner simple, une recherche tapée ou une photo RATÉE (aucune carte, panne, hors ligne, photo illisible) laissait

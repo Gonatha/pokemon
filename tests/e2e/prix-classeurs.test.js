@@ -45,3 +45,21 @@ test("prix de référence changé, liste des classeurs défilée : la page ne re
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// Le changement de prix ne doit pas apparaître comme une baisse « marché » dans la fenêtre de valeur
+test("prix de référence changé : la fenêtre de valeur n'invente ni baisse de marché ni évolution", async () => {
+  const prices = { "sv01-001": { v: 2, t: Date.now(), cm: { avg30: 10, low: 1, trend: 5 } } };
+  const hier = require("../../js/core.js").localDay(new Date(Date.now() - 864e5));
+  const hist = { b1: { days: [{ d: hier, v: 10, mk: 0, ch: 0 }], snap: { d: hier, mode: "avg30", cards: { "sv01-001": [1000, 1] } }, prev: null } };
+  const page = await openApp(env.browser, env.url, { hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: classeur }, "pk.prices": prices, "pk.binderHist": hist } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => /10,00/.test(document.querySelector(".bd-value b")?.textContent || ""));
+  await changerMode(page, "low");
+  await page.waitForFunction(() => /1,00/.test(document.querySelector(".bd-value b")?.textContent || "") && !/10,00/.test(document.querySelector(".bd-value b").textContent));
+  await page.locator(".bd-value").click();
+  const evo = await page.locator("#bdDlg .bf-evo").first().innerText();
+  assert.match(evo, /marché 0,00\s€/, evo);
+  assert.doesNotMatch(evo, /9,00/, evo);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
