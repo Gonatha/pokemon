@@ -4715,6 +4715,7 @@ function stopCamera(){
 }
 function openScanner(){
   scan.added = 0; scan.paused = false; scan.cands = []; scan.votes = {}; scan.tries = 0;
+  scan.demande = (scan.demande || 0) + 1;   // une recherche d'avant la fermeture ne répond pas dans ce scanner
   sdlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
     <div class="scan">
       <div><h2>Scanner une carte</h2>
@@ -4823,9 +4824,22 @@ async function scanTick(){
     if(sdlg.open && !scan.paused) scheduleScan(120);
   }
 }
+// Recherche (saisie, photo) ratée : la caméra reprend sa lecture, le message d'échec reste affiché. Avant, la lecture
+// restait en pause sans le dire jusqu'à fermer le scanner (avocat). Pas si une recherche plus récente a démarré, si
+// une carte est proposée, ni pendant « Prix en direct » ou le mode continu.
+function relireApresEchec(n){
+  // Caméra pas encore prête (autorisation, démarrage) : la pause est levée quand même, startCamera lancera la lecture
+  // (testeur, architecte : sinon elle restait en pause pour toujours)
+  if(n !== scan.demande || !sdlg.open || scan.cands.length || scan.live || window.DirectPrices?.on) return;
+  scan.paused = false; scan.votes = {}; scan.tries = 0;
+  if(scan.stream) scheduleScan(900);
+}
 async function onScanPhoto(e){
   const f = e.target.files[0]; e.target.value = ""; if(!f) return;
   scan.paused = true; clearTimeout(scan.timer);
+  const n = scan.demande = (scan.demande || 0) + 1;
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche (vidéo rendue à sa taille, cadre neutre)
+  sdlg.querySelector(".scan")?.classList.remove("has-res"); sdlg.querySelector(".scan-frame")?.classList.remove("hit");
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Lecture de la photo…</div>`;
   const url = URL.createObjectURL(f);
@@ -4833,19 +4847,25 @@ async function onScanPhoto(e){
     const img = new Image(); img.src = url; await img.decode();
     const r = await readPhoto(img);
     const cands = await findCards(r);
+    if(n !== scan.demande) return;   // une autre recherche a démarré : son résultat seul compte
     if(cands.length) showCands(cands, r.nums[0]?.raw);
     else if(cands.panne) out.innerHTML = `<p class="sub">Photo lue, mais impossible de retrouver la carte : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte reconnue sur cette photo${r.nums.length ? ` (n° lu : ${esc(r.nums[0].raw)})` : ""}. Prends-la de plus près, à plat et sans reflet, ou tape son numéro ci-dessous.</p>`;
-  }catch(err){ out.innerHTML = isNetError(err)
+  }catch(err){ if(n === scan.demande) out.innerHTML = isNetError(err)
     ? `<p class="sub">Photo lue, mais pas de connexion pour retrouver la carte. Réessaie quand tu as du réseau.</p>`
-    : `<p class="sub">Lecture impossible (${esc(err.message || err)}).</p>`; }
-  finally{ URL.revokeObjectURL(url); }
+    // Image indécodable seulement ; le reste (moteur de lecture absent hors ligne…) n'est pas la faute de la photo (relecteur)
+    : err && err.name === "EncodingError" ? `<p class="sub">Cette photo n'a pas pu être lue. Choisis une autre image (JPEG ou PNG), ou tape le numéro de la carte ci-dessous.</p>`
+    : `<p class="sub">Lecture impossible pour le moment : vérifie ta connexion et réessaie, ou tape le numéro de la carte ci-dessous.</p>`; }
+  finally{ URL.revokeObjectURL(url); relireApresEchec(n); }
 }
 async function onScanManual(e){
   e.preventDefault();
   const q = sdlg.querySelector("#scanQ").value.trim(); if(!q) return;
   window.track?.("scan_manual");
   scan.paused = true; clearTimeout(scan.timer);
+  const n = scan.demande = (scan.demande || 0) + 1;
+  scan.cands = [];   // la proposition d'avant est remplacée par cette recherche (vidéo rendue à sa taille, cadre neutre)
+  sdlg.querySelector(".scan")?.classList.remove("has-res"); sdlg.querySelector(".scan-frame")?.classList.remove("hit");
   const out = sdlg.querySelector(".scan-out");
   out.innerHTML = `<div class="loader"><span class="spin"></span>Recherche…</div>`;
   // « 025 165 », « 025-165 »… valent « 025/165 » (le « / » est loin sur un clavier de téléphone) ; `q` reste la
@@ -4856,14 +4876,16 @@ async function onScanManual(e){
   const nameText = qn.replace(/[A-Za-z]{0,4}\s?\d{1,3}\s?\/\s?[A-Za-z]{0,4}\d{1,3}/g, "").trim();
   try{
     const cands = await findCards({nums, nameText});
+    if(n !== scan.demande) return;   // une autre recherche a démarré : son résultat seul compte
     if(cands.length){ showCands(cands, nums[0]?.raw); scan.tape = q; }   // proposition issue de la saisie
     else if(cands.panne) out.innerHTML = `<p class="sub">Recherche impossible : ${esc(causeRecherche(cands.panne))}. Réessaie dans un instant.</p>`;
     else out.innerHTML = `<p class="sub">Aucune carte trouvée pour « ${esc(q)} ». Essaie son numéro tel qu'imprimé en bas de la carte (ex. <b>025/165</b>) ou son nom (ex. <b>Dracaufeu</b>).</p>`;
   }catch(err){
-    out.innerHTML = isNetError(err)
+    if(n === scan.demande) out.innerHTML = isNetError(err)
       ? `<p class="sub">Pas de connexion : impossible de chercher cette carte pour l'instant. Réessaie quand tu as du réseau (les extensions déjà ouvertes restent consultables).</p>`
       : `<p class="sub">Recherche impossible pour le moment (${esc(err.message || err)}). Réessaie dans un instant.</p>`;
   }
+  relireApresEchec(n);
 }
 function candImg(c){ return imgOf(c.id, c.image)?.l || ""; }
 function showCands(cands, readNum){

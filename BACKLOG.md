@@ -19,6 +19,20 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-28 (20 h). Santé : déploiement Pages relancé (vert ; la panne
+  d'artefacts de GitHub de 17-19 h est passée) — #202 en ligne. Évolution : le choix de l'avocat à 18 h. Dans le
+  scanner simple, une recherche tapée ou une photo RATÉE (aucune carte, panne, hors ligne, photo illisible) laissait
+  `scan.paused` vrai : la caméra ne lisait plus rien, sans le dire, jusqu'à fermer le scanner. `relireApresEchec(n)` :
+  la lecture reprend, le message d'échec reste affiché ; pas si une recherche plus récente a démarré (`scan.demande`),
+  si une carte est proposée, ni pendant « Prix en direct » ou le mode continu. tests/e2e/scanner-reprise.test.js
+  (rouge sur main).
+  Architecte, relecteur (NO-GO) et testeur (ROUGE) ont convergé : recherche ratée AVANT que la caméra soit prête →
+  pause pour toujours (la garde `!scan.stream` sautait la reprise) ; une proposition précédente laissait la vidéo
+  réduite (`has-res`) et le cadre vert. Corrigés, plus : nouvelle numérotation à l'ouverture du scanner (un résultat
+  d'avant la fermeture ne s'affiche plus dans le suivant) ; photo illisible → message en français (était l'erreur
+  anglaise du navigateur). Noté : un `scanTick` déjà en vol au moment de l'échec peut encore proposer une carte d'une
+  image antérieure (fenêtre étroite).
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (18 h). Santé : deux déploiements Pages sur push en échec
   (« No artifacts named github-pages » une seconde après un téléversement réussi — délai du service d'artefacts de
   GitHub) ; relancé par `workflow_dispatch`, vert. La note du 28/12 16 h l'attribuait à une relance : corrigée (panne
