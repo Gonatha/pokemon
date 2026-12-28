@@ -31,7 +31,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   Relecteur NO-GO (tests) : la 1re pastille EST la couleur par défaut — « couleur inchangée » passait pour rien ; le
   test palette ne lisait pas les couleurs → 2e pastille, couleurs vérifiées. Testeur : couleur personnalisée refusée,
   le sélecteur gardait la valeur refusée (rechoisir la même ne redemandait rien) → il revient à la précédente.
-  Message propre à la palette (« Annuler : la photo reste, seules les couleurs de l'intérieur changent »). Noté,
+  Message propre à la palette (« Annuler : la photo reste, le reste de la palette s'applique »). Noté,
   préexistant : une palette ou une couleur de fond/page masque sans question les photos de fond et de page (gardées
   sur l'appareil, mais plus exportées).
 

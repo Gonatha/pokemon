@@ -2804,7 +2804,7 @@
       };
       d.querySelectorAll("[data-scope]").forEach(s => s.onclick = () => { scope = s.dataset.scope; d.querySelectorAll("[data-scope]").forEach(z => z.setAttribute("aria-pressed", String(z === s))); });
       // Palette : avec une photo de couverture, on demande ; refusé, la photo reste et seules les couleurs changent
-      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto("Appliquer aussi cette palette à la couverture ? La photo de couverture sera retirée de cet appareil.\n\nAnnuler : la photo reste, seules les couleurs de l'intérieur changent."); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
+      d.querySelectorAll("[data-pal]").forEach(s => s.onclick = () => { const p = B.PALETTES.find(z => z.id === s.dataset.pal); lacherPhoto("Appliquer aussi cette palette à la couverture ? La photo de couverture sera retirée de cet appareil.\n\nAnnuler : la photo reste, le reste de la palette s'applique."); const y = store.get(b.id); y.color = p.cover; y.bg = p.bg; y.pageBg = {}; store.save(y); render(true); });
       d.querySelectorAll("[data-val]").forEach(s => s.onclick = () => apply(s.dataset.val));
       // Refusée : le sélecteur revient à la couleur d'avant (sinon rechoisir la même ne redemanderait rien — testeur)
       d.querySelector("#bsColor").onchange = e => { if (apply(e.target.value)) e.target.defaultValue = e.target.value; else e.target.value = e.target.defaultValue; };
