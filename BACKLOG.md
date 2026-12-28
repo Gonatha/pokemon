@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-28 (18 h). Santé : deux déploiements Pages sur push en échec
+  (« No artifacts named github-pages » une seconde après un téléversement réussi — délai du service d'artefacts de
+  GitHub) ; relancé par `workflow_dispatch`, vert. La note du 28/12 16 h l'attribuait à une relance : corrigée (panne
+  intermittente, même remède ; le workflow ne se change pas sans le propriétaire). Évolutions : l'architecte a
+  reproduit que changer le « Prix de référence » laissait les classeurs (liste et classeur ouvert) aux anciens prix
+  sous « Prix utilisé : le plus bas » → `BinderUI.refresh()` comme `collectionReplaced` (une ligne). L'avocat : dans
+  le scanner simple, une recherche ou une photo ratée arrête la lecture caméra sans le dire → 2e évolution.
+  Relecteur GO ; testeur ROUGE : la liste des classeurs défilée remontait en haut au changement de prix (`renderList`
+  fait `scrollTo(0)`) → `refresh()` garde la position (vaut aussi pour la synchro). Notés (relecteur) : l'historique
+  d'un classeur ignore le mode de prix (un changement de mode apparaît comme une variation « marché ») ;
+  `pk.priceMode` changé dans un autre onglet n'est peut-être pas relu.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (16 h). Santé d'abord : le déploiement de main après #194
   (autre session) avait échoué — artefact « github-pages » en double après une relance ; redéployé avec succès par
   un nouveau lancement (infra, pas de code). La CI « Bout en bout » de main a mis ~40 min (vert). Évolution : le

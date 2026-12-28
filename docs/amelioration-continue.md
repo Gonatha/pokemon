@@ -104,6 +104,8 @@ garde-fous. Chaque passe laisse une **trace écrite** (`BACKLOG.md`), même sans
   son rythme ou l'arrêter à tout moment.
 
 - **Déploiement GitHub Pages en échec, tests verts ?** Lire l'erreur avant de toucher au code : « Multiple artifacts
-  named github-pages » vient d'une RELANCE d'exécution (2e artefact) — un nouveau lancement du workflow
-  (`workflow_dispatch`) suffit ; ne jamais « réparer » le code pour une panne d'infrastructure (passe du 28/12, 16 h).
+  named github-pages » ou « No artifacts named github-pages » (une seconde après un téléversement réussi) sont des
+  pannes intermittentes du service d'artefacts de GitHub — un nouveau lancement du workflow (`workflow_dispatch`)
+  suffit ; vérifier le déploiement après chaque fusion ; ne jamais « réparer » le code pour une panne
+  d'infrastructure, et le workflow ne se modifie pas sans le propriétaire (passes du 28/12, 16 h et 18 h).
 

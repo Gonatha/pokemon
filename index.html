@@ -4142,7 +4142,9 @@ $("#gTrend").addEventListener("click", openValueHistory);
 $("#priceMode").value = priceMode;
 $("#priceMode").addEventListener("change", e => {
   priceMode = e.target.value; LS.set("pk.priceMode", priceMode);
-  updateGlobal(); if(current) renderSet(); else if(view === "trades") majEchanges();
+  // Classeurs (liste ou classeur ouvert) aussi : avant, ils restaient aux anciens prix sous « Prix utilisé : … »
+  // (architecte). refresh() ne redessine que si un classeur ou la liste est à l'écran
+  updateGlobal(); if(current) renderSet(); else if(view === "trades") majEchanges(); else window.BinderUI?.refresh();
   toast("Prix utilisé : " + MODE_LABEL[priceMode].toLowerCase());
 });
 
