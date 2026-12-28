@@ -115,6 +115,10 @@ parte en Pull Request. Tu es sceptique par métier.
 - **Un rendu DIFFÉRÉ (écouteur `close`, minuteur, fin de chargement) ?** Il revérifie l'ADRESSE au moment de
   rendre — `view` et l'onglet survivent à un « retour » — et relit l'état à restituer (focus, dépliés, défilement)
   APRÈS l'attente, pas avant ; une fiche ouverte entre-temps reporte le rendu à sa fermeture (#169).
+- **Un libellé d'AFFICHAGE devient une donnée ENREGISTRÉE (nom de fiche, nom d'extension) ?** Remonte à sa source
+  et liste ses valeurs de repli (« Carte n° 003 », un identifiant, un code d'extension « sv01 », un nom anglais) :
+  chacune serait synchronisée et publiée. Ne passe que les valeurs réelles, et marque une donnée provisoire pour que
+  la vraie la remplace toujours (#180).
 - **Un focus rendu après redessin ?** Repère chaque liste par une CLÉ stable, jamais par son rang (une liste vidée
   devient un message et décale les autres) ; essaie le focus HORS carte (titre de volet, onglet, lien sans `id`) et
   une cible tombée dans un volet replié : le repli doit viser un élément atteignable. Toute fenêtre ouverte (fiche,

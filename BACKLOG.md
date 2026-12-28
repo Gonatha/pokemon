@@ -33,6 +33,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   de repli « Carte n° 003 » comme nom, et la fiche provisoire l'enregistrait → `nomConnu` (seulement fiche ou
   extension apprise). Aussi : extension inconnue → pas de nom (plus « sv01 ») ; marque `prov` pour que la vraie fiche
   la remplace toujours, même anglaise pendant une panne.
+  Fusionné : #180.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (0 h, 2e évolution). Défaut préexistant trouvé par le
   testeur et le relecteur de #176 : déplacer une page (« Voir les pages », mode « Modifier ») déplaçait cartes et
