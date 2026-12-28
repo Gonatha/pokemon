@@ -36,6 +36,7 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
   « historique récupéré pour N classeurs ». Notés : classeur ouvert avant l'import dans la même séance → la ligne du
   jour garde `mk:0` jusqu'au rechargement ; l'import de #189 (core.js) accepte encore une date impossible ; jours de deux appareils aux collections différentes entremêlés → le détail
   « marché / cartes » ne s'additionne pas ; l'historique non récupéré (mémoire pleine) n'est pas dit.
+  Fusionné : #195.
 
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (10 h, 2e évolution). Le choix de l'architecte : impression des
   cartes manquantes préparée HORS LIGNE (fiches de remplacement), puis réseau revenu — retoucher « PDF » ou
