@@ -985,9 +985,11 @@
   }
   // Recherche tapée par l'utilisateur : « ecarlate » trouve « Écarlate », « salameche » « Salamèche »,
   // « coeur » « Cœur », l'apostrophe courbe des téléphones vaut l'apostrophe droite. `q` vide : tout passe.
+  // Le tiret vaut une espace : « dracaufeu ex » trouve « Dracaufeu-ex », « porygon z » « Porygon-Z » (avocat).
   function searchFold(s) {
     return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-      .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[\u2018\u2019\u02bc`´]/g, "'").replace(/\s+/g, " ").trim();
+      .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[\u2018\u2019\u02bc`´]/g, "'")
+      .replace(/[-\u2010\u2011]/g, " ").replace(/\s+/g, " ").trim();
   }
   function textMatches(q, ...champs) {
     const f = searchFold(q);
@@ -1171,13 +1173,17 @@
   // Formes d'un nom à demander à TCGdex, qui compare le texte tel quel alors que ses noms mélangent « ' » et
   // « ’ » selon les extensions (« d'Alola » : 39 cartes, « d’Alola » : 103 autres) et écrivent « œ » (« cœur »).
   // Un iPhone tape « ’ » par défaut, un clavier « ' » et « oe » : sans ces variantes, des cartes manquaient.
-  // Rend le texte, ses deux apostrophes et sa forme « œ », sans doublon (4 au plus).
+  // Un suffixe de carte s'écrit tantôt avec une espace, tantôt avec un tiret (« Dracaufeu ex » : 1 carte ;
+  // « Dracaufeu-ex » : 20 autres) : l'autre forme est demandée aussi, juste après le texte (jamais évincée).
+  // Rend le texte, l'autre forme du suffixe, ses deux apostrophes et sa forme « œ », sans doublon (4 au plus).
   function nameVariants(t) {
     const base = String(t ?? "").replace(/\s+/g, " ").trim();
     if (!base) return [];
     const droit = base.replace(/[\u2018\u2019\u02bc`´]/g, "'"), courbe = droit.replace(/'/g, "\u2019");
     const lie = x => x.replace(/OE/g, "Œ").replace(/Oe/g, "Œ").replace(/oe/g, "œ");
-    return [...new Set([base, droit, courbe, lie(droit), lie(courbe)])].slice(0, 4);
+    const s = /^(.*?\S)(\s*-\s*| )(ex|gx|v|vmax|vstar)$/i.exec(base);
+    const suffixe = s ? s[1] + (s[2].includes("-") ? " " : "-") + s[3] : null;
+    return [...new Set([base, suffixe, droit, courbe, lie(droit), lie(courbe)].filter(Boolean))].slice(0, 4);
   }
   /* Fiche enregistrée d'une carte cochée (`ownedMeta`) : nom, extension, n°, image. Une carte affichée en ANGLAIS
    * dans une app en français (base française en panne, ou carte absente du français) est marquée `en:true` : dès que
@@ -1227,16 +1233,24 @@
   }
   // Cartes trouvées par leur nom : nom identique, puis qui commence par le texte, puis qui le contient ;
   // à égalité, l'extension la plus récente d'abord. Sans doublon. Renvoie les `max` premières et le total.
-  function rankCardsByName(cards, texts, setRank, max) {
+  // `tapes` : nombre des premiers `texts` venus de la saisie (les suivants : nom de Pokémon deviné). À rang égal, une
+  // carte trouvée par la saisie passe avant une carte trouvée par le nom deviné (avant : « dracaufeu ex » montrait
+  // d'abord les « Dracaufeu » tout court — avocat). Omis : tous comptent pareil.
+  function rankCardsByName(cards, texts, setRank, max, tapes) {
     // searchFold : « ’ » = « ' », « œ » = « oe » (avant : « N’s Zoroark » ne classait pas « N's Zoroark »)
-    const qs = (texts || []).map(searchFold).filter(Boolean), seen = new Map();
+    const liste = (texts || []).map((t, i) => [searchFold(t), tapes == null || i < tapes ? 0 : 1]).filter(x => x[0]);
+    const seen = new Map();
     for (const c of cards || []) {
       if (!c || !c.id || seen.has(c.id)) continue;
       const f = searchFold(c.name);
-      const r = Math.min(9, ...qs.map(q => f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9));
-      if (r < 9) seen.set(c.id, { c, r, s: setRank(idSet(c.id)) ?? -1 });
+      let r = 9, src = 1;
+      for (const [q, o] of liste) {
+        const x = f === q ? 0 : f.startsWith(q) ? 1 : f.includes(q) ? 2 : 9;
+        if (x < r || (x === r && o < src)) { r = x; src = o; }
+      }
+      if (r < 9) seen.set(c.id, { c, r, src, s: setRank(idSet(c.id)) ?? -1 });
     }
-    const all = [...seen.values()].sort((a, b) => a.r - b.r || b.s - a.s || a.c.id.localeCompare(b.c.id));
+    const all = [...seen.values()].sort((a, b) => a.r - b.r || a.src - b.src || b.s - a.s || a.c.id.localeCompare(b.c.id));
     return { total: all.length, cards: all.slice(0, max).map(x => x.c) };
   }
   // Ordre « classeur » pour des cartes de plusieurs extensions : extension (selon setRank, la plus

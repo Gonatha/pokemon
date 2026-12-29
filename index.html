@@ -1833,7 +1833,7 @@ function rafraichirRepliAccueil(){
   // Fiche ouverte : rien n'est réécrit sous elle (le navigateur y rendra le focus) ; sa fermeture recalcule
   if(!box?.isConnected || box.hidden || !repliAccueil || $("#dlg").open) return;
   const a = document.activeElement, fid = box.contains(a) ? a.dataset.carte : null;
-  const r = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), repliAccueil.noms, setRank, 6);
+  const r = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), repliAccueil.noms, setRank, 6, repliAccueil.tapes);
   // Plus aucune carte : le message d'avant ; une carte recochée ailleurs ensuite y revient (repliAccueil gardé)
   $("#homeCardsT").innerHTML = r.total ? titreRepli(repliAccueil.repli, r) : repliAccueil.vide;
   box.dataset.repli = r.total ? "1" : "";
@@ -1857,7 +1857,8 @@ function renderHomeCards(){
     // Le nom exact du Pokémon retrouve ses accents (« evoli » → « Évoli »)
     const poke = CardfolioCore.pokemonHints(pokeNamesList, text, lang, 1)[0];
     // Et chaque nom sous ses deux apostrophes et sa forme « œ » : TCGdex compare le texte tel quel
-    const noms = [...new Set([text, poke?.name].filter(Boolean).flatMap(CardfolioCore.nameVariants))];
+    const tapes = CardfolioCore.nameVariants(text);   // d'abord la saisie (et son autre forme « -ex » / « ex »)
+    const noms = [...new Set(tapes.concat(poke?.name ? CardfolioCore.nameVariants(poke.name) : []))];
     let list = [], horsLigne = false;
     // Chaque réponse compte : une variante injoignable n'efface pas ce que les autres ont trouvé (testeur). « Il
     // faut une connexion » seulement si rien n'est trouvé et qu'une demande a échoué faute de réseau.
@@ -1869,19 +1870,19 @@ function renderHomeCards(){
     if(!box.isConnected) return;   // accueil quitté : rien à toucher (la mémoire appartient au nouvel accueil)
     if($("#homeQ").value.trim() !== text){ homeScroll = null; return; }   // la saisie a changé entre-temps
     const range = homeRange === text; homeRange = null; homeAttente = false;   // « Rechercher » avant les cartes : ce rendu seul
-    let r = CardfolioCore.rankCardsByName(list, noms, setRank, 6), repli = "";
+    let r = CardfolioCore.rankCardsByName(list, noms, setRank, 6, tapes.length), repli = "";
     const vide = horsLigne ? "Cartes : il faut une connexion pour les chercher" : enPanne ? `Cartes : ${Number(enPanne.status) ? "le service ne répond pas pour le moment" : esc(causeRecherche(enPanne))}` : "";
     // Sans réseau (ou service en panne) : « est-ce que je l'ai ? » trouve quand même réponse dans les cartes
     // possédées enregistrées sur l'appareil (avocat : en boutique, sans réseau). Rien trouvé : message inchangé —
     // jamais « tu ne l'as pas » (une fiche ancienne peut manquer de nom).
     if(!r.total && (horsLigne || enPanne)){
-      const m = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), noms, setRank, 6);
+      const m = CardfolioCore.rankCardsByName(CardfolioCore.cartesPossedees(owned, ownedMeta), noms, setRank, 6, tapes.length);
       // Le titre dit la vraie cause : le service (réponse en erreur) ou le réseau (aucune réponse) — avant, une coupure
       // réseau d'une seule langue s'annonçait « Le service ne répond pas » (comme `causeRecherche`)
       if(m.total){ r = m; repli = horsLigne ? "Hors ligne" : Number(enPanne.status) ? "Le service ne répond pas" : navigator.onLine === false ? "Hors ligne" : "Le réseau ne répond pas"; }
     }
     box.dataset.repli = repli ? "1" : "";
-    repliAccueil = repli ? { noms, repli, vide } : null;
+    repliAccueil = repli ? { noms, tapes: tapes.length, repli, vide } : null;
     if(!r.total && !horsLigne && !enPanne) return cacher();
     box.hidden = false;
     $("#homeCardsT").innerHTML = repli ? titreRepli(repli, r) : vide || `Cartes <small>${r.total > r.cards.length ? `${r.cards.length} sur ${r.total}` : r.total}</small>`;
