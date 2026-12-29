@@ -1952,3 +1952,20 @@ test("recherche : le tiret vaut une espace, l'autre forme du suffixe est demand�
   // Un nom deviné EXACT garde la tête face à une saisie seulement contenue
   assert.deepEqual(C.rankCardsByName(cartes, ["aufeu", "Dracaufeu"], rang, 6, 1).cards.map(c => c.id), ["sv03-006", "base1-4", "sv03-125"]);
 });
+
+// Le tiret replié ne doit rien casser autour : filtre d'extensions par nom ou identifiant, numéros imprimés,
+// recherche dans une extension
+test("recherche au tiret : identifiants d'extension, numéros et recherche dans une extension inchangés", () => {
+  assert.ok(C.textMatches("sv03.5", "151", "sv03.5"), "identifiant à point");
+  assert.ok(!C.textMatches("sv03.5", "151", "sv035"), "le point reste un point");
+  assert.ok(C.textMatches("tk-bw-e", "Kit du dresseur", "tk-bw-e"), "identifiant à tiret : replié des deux côtés");
+  assert.ok(C.textMatches("tk bw", "Kit du dresseur", "tk-bw-e"));
+  const porygon = { name: "Porygon-Z", localId: "007", set: { name: "Tempête" } };
+  for (const q of ["porygon z", "porygon-z", "porygon z 7", "porygon-z 007/165"]) assert.ok(C.cardMatches(q, porygon), q);
+  assert.ok(!C.cardMatches("porygon z 8", porygon));
+  assert.ok(C.cardMatches("tg01", { name: "Mew", localId: "TG01" }));
+  assert.ok(C.cardMatches("001/165", { name: "Mew", localId: "001" }));
+  assert.ok(!C.cardMatches("001/165", { name: "Mew", localId: "165" }), "la partie après la barre ne compte pas");
+  // Un identifiant de carte tapé n'est pas un numéro : il ne ramène pas des cartes au hasard
+  assert.ok(!C.cardMatches("sv01-001", { name: "Mew", localId: "001" }));
+});

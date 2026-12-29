@@ -1074,3 +1074,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : une leçon d'un cycle se cherche aussitôt dans son MIROIR (écrire un jour / lire un jour). Une fonction de
   date se teste avec `TZ=America/Montreal` et `TZ=Pacific/Kiritimati npm test`, et avec des jours impossibles.
 - Action : point ajouté à la liste du testeur.
+
+### 2026-12-29 — [boucle + testeur] Un contrôle négatif a failli effacer le correctif
+- Contexte : passe de 4 h (#212, recherche « dracaufeu ex »). Pour le contrôle négatif, la boucle a remplacé `js/core.js`
+  par sa version de main via `git show origin/main:js/core.js > js/core.js`, puis l'a « restauré » depuis une copie
+  prise PLUS TÔT, avant une correction de la regex : la correction a disparu sans bruit. Repérée seulement parce
+  qu'un compteur (`grep -c`) a été relu ; réappliquée avant le commit.
+- Leçon : un contrôle négatif copie la version COURANTE juste avant l'échange (une copie par contrôle, jamais une
+  ancienne), et vérifie après restauration que `git diff --stat` est identique à avant. Ou, plus sûr : commit d'abord,
+  puis `git stash` / `git checkout origin/main -- fichier` et `git checkout HEAD -- fichier` pour revenir.
+- Action : point ajouté à la liste du testeur.

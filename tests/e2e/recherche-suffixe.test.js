@@ -41,3 +41,44 @@ for(const tape of ["dracaufeu ex", "Dracaufeu-EX"]){
     await page.context().close();
   });
 }
+
+// Sans réseau : « dracaufeu-ex » retrouve mes cartes, qu'elles s'écrivent avec espace ou tiret, les « ex » d'abord —
+// au premier rendu ET quand la liste est recalculée (deux chemins distincts dans index.html)
+const meta = (id, name) => ({ name, set: "Extension", setId: id.split("-")[0], n: id.split("-")[1], img: null });
+const MES_CARTES = {
+  "pk.owned": { "sv01-004": true, "sv01-125": true, "sv02-010": true },
+  "pk.ownedMeta": { "sv01-004": meta("sv01-004", "Dracaufeu ex"), "sv01-125": meta("sv01-125", "Dracaufeu-ex"),
+    "sv02-010": meta("sv02-010", "Dracaufeu"), "sv02-011": meta("sv02-011", "Dracaufeu") },
+};
+const ordreAccueil = page => page.locator("#homeCards [data-carte]").evaluateAll(l => l.map(e => e.dataset.carte));
+
+test("hors ligne : « dracaufeu-ex » trouve mes cartes, les « ex » d'abord, même après un recalcul", async () => {
+  const page = await openApp(env.browser, env.url, { storage: MES_CARTES, prepare: ctx => ctx.route(/\/v2\/\w+\/cards\?/, r => r.abort()) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#homeQ").fill("dracaufeu-ex");
+  await page.locator("#homeCardsT", { hasText: "tes cartes qui correspondent" }).waitFor();
+  const premier = await ordreAccueil(page);
+  assert.deepEqual(premier.slice(0, 2).sort(), ["sv01-004", "sv01-125"], "les « ex » d'abord : " + premier.join(", "));
+  assert.equal(premier[2], "sv02-010");
+  await page.evaluate(() => { owned["sv02-011"] = true; LS.set("pk.owned", owned); rafraichirRepliAccueil(); });
+  await page.locator('#homeCards [data-carte="sv02-011"]').waitFor();
+  const apres = await ordreAccueil(page);
+  assert.deepEqual(apres.slice(0, 2).sort(), ["sv01-004", "sv01-125"], "les « ex » toujours d'abord : " + apres.join(", "));
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("classeur, « Choisir mes cartes » : « dracaufeu ex » propose aussi « Dracaufeu-ex », pas « Dracaufeu »", async () => {
+  const page = await openApp(env.browser, env.url, { storage: MES_CARTES, hash: "classeurs" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator(".bl-empty [data-act=new]").click();
+  await page.locator('#bwFoot [data-go="2"]').click();
+  await page.locator('.bw-kind[data-kind="pick"]').click();
+  for(const tape of ["dracaufeu ex", "dracaufeu-ex"]){
+    await page.locator("#bwPickQ").fill(tape);
+    await page.waitForFunction(() => document.querySelectorAll(".bw-pick").length === 2);
+    assert.deepEqual((await page.locator(".bw-pick").evaluateAll(l => l.map(b => b.dataset.pick))).sort(), ["sv01-004", "sv01-125"], tape);
+  }
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});

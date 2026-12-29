@@ -107,6 +107,9 @@ npm run test:all    # tout
 - **Toute logique de date passe `npm test` sous `TZ=America/Montreal` et `TZ=Pacific/Kiritimati`**, et reçoit des
   jours impossibles (« 2026-02-31 », « 2026-13-01 ») : un jour lu en UTC recule d'un jour à l'ouest, et une date
   construite par `new Date(a, m, j)` déborde sur un voisin plausible au lieu d'être invalide (#211).
+- **Contrôle négatif sans perte** : commite d'abord, puis `git checkout origin/main -- <fichier>`, lance, et reviens par
+  `git checkout HEAD -- <fichier>` ; vérifie `git diff --stat` identique avant/après. Jamais une copie prise plus tôt
+  (#212 : une correction effacée sans bruit).
 
 ## Ce que tu produis
 

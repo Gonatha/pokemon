@@ -985,7 +985,8 @@
   }
   // Recherche tapée par l'utilisateur : « ecarlate » trouve « Écarlate », « salameche » « Salamèche »,
   // « coeur » « Cœur », l'apostrophe courbe des téléphones vaut l'apostrophe droite. `q` vide : tout passe.
-  // Le tiret vaut une espace : « dracaufeu ex » trouve « Dracaufeu-ex », « porygon z » « Porygon-Z » (avocat).
+  // Le tiret vaut une espace : « dracaufeu ex » trouve « Dracaufeu-ex », « porygon z » « Porygon-Z » (avocat) — dans
+  // les filtres locaux (extension, classeur, mes cartes) ; l'accueil en ligne ne demande à TCGdex que les suffixes.
   function searchFold(s) {
     return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
       .replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[\u2018\u2019\u02bc`´]/g, "'")

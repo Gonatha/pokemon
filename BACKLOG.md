@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-29 (4 h). Santé : main vert. Désaccord : l'architecte proposait
+  le service worker (API TCGdex en « réseau d'abord » dans un cache au nom fixe : en ligne, la réponse d'HIER est
+  servie et `priceFromCard` la date de « maintenant » — prix périmé pris pour frais, inscrit dans l'historique ; et
+  `api-${VERSION}` vidé à chaque version, ce qui efface les fiches gardées hors ligne). L'avocat : « dracaufeu ex »
+  (comme on le dit) ne trouve pas « Dracaufeu-ex » (comme TCGdex l'écrit : 20 cartes manquées) et les « Dracaufeu »
+  tout court passent devant. Retenu l'avocat d'abord : logique pure testée, risque faible ; le service worker touche
+  le hors-ligne d'abord (NO-GO du 22/12 sur un cache au nom fixe) → prochaine passe, avec sa mesure de lenteur.
+  `searchFold` : tiret = espace ; `nameVariants` : l'autre forme d'un suffixe ex/gx/v/vmax/vstar, en 2e position ;
+  `rankCardsByName(..., tapes)` : la saisie avant le nom deviné, à rang égal. Tests unitaires + e2e (rouges sur main).
+  Relecteur GO, testeur VERT. Notés : « porygon z » / « ho oh » ne trouvent toujours rien à l'accueil en ligne
+  (`pokemonHints` plie avec `fold`, qui garde le tiret ; TCGdex répond [] à « porygon z ») ; « N’s Zoroark ex » ne
+  demande pas « N's Zoroark-ex » (limite de 4 requêtes) ; une saisie « - » seule laisse tout passer dans les filtres.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-29 (2 h). Santé : main vert, déploiement vert. Les deux agents ont
   trouvé seuls le même défaut, suite de la leçon « jour UTC » (#208) : un jour « AAAA-MM-JJ » passé à `new Date()` vaut
   minuit UTC et s'affichait la VEILLE à l'ouest de Greenwich (Québec, Antilles) — « sortie le 30 mars 2023 » pour
