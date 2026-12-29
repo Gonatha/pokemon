@@ -19,6 +19,21 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-29 (6 h). Santé : main vert. Évolution : la piste de
+  l'architecte gardée à 4 h. En ligne, le service worker servait la fiche d'une carte (elle porte le prix) depuis sa
+  copie et la page la datait de « maintenant » : un prix de la semaine passée passait pour frais 24 h et entrait dans
+  l'historique ; et `api-${VERSION}` était vidé à chaque version (fiches perdues hors ligne). Désaccord : l'architecte
+  proposait « réseau d'abord » pour les fiches ; l'avocat, que rouvrir une fiche reste instantané (l'écran de
+  chargement remplace toute la fiche ; 3 s vides sur mauvais réseau) → copie de moins de 24 h servie directement, la
+  fraîcheur que l'app applique déjà aux prix ; « Actualiser les prix » force le réseau. Retenu : les deux. `fiches-v1`
+  (nom fixe, 2000), copie marquée `X-Cardfolio-Copie`, réseau d'abord au-delà de 24 h (copie si hors ligne, 5xx, 403,
+  408, 429, 3 s de silence ; 404 passe ; JSON seulement ; âge ≥ 0) ; la page date le prix avec la copie et ne remplace
+  pas un prix connu plus récent. Listes, extensions et recherches inchangées (cache de la page). Tests : bac à sable
+  sw.test.js, e2e routes (prix-copie) et VRAI service worker dans Chromium (sw-fiche), rouges sur main. Relecteur GO
+  (vérifié dans Chromium), testeur VERT. Notés : « Actualiser les prix » sur réseau lent reçoit la copie et annonce
+  « Prix à jour » (compter les `copie` à part) ; fiches de `api-v1.23.1` perdues une dernière fois ; au-delà de 24 h,
+  montrer tout de suite image, case et dernier prix daté puis actualiser (avocat — le vrai remède à l'écran vide).
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-29 (4 h). Santé : main vert. Désaccord : l'architecte proposait
   le service worker (API TCGdex en « réseau d'abord » dans un cache au nom fixe : en ligne, la réponse d'HIER est
   servie et `priceFromCard` la date de « maintenant » — prix périmé pris pour frais, inscrit dans l'historique ; et

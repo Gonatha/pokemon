@@ -110,6 +110,9 @@ npm run test:all    # tout
 - **Contrôle négatif sans perte** : commite d'abord, puis `git checkout origin/main -- <fichier>`, lance, et reviens par
   `git checkout HEAD -- <fichier>` ; vérifie `git diff --stat` identique avant/après. Jamais une copie prise plus tôt
   (#212 : une correction effacée sans bruit).
+- **Vrai service worker en e2e** (les helpers le bloquent) : contexte à toi avec service workers ; `context.route` voit
+  ses requêtes mais `setOffline` ne les coupe pas, et une route les rend toutes `cache: "reload"` (forcées) — pour une
+  voie « copie récente », remplace `fetch` dans le worker plutôt qu'une route (#213, tests/e2e/sw-fiche.test.js).
 
 ## Ce que tu produis
 
