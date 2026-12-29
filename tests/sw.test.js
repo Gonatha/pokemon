@@ -40,26 +40,30 @@ function monter() {
   };
   const ctx = vm.createContext({
     // Dans le navigateur, une adresse relative se lit depuis celle du service worker ; sous Node, il faut le dire
-    self: env.self, URL, Response, console,
+    self: env.self, URL, Response, Headers, console, setTimeout, clearTimeout,
     Request: class extends Request { constructor(u, o) { super(typeof u === "string" ? new URL(u, SCOPE).href : u, o); } },
     caches: { open: async n => ouvrir(n), keys: async () => [...caches.keys()], delete: async n => caches.delete(n) },
     fetch: async req => env.reseau(typeof req === "string" ? req : req.url),
   });
   vm.runInContext(SOURCE, ctx);
   // Une requête de la page : navigation (ouverture de l'app) ou script
-  env.demander = async (url, mode = "no-cors") => {
+  // `cache` : mode de cache de la requête (« no-cache » : demande forcée) ; `brut` : rend la Response elle-même
+  env.demander = async (url, mode = "no-cors", { cache = "default", brut = false } = {}) => {
     let p = null;
     const fond = [];
-    ecouteurs.fetch({ request: { url: new URL(url, SCOPE).href, method: "GET", mode }, respondWith: x => { p = x; }, waitUntil: x => { fond.push(x); } });
+    ecouteurs.fetch({ request: { url: new URL(url, SCOPE).href, method: "GET", mode, cache }, respondWith: x => { p = x; }, waitUntil: x => { fond.push(x); } });
     const res = await p;
     await Promise.all(fond);
+    if (brut) return res;
     return res.type === "error" ? "ERREUR RÉSEAU" : await res.text();
   };
   // Installation / activation d'une version : rend vrai si l'installation a réussi
+  // Lance une requête sans attendre ses tâches de fond (waitUntil)
+  env.ecouter = (request, repondre, fond) => ecouteurs.fetch({ request: { ...request, url: new URL(request.url, SCOPE).href }, respondWith: repondre, waitUntil: fond });
   env.installer = async () => { let p; ecouteurs.install({ waitUntil: x => { p = x; } }); try { await p; return true; } catch { return false; } };
   env.activer = async () => { let p; ecouteurs.activate({ waitUntil: x => { p = x; } }); await p; };
   env.caches = caches;
-  env.ok = corps => () => new Response(corps, { status: 200 });
+  env.ok = corps => () => new Response(corps, { status: 200, headers: { "content-type": "application/json" } });
   env.panne = () => new Response("ERREUR 503", { status: 503 });
   return env;
 }
@@ -153,15 +157,128 @@ test("sw : charger les prix d'une extension ne relit pas tout le cache de l'API 
   const sw = monter();
   let listes = 0;
   sw.reseau = sw.ok("{}");
-  await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-0");
+  // Des extensions (les fiches de cartes ont leur propre cache : test suivant)
+  await sw.demander("https://api.tcgdex.net/v2/fr/sets/x-0");
   const [nom, m] = [...sw.caches].find(([n]) => n.startsWith("api-"));
   const keys = m.keys.bind(m);
   m.keys = () => { listes++; return keys(); };
-  for (let i = 1; i <= 600; i++) await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-" + i);
+  for (let i = 1; i <= 600; i++) await sw.demander("https://api.tcgdex.net/v2/fr/sets/x-" + i);
   await new Promise(r => setTimeout(r, 20));
   assert.ok(listes <= 13, `${nom} listé ${listes} fois pour 600 cartes`);
   assert.ok(m.size <= 450, `plafond (400, à 50 près) : ${m.size}`);
 });
+
+test("sw : les fiches de cartes ne relisent pas tout leur cache à chaque carte, et leur plafond tient", async () => {
+  const sw = monter();
+  let listes = 0;
+  sw.reseau = sw.ok("{}");
+  await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-0");
+  const [nom, m] = [...sw.caches].find(([n]) => n.startsWith("fiches-"));
+  const keys = m.keys.bind(m);
+  m.keys = () => { listes++; return keys(); };
+  for (let i = 1; i <= 2600; i++) await sw.demander("https://api.tcgdex.net/v2/fr/cards/x-" + i);
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(listes <= 53, `${nom} listé ${listes} fois pour 2600 cartes`);
+  assert.ok(m.size <= 2050, `plafond (2000, à 50 près) : ${m.size}`);
+});
+
+/* ---------------- Fiches de cartes (elles portent le prix) ---------------- */
+const FICHE = "https://api.tcgdex.net/v2/fr/cards/sv01-004";
+const vieillir = (sw, ms) => {   // la copie rangée date de `ms` plus tôt
+  const m = [...sw.caches].find(([n]) => n.startsWith("fiches-"))[1];
+  for (const [k, r] of m) { const h = new Headers(r.headers); h.set("X-Cardfolio-Copie", String(Date.now() - ms)); m.set(k, new Response(r.body, { status: r.status, headers: h })); }
+};
+
+test("sw : fiche en ligne — copie de moins de 24 h servie tout de suite ; plus vieille, le prix du jour", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("PRIX-HIER");
+  assert.equal(await sw.demander(FICHE, "cors"), "PRIX-HIER");
+  sw.reseau = sw.ok("PRIX-DU-JOUR");
+  assert.equal(await sw.demander(FICHE, "cors"), "PRIX-HIER", "moins de 24 h : rouvrir une fiche reste instantané");
+  assert.equal(await sw.demander(FICHE, "cors", { cache: "no-cache" }), "PRIX-DU-JOUR", "« Actualiser les prix » force le réseau");
+  sw.reseau = sw.ok("PRIX-DE-DEMAIN");
+  vieillir(sw, 25 * 3600e3);
+  assert.equal(await sw.demander(FICHE, "cors"), "PRIX-DE-DEMAIN", "avant : la copie d'hier, datée « maintenant » par la page");
+});
+
+test("sw : fiche hors ligne, en panne ou 429 — la copie, marquée de sa vraie date ; un 404 reste un 404", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("COPIE");
+  await sw.demander(FICHE, "cors");
+  vieillir(sw, 3 * 864e5);
+  for (const reseau of [HORS_LIGNE_F, sw.panne, () => new Response("trop", { status: 429 })]) {
+    sw.reseau = reseau;
+    const res = await sw.demander(FICHE, "cors", { brut: true });
+    assert.equal(await res.text(), "COPIE");
+    const date = Number(res.headers.get("X-Cardfolio-Copie"));
+    assert.ok(Math.abs(Date.now() - 3 * 864e5 - date) < 60e3, "la date d'origine de la copie, pas « maintenant »");
+  }
+  sw.reseau = () => new Response("{}", { status: 404 });
+  assert.equal((await sw.demander(FICHE, "cors", { brut: true })).status, 404, "carte absente en français : repli anglais intact");
+});
+
+test("sw : fiche — réseau muet 3 s : la copie ; la réponse tardive met la copie à jour", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("COPIE");
+  await sw.demander(FICHE, "cors");
+  vieillir(sw, 2 * 864e5);
+  let repondre;
+  sw.reseau = () => new Promise(ok => { repondre = ok; });
+  const t0 = Date.now();
+  const fond = [];
+  // Requête à la main : `demander` attend aussi la réponse tardive (waitUntil)
+  let res = null;
+  sw.ecouter({ url: FICHE, method: "GET", mode: "cors", cache: "default" }, r => { res = r; }, f => fond.push(f));
+  assert.equal(await (await res).text(), "COPIE");
+  assert.ok(Date.now() - t0 >= 2900, "après 3 s d'attente");
+  repondre(new Response("TARDIVE", { status: 200, headers: { "content-type": "application/json" } }));
+  await Promise.all(fond);
+  await new Promise(r => setTimeout(r, 50));   // l'écriture est confiée à waitUntil une fois la réponse arrivée
+  await Promise.all(fond);
+  sw.reseau = sw.ok("NE DEVRAIT PAS ÊTRE DEMANDÉ");
+  assert.equal(await sw.demander(FICHE, "cors"), "TARDIVE", "la copie rangée est celle du réseau, de moins de 24 h");
+});
+
+test("sw : les fiches survivent à une nouvelle version (avant : vidées à chaque mise à jour, perdues hors ligne)", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("FICHE");
+  await sw.demander(FICHE, "cors");
+  await sw.activer();
+  sw.caches.set("fiches-v1-ancienne-version-autre", new Map());
+  sw.caches.set("api-v0.0.1", new Map());
+  await sw.activer();
+  assert.ok(sw.caches.has("fiches-v1"), "le cache des fiches est gardé");
+  assert.ok(!sw.caches.has("api-v0.0.1"), "les anciens caches versionnés partent toujours");
+  sw.reseau = HORS_LIGNE_F;
+  assert.equal(await sw.demander(FICHE, "cors"), "FICHE");
+});
+
+test("sw : listes, extensions et recherches restent « cache d'abord » (rien ne ralentit)", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("HIER");
+  for (const u of ["https://api.tcgdex.net/v2/fr/sets/sv01", "https://api.tcgdex.net/v2/fr/cards?name=pikachu", "https://api.tcgdex.net/v2/fr/series"]) {
+    await sw.demander(u, "cors");
+    sw.reseau = sw.ok("AUJOURD'HUI");
+    assert.equal(await sw.demander(u, "cors"), "HIER", u);
+    sw.reseau = sw.ok("HIER");
+  }
+});
+
+test("sw : fiche — une page d'erreur en 200 n'est pas rangée, un 403 rend la copie, une horloge reculée ne rajeunit rien", async () => {
+  const sw = monter();
+  sw.reseau = sw.ok("BONNE");
+  await sw.demander(FICHE, "cors");
+  vieillir(sw, 2 * 864e5);
+  sw.reseau = () => new Response("<html>incident</html>", { status: 200, headers: { "content-type": "text/html" } });
+  assert.equal(await sw.demander(FICHE, "cors"), "<html>incident</html>", "rendue cette fois, telle quelle");
+  sw.reseau = () => new Response("refusé", { status: 403 });
+  assert.equal(await sw.demander(FICHE, "cors"), "BONNE", "la page d'erreur n'a pas remplacé la copie ; 403 : la copie");
+  vieillir(sw, -2 * 864e5);   // copie « du futur » : l'horloge de l'appareil a reculé
+  sw.reseau = sw.ok("DU JOUR");
+  assert.equal(await sw.demander(FICHE, "cors"), "DU JOUR");
+});
+
+const HORS_LIGNE_F = () => { throw new TypeError("Failed to fetch"); };
 
 /* ---------------- Images des cartes ---------------- */
 const HORS_LIGNE = () => { throw new TypeError("Failed to fetch"); };

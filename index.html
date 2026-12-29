@@ -1418,13 +1418,16 @@ const T = (fr, en) => lang === "fr" ? fr : en;
 const PASSAGER = new Set([408, 429]);
 // `facultatif` : un complément dont on peut se passer (ex. l'anglais d'une extension déjà chargée en
 // français) — abandonné au bout du délai même sans copie, au lieu de bloquer l'affichage.
-async function getJSON(path, cacheKey, maxAge, { facultatif = false } = {}){
+// `fraiche` : demande au service worker d'ignorer sa copie récente (« Actualiser les prix »). Une copie servie par lui
+// porte sa date (X-Cardfolio-Copie) : rendue dans `copie` (ms) pour qu'un prix ne soit jamais daté « maintenant » à tort.
+async function getJSON(path, cacheKey, maxAge, { facultatif = false, fraiche = false } = {}){
   const c = cacheKey ? LS.get(cacheKey) : null, copie = c && typeof c === "object" && "d" in c;
   if(copie && Date.now() - c.t < maxAge) return c.d;
   let r, d;
   // Sans copie, on attend autant qu'il faut (rien d'autre à montrer) ; avec une copie, pas plus de 5 s
   // (l'ouverture d'une extension enchaîne 4 appels : 20 s au pire sur un réseau qui ne répond pas)
-  const delai = (copie || facultatif) && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : undefined;
+  const delai = (copie || facultatif) && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {};
+  if(fraiche) delai.cache = "no-cache";
   try{ r = await fetch(API + path, delai); }
   catch(e){ if(copie) return c.d; throw e; }
   if(!r.ok){
@@ -1434,6 +1437,8 @@ async function getJSON(path, cacheKey, maxAge, { facultatif = false } = {}){
   try{ d = await r.json(); }
   catch(e){ if(copie) return c.d; throw e; }
   if(cacheKey) LS.set(cacheKey, {t:Date.now(), d});
+  const date = Number(r.headers?.get?.("X-Cardfolio-Copie"));
+  if(date > 0 && d && typeof d === "object" && !Array.isArray(d)) d.copie = date;
   return d;
 }
 
@@ -1493,19 +1498,26 @@ const MODE_LABEL = {avg30:"Moyenne 30 jours Cardmarket", trend:"Tendance Cardmar
 const PV = 2; // version du cache de prix
 function priceFresh(id){ const c = prices[id]; return c && c.v === PV && Date.now() - c.t < DAY; }
 // surPanne : appelée si le prix n'a pas pu être vérifié en anglais (panne, réseau), donc à redemander
-async function priceFromCard(card, id, surPanne){
+async function priceFromCard(card, id, surPanne, fraiche){
   let p = compactPricing(card.pricing) || {}, enEnPanne = false;
+  // Date du prix : celle de la copie servie par le service worker, sinon maintenant (avant : toujours maintenant —
+  // une copie de la semaine passée passait pour fraîche 24 h et entrait dans l'historique de valeur — architecte)
+  let t = card.copie > 0 ? card.copie : Date.now();
   // Les vieilles cartes n'ont parfois un prix que dans la version anglaise de la base
   // (fiche déjà anglaise, `en` : c'est elle, inutile de la redemander)
   if(!p.cm && lang !== "en" && !card.en){
     try{
-      const en = await getJSON(`/en/cards/${encodeURIComponent(id)}`);
+      const en = await getJSON(`/en/cards/${encodeURIComponent(id)}`, null, 0, { fraiche });
+      if(en.copie > 0) t = Math.min(t, en.copie);
       const pe = compactPricing(en.pricing) || {};
       if(pe.cm) p.cm = pe.cm;
       if(!p.tp && pe.tp) p.tp = pe.tp;
     }catch(e){ enEnPanne = CardfolioCore.estInjoignable(e); }   // un 404 reste une vraie absence de prix
   }
-  const neuf = {v:PV, t:Date.now(), ...p, r:card.rarity || null};
+  const neuf = {v:PV, t, ...p, r:card.rarity || null};
+  // Un prix déjà connu plus récent que cette copie n'est pas remplacé par elle (hors ligne : la copie d'avant-hier)
+  const connu = prices[id];
+  if(t < Date.now() - 6e4 && connu && connu.v === PV && connu.t > t) return connu;
   // Version anglaise injoignable (panne, réseau) : un prix connu n'est ni effacé ni remplacé par un « pas de prix »
   // déclaré frais pour 24 h — avant, la valeur de la collection baissait sans raison (architecte)
   if(enEnPanne && !neuf.cm){
@@ -1520,17 +1532,18 @@ async function priceFromCard(card, id, surPanne){
   return prices[id];
 }
 // Fiche d'une carte dans la langue choisie, sinon en anglais (cartes absentes de la base française)
-async function getCard(id){
-  try{ return await getJSON(`/${lang}/cards/${encodeURIComponent(id)}`); }
+async function getCard(id, fraiche){
+  const o = { fraiche: !!fraiche };
+  try{ return await getJSON(`/${lang}/cards/${encodeURIComponent(id)}`, null, 0, o); }
   // Repli sur l'anglais : la carte est marquée `en` (sa fiche enregistrée sera réécrite au retour du français),
   // et `provisoire` si le français est en panne (un 404, lui, veut dire que la carte n'existe pas en français)
-  catch(e){ if(lang === "en") throw e; return { ...(await getJSON(`/en/cards/${encodeURIComponent(id)}`)), en: true, provisoire: CardfolioCore.estInjoignable(e) }; }
+  catch(e){ if(lang === "en") throw e; return { ...(await getJSON(`/en/cards/${encodeURIComponent(id)}`, null, 0, o)), en: true, provisoire: CardfolioCore.estInjoignable(e) }; }
 }
 async function fetchPrice(id, force){
   if(!force && priceFresh(id)) return prices[id];
   // La carte reçue pour son prix sert aussi à sa fiche : l'ouvrir ensuite n'attend plus le réseau
   let e = null;
-  const p = getCard(id), prix = p.then(card => priceFromCard(card, id, () => { e.prix = null; }));   // prix en panne : la fiche le redemandera
+  const p = getCard(id, force), prix = p.then(card => priceFromCard(card, id, () => { e.prix = null; }, force));   // prix en panne : la fiche le redemandera
   e = garderFiche(id, p, prix);
   return prix;
 }
@@ -3321,7 +3334,8 @@ function garderFiche(id, p, prix){
   const k = lang + ":" + id, e = { p, prix, t: Date.now(), recue: false };
   const oublier = () => { if(ficheCache.get(k) === e) ficheCache.delete(k); };
   // Une réponse de secours (anglais pendant une panne du français) ne se garde pas : la fiche redemandera le français
-  p.then(card => { e.recue = true; if(card.provisoire) oublier(); }, oublier);
+  // Une vieille copie servie faute de réseau non plus : la fiche redemandera le réseau (et son prix daté d'origine)
+  p.then(card => { e.recue = true; if(card.provisoire || card.copie > 0 && Date.now() - card.copie > DAY) oublier(); }, oublier);
   ficheCache.delete(k);   // remise en fin de file : la plus ancienne part la première
   ficheCache.set(k, e);
   while(ficheCache.size > 300) ficheCache.delete(ficheCache.keys().next().value);   // ≈ 3 Ko par carte

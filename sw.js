@@ -6,23 +6,29 @@
    - Polices Google            -> cache d'abord (stale-while-revalidate)
    - Images des cartes (assets)-> cache d'abord (immuables), redemandées en CORS pour pouvoir
                                   être mises en cache ; cache au nom fixe, gardé entre les versions
-   - API TCGdex                -> cache d'abord + rafraîchissement en arrière-plan
+   - API TCGdex                -> cache d'abord + rafraîchissement en arrière-plan (listes, extensions, recherches)
+   - Fiches de cartes (prix)   -> copie de moins de 24 h, sinon réseau d'abord (copie si hors ligne, panne ou 3 s
+                                  sans réponse) ; copie marquée de sa date (X-Cardfolio-Copie) ; cache au nom fixe
    - Moteur OCR (jsDelivr)     -> cache d'abord (scanner de cartes)
 */
 "use strict";
 
-const VERSION = "v1.23.1";
+const VERSION = "v1.23.2";
 const SHELL  = `shell-${VERSION}`;
 const FONTS  = `fonts-${VERSION}`;
 // Nom fixe : les images des cartes (immuables) survivent aux mises à jour de l'app
 const IMAGES = "images-v2";
 const PETITES = "images-petites-v1";   // nom fixe aussi
 const API    = `api-${VERSION}`;   // versionné : borne l'âge de ce que sert « cache d'abord » (prix)
+// Fiches de cartes (`/cards/{id}`, elles portent le prix) : nom fixe, gardées entre les versions (avant : vidées à
+// chaque mise à jour, les fiches vues disparaissaient hors ligne). L'âge est borné autrement : réseau d'abord au-delà
+// de 24 h, et la date de la copie suit le prix dans la page.
+const FICHES = "fiches-v1";
 const OCR    = "ocr-tesseract-5.1.1";   // nom fixe : le moteur (≈ 5 Mo) survit aux mises à jour de l'app
 // Empreintes des cartes (« Prix en direct », 1,6 Mo) : pas dans la coquille, prises au premier usage. Le nom suit
 // le contenu du fichier (8 premiers caractères de son SHA-256, écrits par scripts/prix-direct/build.py).
 const PRINTS = "prints-c8395a52";
-const KEEP = new Set([SHELL, FONTS, IMAGES, PETITES, API, OCR, PRINTS]);
+const KEEP = new Set([SHELL, FONTS, IMAGES, PETITES, API, FICHES, OCR, PRINTS]);
 
 // Fichiers de base de l'app (chemins relatifs = compatible GitHub Pages / sous-dossier)
 const SHELL_ASSETS = [
@@ -57,6 +63,8 @@ const MAX_IMAGES = 3000; // plafond (≈ 150 Mo) pour ne pas saturer le stockage
 const MAX_PETITES = 4000; // ≈ 80 Mo de petites images
 const TRIM_EVERY = 50;   // on ne compte les entrées d'un cache qu'une écriture sur 50 (lister ses clés coûte)
 const MAX_API = 400;
+const MAX_FICHES = 2000;   // ≈ 3 Ko par fiche : quelques Mo
+const JOUR = 864e5, ATTENTE_FICHE = 3000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -177,6 +185,42 @@ async function staleWhileRevalidate(request, cacheName, max) {
   return hit || network || fetch(request);
 }
 
+// Fiche d'une carte. Avant : servie depuis la copie (stale-while-revalidate) et datée « maintenant » par la page — en
+// ligne, le prix de la dernière visite (des semaines plus tôt) passait pour frais et entrait dans l'historique de
+// valeur (architecte). Copie de moins de 24 h : servie tout de suite (la fraîcheur que l'app applique déjà aux prix ;
+// rouvrir une fiche reste instantané — avocat), sauf demande forcée (« Actualiser les prix » : cache « no-cache »).
+// Sinon le réseau ; la copie seulement s'il échoue, répond 5xx / 408 / 429, ou se tait 3 s. Un 404 passe (repli anglais).
+const marquer = async (res) => {
+  const h = new Headers(res.headers);
+  h.set("X-Cardfolio-Copie", String(Date.now()));
+  h.set("Access-Control-Expose-Headers", "X-Cardfolio-Copie");
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: h });
+};
+async function ficheFraiche(request, event) {
+  const cache = await caches.open(FICHES);
+  const hit = await cache.match(request);
+  const date = hit ? Number(hit.headers.get("X-Cardfolio-Copie")) || 0 : 0;
+  const forcee = request.cache === "no-cache" || request.cache === "reload";
+  // Âge positif aussi : une horloge reculée ferait passer une vieille copie pour fraîche (relecteur)
+  const age = Date.now() - date;
+  if (hit && !forcee && age >= 0 && age < JOUR) return hit;
+  const reseau = fetch(request).then(async (res) => {
+    // Seulement du JSON : une page d'erreur servie en 200 (incident) ne doit pas casser la fiche 24 h (relecteur)
+    if (res && res.ok && /json/i.test(res.headers.get("content-type") || "")) {
+      const ecrit = marquer(res.clone()).then(c => cache.put(request, c)).then(() => trimSometimes(FICHES, MAX_FICHES));
+      event.waitUntil(ecrit.catch(() => {}));
+    }
+    return res;
+  });
+  if (!hit) return reseau;
+  // Panne, limite ou refus passager (403 d'un pare-feu) : la copie. Un 404 / 410 passe (carte absente : repli anglais)
+  const repli = (res) => (res.status >= 500 || [403, 408, 429].includes(res.status) ? hit : res);
+  let minuteur;
+  const silence = new Promise((ok) => { minuteur = setTimeout(() => ok(hit), ATTENTE_FICHE); });
+  event.waitUntil(reseau.catch(() => {}).then(() => clearTimeout(minuteur)));
+  return Promise.race([reseau.then(repli, () => hit), silence]);
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -225,7 +269,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // API TCGdex (données & prix) : cache rapide + mise à jour en fond
+  // Fiche d'une carte (porte son prix) : voir ficheFraiche
+  if (host === "api.tcgdex.net" && /^\/v2\/[a-z-]+\/cards\/[^/]+$/.test(url.pathname)) {
+    event.respondWith(ficheFraiche(req, event));
+    return;
+  }
+
+  // API TCGdex (listes, extensions, recherches) : cache rapide + mise à jour en fond
   if (host === "api.tcgdex.net") {
     event.respondWith(staleWhileRevalidate(req, API, MAX_API));
     return;

@@ -1084,3 +1084,16 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   ancienne), et vérifie après restauration que `git diff --stat` est identique à avant. Ou, plus sûr : commit d'abord,
   puis `git stash` / `git checkout origin/main -- fichier` et `git checkout HEAD -- fichier` pour revenir.
 - Action : point ajouté à la liste du testeur.
+
+### 2026-12-29 — [testeur + relecteur + boucle] Tester un vrai service worker ; et encore une restauration ratée
+- Contexte : passe de 6 h (#213, fiches de cartes et date des prix). Le testeur a monté le VRAI `sw.js` dans Chromium
+  (contexte à lui, sans les helpers) et trouvé trois pièges de Playwright : `context.route` voit les requêtes du SW
+  mais `setOffline` ne les coupe pas (la route doit simuler la coupure) ; une route coupe le cache HTTP, donc le SW
+  reçoit TOUTE demande en `cache: "reload"` (forcée) — une voie « copie récente » n'y est jamais prise ; un
+  `waitForFunction` à prédicat asynchrone n'attend pas l'écriture du cache (boucle à la place). Le relecteur a, lui
+  aussi, vérifié en vrai Chromium qu'une Response construite par le SW est lisible par la page (en-tête compris).
+- La boucle a encore perdu une modification non committée : une commande de « nettoyage » (`git checkout HEAD -- sw.js`)
+  lancée en fin de ligne a annulé le durcissement qu'elle venait d'écrire. Repéré par un `grep -c` à 0, réappliqué.
+- Leçon : une modification se COMMITE avant tout contrôle négatif ou commande git de restauration (même leçon que
+  #212, appliquée trop tard) ; jamais de `checkout -- fichier` en fin d'une commande qui vient d'écrire ce fichier.
+- Action : pièges Playwright du SW ajoutés à la liste du testeur.
