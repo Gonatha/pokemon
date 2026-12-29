@@ -1044,14 +1044,18 @@
   // commencent par le texte, puis ceux dont un mot commence par le texte, puis ceux qui le contiennent ;
   // ordre alphabétique dans chaque groupe. keys(x) donne le ou les noms d'un élément (le meilleur compte,
   // et un élément trouvé par son premier nom passe avant ceux trouvés par un autre).
+  // Noms de Pokémon et d'illustrateurs comparés sans tiret, point ni deux-points (en plus des accents, de « œ » et
+  // de la forme de l'apostrophe) : « porygon z » trouve « Porygon-Z », « ho oh » « Ho-Oh », « m mime » « M. Mime »,
+  // « type 0 » « Type:0 » (avant : rien — architecte, avocat). Le nom officiel trouvé est ensuite demandé à TCGdex.
+  const nomFold = s => searchFold(s).replace(/[.:]/g, " ").replace(/\s+/g, " ").trim();
   function rankByText(items, text, keys, max) {
-    const q = fold(text);
+    const q = nomFold(text);
     if (!q) return [];
     const groups = [[], [], [], []];
     for (const x of items || []) {
       let best = 9, label = null, idx = 0;
       [].concat(keys(x)).forEach((k, i) => {
-        const f = fold(k);
+        const f = nomFold(k);
         if (!f) return;
         const r = f === q ? 0 : f.startsWith(q) ? 1 : f.split(/[\s\-.'’]+/).some(w => w.startsWith(q)) ? 2 : f.includes(q) ? 3 : 9;
         if (r < best) { best = r; label = k; idx = i; }
@@ -1151,12 +1155,19 @@
   // (« Dracaufeu », « drac », « Dracaufeu ex »). Propose au plus `max` Pokémon dont un mot du nom
   // commence par le texte, sans les suffixes de carte (ex, V, VMAX, VSTAR, GX…). Rien sous 2 lettres
   // ni pour un nombre (un numéro d'extension, pas un Pokémon). « Méga » / « M » en tête sont ignorés aussi.
-  const CARD_SUFFIX = /(?:[\s-]+(?:ex|gx|v|vmax|vstar|v-union|lv\.?\s?x|break|prime|legende|star|δ|delta))+\s*$/i;
+  const CARD_SUFFIX = /(?:[\s-]+(?:ex|gx|v|vmax|vstar|v[\s-]union|lv\.?\s?x|break|prime|legende|star|δ|delta))+\s*$/i;
   function pokemonHints(names, text, lang, max) {
-    const q = fold(text).replace(CARD_SUFFIX, "").replace(/^(?:mega[\s-]+|m\s+)/, "").trim();
-    if ((q.match(/\p{L}/gu) || []).length < 2) return [];
-    const word = name => fold(name).split(/[\s\-.'’]+/).some(w => w.startsWith(q)) || fold(name).startsWith(q);
-    return suggestPokemon(names, q, lang, 20).filter(x => word(x.name) || (x.other && word(x.other))).slice(0, max || 3);
+    const entier = nomFold(searchFold(text).replace(CARD_SUFFIX, ""));
+    // La saisie entière d'abord : « m mime » est M. Mime, pas « Méga » + Mime Jr. ; sinon sans « M » / « Méga »
+    // (« m dracaufeu », « mega dracaufeu » → Dracaufeu)
+    const essais = [entier, entier.replace(/^(?:mega |m )/, "").trim()];
+    for (const q of essais) {
+      if ((q.match(/\p{L}/gu) || []).length < 2) continue;
+      const word = name => nomFold(name).split(" ").some(w => w.startsWith(q)) || nomFold(name).startsWith(q);
+      const r = suggestPokemon(names, q, lang, 20).filter(x => word(x.name) || (x.other && word(x.other))).slice(0, max || 3);
+      if (r.length) return r;
+    }
+    return [];
   }
   // Meilleure carte pour deviner le Pokémon d'un nom tapé : nom identique, sinon qui commence par
   // le texte, sinon qui le contient ; à égalité le nom le plus court (« Mew » avant « Mewtwo »).

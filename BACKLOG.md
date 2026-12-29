@@ -19,6 +19,17 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-29 (10 h). Santé : main vert. Le « meilleur second » de 8 h :
+  à l'accueil en ligne, « porygon z » (0 carte, 18 avec le tiret), « ho oh » (0 / 40), « type 0 » (0 / 7), « roue de
+  fer » (0 / 6) ne devinaient pas le Pokémon, donc son nom officiel n'était pas demandé à TCGdex ; « m mime » devinait
+  Mime Jr. (« m » pris pour Méga) au lieu de M. Mime (34 cartes) — mesures de l'avocat. L'architecte : le plus petit
+  correctif (searchFold dans `pokemonHints` et `rankByText`, PAS dans `fold`, que `findIllustrators` utilise pour
+  dédoublonner) ; l'avocat : aussi point et deux-points, et la saisie entière avant « Méga ». Retenu les deux :
+  `nomFold`. Tests unitaire + 5 e2e (accueil, Explorer, illustrateur « jean paul »), rouges sur main. Relecteur GO,
+  testeur VERT. Notés : pas de gras dans la complétion pour « porygon z » (`markMatch` garde les tirets) ; « jean
+  paul » face à « Jean-Paul » et « Jean-Paul X » demande de choisir ; « porygon 2 », « mr mime », « hooh »,
+  « farfetch'd » toujours sans résultat.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-29 (8 h). Santé : main vert. Les deux agents ont choisi la suite
   de #213 : « Actualiser les prix » sur réseau lent (> 3 s), en panne ou limité reçoit les copies du service worker
   et annonçait « Prix à jour » (reproduit par l'architecte). Désaccord sur la détection : l'architecte, une marque
