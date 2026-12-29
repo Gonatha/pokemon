@@ -2824,7 +2824,7 @@
       const e = B.evolution(h, today, n);
       if (!e) return `<div class="bf-evo"><span>${l}</span><b>—</b><small>Historique en cours de constitution</small></div>`;
       const sign = x => (x > 0 ? "+" : x < 0 ? "−" : "") + eur(Math.abs(x));
-      return `<div class="bf-evo ${e.delta > 0 ? "up" : e.delta < 0 ? "down" : ""}"><span>${l}${e.full ? "" : " (depuis le " + new Date(e.from).toLocaleDateString("fr-FR") + ")"}</span><b>${sign(e.delta)}</b><small>marché ${sign(e.market)} · cartes ajoutées ou retirées ${sign(e.cards)}</small></div>`;
+      return `<div class="bf-evo ${e.delta > 0 ? "up" : e.delta < 0 ? "down" : ""}"><span>${l}${e.full ? "" : " (depuis le " + C.dateJour(e.from).toLocaleDateString("fr-FR") + ")"}</span><b>${sign(e.delta)}</b><small>marché ${sign(e.market)} · cartes ajoutées ou retirées ${sign(e.cards)}</small></div>`;
     }).join("");
     const top = v.top ? cardMeta(v.top.id) : null;
     const upd = lastUpdate(b);
@@ -2881,7 +2881,7 @@
     const marks = days.filter(x => Math.abs(x.ch || 0) >= 0.01).map(x => { const [px, py] = pt(x); return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.5"><title>${x.d} : cartes ${x.ch > 0 ? "ajoutées" : "retirées"} (${eur(x.ch)})</title></circle>`; }).join("");
     return `<figure class="bf-chart"><svg viewBox="-4 0 ${W + 8} ${H}" role="img" aria-label="Évolution de la valeur du classeur, de ${eur(days[0].v)} à ${eur(days[days.length - 1].v)}">
       <path d="${line}L${W} ${H}L0 ${H}Z" class="area"/><path d="${line}" class="line"/>${marks}</svg>
-      <figcaption>${new Date(days[0].d).toLocaleDateString("fr-FR")} → aujourd'hui · les points marquent les jours où des cartes ont été ajoutées ou retirées ; le reste de la courbe suit le marché.</figcaption></figure>`;
+      <figcaption>${C.dateJour(days[0].d).toLocaleDateString("fr-FR")} → aujourd'hui · les points marquent les jours où des cartes ont été ajoutées ou retirées ; le reste de la courbe suit le marché.</figcaption></figure>`;
   }
 
   /* ---------- Personnalisation des couleurs ---------- */

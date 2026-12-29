@@ -1912,3 +1912,17 @@ test("échange appliqué : une carte reçue déjà ajoutée à la main depuis l'
   // Note hostile : sans effet
   assert.doesNotThrow(() => C.applyTrade(apres, t, "moi", { trade: "t1", q: {}, recu: { constructor: 5, "s-2": "x" } }));
 });
+
+// Un jour « AAAA-MM-JJ » s'affiche ce jour-là dans tous les fuseaux (avant : minuit UTC → la veille au Québec)
+test("dateJour : un jour sans heure vaut midi local ; un horodatage est lu tel quel", () => {
+  const d = C.dateJour("2026-12-01");
+  assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()], [2026, 11, 1, 12]);
+  assert.equal(C.dateJour("2023-03-31").getDate(), 31);
+  const t = "2026-12-01T23:30:00Z";
+  assert.equal(C.dateJour(t).getTime(), Date.parse(t));
+  assert.ok(isNaN(C.dateJour("").getTime()));
+  assert.ok(isNaN(C.dateJour(undefined).getTime()));
+  assert.ok(isNaN(C.dateJour("n'importe quoi").getTime()));
+  assert.equal(C.dateJour("2024-02-29").getDate(), 29);
+  for (const faux of ["2026-02-29", "2026-02-31", "2026-13-01", "2026-00-00", "2026-12-32"]) assert.ok(isNaN(C.dateJour(faux).getTime()), faux);
+});

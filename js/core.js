@@ -1378,6 +1378,16 @@
     for (const c of valueChange(hist).down.cards) r[c.id] = { from: c.from, to: c.to };
     return r;
   }
+  // Date à AFFICHER pour un jour « AAAA-MM-JJ » sans heure : midi local. `new Date("2026-12-01")` vaut minuit à
+  // Greenwich, que `toLocaleDateString` montrait la veille à l'ouest (Québec, Antilles : « 30/11 » — architecte,
+  // avocat). Un horodatage complet (avec heure) est lu tel quel ; une valeur vide ou illisible rend une date invalide.
+  function dateJour(s) {
+    const m = typeof s === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return new Date(s);
+    // Jour impossible (« 2026-13-01 », « 2026-02-31 ») : invalide, pas un jour voisin plausible mais faux (testeur)
+    const d = new Date(+m[1], +m[2] - 1, +m[3], 12);
+    return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : new Date(NaN);
+  }
   // Date locale « AAAA-MM-JJ » (le jour de l'utilisateur, pas celui de Greenwich)
   function localDay(date) {
     const d = date || new Date(), z = (n) => String(n).padStart(2, "0");
@@ -1571,6 +1581,6 @@
     validPseudo, EVENT_NAMES, sanitizeEvent, newDeviceId, pickThumb,
     parseExploreHash, exploreHash, mergeLangCards, pokemonName, rankByText, findIllustrators, suggestPokemon, pokemonHints, setIdsToSave, withEnglish, progressOf, messageChargement, estInjoignable, causeRecherche, wellFormed, searchFold, textMatches, cardMatches, yieldToAccount, importStamp, bestNameMatch, rankCardsByName, nameVariants, sortBySetThenNum,
     cardNeighbors, swipeAxis, swipeVerdict, ficheChangee, cartesPossedees, ficheDe, ficheProvisoire, ficheIncomplete, restoreSelection, messageFiltre, prixApresPanne, saisieNumero,
-    HISTORY_DAYS, emptyHistory, normalizeHistory, importHistory, recordValue, valueChange, droppedCards, localDay,
+    HISTORY_DAYS, emptyHistory, normalizeHistory, importHistory, recordValue, valueChange, droppedCards, localDay, dateJour,
   };
 });
