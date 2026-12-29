@@ -19,6 +19,19 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-29 (0 h). Santé : main vert, déploiement vert. Désaccord :
+  l'architecte voulait relire le « Prix de référence » changé dans un autre onglet (reproduit : l'autre onglet
+  réécrit l'historique avec l'ancien mode) ; l'avocat, le nom du fichier de sauvegarde, daté du jour UTC (en France,
+  entre minuit et 1 h/2 h, la sauvegarde porte la date de la veille → mauvais fichier choisi à la restauration). Les
+  deux sont retenus, l'avocat d'abord (une ligne, parcours courant). `CardfolioCore.localDay()` pour le nom ; même
+  correction pour le maximum de la date de naissance (`js/cloud.js today()`). Relecteur GO, testeur VERT (e2e en
+  fuseaux émulés Paris / Montréal / Tokyo, rouges sur main). Limite notée : le serveur compare la date de naissance à
+  SON jour (`current_date`) — né « aujourd'hui » au petit matin à l'est de Greenwich reste refusé par lui (théorique ;
+  changer le SQL demande de le rejouer sur Supabase, pas pour si peu). Écartés : date impossible à l'import (fichier
+  trafiqué), composeur d'échange ouvert, focus hors écran. À vérifier sur un vrai téléphone (avocat, supposé) :
+  `.json` grisé à l'import sur Android (`accept="application/json"`), caméra figée après un passage par une autre app
+  sur iPhone.
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-28 (22 h), 2e évolution : le « meilleur second choix » des deux
   agents. Un `scanTick` déjà en vol quand une recherche tapée ou une photo démarre puis échoue reprenait après la
   relance de la caméra (#203) et proposait la carte d'une image antérieure (carte déjà retirée du cadre). La lecture

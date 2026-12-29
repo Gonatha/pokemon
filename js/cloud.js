@@ -461,7 +461,10 @@
     const a = new Uint8Array(16); crypto.getRandomValues(a);
     return [...a].map(b => b.toString(16).padStart(2, "0")).join("");
   }
-  const today = () => new Date().toISOString().slice(0, 10);
+  // Jour du téléphone, comme le reste de l'app (le jour UTC laissait passer « demain » à l'ouest de Greenwich). Le
+  // serveur compare encore à SON jour (`current_date`, supabase-setup.sql) : né « aujourd'hui » au petit matin à l'est
+  // de Greenwich reste refusé par lui, avec le même message — cas théorique, laissé tel quel (relecteur)
+  const today = () => C.localDay();
   // Message d'erreur (texte affiché tel quel) ou "" si tout est bon
   function detailsError(d){
     if(!d.first_name || d.first_name.length > 50) return "Indique ton prénom (50 caractères au plus).";
