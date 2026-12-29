@@ -1557,8 +1557,11 @@ function passerDevant(charge){
     .then(() => { if(ficheAttendue === p) ficheAttendue = null; });
   ficheAttendue = p;
 }
+// `anciens` (actualisation forcée seulement) : prix rendus mais datés d'avant le départ — copie du service worker
+// (réseau lent, panne : #213) ou prix connu gardé. Avant, ils comptaient comme actualisés : « Prix à jour » (avocat).
 async function priceQueue(ids, force, onEach, stop){
-  let i = 0, done = 0, fail = 0;
+  let i = 0, done = 0, fail = 0, anciens = 0;
+  const depart = Date.now() - 1000;
   const worker = async () => {
     while(true){
       while(ficheAttendue) await ficheAttendue;
@@ -1567,13 +1570,13 @@ async function priceQueue(ids, force, onEach, stop){
       // Les images à l'écran d'abord. Une fois la carte prise : attendre sans rien à charger retarderait la fin.
       do{ while(ficheAttendue) await ficheAttendue; await CardfolioImages.laisserPasser(); }while(ficheAttendue);
       if(stop && stop()) break;
-      try{ await fetchPrice(id, force); }catch(e){ fail++; }
+      try{ const p = await fetchPrice(id, force); if(force && p && p.t < depart) anciens++; }catch(e){ fail++; }
       done++; onEach && onEach(id, done);
     }
   };
   await Promise.all(Array.from({length:6}, worker));
   LS.set("pk.prices", prices);
-  return {done, fail};
+  return {done, fail, anciens};
 }
 let _ps; function savePricesSoon(){ clearTimeout(_ps); _ps = setTimeout(() => LS.set("pk.prices", prices), 400); }
 
@@ -2948,7 +2951,7 @@ async function loadAllPrices(btn){
   const set = current, ids = set.cards.map(c => c.id);
   const force = btn.textContent.startsWith("Actualiser");
   btn.disabled = true;
-  const {fail} = await priceQueue(ids, force, (id, done) => {
+  const {fail, anciens} = await priceQueue(ids, force, (id, done) => {
     if(current !== set) return;
     refreshCardPrice(id);
     if(btn.isConnected) btn.textContent = `Prix… ${done}/${ids.length}`;
@@ -2958,7 +2961,10 @@ async function loadAllPrices(btn){
     refreshKpis(); updateGlobal();
     if(sortBy === "price") renderGrid();
     if(btn.isConnected){ btn.disabled = false; btn.textContent = "Actualiser les prix"; }
-    toast(!fail ? "Prix à jour" : fail >= ids.length ? "Prix indisponibles pour le moment : les prix connus restent affichés." : `${ids.length - fail} prix chargés, ${fail} indisponibles`);
+    // Actualisation : un prix revenu de la copie (réseau lent, panne) n'est pas « à jour » — le dire
+    const n = fail + (anciens || 0);
+    toast(!n ? "Prix à jour" : n >= ids.length ? (anciens ? "Prix non actualisés pour le moment : les derniers connus restent affichés." : "Prix indisponibles pour le moment : les prix connus restent affichés.")
+      : anciens ? `${ids.length - n} prix actualisé${ids.length - n > 1 ? "s" : ""}, ${n} non : les derniers connus restent affichés.` : `${ids.length - fail} prix chargés, ${fail} indisponibles`);
   }
 }
 

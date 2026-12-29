@@ -1097,3 +1097,11 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
 - Leçon : une modification se COMMITE avant tout contrôle négatif ou commande git de restauration (même leçon que
   #212, appliquée trop tard) ; jamais de `checkout -- fichier` en fin d'une commande qui vient d'écrire ce fichier.
 - Action : pièges Playwright du SW ajoutés à la liste du testeur.
+
+### 2026-12-29 — [boucle] Un bouton introuvable dans le test : il était dans un menu replié
+- Contexte : passe de 8 h (#214). Le test e2e attendait 15 s `#loadPrices` « visible » : le bouton existe, porte le bon
+  texte, mais vit dans `<details class="acts">` (« Actions ») replié. Le débogage par `offsetParent` disait « visible »
+  à tort ; vingt minutes perdues.
+- Leçon : un bouton d'action d'extension s'atteint comme un doigt : ouvrir `details.acts > summary` d'abord. Avant de
+  chercher une cause compliquée, regarder les ancêtres de l'élément (`closest("details:not([open])")`).
+- Action : point ajouté à la liste du testeur.

@@ -113,6 +113,8 @@ npm run test:all    # tout
 - **Vrai service worker en e2e** (les helpers le bloquent) : contexte à toi avec service workers ; `context.route` voit
   ses requêtes mais `setOffline` ne les coupe pas, et une route les rend toutes `cache: "reload"` (forcées) — pour une
   voie « copie récente », remplace `fetch` dans le worker plutôt qu'une route (#213, tests/e2e/sw-fiche.test.js).
+- **Un élément « jamais visible » ?** Regarde d'abord ses ancêtres : les actions d'une extension (`#loadPrices`,
+  `#checkAll`…) sont dans le menu replié `details.acts` — ouvre `details.acts > summary` comme un doigt (#214).
 
 ## Ce que tu produis
 
