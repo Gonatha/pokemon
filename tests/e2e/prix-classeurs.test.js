@@ -90,3 +90,73 @@ test("prix de référence changé dans un autre onglet : cet onglet suit, sans r
   assert.deepEqual(a.errors, []);
   await a.context().close();
 });
+
+// Deux onglets : A suit, B change (ou abîme) le réglage
+async function deuxOnglets({ hash, storage, hashB = "set-sv01" }){
+  const a = await openApp(env.browser, env.url, { hash, storage });
+  await a.setViewportSize({ width: 390, height: 844 });
+  const b = await a.context().newPage();
+  b.on("pageerror", e => a.errors.push("onglet B : " + e.message));
+  await b.goto(env.url + "#" + hashB);
+  await b.locator("#priceMode").waitFor({ state: "attached" });
+  return { a, b };
+}
+
+test("prix de référence changé ailleurs pendant la saisie d'un prix perso : la saisie n'est pas perdue", async () => {
+  const { a, b } = await deuxOnglets({ hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await a.locator('[data-open="sv01-001"]').first().click();
+  await a.waitForFunction(() => /^5,00/.test(document.querySelector("#dlg .price-main b")?.textContent || ""), null, { timeout: 10000 });
+  await a.locator('#dlg details[data-k="own"] summary').click();
+  await a.locator("#myPrice").pressSequentially("9,99");
+  await a.evaluate(() => { document.querySelector("#myPrice").__marque = true; });
+  await changerMode(b, "low");
+  await a.waitForFunction(() => document.querySelector("#priceMode").value === "low", null, { timeout: 5000 });
+  // La grille derrière suit (le changement a bien été traité), la fiche n'est pas redessinée
+  await a.waitForFunction(() => /2,50/.test(document.querySelector('.card[data-id="sv01-001"] .price')?.textContent || ""), null, { timeout: 5000 });
+  await a.waitForTimeout(500);   // une fiche se remplit de façon asynchrone
+  const champ = await a.evaluate(() => { const c = document.querySelector("#myPrice"); return { v: c?.value, memeChamp: !!c?.__marque, focus: document.activeElement === c }; });
+  assert.deepEqual(champ, { v: "9,99", memeChamp: true, focus: true });
+  await a.locator("#myPrice").press("Enter");
+  await a.waitForFunction(() => JSON.parse(localStorage.getItem("pk.custom") || "{}")["sv01-001"] === 9.99, null, { timeout: 5000 });
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});
+
+test("prix de référence changé ailleurs : le classeur ouvert dans cet onglet suit (10 € → 1 €)", async () => {
+  const prices = { "sv01-001": { v: 2, t: Date.now(), cm: { avg30: 10, low: 1, trend: 5 } } };
+  const { a, b } = await deuxOnglets({ hash: "classeur-b1", storage: { "pk.owned": { "sv01-001": true }, "pk.binders": { b1: classeur }, "pk.prices": prices } });
+  await a.waitForFunction(() => /10,00/.test(document.querySelector('.bd-page[data-face="0"] .bd-foot')?.textContent || "") && /10,00/.test(document.querySelector(".bd-value b")?.textContent || ""), null, { timeout: 5000 });
+  await changerMode(b, "low");
+  await a.waitForFunction(() => [".bd-page[data-face=\"0\"] .bd-foot", ".bd-value b"].every(s => { const t = document.querySelector(s)?.textContent || ""; return /1,00/.test(t) && !/10,00/.test(t); }), null, { timeout: 5000 });
+  assert.equal(await a.locator("#priceMode").inputValue(), "low");
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});
+
+// Valeur abîmée ou hostile dans pk.priceMode : ignorée. Départ en « le plus bas » (pas la valeur par défaut) :
+// « rien n'a changé » prouve ainsi qu'elle n'a pas non plus ramené à la moyenne
+test("prix de référence hostile écrit par un autre onglet (« constructor »…) : ignoré, aucune erreur", async () => {
+  const { a, b } = await deuxOnglets({ hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true }, "pk.priceMode": "low" } });
+  const prix = () => a.locator('.card[data-id="sv01-001"] .price').textContent();
+  await a.waitForFunction(() => /2,50/.test(document.querySelector('.card[data-id="sv01-001"] .price')?.textContent || ""), null, { timeout: 10000 });
+  await a.evaluate(() => { window.__recus = []; addEventListener("storage", e => { if(e.key === "pk.priceMode") window.__recus.push(e.newValue); }); });
+  const hostiles = ['"constructor"', '"__proto__"', '"toString"', '["avg30"]', '{"toString":1}', "null", "42"];
+  for(const [i, v] of hostiles.entries()){
+    await b.evaluate(v => localStorage.setItem("pk.priceMode", v), v);
+    await a.waitForFunction(n => window.__recus.length === n, i + 1, { timeout: 5000 });
+    await a.evaluate(() => updateGlobal());
+    assert.deepEqual(await a.evaluate(() => [priceMode, document.querySelector("#priceMode").value]), ["low", "low"], v);
+    assert.match(await prix(), /2,50/, v);
+  }
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});
+
+test("stockage vidé par un autre onglet : le prix de référence revient à celui par défaut", async () => {
+  const { a, b } = await deuxOnglets({ hash: "set-sv01", storage: { "pk.priceMode": "low" } });
+  assert.equal(await a.locator("#priceMode").inputValue(), "low");
+  await b.evaluate(() => localStorage.clear());
+  await a.waitForFunction(() => document.querySelector("#priceMode").value === "avg30" && priceMode === "avg30", null, { timeout: 5000 });
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});
