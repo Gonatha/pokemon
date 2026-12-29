@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte + avocat-utilisateur] Passe du 2026-12-29 (2 h). Santé : main vert, déploiement vert. Les deux agents ont
+  trouvé seuls le même défaut, suite de la leçon « jour UTC » (#208) : un jour « AAAA-MM-JJ » passé à `new Date()` vaut
+  minuit UTC et s'affichait la VEILLE à l'ouest de Greenwich (Québec, Antilles) — « sortie le 30 mars 2023 » pour
+  l'extension sv01 (31), prix « mis à jour le 30/11 », « depuis le » et légende de la courbe d'un classeur, tableau de
+  bord admin. Désaccord sur le remède : l'architecte, `timeZone: "UTC"` à chaque site (4 lignes) ; l'avocat, une
+  fonction pure testée qui lit le jour à midi local. Retenu l'avocat : `timeZone: "UTC"` décalerait une date écrite
+  « 2023/03/31 » (lue en local) et chaque nouveau site devrait y penser. `CardfolioCore.dateJour` (jour impossible →
+  invalide, pas un voisin plausible — testeur). Tests unitaires (4 fuseaux) + e2e Montréal / Paris / Kiritimati + admin
+  (rouges sur main). Relecteur GO, testeur VERT. Notés : infobulle de la courbe en jour brut « 2026-12-01 » ; bornes de
+  période de l'admin (horodatages locaux) vs barres (jours UTC). Écartés : date impossible à l'import, `priceMode`
+  invalide au démarrage (stockage trafiqué), Propositions à l'ancien mode (deux onglets).
+
 - [architecte] Passe du 2026-12-29 (0 h), 2e évolution : le « Prix de référence » changé dans un autre onglet est relu
   ici (`relireModePrix`, écouteur `storage` et fin de `reloadFromStorage`). Avant, cet onglet gardait l'ancien mode,
   affichait les anciens prix et réécrivait l'historique de la valeur avec l'ancien mode. Ni écriture ni message ; la

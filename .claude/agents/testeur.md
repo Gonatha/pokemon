@@ -104,6 +104,9 @@ npm run test:all    # tout
 - **Dates et onglets sans toucher le harnais** : fuseau par CDP (`Emulation.setTimezoneOverride`) et heure figée par
   `ctx.clock.setFixedTime` dans `prepare` (minuit à Paris, soir à Montréal) ; deux onglets par
   `page.context().newPage()` (l'écouteur `storage` ne se déclenche que dans l'AUTRE onglet) — #208, #209.
+- **Toute logique de date passe `npm test` sous `TZ=America/Montreal` et `TZ=Pacific/Kiritimati`**, et reçoit des
+  jours impossibles (« 2026-02-31 », « 2026-13-01 ») : un jour lu en UTC recule d'un jour à l'ouest, et une date
+  construite par `new Date(a, m, j)` déborde sur un voisin plausible au lieu d'être invalide (#211).
 
 ## Ce que tu produis
 

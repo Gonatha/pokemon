@@ -1064,3 +1064,13 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   (`Emulation.setTimezoneOverride`) + `context.clock.setFixedTime` dans `prepare`, et deux onglets par
   `page.context().newPage()` — sans toucher `helpers.js`.
 - Action : points ajoutés aux listes du relecteur et du testeur.
+
+### 2026-12-29 — [architecte + avocat + testeur] Une leçon appliquée en grand : le jour lu en UTC, cette fois à l'affichage
+- Contexte : passe de 2 h. La leçon de #208 (jour UTC ≠ jour du téléphone) a guidé l'architecte et l'avocat vers le
+  défaut miroir : `new Date("2026-12-01")` vaut minuit UTC, affiché la veille à l'ouest de Greenwich (#211). Remède
+  discuté : un réglage à chaque site (`timeZone: "UTC"`) contre une fonction pure testée — la fonction gagne : un seul
+  endroit, testable sous plusieurs `TZ`, et juste quel que soit le format. Le testeur a vu qu'elle rendait « 2026-13-01 »
+  plausible (1er janvier 2027) là où `new Date` disait « invalide ».
+- Leçon : une leçon d'un cycle se cherche aussitôt dans son MIROIR (écrire un jour / lire un jour). Une fonction de
+  date se teste avec `TZ=America/Montreal` et `TZ=Pacific/Kiritimati npm test`, et avec des jours impossibles.
+- Action : point ajouté à la liste du testeur.

@@ -1383,7 +1383,10 @@
   // avocat). Un horodatage complet (avec heure) est lu tel quel ; une valeur vide ou illisible rend une date invalide.
   function dateJour(s) {
     const m = typeof s === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-    return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date(s);
+    if (!m) return new Date(s);
+    // Jour impossible (« 2026-13-01 », « 2026-02-31 ») : invalide, pas un jour voisin plausible mais faux (testeur)
+    const d = new Date(+m[1], +m[2] - 1, +m[3], 12);
+    return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : new Date(NaN);
   }
   // Date locale « AAAA-MM-JJ » (le jour de l'utilisateur, pas celui de Greenwich)
   function localDay(date) {

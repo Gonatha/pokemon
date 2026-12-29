@@ -1923,4 +1923,6 @@ test("dateJour : un jour sans heure vaut midi local ; un horodatage est lu tel q
   assert.ok(isNaN(C.dateJour("").getTime()));
   assert.ok(isNaN(C.dateJour(undefined).getTime()));
   assert.ok(isNaN(C.dateJour("n'importe quoi").getTime()));
+  assert.equal(C.dateJour("2024-02-29").getDate(), 29);
+  for (const faux of ["2026-02-29", "2026-02-31", "2026-13-01", "2026-00-00", "2026-12-32"]) assert.ok(isNaN(C.dateJour(faux).getTime()), faux);
 });

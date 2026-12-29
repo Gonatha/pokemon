@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { setup, openApp } = require("./helpers");
+const { FakeServer } = require("./fake-server");
 const B = require("../../js/binder.js");
 
 let env;
@@ -44,6 +45,24 @@ test("fenêtre de valeur d'un classeur à Montréal : « depuis le » et la cour
   await dlg.locator(".bf-evo").first().waitFor();
   assert.match(await dlg.locator(".bf-chart figcaption").innerText(), /^01\/12\/2026 →/);
   assert.match(await dlg.locator(".bf-evos").innerText(), /depuis le 01\/12\/2026/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("tableau de bord admin à Montréal : le tableau et l'infobulle gardent le jour du serveur", async () => {
+  const fake = new FakeServer(), admin = "11111111-1111-1111-1111-111111111111";
+  fake.addUser(admin); fake.admins.add(admin);
+  fake.setProfile(admin, { pseudo: "Alice", visibility: "public" });
+  const page = await ouvrir("America/Montreal", { fake, user: admin, hash: "admin" });
+  await page.locator('[data-table="tDaily"]').click();
+  const jours = fake.handle(admin, "adminDashboard", [30]).daily.map(d => d.day);
+  const fr = (j, o) => new Date(j + "T00:00:00Z").toLocaleDateString("fr-FR", { ...o, timeZone: "UTC" });
+  const lus = await page.locator("#tDaily tbody tr td:first-child").allInnerTexts();
+  assert.deepEqual(lus, jours.map(j => fr(j, { day: "numeric", month: "short" })));
+  await page.locator('[data-table="tDaily"]').click();
+  await page.locator("#cDaily rect").focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.ok((await page.locator(".vtip").innerText()).includes(fr(jours[jours.length - 2], { weekday: "long", day: "numeric", month: "long" })));
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
