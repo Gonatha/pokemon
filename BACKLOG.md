@@ -19,6 +19,18 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [avocat-utilisateur + architecte] Passe du 2026-12-29 (8 h). Santé : main vert. Les deux agents ont choisi la suite
+  de #213 : « Actualiser les prix » sur réseau lent (> 3 s), en panne ou limité reçoit les copies du service worker
+  et annonçait « Prix à jour » (reproduit par l'architecte). Désaccord sur la détection : l'architecte, une marque
+  `card.copie` remontée par `fetchPrice` ; l'avocat, « daté d'avant le départ » — couvre aussi le prix connu plus
+  récent gardé (sans marque). Retenu l'avocat. `priceQueue` compte `anciens` (actualisation forcée) ; message « Prix
+  non actualisés pour le moment : les derniers connus restent affichés. » / « N prix actualisé(s), M non : … ».
+  9 tests e2e (4 rouges sur main, gardes vertes). Relecteur GO, testeur VERT. Notés : anglais injoignable sans aucun
+  prix connu → `neuf` daté maintenant, compté actualisé (cas étroit) ; « Charger les prix » (non forcé) peut dire
+  « Prix à jour » avec des copies de moins de 24 h (voulu). Écartés : « porygon z » / « ho oh » (meilleur second :
+  `pokemonHints` avec `searchFold`), date impossible à l'import, `priceMode` non validé ; trade/cloud/print/calendar
+  relus par l'architecte sans défaut sérieux (mineur : « Propositions » remonte en haut après un échange de fond).
+
 - [architecte + avocat-utilisateur] Passe du 2026-12-29 (6 h). Santé : main vert. Évolution : la piste de
   l'architecte gardée à 4 h. En ligne, le service worker servait la fiche d'une carte (elle porte le prix) depuis sa
   copie et la page la datait de « maintenant » : un prix de la semaine passée passait pour frais 24 h et entrait dans
