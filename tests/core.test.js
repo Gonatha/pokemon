@@ -1926,3 +1926,46 @@ test("dateJour : un jour sans heure vaut midi local ; un horodatage est lu tel q
   assert.equal(C.dateJour("2024-02-29").getDate(), 29);
   for (const faux of ["2026-02-29", "2026-02-31", "2026-13-01", "2026-00-00", "2026-12-32"]) assert.ok(isNaN(C.dateJour(faux).getTime()), faux);
 });
+
+// « dracaufeu ex » (comme on le dit) trouve « Dracaufeu-ex » (comme TCGdex l'écrit), et la saisie passe avant le
+// nom de Pokémon deviné (avant : les « Dracaufeu » tout court venaient d'abord — avocat)
+test("recherche : le tiret vaut une espace, l'autre forme du suffixe est demandée, la saisie passe d'abord", () => {
+  assert.equal(C.searchFold("Dracaufeu-ex"), "dracaufeu ex");
+  assert.equal(C.searchFold("Porygon\u2011Z"), "porygon z");
+  assert.ok(C.textMatches("dracaufeu ex", "Dracaufeu-ex"));
+  assert.ok(C.textMatches("porygon-z", "Porygon Z"));
+  assert.ok(C.cardMatches("dracaufeu ex 006", { name: "Dracaufeu-ex", localId: "006" }));
+  assert.deepEqual(C.nameVariants("dracaufeu ex"), ["dracaufeu ex", "dracaufeu-ex"]);
+  assert.deepEqual(C.nameVariants("Dracaufeu-EX"), ["Dracaufeu-EX", "Dracaufeu EX"]);
+  assert.deepEqual(C.nameVariants("Mew - V"), ["Mew - V", "Mew V"]);
+  assert.deepEqual(C.nameVariants("Florizarre VMAX"), ["Florizarre VMAX", "Florizarre-VMAX"]);
+  assert.deepEqual(C.nameVariants("Rayquaza vert"), ["Rayquaza vert"], "« vert » n'est pas un suffixe");
+  assert.deepEqual(C.nameVariants("Rex"), ["Rex"]);
+  assert.deepEqual(C.nameVariants("N'Dracaufeu ex").slice(0, 2), ["N'Dracaufeu ex", "N'Dracaufeu-ex"], "jamais évincée par les apostrophes");
+  assert.ok(C.nameVariants("l'oeuf d'oeuf' ex").length <= 4, "jamais plus de 4 requêtes");
+  const cartes = [{ id: "sv03-006", name: "Dracaufeu" }, { id: "sv03-125", name: "Dracaufeu-ex" }, { id: "base1-4", name: "Dracaufeu" }];
+  const rang = id => ({ sv03: 10, base1: 1 })[id];
+  const noms = ["dracaufeu ex", "dracaufeu-ex", "Dracaufeu"];
+  assert.deepEqual(C.rankCardsByName(cartes, noms, rang, 6, 2).cards.map(c => c.id), ["sv03-125", "sv03-006", "base1-4"]);
+  // Sans `tapes` : comme avant, tous les textes comptent pareil (rang, puis extension)
+  assert.deepEqual(C.rankCardsByName(cartes, noms, rang, 6).cards.map(c => c.id), ["sv03-006", "sv03-125", "base1-4"]);
+  // Un nom deviné EXACT garde la tête face à une saisie seulement contenue
+  assert.deepEqual(C.rankCardsByName(cartes, ["aufeu", "Dracaufeu"], rang, 6, 1).cards.map(c => c.id), ["sv03-006", "base1-4", "sv03-125"]);
+});
+
+// Le tiret replié ne doit rien casser autour : filtre d'extensions par nom ou identifiant, numéros imprimés,
+// recherche dans une extension
+test("recherche au tiret : identifiants d'extension, numéros et recherche dans une extension inchangés", () => {
+  assert.ok(C.textMatches("sv03.5", "151", "sv03.5"), "identifiant à point");
+  assert.ok(!C.textMatches("sv03.5", "151", "sv035"), "le point reste un point");
+  assert.ok(C.textMatches("tk-bw-e", "Kit du dresseur", "tk-bw-e"), "identifiant à tiret : replié des deux côtés");
+  assert.ok(C.textMatches("tk bw", "Kit du dresseur", "tk-bw-e"));
+  const porygon = { name: "Porygon-Z", localId: "007", set: { name: "Tempête" } };
+  for (const q of ["porygon z", "porygon-z", "porygon z 7", "porygon-z 007/165"]) assert.ok(C.cardMatches(q, porygon), q);
+  assert.ok(!C.cardMatches("porygon z 8", porygon));
+  assert.ok(C.cardMatches("tg01", { name: "Mew", localId: "TG01" }));
+  assert.ok(C.cardMatches("001/165", { name: "Mew", localId: "001" }));
+  assert.ok(!C.cardMatches("001/165", { name: "Mew", localId: "165" }), "la partie après la barre ne compte pas");
+  // Un identifiant de carte tapé n'est pas un numéro : il ne ramène pas des cartes au hasard
+  assert.ok(!C.cardMatches("sv01-001", { name: "Mew", localId: "001" }));
+});
