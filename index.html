@@ -4067,6 +4067,7 @@ window.addEventListener("storage", e => {
   // Historique de la valeur écrit par un autre onglet (un import) : relu SEUL — ni collection redessinée, ni
   // écriture (sinon deux onglets dans des états différents se relançaient sans fin — relecteur)
   if(e.key === "pk.valueHist"){ relireHistorique(); return; }
+  if(e.key === "pk.priceMode"){ relireModePrix(); return; }
   if(e.key !== null && !SYNC_KEYS.has(e.key) && e.key !== "pk.stamps") return;
   clearTimeout(storageReload);
   storageReload = setTimeout(reloadFromStorage, 0);   // plusieurs clés d'affilée → une seule relecture
@@ -4095,6 +4096,7 @@ function reloadFromStorage(){
   relireHistorique();
   window.Cloud?.reloadLocal?.();
   collectionReplaced(prev);
+  relireModePrix();   // stockage vidé ou remplacé d'un coup (clé null) : le mode aussi
 }
 // La collection vient d'être remplacée (autre onglet, synchro) : chaque mémoire qui pourrait réécrire
 // l'ancienne version est purgée — y compris celles des modules (« Annuler » d'un classeur…) — puis
@@ -4144,11 +4146,28 @@ $("#gTrend").addEventListener("click", openValueHistory);
 $("#priceMode").value = priceMode;
 $("#priceMode").addEventListener("change", e => {
   priceMode = e.target.value; LS.set("pk.priceMode", priceMode);
-  // Classeurs (liste ou classeur ouvert) aussi : avant, ils restaient aux anciens prix sous « Prix utilisé : … »
-  // (architecte). refresh() ne redessine que si un classeur ou la liste est à l'écran
-  updateGlobal(); if(current) renderSet(); else if(view === "trades") majEchanges(); else window.BinderUI?.refresh();
+  redessinerPrix();
   toast("Prix utilisé : " + MODE_LABEL[priceMode].toLowerCase());
 });
+// Classeurs (liste ou classeur ouvert) aussi : avant, ils restaient aux anciens prix sous « Prix utilisé : … »
+// (architecte). refresh() ne redessine que si un classeur ou la liste est à l'écran
+function redessinerPrix(){
+  updateGlobal(); if(current) renderSet(); else if(view === "trades") majEchanges(); else window.BinderUI?.refresh();
+}
+// « Prix de référence » changé dans un autre onglet : relu ici (avant, cet onglet gardait l'ancien, affichait les
+// anciens prix et réécrivait l'historique de la valeur avec l'ancien mode — architecte). Rien n'est écrit, pas de
+// message ; la fiche ouverte est redessinée, sauf pendant la saisie d'un prix perso (même règle que la synchro).
+function relireModePrix(){
+  const m = LS.get("pk.priceMode", "avg30");
+  if(m === priceMode || typeof m !== "string" || !Object.prototype.hasOwnProperty.call(MODE_LABEL, m)) return;
+  priceMode = m; $("#priceMode").value = m;
+  try{
+    redessinerPrix();
+    const dlg = $("#dlg"), id = dlg.dataset.card, a = document.activeElement;
+    const saisie = a?.id === "myPrice" && dlg.contains(a) && a.value !== a.defaultValue;
+    if(dlg.open && id && !saisie) openCard(id, { garder: { y: dlg.scrollTop, focus: dlg.contains(a) && a.id ? a.id : null } });
+  }catch(e){ console.warn(e); }
+}
 
 /* ================= Effet 3D & holographie des cartes ================= */
 const FINE = matchMedia("(hover:hover) and (pointer:fine)").matches;

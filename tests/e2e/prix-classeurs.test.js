@@ -63,3 +63,30 @@ test("prix de référence changé : la fenêtre de valeur n'invente ni baisse de
   assert.deepEqual(page.errors, []);
   await page.context().close();
 });
+
+// « Prix de référence » changé dans un AUTRE onglet : celui-ci le relit (avant : il gardait l'ancien, affichait les
+// anciens prix et réécrivait l'historique de la valeur avec l'ancien mode). Prix des fixtures : moyenne 5 €, bas 2,50 €
+test("prix de référence changé dans un autre onglet : cet onglet suit, sans rien réécrire ni annoncer", async () => {
+  const a = await openApp(env.browser, env.url, { hash: "set-sv01", storage: { "pk.owned": { "sv01-001": true } } });
+  await a.setViewportSize({ width: 390, height: 844 });
+  const b = await a.context().newPage();
+  await b.goto(env.url + "#set-sv01");
+  await b.locator('.card[data-id="sv01-001"]').waitFor();
+  // A ouvre la fiche de la carte ; B change le mode
+  await a.locator('[data-open="sv01-001"]').first().click();
+  await a.waitForFunction(() => /^5,00/.test(document.querySelector("#dlg .price-main b")?.textContent || ""), null, { timeout: 10000 });
+  await a.evaluate(() => { window.__ecrits = []; const set = Storage.prototype.setItem; Storage.prototype.setItem = function(k, v){ window.__ecrits.push(k); return set.call(this, k, v); }; });
+  await changerMode(b, "low");
+  await a.waitForFunction(() => document.querySelector("#priceMode").value === "low", null, { timeout: 5000 });
+  await a.waitForFunction(() => /^2,50/.test(document.querySelector("#dlg .price-main b")?.textContent || ""), null, { timeout: 5000 });
+  assert.match(await a.locator("#dlg .price-main").innerText(), /prix le plus bas/i, "la fiche ouverte suit");
+  await a.locator("#dlg .close").click();
+  await a.waitForFunction(() => /2,50/.test(document.querySelector('.card[data-id="sv01-001"] .price')?.textContent || ""), null, { timeout: 5000 });
+  assert.equal(await a.locator("#toast", { hasText: "Prix utilisé" }).count(), 0, "pas de message dans l'onglet qui suit");
+  assert.ok(!(await a.evaluate(() => window.__ecrits)).includes("pk.priceMode"), "le mode n'est pas réécrit");
+  // Un recalcul ici écrit l'historique avec le mode choisi ailleurs
+  await a.evaluate(() => updateGlobal());
+  await a.waitForFunction(() => JSON.parse(localStorage.getItem("pk.valueHist") || "null")?.cur?.mode === "low", null, { timeout: 5000 });
+  assert.deepEqual(a.errors, []);
+  await a.context().close();
+});
