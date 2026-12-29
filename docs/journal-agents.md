@@ -1050,3 +1050,17 @@ l'affichage et l'enregistrement utilisent le réglage **du calcul** (`ms.pc/ms.p
   l'autre (mode, clés hostiles, mêmes jours). Un travail asynchrone retient au départ le numéro de demande et
   s'abandonne s'il a changé ; son test le retient en vol au-delà de tous les minuteurs concurrents.
 - Action : points ajoutés aux listes de l'architecte et du testeur.
+
+### 2026-12-29 — [avocat + architecte + relecteur + testeur] Le jour UTC n'est pas le jour du téléphone ; un réglage propre à l'appareil, et les onglets
+- Contexte : passe de 0 h. #208 : le fichier de sauvegarde était daté du jour UTC (`toISOString().slice(0,10)`) — en
+  France, une sauvegarde peu après minuit portait la date de la veille ; le maximum de la date de naissance avait le
+  même défaut. Le relecteur a vu que le serveur compare encore à SON jour (`current_date`) : le commentaire promettait
+  plus que le correctif. #209 : `pk.priceMode`, réglage propre à l'appareil (hors `SYNC_KEYS`), n'était pas écouté
+  entre onglets — l'onglet en retard réécrivait l'historique avec l'ancien mode (#205 l'a rendu visible).
+- Leçon : tout « aujourd'hui » montré à l'utilisateur (nom de fichier, borne de date, historique) passe par
+  `CardfolioCore.localDay()` ; une borne vérifiée des deux côtés (client et SQL) se compare au même jour, ou la
+  différence est dite. Une clé locale qui pilote un calcul écrit (mode de prix) s'écoute dans l'écouteur `storage`
+  comme une clé synchronisée, relue sans écrire. Technique de test : fuseau émulé par CDP
+  (`Emulation.setTimezoneOverride`) + `context.clock.setFixedTime` dans `prepare`, et deux onglets par
+  `page.context().newPage()` — sans toucher `helpers.js`.
+- Action : points ajoutés aux listes du relecteur et du testeur.

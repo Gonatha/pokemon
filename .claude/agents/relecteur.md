@@ -144,6 +144,9 @@ parte en Pull Request. Tu es sceptique par métier.
   retiré et, pour chacun, les données de la page qui changent dans le MÊME geste que la collection (pas seulement ce
   qui dépend de la possession) : #163, un échange appliqué en arrière-plan changeait aussi l'état de l'échange, qui
   ne se rafraîchissait plus (« Annuler » resté sur un échange terminé).
+- **Un « aujourd'hui » ?** `toISOString().slice(0, 10)` est le jour UTC, pas celui du téléphone : passe par
+  `CardfolioCore.localDay()`. Une borne vérifiée côté client ET côté SQL (`current_date`) se compare au même jour, ou
+  la différence est dite dans le code (#208).
 
 ## Ce que tu produis
 

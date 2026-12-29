@@ -101,6 +101,9 @@ npm run test:all    # tout
 - **Un travail asynchrone en vol (lecture caméra, requête) se retient au-delà de TOUS les minuteurs concurrents**
   avant d'être libéré : sinon le test ne voit pas ce qui se passe quand la relance tombe pendant qu'il est occupé
   (#206 : libéré avant la relance de 900 ms, une mutation du `finally` restait verte).
+- **Dates et onglets sans toucher le harnais** : fuseau par CDP (`Emulation.setTimezoneOverride`) et heure figée par
+  `ctx.clock.setFixedTime` dans `prepare` (minuit à Paris, soir à Montréal) ; deux onglets par
+  `page.context().newPage()` (l'écouteur `storage` ne se déclenche que dans l'AUTRE onglet) — #208, #209.
 
 ## Ce que tu produis
 
