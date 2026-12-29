@@ -33,7 +33,9 @@
   const compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
   const num = v => v == null ? "—" : Math.abs(v) >= 10000 ? compact.format(v) : nf.format(v);
   const pct = v => v == null ? "—" : nf.format(v) + " %";
-  const day = d => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  // Jour « AAAA-MM-JJ » : ce jour-là quel que soit le fuseau (minuit UTC s'affichait la veille à l'ouest)
+  const jour = d => window.CardfolioCore ? CardfolioCore.dateJour(d) : new Date(d);
+  const day = d => jour(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   const dt = d => new Date(d).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
   function delta(cur, prev, label){
     if(prev == null || cur == null) return "";
@@ -250,7 +252,7 @@
     const at = (i, cx, cy) => {
       const d = data[i]; cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
       showTip(cx, cy, [{ cls: "s1", value: num(d.devices), label: "appareils actifs" }, { cls: "s2", value: num(d.users), label: "utilisateurs connectés" }],
-        new Date(d.day).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
+        jour(d.day).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
     };
     hit.addEventListener("pointermove", e => {
       const r = svg.getBoundingClientRect();

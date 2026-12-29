@@ -2425,7 +2425,7 @@ function renderSet(){
         <div class="sub">${st.total} carte${st.total > 1 ? "s" : ""}${s.q.kind === "illustrator" ? " illustrée" + (st.total > 1 ? "s" : "") : ""} dans ${nSets} extension${nSets > 1 ? "s" : ""}, toutes collections confondues · <a href="#explorer">Explorer un autre ${s.q.kind === "pokemon" ? "Pokémon" : "illustrateur"}</a></div>
       </div>` : "";
   const pct = st.total ? st.n / st.total * 100 : 0;
-  const date = s.releaseDate ? new Date(s.releaseDate).toLocaleDateString("fr-FR",{year:"numeric",month:"long",day:"numeric"}) : "";
+  const date = s.releaseDate ? CardfolioCore.dateJour(s.releaseDate).toLocaleDateString("fr-FR",{year:"numeric",month:"long",day:"numeric"}) : "";
   $("#main").innerHTML = `
     <section class="sethead expansion">
       ${v ? head : `${setLogo(s, s.serie, true)}
@@ -3418,7 +3418,7 @@ async function openCard(id, opts = {}){
   const tpNames = {"normal":"Normale","holofoil":"Holo","reverse-holofoil":"Reverse holo","1st-edition":"1ère édition","1st-edition-holofoil":"1ère édition holo","unlimited":"Unlimited","unlimited-holofoil":"Unlimited holo"};
   const cmUrl = `https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=${encodeURIComponent((card.name || c.name) + " " + c.localId)}`;
   const tpUrl = `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent((card.name || c.name))}`;
-  const dateF = d => d ? new Date(d).toLocaleDateString("fr-FR") : "";
+  const dateF = d => d ? CardfolioCore.dateJour(d).toLocaleDateString("fr-FR") : "";   // « 2026-12-01 » sans heure : ce jour-là partout
   // Le prix, première raison d'ouvrir une fiche, est juste sous le titre ; son détail reste plus bas
   const priceMain = `<div class="price-main"><b>${refPrice(id) == null ? "Prix indisponible" : esc(fmtEur(refPrice(id)))}</b>${refPrice(id) == null ? "" : `<small>${typeof custom[id] === "number" ? "mon prix" : esc(MODE_LABEL[priceMode].toLowerCase())}</small>`}</div>`;
   dlg.innerHTML = `<button type="button" class="close" aria-label="Fermer">×</button>
