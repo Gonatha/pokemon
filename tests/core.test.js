@@ -1969,3 +1969,23 @@ test("recherche au tiret : identifiants d'extension, numéros et recherche dans 
   // Un identifiant de carte tapé n'est pas un numéro : il ne ramène pas des cartes au hasard
   assert.ok(!C.cardMatches("sv01-001", { name: "Mew", localId: "001" }));
 });
+
+// Noms à tiret, point ou deux-points : « porygon z », « ho oh », « m mime », « type 0 » trouvent leur Pokémon
+// (avant : rien, ou Mime Jr. pour « m mime » — le « m » pris pour « Méga » — architecte, avocat)
+test("pokemonHints / suggestPokemon : tiret, point et deux-points ignorés ; la saisie entière avant « Méga »", () => {
+  const N = [[474, "Porygon-Z", "Porygon-Z"], [250, "Ho-Oh", "Ho-Oh"], [122, "M. Mime", "Mr. Mime"], [439, "Mime Jr.", "Mime Jr."],
+    [772, "Type:0", "Type: Null"], [994, "Roue-de-Fer", "Iron Moth"], [6, "Dracaufeu", "Charizard"], [151, "Mew", "Mew"], [150, "Mewtwo", "Mewtwo"]];
+  const h = (t, max = 3) => C.pokemonHints(N, t, "fr", max).map(x => x.name);
+  assert.deepEqual(h("porygon z"), ["Porygon-Z"]);
+  assert.deepEqual(h("ho oh"), ["Ho-Oh"]);
+  assert.deepEqual(h("ho oh ex"), ["Ho-Oh"]);
+  assert.deepEqual(h("m mime"), ["M. Mime"], "M. Mime, pas « Méga » + Mime Jr.");
+  assert.deepEqual(h("type 0"), ["Type:0"]);
+  assert.deepEqual(h("roue de fer"), ["Roue-de-Fer"]);
+  assert.deepEqual(h("m dracaufeu"), ["Dracaufeu"], "« M » de Méga toujours retiré quand rien d'autre ne va");
+  assert.deepEqual(h("mega dracaufeu"), ["Dracaufeu"]);
+  assert.deepEqual(h("Mew V-UNION", 1), ["Mew"]);
+  assert.deepEqual(h("mime jr"), ["Mime Jr."]);
+  assert.deepEqual(C.suggestPokemon(N, "porygon z", "fr").map(x => x.name), ["Porygon-Z"], "suggestions de l'Explorer aussi");
+  assert.deepEqual(C.suggestPokemon(N, "type null", "en").map(x => x.name), ["Type: Null"]);
+});
