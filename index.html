@@ -3976,7 +3976,9 @@ $("#exportBtn").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `classeur-pokemon-${new Date().toISOString().slice(0,10)}.json`;
+  // Jour du téléphone, pas jour UTC : en France, une sauvegarde faite entre minuit et 1 h (2 h l'été) portait la date
+  // de la veille — deux fichiers « du même jour » différents, et le mauvais choisi à la restauration (avocat)
+  a.download = `classeur-pokemon-${CardfolioCore.localDay()}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(nbPhotos ? `Sauvegarde exportée, avec ${nbPhotos} photo${nbPhotos > 1 ? "s" : ""} de classeur` : "Sauvegarde exportée");

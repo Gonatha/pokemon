@@ -461,7 +461,8 @@
     const a = new Uint8Array(16); crypto.getRandomValues(a);
     return [...a].map(b => b.toString(16).padStart(2, "0")).join("");
   }
-  const today = () => new Date().toISOString().slice(0, 10);
+  // Jour du téléphone (le jour UTC refusait une date de naissance « aujourd'hui » le matin à l'est de Greenwich)
+  const today = () => { const d = new Date(), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   // Message d'erreur (texte affiché tel quel) ou "" si tout est bon
   function detailsError(d){
     if(!d.first_name || d.first_name.length > 50) return "Indique ton prénom (50 caractères au plus).";
