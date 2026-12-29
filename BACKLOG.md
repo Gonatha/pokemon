@@ -19,6 +19,14 @@ Format d'une ligne : `- [AGENT] intitulé — note courte (valeur/effort/risque)
 
 ## En cours
 
+- [architecte] Passe du 2026-12-29 (0 h), 2e évolution : le « Prix de référence » changé dans un autre onglet est relu
+  ici (`relireModePrix`, écouteur `storage` et fin de `reloadFromStorage`). Avant, cet onglet gardait l'ancien mode,
+  affichait les anciens prix et réécrivait l'historique de la valeur avec l'ancien mode. Ni écriture ni message ; la
+  fiche ouverte suit, sauf pendant la saisie d'un prix perso. 5 tests e2e (rouges sur main, contrôles négatifs par
+  garde). Relecteur GO, testeur VERT. Notés (relecteur) : double rendu après `localStorage.clear()` d'un autre onglet
+  (résultat correct) ; `priceMode` non validé au démarrage ; onglet Propositions et fenêtres de valeur déjà ouvertes
+  gardent l'ancien mode jusqu'au prochain rendu.
+
 - [avocat-utilisateur + architecte] Passe du 2026-12-29 (0 h). Santé : main vert, déploiement vert. Désaccord :
   l'architecte voulait relire le « Prix de référence » changé dans un autre onglet (reproduit : l'autre onglet
   réécrit l'historique avec l'ancien mode) ; l'avocat, le nom du fichier de sauvegarde, daté du jour UTC (en France,
